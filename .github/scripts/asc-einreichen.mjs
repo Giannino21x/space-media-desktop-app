@@ -56,7 +56,13 @@ async function asc(methode, pfad, body) {
   const daten = text ? JSON.parse(text) : null
   if (!antwort.ok) {
     const details = (daten?.errors ?? [])
-      .map((e) => `  - ${e.code ?? ''} ${e.title ?? ''}: ${e.detail ?? ''}${e.source?.pointer ? ` (${e.source.pointer})` : ''}`)
+      .map((e) => {
+        const zeile = `  - ${e.code ?? ''} ${e.title ?? ''}: ${e.detail ?? ''}${e.source?.pointer ? ` (${e.source.pointer})` : ''}`
+        // Apple nennt hier, was in App Store Connect fehlt (Altersfreigabe, Datenschutz …).
+        const verbunden = Object.entries(e.meta?.associatedErrors ?? {})
+          .flatMap(([wo, liste]) => (liste ?? []).map((a) => `      ${wo}: ${a.code ?? ''} ${a.title ?? ''} ${a.detail ?? ''}`))
+        return [zeile, ...verbunden].join('\n')
+      })
       .join('\n')
     throw new Error(`${methode} ${pfad.split('?')[0]} -> ${antwort.status}\n${details}`)
   }
