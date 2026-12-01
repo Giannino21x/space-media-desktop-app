@@ -4,9 +4,11 @@ const { autoUpdater } = require('electron-updater');
 const { updateText, istNeuer } = require('./update-text');
 const os = require('os');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const { anmeldeAdresse, connectorOrigin, createConnectorHost } = require('./connector');
 const { DateienFehler, createDateienHost, fehlerMeldung, grundVon } = require('./dateien');
 const { appModelId, fensterWache } = require('./fenster');
+const { downloadWache } = require('./herunterladen');
 const { tonWache } = require('./ton');
 const { createInselHost } = require('./insel/insel');
 const { createLokalHost } = require('./lokal');
@@ -41,6 +43,61 @@ let beenden = false;
 let tray = null;
 
 let mainWindow;
+let downloadsBereit = false;
+
+// A window the app opened itself (target="_blank", window.open): hidden until a real page commits (an inline PDF, a
+// page); a link that only carries a download never shows (herunterladen.js closes it when the file is there), nor one
+// that stays empty. Its links and navigations follow the same rules as the main window.
+const KIND_LEER_MS = 60_000;
+function kindFenster(kind) {
+  const wc = kind.webContents;
+  const versteckt = () => !kind.isDestroyed() && !kind.isVisible();
+  wc.setWindowOpenHandler(appFenster.oeffnen);
+  wc.on('did-create-window', kindFenster);
+  wc.on('will-navigate', (event, url) => {
+    appFenster.navigieren(event, url);
+    if (!appFenster.imFenster(url) && versteckt()) kind.destroy();
+  });
+  wc.on('did-navigate', (_event, url) => {
+    if (url && url !== 'about:blank' && versteckt()) kind.show();
+  });
+  const leer = setTimeout(() => { if (versteckt() && !wc.isLoadingMainFrame()) kind.destroy(); }, KIND_LEER_MS);
+  kind.on('closed', () => clearTimeout(leer));
+}
+
+// A downloaded PDF in the app's own window, with Chromium's PDF viewer (01.12.2026): readable at once, also where the
+// default PDF program is the browser. Own in-memory partition, no preload, sandboxed; links in the PDF follow the
+// main window's rules (the app's pages in a window, everything else in the system browser).
+function pdfFenster(datei) {
+  const fenster = new BrowserWindow({
+    width: 1000,
+    height: 1100,
+    minWidth: 480,
+    minHeight: 400,
+    title: path.basename(datei),
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    backgroundColor: '#525659',
+    autoHideMenuBar: true,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      plugins: true,
+      partition: 'pdf-ansicht',
+      spellcheck: false,
+    },
+  });
+  const link = (url) => {
+    if (appFenster.imFenster(url)) {
+      if (mainWindow && !mainWindow.isDestroyed()) { mainWindow.loadURL(url); mainWindow.show(); }
+    } else if (/^(https?|mailto):/i.test(url)) shell.openExternal(url);
+  };
+  fenster.webContents.setWindowOpenHandler(({ url }) => { link(url); return { action: 'deny' }; });
+  fenster.webContents.on('will-navigate', (event, url) => { event.preventDefault(); link(url); });
+  fenster.on('page-title-updated', (event) => event.preventDefault());
+  fenster.loadURL(pathToFileURL(datei).href);
+  return fenster;
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -105,9 +162,29 @@ function createWindow() {
   const url = isDev ? (process.env.SPACE_DEV_URL || 'http://localhost:3000') : APP_URL;
   mainWindow.loadURL(url);
 
-  // External links → system browser
+  // External links → system browser; the app's own links open hidden (fenster.js KIND_FENSTER, kindFenster below)
   mainWindow.webContents.setWindowOpenHandler(appFenster.oeffnen);
   mainWindow.webContents.on('will-navigate', appFenster.navigieren);
+  mainWindow.webContents.on('did-create-window', kindFenster);
+  // Downloads: straight into «Downloads», then open (herunterladen.js) — no Save dialog, no empty window
+  if (!downloadsBereit) {
+    downloadsBereit = true;
+    // Tests (unpackaged only): their own folder, and nothing opens outside the app
+    const testOrdner = !app.isPackaged && process.env.SPACE_DOWNLOADS_TEST;
+    mainWindow.webContents.session.on('will-download', downloadWache({
+      ordner: () => testOrdner || app.getPath('downloads'),
+      vorhandene: (ordner) => { try { return fs.readdirSync(ordner); } catch { return []; } },
+      oeffnen: (datei) => (testOrdner ? Promise.resolve(console.log(`[download] öffnen ${datei}`) || '') : shell.openPath(datei)),
+      zeigen: (datei) => (testOrdner ? console.log(`[download] zeigen ${datei}`) : shell.showItemInFolder(datei)),
+      pdfZeigen: pdfFenster,
+      fortschritt: (anteil) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setProgressBar(anteil); },
+      fertigFuer: (webContents) => {
+        const fenster = BrowserWindow.fromWebContents(webContents);
+        if (fenster && fenster !== mainWindow && !fenster.isDestroyed() && !fenster.isVisible()) fenster.destroy();
+      },
+      log: (zeile) => console.log(`[download] ${zeile}`),
+    }));
+  }
   // Signed in or out (a full navigation): the island asks the app again.
   mainWindow.webContents.on('did-navigate', () => { if (insel) insel.neuLaden(); });
 
