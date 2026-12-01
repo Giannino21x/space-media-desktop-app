@@ -30,7 +30,7 @@ concurrency:
 jobs:
   testflight:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       TEAM_ID: 699K5VAG3G
       PROJEKT: mobile/ios/App/App.xcodeproj
@@ -78,6 +78,9 @@ jobs:
           NR=$(( 1000 + GITHUB_RUN_NUMBER ))
           echo "BUILD_NR=$NR" >> "$GITHUB_ENV"
           echo "Build-Nummer: $NR"
+          VERSION=$(grep -m1 -o 'MARKETING_VERSION = [^;]*' "$PROJEKT/project.pbxproj" | cut -d' ' -f3)
+          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "Version: $VERSION"
 
       - name: Signatur einrichten
         shell: bash
@@ -153,7 +156,19 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee export.log | grep -E "error:|Upload|EXPORT (SUCCEEDED|FAILED)" || true
           grep -q "EXPORT SUCCEEDED" export.log
-          echo "1.0.6 ($BUILD_NR) ist bei Apple. In TestFlight erscheint der Build nach der Verarbeitung (meist 5–15 Minuten)."
+          echo "$APP_VERSION ($BUILD_NR) ist bei Apple. Der Schritt «Apple-Zustand» wartet auf die Verarbeitung."
+
+      # Wartet, bis Apple den Build verarbeitet hat (höchstens 30 Min., dann gelb), rot bei
+      # INVALID/FAILED; Zustand in der Job-Zusammenfassung. Quelle: main, .github/actions/apple-zustand.
+      - name: Apple-Zustand
+        uses: Giannino21x/space-media-desktop-app/.github/actions/apple-zustand@main
+        with:
+          asc-key-id: ${{ secrets.ASC_KEY_ID }}
+          asc-issuer-id: ${{ secrets.ASC_ISSUER_ID }}
+          asc-key-p8: ${{ secrets.ASC_KEY_P8 }}
+          build: ${{ env.BUILD_NR }}
+          version: ${{ env.APP_VERSION }}
+          warte-minuten: '30'
 
       - name: Protokolle
         if: always()
