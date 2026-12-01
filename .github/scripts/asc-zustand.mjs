@@ -63,6 +63,9 @@ async function leseUploads() {
   let letzterFehler
   for (const pfad of versuche) {
     const { daten, fehler } = await lies(pfad)
+    if (daten && process.env.ZEIGE_UPLOADS) {
+      for (const u of (daten.data ?? []).slice(0, 6)) console.log(`ROH ${JSON.stringify({ id: u.id, attributes: u.attributes })}`)
+    }
     if (daten) return { uploads: daten.data ?? [] }
     letzterFehler = fehler
     if (fehler.status !== 400) break
