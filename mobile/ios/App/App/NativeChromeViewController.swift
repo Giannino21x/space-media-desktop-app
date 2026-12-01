@@ -984,6 +984,9 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
             return
         }
         guard message.name == "nativeChrome", let body = message.body as? [String: Any] else { return }
+        // Kommt erst nach dem Hydrieren, also sicher nach dem ersten Bild: spätestens jetzt weg, damit keine
+        // Leiste und kein Knopf der Seite unter dem Startbild liegt (auch ohne Meldung «startBild»)
+        startBildAusblenden()
         chromeReady = true
         if let hidden = body["hidden"] as? Bool {
             hiddenByWeb = hidden
