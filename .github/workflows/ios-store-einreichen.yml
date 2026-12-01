@@ -1,0 +1,88 @@
+# iOS-App zur App-Review einreichen, mit einem Build, der schon bei Apple liegt
+# (hochgeladen über ios-testflight.yml, Tag testflight-*). Baut nichts.
+#
+# Ablauf (.github/scripts/asc-einreichen.mjs): App-Store-Version anlegen oder die offene
+# wiederverwenden, Build zuordnen, «Neu in dieser Version» aus release_notes.json des
+# gewählten Stands, Freigabe nach der Prüfung (AFTER_APPROVAL), einreichen.
+#
+# Standard ist der Trockenlauf: er liest nur und zeigt Versionen, Einreichungen, Builds
+# und was eingereicht würde. Erst dry_run=false ändert etwas in App Store Connect.
+#
+# Geheimnisse wie bei ios-testflight.yml: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8.
+name: iOS App Store einreichen
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Trockenlauf: nur lesen, nichts einreichen'
+        type: boolean
+        default: true
+      version:
+        description: 'App-Store-Version (CFBundleShortVersionString)'
+        default: '1.0.7'
+      build:
+        description: 'Build-Nummer bei Apple (leer = neuester gültiger dieser Version)'
+        default: '1011'
+      ref:
+        description: 'Stand für release_notes.json und die Versionsprüfung (Tag oder Commit)'
+        default: 'ios-1.0.7'
+
+concurrency:
+  group: ios-store-einreichen
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  einreichen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Stand der App holen
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          path: quelle
+          sparse-checkout: |
+            release_notes.json
+            mobile/ios/App/App.xcodeproj/project.pbxproj
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: API-Schlüssel ablegen
+        shell: bash
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_KEY_P8" ]; then
+            echo "Geheimnisse ASC_KEY_ID / ASC_KEY_P8 fehlen."; exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey.p8"
+          chmod 600 "$RUNNER_TEMP/asc/AuthKey.p8"
+
+      - name: Einreichen
+        shell: bash
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_PATH: ${{ runner.temp }}/asc/AuthKey.p8
+          TROCKEN: ${{ inputs.dry_run && '1' || '0' }}
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ inputs.build }}
+          NOTIZEN_DATEI: quelle/release_notes.json
+          PROJEKT_DATEI: quelle/mobile/ios/App/App.xcodeproj/project.pbxproj
+        run: node .github/scripts/asc-einreichen.mjs
+
+      - name: Schlüssel entfernen
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/asc"
