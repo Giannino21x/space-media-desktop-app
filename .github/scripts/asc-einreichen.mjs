@@ -4,16 +4,14 @@
 //
 // TROCKEN=1 liest nur und zeigt, was eingereicht würde, samt Zustand der App bei Apple.
 // Schlüssel und Token erscheinen nie in der Ausgabe.
-import { createPrivateKey, createSign } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { ascClient } from './asc-api.mjs'
 
 const {
-  ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH,
   BUNDLE_ID = 'ch.spacemedia.app',
   VERSION, BUILD, NOTIZEN_DATEI, PROJEKT_DATEI,
 } = process.env
 const TROCKEN = process.env.TROCKEN !== '0'
-const API = 'https://api.appstoreconnect.apple.com'
 
 // Versionen, die Apple noch bearbeiten lässt (appVersionState bzw. das ältere appStoreState).
 const BEARBEITBAR = new Set([
@@ -26,48 +24,23 @@ const IN_PRUEFUNG = new Set([
 ])
 
 function fehler(text) {
-  console.error(`\nABBRUCH: ${text}`)
+  console.error(`
+ABBRUCH: ${text}`)
   process.exit(1)
 }
+// Prüfungen vor dem Einreichen: im Trockenlauf eine Warnung (der Lauf bleibt grün und der
+// Schritt «Apple-Zustand» zeigt den Rest), im echten Lauf ein Abbruch.
+function stopp(text) {
+  if (!TROCKEN) fehler(text)
+  console.log(`
+Trockenlauf, würde abbrechen: ${text}`)
+  console.log(`::warning title=Einreichen (Trockenlauf)::${text}`)
+  process.exit(0)
+}
 
-if (!ASC_KEY_ID || !ASC_ISSUER_ID || !ASC_KEY_PATH) fehler('ASC_KEY_ID, ASC_ISSUER_ID oder ASC_KEY_PATH fehlt.')
 if (!VERSION) fehler('VERSION fehlt.')
-
-const schluessel = createPrivateKey(readFileSync(ASC_KEY_PATH, 'utf8'))
-function token() {
-  const b64url = (wert) => Buffer.from(wert).toString('base64url')
-  const jetzt = Math.floor(Date.now() / 1000)
-  const kopf = b64url(JSON.stringify({ alg: 'ES256', kid: ASC_KEY_ID, typ: 'JWT' }))
-  const inhalt = b64url(JSON.stringify({ iss: ASC_ISSUER_ID, iat: jetzt, exp: jetzt + 600, aud: 'appstoreconnect-v1' }))
-  const signierer = createSign('SHA256')
-  signierer.update(`${kopf}.${inhalt}`)
-  const signatur = signierer.sign({ key: schluessel, dsaEncoding: 'ieee-p1363' })
-  return `${kopf}.${inhalt}.${b64url(signatur)}`
-}
-
-async function asc(methode, pfad, body) {
-  const antwort = await fetch(`${API}${pfad}`, {
-    method: methode,
-    headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  })
-  if (antwort.status === 204) return null
-  const text = await antwort.text()
-  const daten = text ? JSON.parse(text) : null
-  if (!antwort.ok) {
-    const details = (daten?.errors ?? [])
-      .map((e) => {
-        const zeile = `  - ${e.code ?? ''} ${e.title ?? ''}: ${e.detail ?? ''}${e.source?.pointer ? ` (${e.source.pointer})` : ''}`
-        // Apple nennt hier, was in App Store Connect fehlt (Altersfreigabe, Datenschutz …).
-        const verbunden = Object.entries(e.meta?.associatedErrors ?? {})
-          .flatMap(([wo, liste]) => (liste ?? []).map((a) => `      ${wo}: ${a.code ?? ''} ${a.title ?? ''} ${a.detail ?? ''}`))
-        return [zeile, ...verbunden].join('\n')
-      })
-      .join('\n')
-    throw new Error(`${methode} ${pfad.split('?')[0]} -> ${antwort.status}\n${details}`)
-  }
-  return daten
-}
+let asc
+try { asc = ascClient() } catch (e) { fehler(e.message) }
 
 const zustand = (v) => v.attributes.appVersionState ?? v.attributes.appStoreState
 
@@ -131,20 +104,20 @@ for (const b of alleBuilds) {
 // ---------- Prüfen ----------
 const kandidaten = alleBuilds.filter((b) => b.marketing === VERSION && (!BUILD || b.attributes.version === BUILD))
 const build = kandidaten.find((b) => b.attributes.processingState === 'VALID' && !b.attributes.expired)
-if (!build) fehler(`Kein gültiger Build ${VERSION}${BUILD ? ` (${BUILD})` : ''} bei Apple. Erst über TestFlight hochladen.`)
+if (!build) stopp(`Kein gültiger Build ${VERSION}${BUILD ? ` (${BUILD})` : ''} bei Apple. Erst über TestFlight hochladen.`)
 if (build.attributes.usesNonExemptEncryption !== false) {
-  fehler(`Build ${build.attributes.version}: Export-Compliance nicht beantwortet (usesNonExemptEncryption=${build.attributes.usesNonExemptEncryption}). In App Store Connect beim Build beantworten.`)
+  stopp(`Build ${build.attributes.version}: Export-Compliance nicht beantwortet (usesNonExemptEncryption=${build.attributes.usesNonExemptEncryption}). In App Store Connect beim Build beantworten.`)
 }
 console.log(`\nBuild für die Einreichung: ${VERSION} (${build.attributes.version}), id ${build.id}`)
 
 const blockiert = versionen.find((v) => IN_PRUEFUNG.has(zustand(v)) || IN_PRUEFUNG.has(v.attributes.appStoreState))
-if (blockiert) fehler(`Version ${blockiert.attributes.versionString} ist schon in Prüfung (${zustand(blockiert)}). Nichts eingereicht.`)
+if (blockiert) stopp(`Version ${blockiert.attributes.versionString} ist schon in Prüfung (${zustand(blockiert)}). Nichts eingereicht.`)
 
 let version = versionen.find((v) => v.attributes.versionString === VERSION)
 let plan
 if (version) {
   if (!BEARBEITBAR.has(zustand(version)) && !BEARBEITBAR.has(version.attributes.appStoreState)) {
-    fehler(`Version ${VERSION} steht auf ${zustand(version)} und lässt sich nicht mehr bearbeiten.`)
+    stopp(`Version ${VERSION} steht auf ${zustand(version)} und lässt sich nicht mehr bearbeiten.`)
   }
   plan = `Version ${VERSION} wiederverwenden (${zustand(version)})`
 } else {
@@ -158,7 +131,7 @@ if (version) {
 }
 
 const fremdeEinreichung = offeneEinreichungen.find((e) => e.versionen.some((v) => v !== VERSION && v !== version?.attributes.versionString))
-if (fremdeEinreichung) fehler(`Offene Einreichung ${fremdeEinreichung.id} (${fremdeEinreichung.attributes.state}) enthält andere Versionen: ${fremdeEinreichung.versionen.join(', ')}.`)
+if (fremdeEinreichung) stopp(`Offene Einreichung ${fremdeEinreichung.id} (${fremdeEinreichung.attributes.state}) enthält andere Versionen: ${fremdeEinreichung.versionen.join(', ')}.`)
 const wiederEinreichung = offeneEinreichungen.find((e) => ['READY_FOR_REVIEW', 'UNRESOLVED_ISSUES'].includes(e.attributes.state))
 
 console.log('\nPlan:')

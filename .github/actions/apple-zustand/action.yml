@@ -1,0 +1,52 @@
+# «Apple-Zustand»: was Apple über die iOS-App weiss (Builds, Upload-Meldungen, Versionen,
+# Einreichungen), ins Log und in die Job-Zusammenfassung. Ändert nichts bei Apple.
+#
+# Mit `build` wartet der Schritt zuerst, bis Apple diesen Build verarbeitet hat (höchstens
+# `warte-minuten`): VALID grün, INVALID/FAILED rot, Zeit abgelaufen gelb (Warnung).
+#
+# Im selben Repo:     uses: ./.github/actions/apple-zustand
+# Von anderen Zweigen: uses: Giannino21x/space-media-desktop-app/.github/actions/apple-zustand@main
+# Braucht nur Node (auf den GitHub-Runnern vorhanden). Skript: .github/scripts/asc-zustand.mjs
+name: Apple-Zustand
+description: Zustand der iOS-App bei Apple zeigen und auf die Verarbeitung eines Builds warten
+inputs:
+  asc-key-id:
+    description: Secret ASC_KEY_ID
+    required: true
+  asc-issuer-id:
+    description: Secret ASC_ISSUER_ID
+    required: true
+  asc-key-p8:
+    description: Secret ASC_KEY_P8 (Inhalt der .p8)
+    required: true
+  build:
+    description: Build-Nummer (CFBundleVersion), auf deren Verarbeitung gewartet wird; leer = nicht warten
+    required: false
+    default: ''
+  version:
+    description: Version (CFBundleShortVersionString) zum Build; leer = jede
+    required: false
+    default: ''
+  warte-minuten:
+    description: Höchstens so lange warten, danach gelb
+    required: false
+    default: '30'
+  bundle-id:
+    description: Bundle-ID der App
+    required: false
+    default: ch.spacemedia.app
+runs:
+  using: composite
+  steps:
+    - name: Apple-Zustand
+      shell: bash
+      env:
+        ASC_KEY_ID: ${{ inputs.asc-key-id }}
+        ASC_ISSUER_ID: ${{ inputs.asc-issuer-id }}
+        ASC_KEY_P8: ${{ inputs.asc-key-p8 }}
+        WARTE_BUILD: ${{ inputs.build }}
+        WARTE_VERSION: ${{ inputs.version }}
+        WARTE_MINUTEN: ${{ inputs.warte-minuten }}
+        BUNDLE_ID: ${{ inputs.bundle-id }}
+        SKRIPT: ${{ github.action_path }}/../../scripts/asc-zustand.mjs
+      run: node "$SKRIPT"

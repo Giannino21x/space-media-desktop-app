@@ -7,8 +7,14 @@
 #
 # Standard ist der Trockenlauf: er liest nur und zeigt Versionen, Einreichungen, Builds
 # und was eingereicht würde. Erst dry_run=false ändert etwas in App Store Connect.
+# Im Trockenlauf ist ein «würde abbrechen» (etwa: Version schon in Prüfung) nur eine Warnung.
 #
-# Geheimnisse wie bei ios-testflight.yml: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8.
+# Danach der Schritt «Apple-Zustand» (.github/actions/apple-zustand): wartet, bis der gewählte
+# Build verarbeitet ist (höchstens 30 Min.), und schreibt Builds samt Apples Upload-Meldungen,
+# Versionen und Einreichungen in die Job-Zusammenfassung. Rot bei INVALID/FAILED.
+#
+# Geheimnisse wie bei ios-testflight.yml: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (nur als
+# Umgebungsvariable, nie auf Platte oder ins Log).
 name: iOS App Store einreichen
 
 on:
@@ -38,7 +44,7 @@ permissions:
 jobs:
   einreichen:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -56,25 +62,12 @@ jobs:
         with:
           node-version: 22
 
-      - name: API-Schlüssel ablegen
-        shell: bash
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-        run: |
-          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_KEY_P8" ]; then
-            echo "Geheimnisse ASC_KEY_ID / ASC_KEY_P8 fehlen."; exit 1
-          fi
-          mkdir -p "$RUNNER_TEMP/asc"
-          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey.p8"
-          chmod 600 "$RUNNER_TEMP/asc/AuthKey.p8"
-
       - name: Einreichen
         shell: bash
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_PATH: ${{ runner.temp }}/asc/AuthKey.p8
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           TROCKEN: ${{ inputs.dry_run && '1' || '0' }}
           VERSION: ${{ inputs.version }}
           BUILD: ${{ inputs.build }}
@@ -82,7 +75,14 @@ jobs:
           PROJEKT_DATEI: quelle/mobile/ios/App/App.xcodeproj/project.pbxproj
         run: node .github/scripts/asc-einreichen.mjs
 
-      - name: Schlüssel entfernen
+      # Läuft auch, wenn das Einreichen abbricht: dann sieht man, woran es liegt.
+      - name: Apple-Zustand
         if: always()
-        shell: bash
-        run: rm -rf "$RUNNER_TEMP/asc"
+        uses: ./.github/actions/apple-zustand
+        with:
+          asc-key-id: ${{ secrets.ASC_KEY_ID }}
+          asc-issuer-id: ${{ secrets.ASC_ISSUER_ID }}
+          asc-key-p8: ${{ secrets.ASC_KEY_P8 }}
+          build: ${{ inputs.build }}
+          version: ${{ inputs.version }}
+          warte-minuten: '30'
