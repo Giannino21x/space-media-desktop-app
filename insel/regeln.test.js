@@ -79,7 +79,8 @@ test('island state from the app answers', () => {
   const leer = inselLage();
   assert.equal(leer.angemeldet, false);
   assert.deepEqual(leer.laufend, []);
-  assert.equal(inselLage({ profil: { access: { plan: 'spacebot' } } }).steno, true);
+  // Seit 01.12.2026 ist das Paket Steno im Team: die Insel zeigt keinen Steno-Modus mehr
+  assert.equal(inselLage({ profil: { access: { plan: 'spacebot' } } }).steno, false);
 });
 
 test('multipart body carries the file', () => {
