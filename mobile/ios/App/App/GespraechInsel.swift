@@ -117,16 +117,19 @@ final class GespraechInsel: NSObject, WKScriptMessageHandler {
         let bot = (body["bot"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(40)) } ?? "Bot"
         let figur = (body["figur"] as? String).flatMap { Self.istFigur($0) ? $0 : nil } ?? "space"
         let beginn = (body["startMs"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) } ?? Date()
-        stumm = body["stumm"] as? Bool ?? false
-        let content = ActivityContent(state: GespraechAttributes.ContentState(start: beginn, stumm: stumm), staleDate: nil)
+        let neuStumm = body["stumm"] as? Bool ?? false
+        let content = ActivityContent(state: GespraechAttributes.ContentState(start: beginn, stumm: neuStumm), staleDate: nil)
 
         if let laufend = aktivitaet as? Activity<GespraechAttributes>, laufend.activityState == .active,
            laufend.attributes.bot == bot, laufend.attributes.figur == figur {
+            stumm = neuStumm
             await laufend.update(content)
             return
         }
-        // Anderer Bot (Name kam später, Wechsel): neue Insel statt einer falschen
+        // Anderer Bot (Name kam später, Wechsel): neue Insel statt einer falschen. Stumm erst nach ende() setzen,
+        // das ihn zurücksetzt: sonst glaubt die Brücke «laut», während die neue Insel «stumm» zeigt.
         await ende()
+        stumm = neuStumm
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         do {
             aktivitaet = try Activity.request(
