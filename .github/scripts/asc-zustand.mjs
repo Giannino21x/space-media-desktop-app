@@ -63,9 +63,6 @@ async function leseUploads() {
   let letzterFehler
   for (const pfad of versuche) {
     const { daten, fehler } = await lies(pfad)
-    if (daten && !globalThis.rohGezeigt) { globalThis.rohGezeigt = true
-      for (const u of (daten.data ?? []).slice(0, 6)) console.log(`ROH ${JSON.stringify({ id: u.id, attributes: u.attributes })}`)
-    }
     if (daten) return { uploads: daten.data ?? [] }
     letzterFehler = fehler
     if (fehler.status !== 400) break
@@ -148,7 +145,7 @@ const beta = new Map((builds.included ?? []).filter((i) => i.type === 'buildBeta
 
 console.log('\nBuilds bei Apple (neueste 10):')
 md('### Builds (neueste 10)')
-md('| Version | Build | processingState | hochgeladen (UTC) | TestFlight intern / extern | abgelaufen | Meldungen von Apple |')
+md('| Version | Build | processingState | hochgeladen (UTC) | TestFlight intern / extern | abgelaufen | Upload-Datensatz: Meldungen |')
 md('|---|---|---|---|---|---|---|')
 for (const b of builds.data) {
   const version = vorab.get(b.relationships?.preReleaseVersion?.data?.id)
@@ -159,10 +156,11 @@ for (const b of builds.data) {
     ...u.warnungen.map((t) => `Warnung: ${t}`),
     ...u.hinweise.map((t) => `Hinweis: ${t}`),
   ] : []
-  const meldung = uploads === null ? 'nicht lesbar' : u ? (texte.join('; ') || 'keine') : 'kein Upload-Datensatz'
+  const meldung = uploads === null ? 'nicht lesbar'
+    : u ? `${u.zustand ?? '—'}: ${texte.join('; ') || 'keine Meldung'}` : 'kein Upload-Datensatz'
   console.log(`  ${String(version).padEnd(8)} (${b.attributes.version})  ${String(b.attributes.processingState).padEnd(10)} ` +
     `hochgeladen ${tag(b.attributes.uploadedDate)}  TestFlight ${d.internalBuildState ?? '—'} / ${d.externalBuildState ?? '—'}  ` +
-    `abgelaufen=${b.attributes.expired}`)
+    `abgelaufen=${b.attributes.expired}  Upload ${uploads === null ? 'nicht lesbar' : u?.zustand ?? '—'}`)
   for (const t of texte) console.log(`      ${t}`)
   md(`| ${zelle(version)} | ${zelle(b.attributes.version)} | ${zelle(b.attributes.processingState)} | ${tag(b.attributes.uploadedDate)} | ` +
     `${zelle(d.internalBuildState)} / ${zelle(d.externalBuildState)} | ${b.attributes.expired ? 'ja' : 'nein'} | ${zelle(meldung)} |`)
@@ -175,10 +173,14 @@ if (uploads === null) {
   md(`Upload-Meldungen (buildUploads) nicht lesbar: ${zelle(uploadFehler?.message.split('\n')[0])}`)
   md()
 } else {
-  const ohneBuild = uploadListe.filter((u) => !builds.data.some((b) => b.attributes.version === u.build)).slice(0, 10)
+  // Nur Uploads, die Apple abgelehnt hat oder die Fehler tragen und zu keinem der Builds oben gehören.
+  const ohneBuild = uploadListe
+    .filter((u) => u.zustand === 'FAILED' || u.fehler.length > 0)
+    .filter((u) => !builds.data.some((b) => b.attributes.version === u.build))
+    .slice(0, 10)
   if (ohneBuild.length) {
     console.log('\nUploads ohne Build in der Liste oben:')
-    md('### Uploads ohne Build in der Liste oben')
+    md('### Abgelehnte Uploads ohne Build')
     md('| Version | Build | Upload-Zustand | Datum (UTC) | Meldungen |')
     md('|---|---|---|---|---|')
     for (const u of ohneBuild) {
@@ -232,7 +234,8 @@ md()
 // ---------- Was die API nicht zeigt ----------
 const luecken = [
   'Ablehnungsgründe und Nachrichten des Review-Teams (Resolution Center): kein Endpunkt; bei REJECTED/UNRESOLVED_ISSUES in App Store Connect nachlesen.',
-  'Mails von Apple zu einem Upload (z. B. ITMS-90725, SDK-Warnungen): nur, soweit Apple sie in buildUploads als Warnung ablegt; sonst nur im Postfach.',
+  'Mails von Apple zu einem Upload (z. B. ITMS-90725, SDK-Warnungen): buildUploads hätte Felder für Fehler/Warnungen, '
+    + 'aber Uploads über xcodebuild (ab 1.0.6 (1004)) bleiben dort AWAITING_UPLOAD ohne Meldung; ITMS-90725 zu 1.0.8 (1012) fehlt. Nur im Postfach.',
   'Export-Compliance-Fragen, Altersfreigabe, Datenschutz: erst als Fehler beim Einreichen (associatedErrors), nicht als Zustand.',
 ]
 console.log('\nNicht über die API sichtbar:')
