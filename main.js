@@ -49,8 +49,13 @@ let downloadsBereit = false;
 // page); a link that only carries a download never shows (herunterladen.js closes it when the file is there), nor one
 // that stays empty. Its links and navigations follow the same rules as the main window.
 const KIND_LEER_MS = 60_000;
+const KIND_LAENGSTENS_MS = 10 * 60_000;
+// Hidden windows (by webContents id) and the number of downloads each one is carrying right now
+const kindDownloads = new Map();
 function kindFenster(kind) {
   const wc = kind.webContents;
+  const id = wc.id;
+  kindDownloads.set(id, 0);
   const versteckt = () => !kind.isDestroyed() && !kind.isVisible();
   wc.setWindowOpenHandler(appFenster.oeffnen);
   wc.on('did-create-window', kindFenster);
@@ -61,13 +66,23 @@ function kindFenster(kind) {
   wc.on('did-navigate', (_event, url) => {
     if (url && url !== 'about:blank' && versteckt()) kind.show();
   });
-  const leer = setTimeout(() => { if (versteckt() && !wc.isLoadingMainFrame()) kind.destroy(); }, KIND_LEER_MS);
-  kind.on('closed', () => clearTimeout(leer));
+  // Nothing came: closed after a minute, unless it is still loading or carrying a download (then checked again, at
+  // most ten minutes)
+  const start = Date.now();
+  let leer = null;
+  const pruefen = () => {
+    if (!versteckt()) return;
+    const beschaeftigt = (kindDownloads.get(id) || 0) > 0 || wc.isLoadingMainFrame();
+    if (beschaeftigt && Date.now() - start < KIND_LAENGSTENS_MS) { leer = setTimeout(pruefen, KIND_LEER_MS); return; }
+    kind.destroy();
+  };
+  leer = setTimeout(pruefen, KIND_LEER_MS);
+  kind.on('closed', () => { clearTimeout(leer); kindDownloads.delete(id); });
 }
 
 // A downloaded PDF in the app's own window, with Chromium's PDF viewer (01.12.2026): readable at once, also where the
-// default PDF program is the browser. Own in-memory partition, no preload, sandboxed; links in the PDF follow the
-// main window's rules (the app's pages in a window, everything else in the system browser).
+// default PDF program is the browser. Own in-memory partition, no preload, sandboxed; links in the PDF go to the
+// system browser.
 function pdfFenster(datei) {
   const fenster = new BrowserWindow({
     width: 1000,
@@ -87,11 +102,9 @@ function pdfFenster(datei) {
       spellcheck: false,
     },
   });
-  const link = (url) => {
-    if (appFenster.imFenster(url)) {
-      if (mainWindow && !mainWindow.isDestroyed()) { mainWindow.loadURL(url); mainWindow.show(); }
-    } else if (/^(https?|mailto):/i.test(url)) shell.openExternal(url);
-  };
+  // A link in the PDF never replaces the open page in the app (an unsent draft would be lost): web links and mail in
+  // the system browser, nothing else
+  const link = (url) => { if (/^(https?|mailto):/i.test(url)) shell.openExternal(url); };
   fenster.webContents.setWindowOpenHandler(({ url }) => { link(url); return { action: 'deny' }; });
   fenster.webContents.on('will-navigate', (event, url) => { event.preventDefault(); link(url); });
   fenster.on('page-title-updated', (event) => event.preventDefault());
@@ -177,8 +190,16 @@ function createWindow() {
       oeffnen: (datei) => (testOrdner ? Promise.resolve(console.log(`[download] öffnen ${datei}`) || '') : shell.openPath(datei)),
       zeigen: (datei) => (testOrdner ? console.log(`[download] zeigen ${datei}`) : shell.showItemInFolder(datei)),
       pdfZeigen: pdfFenster,
+      // Open by itself only what came from the app's own address (a redirect to storage still starts there)
+      vonApp: (url) => appFenster.imFenster(url),
+      startFuer: (webContents) => {
+        if (kindDownloads.has(webContents.id)) kindDownloads.set(webContents.id, kindDownloads.get(webContents.id) + 1);
+      },
       fortschritt: (anteil) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setProgressBar(anteil); },
       fertigFuer: (webContents) => {
+        if (kindDownloads.has(webContents.id)) kindDownloads.set(webContents.id, Math.max(0, kindDownloads.get(webContents.id) - 1));
+        // Only windows kindFenster opened, never the main window or another one
+        if (webContents.isDestroyed() || !kindDownloads.has(webContents.id)) return;
         const fenster = BrowserWindow.fromWebContents(webContents);
         if (fenster && fenster !== mainWindow && !fenster.isDestroyed() && !fenster.isVisible()) fenster.destroy();
       },
