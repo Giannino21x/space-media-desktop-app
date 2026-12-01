@@ -15,6 +15,7 @@ import WidgetKit
 struct SpaceLiveActivityBundle: WidgetBundle {
     var body: some Widget {
         AufnahmeLiveActivity()
+        GespraechLiveActivity()
     }
 }
 

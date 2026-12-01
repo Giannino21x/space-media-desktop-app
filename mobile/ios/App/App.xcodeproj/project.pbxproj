@@ -27,6 +27,11 @@
 		504EC30F1FED79650016851F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30E1FED79650016851F /* Assets.xcassets */; };
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
+		A71CE0000000000000000041 /* GespraechAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71CE0000000000000000040 /* GespraechAttributes.swift */; };
+		A71CE0000000000000000042 /* GespraechAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71CE0000000000000000040 /* GespraechAttributes.swift */; };
+		A71CE0000000000000000044 /* GespraechInsel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71CE0000000000000000043 /* GespraechInsel.swift */; };
+		A71CE0000000000000000046 /* GespraechLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71CE0000000000000000045 /* GespraechLiveActivity.swift */; };
+		A71CE0000000000000000048 /* Figuren in Resources */ = {isa = PBXBuildFile; fileRef = A71CE0000000000000000047 /* Figuren */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -77,6 +82,10 @@
 		504EC3131FED79650016851F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
+		A71CE0000000000000000040 /* GespraechAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GespraechAttributes.swift; sourceTree = "<group>"; };
+		A71CE0000000000000000043 /* GespraechInsel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GespraechInsel.swift; sourceTree = "<group>"; };
+		A71CE0000000000000000045 /* GespraechLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GespraechLiveActivity.swift; sourceTree = "<group>"; };
+		A71CE0000000000000000047 /* Figuren */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Figuren; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -131,6 +140,7 @@
 				A71CE0000000000000000028 /* NativeKopfleiste.swift */,
 				A71CE0000000000000000030 /* NativePush.swift */,
 				A71CE0000000000000000033 /* NativeDatei.swift */,
+				A71CE0000000000000000043 /* GespraechInsel.swift */,
 				A71CE0000000000000000031 /* App.entitlements */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
@@ -146,6 +156,7 @@
 			isa = PBXGroup;
 			children = (
 				A71CE0000000000000000006 /* AufnahmeAttributes.swift */,
+				A71CE0000000000000000040 /* GespraechAttributes.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -154,6 +165,8 @@
 			isa = PBXGroup;
 			children = (
 				A71CE0000000000000000008 /* SpaceLiveActivity.swift */,
+				A71CE0000000000000000045 /* GespraechLiveActivity.swift */,
+				A71CE0000000000000000047 /* Figuren */,
 				A71CE0000000000000000009 /* Info.plist */,
 			);
 			path = SpaceLiveActivity;
@@ -261,6 +274,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A71CE0000000000000000048 /* Figuren in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -281,6 +295,8 @@
 				A71CE0000000000000000029 /* NativePush.swift in Sources */,
 				A71CE0000000000000000032 /* NativeDatei.swift in Sources */,
 				A71CE0000000000000000001 /* AufnahmeAttributes.swift in Sources */,
+				A71CE0000000000000000041 /* GespraechAttributes.swift in Sources */,
+				A71CE0000000000000000044 /* GespraechInsel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -290,6 +306,8 @@
 			files = (
 				A71CE0000000000000000004 /* SpaceLiveActivity.swift in Sources */,
 				A71CE0000000000000000002 /* AufnahmeAttributes.swift in Sources */,
+				A71CE0000000000000000042 /* GespraechAttributes.swift in Sources */,
+				A71CE0000000000000000046 /* GespraechLiveActivity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -448,7 +466,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.8;
+				MARKETING_VERSION = 1.0.9;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = ch.spacemedia.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -474,7 +492,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.8;
+				MARKETING_VERSION = 1.0.9;
 				PRODUCT_BUNDLE_IDENTIFIER = ch.spacemedia.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
@@ -498,7 +516,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.8;
+				MARKETING_VERSION = 1.0.9;
 				PRODUCT_BUNDLE_IDENTIFIER = ch.spacemedia.app.LiveActivity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -523,7 +541,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.8;
+				MARKETING_VERSION = 1.0.9;
 				PRODUCT_BUNDLE_IDENTIFIER = ch.spacemedia.app.LiveActivity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "SPACE Media Live Activity App Store";
