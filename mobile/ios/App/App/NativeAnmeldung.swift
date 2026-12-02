@@ -31,6 +31,8 @@ final class NativeAnmeldung: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPre
 
     /// Die laufende Sitzung muss gehalten werden, sonst endet sie sofort
     private var sitzung: ASWebAuthenticationSession?
+    /// Ihr Aufruf: wird abgelöst, bevor die Sitzung abbricht (cancel() meldet sich nicht verlässlich zurück)
+    private var aufruf: CAPPluginCall?
 
     @objc func start(_ call: CAPPluginCall) {
         guard let roh = call.getString("url"),
@@ -50,16 +52,17 @@ final class NativeAnmeldung: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPre
                 return
             }
             // A start while one runs (the page reloaded during sign-in, its promise is gone): the new one wins
+            self.aufruf?.reject("Abgelöst", "ERSETZT")
+            self.aufruf = nil
             self.sitzung?.cancel()
             final class Box { weak var sitzung: ASWebAuthenticationSession? }
             let diese = Box()
             let fertig: ASWebAuthenticationSession.CompletionHandler = { [weak self] rueckkehr, fehler in
                 DispatchQueue.main.async {
-                    guard let self, let eigene = diese.sitzung, self.sitzung === eigene else {
-                        call.reject("Abgelöst", "ERSETZT")
-                        return
-                    }
+                    // Abgelöst: der Aufruf ist schon mit ERSETZT beendet
+                    guard let self, let eigene = diese.sitzung, self.sitzung === eigene else { return }
                     self.sitzung = nil
+                    self.aufruf = nil
                     if let rueckkehr, rueckkehr.scheme?.lowercased() == Self.schema {
                         call.resolve(["url": rueckkehr.absoluteString])
                     } else if let fehler = fehler as? ASWebAuthenticationSessionError, fehler.code == .canceledLogin {
@@ -79,8 +82,10 @@ final class NativeAnmeldung: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPre
             neu.prefersEphemeralWebBrowserSession = true
             diese.sitzung = neu
             self.sitzung = neu
+            self.aufruf = call
             if !neu.start() {
                 self.sitzung = nil
+                self.aufruf = nil
                 call.reject("Anmeldung liess sich nicht öffnen", "FEHLER")
             }
         }
