@@ -15,7 +15,8 @@ import Capacitor
 ///   Web -> Nativ: Capacitor.Plugins.NativeAnmeldung.start({ url, schema: 'spacemedia' })
 ///                 url: nur https://; schema: nur «spacemedia» (fest, sonst UNGUELTIG)
 ///   Antwort:      { url: 'spacemedia://…' } oder Fehler mit code
-///                 ABGEBROCHEN (Person hat geschlossen) · LAEUFT · UNGUELTIG · FEHLER
+///                 ABGEBROCHEN (Person hat geschlossen) · ERSETZT (neuer Start, z. B. nach
+///                 Neuladen der Seite, löst die alte Sitzung ab) · UNGUELTIG · FEHLER
 ///   Gegenstück:   src/lib/apps/native-anmeldung.ts im Web-Repo (prüft state und Schema).
 @objc(NativeAnmeldung)
 final class NativeAnmeldung: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresentationContextProviding {
@@ -44,13 +45,21 @@ final class NativeAnmeldung: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPre
             return
         }
         DispatchQueue.main.async {
-            guard self.sitzung == nil else {
-                call.reject("Eine Anmeldung läuft schon", "LAEUFT")
+            guard self.fenster() != nil else {
+                call.reject("Kein Fenster für die Anmeldung", "FEHLER")
                 return
             }
+            // A start while one runs (the page reloaded during sign-in, its promise is gone): the new one wins
+            self.sitzung?.cancel()
+            final class Box { weak var sitzung: ASWebAuthenticationSession? }
+            let diese = Box()
             let fertig: ASWebAuthenticationSession.CompletionHandler = { [weak self] rueckkehr, fehler in
                 DispatchQueue.main.async {
-                    self?.sitzung = nil
+                    guard let self, let eigene = diese.sitzung, self.sitzung === eigene else {
+                        call.reject("Abgelöst", "ERSETZT")
+                        return
+                    }
+                    self.sitzung = nil
                     if let rueckkehr, rueckkehr.scheme?.lowercased() == Self.schema {
                         call.resolve(["url": rueckkehr.absoluteString])
                     } else if let fehler = fehler as? ASWebAuthenticationSessionError, fehler.code == .canceledLogin {
@@ -68,6 +77,7 @@ final class NativeAnmeldung: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPre
             }
             neu.presentationContextProvider = self
             neu.prefersEphemeralWebBrowserSession = true
+            diese.sitzung = neu
             self.sitzung = neu
             if !neu.start() {
                 self.sitzung = nil
@@ -80,8 +90,13 @@ final class NativeAnmeldung: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPre
 
     /// Das Fenster der App (iOS ruft das auf dem Hauptthread)
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        fenster() ?? ASPresentationAnchor()
+    }
+
+    /// Fenster der App; start() prüft vorher, dass es eines gibt
+    private func fenster() -> UIWindow? {
         if let fenster = bridge?.viewController?.view.window { return fenster }
         let szene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        return szene?.windows.first { $0.isKeyWindow } ?? szene?.windows.first ?? ASPresentationAnchor()
+        return szene?.windows.first { $0.isKeyWindow } ?? szene?.windows.first
     }
 }
