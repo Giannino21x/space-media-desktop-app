@@ -70,6 +70,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             }
             return true
         }
+        // Tipp auf die Insel eines Gesprächs: die App kommt nach vorn, das Gespräch steht noch da
+        if url.scheme == "spacemedia", url.host == "gespraech" {
+            return true
+        }
         // «Protokoll bereit» in der Insel: spacemedia://oeffne?pfad=/sitzungen/<id>
         // Nach der Anmeldung bei Microsoft/Google im Browser: spacemedia://konto/verbindungen
         if url.scheme == "spacemedia", url.host == "oeffne" || url.host == "konto" {

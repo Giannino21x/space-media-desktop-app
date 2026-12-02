@@ -77,6 +77,8 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
 
     /// Laufende Aufnahmen in Dynamic Island + Sperrbildschirm (LiveActivityBridge.swift)
     private let liveActivity = LiveActivityBridge()
+    /// Gespräch mit einem Bot in Dynamic Island + Sperrbildschirm (GespraechInsel.swift, ab 1.0.9)
+    private let gespraech = GespraechInsel()
     /// Aufnahme bei gesperrtem iPhone (NativeAufnahme.swift, ab 1.0.6)
     private let aufnahme = NativeAufnahme()
     /// Aktionsleiste der Seite in Liquid Glass (NativeAktionsleiste.swift, ab 1.0.6)
@@ -232,6 +234,7 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         // Eigener Kanal: «nativeChrome» würde die native Leiste einschalten, auch auf der Login-Seite
         webView.configuration.userContentController.add(self, name: "startBild")
         liveActivity.attach(to: webView)
+        gespraech.attach(to: webView)
         aufnahme.attach(to: webView, insel: liveActivity)
         NativePush.shared.attach(to: webView)
         datei.attach(to: webView, anzeiger: self)
