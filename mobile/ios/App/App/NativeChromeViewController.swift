@@ -92,6 +92,8 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
     /// PDFs und andere Dateien in QuickLook statt im App-Fenster (NativeDatei.swift, ab 1.0.6 Build 25)
     private let datei = NativeDatei()
     private let dateiNavigation = NativeDateiNavigation()
+    /// Anmelde-Fenster für App-Verbindungen (NativeAnmeldung.swift, Item 370)
+    private let anmeldung = NativeAnmeldung()
     private var kopfInhalt: NativeKopfleiste.Inhalt?
     private var kopfSichtbar = false
     /// Startbild über dem WebView, bis die Seite ihr erstes Bild gezeichnet hat
@@ -193,11 +195,13 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
 
     // MARK: - Lifecycle
 
-    /// Vor dem ersten Laden: Datei-Links fängt dieses Plugin ab (NativeDatei.swift)
+    /// Vor dem ersten Laden: Datei-Links fängt dieses Plugin ab (NativeDatei.swift);
+    /// Anmeldungen für App-Verbindungen laufen im eigenen Fenster (NativeAnmeldung.swift)
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         dateiNavigation.datei = datei
         bridge?.registerPluginInstance(dateiNavigation)
+        bridge?.registerPluginInstance(anmeldung)
     }
 
     override func viewDidLoad() {
