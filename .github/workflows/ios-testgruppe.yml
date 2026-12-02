@@ -1,0 +1,50 @@
+# Einen TestFlight-Build derselben internen Testgruppe zuweisen wie einen Vorbild-Build
+# (.github/scripts/asc-testgruppe.mjs). Nur eine bestehende interne Gruppe, keine neuen
+# Tester, keine externe Gruppe, nichts zur Review. Baut nichts, ubuntu-latest.
+#
+# Standard ist der Trockenlauf: nur lesen. Erst dry_run=false weist zu.
+# Geheimnisse wie bei ios-testflight.yml (nur als Umgebungsvariable, nie auf Platte oder ins Log).
+name: iOS TestFlight-Gruppe
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Trockenlauf: nur lesen, nichts zuweisen'
+        type: boolean
+        default: true
+      vorbild:
+        description: 'Build-Nummer, deren Gruppe übernommen wird'
+        default: '1012'
+      build:
+        description: 'Build-Nummer, die zugewiesen wird'
+        default: '1013'
+
+concurrency:
+  group: ios-testgruppe
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  zuweisen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Gruppe zuweisen
+        shell: bash
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          TROCKEN: ${{ inputs.dry_run && '1' || '0' }}
+          VORBILD: ${{ inputs.vorbild }}
+          BUILD: ${{ inputs.build }}
+        run: node .github/scripts/asc-testgruppe.mjs
