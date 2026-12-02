@@ -42,7 +42,7 @@ async function build(nr) {
   return { id: b.id, nr, version: pre?.attributes?.version ?? '?', processing: b.attributes.processingState, expired: b.attributes.expired, detail }
 }
 async function gruppen(buildId) {
-  const r = await asc('GET', `/v1/betaGroups?filter[app]=${app.id}&filter[builds]=${buildId}&fields[betaGroups]=name,isInternalGroup,hasAccessToAllBuilds&limit=50`)
+  const r = await asc('GET', `/v1/betaGroups?filter[builds]=${buildId}&fields[betaGroups]=name,isInternalGroup,hasAccessToAllBuilds&limit=50`)
   return r.data.map((g) => ({ id: g.id, name: g.attributes.name, intern: g.attributes.isInternalGroup, alle: g.attributes.hasAccessToAllBuilds }))
 }
 const zustand = (b) => `intern ${b.detail?.attributes?.internalBuildState ?? '—'}, extern ${b.detail?.attributes?.externalBuildState ?? '—'}`
