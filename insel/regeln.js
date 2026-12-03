@@ -204,8 +204,9 @@ function inselLage({ laufend, freigaben, team, profil, sprache, jetzt, jetztMs =
   const fertig = Array.isArray(laufend && laufend.fertig) ? laufend.fertig : [];
   const karten = Array.isArray(freigaben && freigaben.approvals) ? freigaben.approvals : [];
   const bots = Array.isArray(team && team.bots) ? team.bots.filter((b) => b && !b.archivedAt) : [];
-  const access = (profil && profil.access) || {};
-  const steno = access.plan === 'spacebot' || (profil && profil.produkt === 'steno');
+  // «Steno allein» ist in der Web-App seit 01.12.2026 weg (space-media-app docs/plans/2026-12-01-steno-huelle-weg.md):
+  // das Paket Steno arbeitet im Team, die Insel zeigt den SPACE Bot wie überall. Das Feld bleibt für ältere Aufrufer.
+  const steno = false;
   // which service turns dictation into text (GET /api/voice/status → dienst, the person's KI-Option on the server)
   const d = sprache && sprache.dienst;
   const diktatDienst = d && typeof d.name === 'string'

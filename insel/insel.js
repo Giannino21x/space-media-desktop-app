@@ -474,8 +474,8 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
       if (!stamm) {
         lage = inselLage();
       } else {
-        const steno = stamm.profil && stamm.profil.access && stamm.profil.access.plan === 'spacebot';
-        const laufend = steno ? { ok: false } : await api('/api/runs/laufend');
+        // Seit 01.12.2026 auch für das Paket Steno: es arbeitet im Team (vorher ohne laufende Aufträge)
+        const laufend = await api('/api/runs/laufend');
         if (laufend.status === 401) stamm = null; // signed out meanwhile
         const zahl = laufend.ok && laufend.daten ? Number(laufend.daten.freigaben || 0) : 0;
         // the cards only when the island shows approvals (S7); the count for the tray comes with /api/runs/laufend
