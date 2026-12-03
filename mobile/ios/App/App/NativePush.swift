@@ -26,7 +26,8 @@ final class NativePush: NSObject, WKScriptMessageHandler, UNUserNotificationCent
         self.webView = webView
         let flag = WKUserScript(
             source: "document.documentElement.dataset.nativePush = '1'",
-            injectionTime: .atDocumentEnd,
+            // Vor jedem Skript der Seite: Next lädt async, ohne Flag gäbe es weder Token noch `__nativeOeffne`
+            injectionTime: .atDocumentStart,
             forMainFrameOnly: true)
         webView.configuration.userContentController.addUserScript(flag)
         webView.configuration.userContentController.add(self, name: "push")
@@ -73,6 +74,11 @@ final class NativePush: NSObject, WKScriptMessageHandler, UNUserNotificationCent
             if let url = URL(string: ziel) { UIApplication.shared.open(url) }
         case "token":
             meldeToken()
+            // Die Web-App fragt einmal je geladener Seite, nachdem sie `__nativeOeffne` eingerichtet hat
+            // (src/lib/mobile/native-push.ts): jetzt kann ein wartender Pfad (Tipp beim Kaltstart) hinein
+            if AppDelegate.wartenderPfad != nil {
+                NotificationCenter.default.post(name: AppDelegate.oeffnePfad, object: nil)
+            }
         default:
             break
         }
