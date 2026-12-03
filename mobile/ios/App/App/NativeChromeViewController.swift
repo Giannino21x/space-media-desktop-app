@@ -952,11 +952,22 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         webView?.evaluateJavaScript(js, completionHandler: nil)
     }
 
-    /// Wartenden Pfad in der Web-App öffnen (nur geprüfte eigene Pfade, AppDelegate.istEigenerPfad)
+    /// Wartenden Pfad in der Web-App öffnen (nur geprüfte eigene Pfade, AppDelegate.istEigenerPfad).
+    ///
+    /// Die laufende Web-App nimmt ihn über `window.__nativeOeffne` (src/lib/mobile/native-push.ts), ohne
+    /// die Seite neu zu laden. Gibt es die Funktion noch nicht (Kaltstart: das WebView zeigt noch
+    /// about:blank oder lädt die erste Seite), bleibt der Pfad liegen und geht hinaus, sobald sich die
+    /// Web-App meldet (Kanal «push», art «token», NativePush). Vorher (bis 03.12.2026) lief hier nach
+    /// festen 1,5 s `location.assign`: auf about:blank wirft das («Invalid URL»), der Pfad war schon
+    /// gelöscht, und der Tipp auf eine Mitteilung landete im zuletzt offenen Chat statt bei der Nachricht.
     @objc private func pfadOeffnen() {
         guard let pfad = AppDelegate.wartenderPfad, AppDelegate.istEigenerPfad(pfad) else { return }
-        AppDelegate.wartenderPfad = nil
-        runJS("window.location.assign('\(pfad)')")
+        let skript = "(function(p){if(typeof window.__nativeOeffne==='function'){window.__nativeOeffne(p);return 'ok'}return 'warten'})('\(pfad)')"
+        webView?.evaluateJavaScript(skript) { ergebnis, _ in
+            // Nur der zugestellte Pfad geht weg; ein neuerer Tipp in der Zwischenzeit bleibt stehen
+            guard (ergebnis as? String) == "ok", AppDelegate.wartenderPfad == pfad else { return }
+            AppDelegate.wartenderPfad = nil
+        }
     }
 
     @objc private func menuTapped() {
