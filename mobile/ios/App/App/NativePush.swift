@@ -26,7 +26,8 @@ final class NativePush: NSObject, WKScriptMessageHandler, UNUserNotificationCent
         self.webView = webView
         let flag = WKUserScript(
             source: "document.documentElement.dataset.nativePush = '1'",
-            injectionTime: .atDocumentEnd,
+            // Vor jedem Skript der Seite: Next lädt async, ohne Flag gäbe es weder Token noch `__nativeOeffne`
+            injectionTime: .atDocumentStart,
             forMainFrameOnly: true)
         webView.configuration.userContentController.addUserScript(flag)
         webView.configuration.userContentController.add(self, name: "push")

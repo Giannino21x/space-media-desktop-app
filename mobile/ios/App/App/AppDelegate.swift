@@ -10,7 +10,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     /// Pfad in der Web-App öffnen (NativeChromeViewController lauscht)
     static let oeffnePfad = Notification.Name("ch.spacemedia.oeffne.pfad")
     /// Noch nicht geöffneter Pfad (App per Link gestartet, WebView lädt noch)
-    static var wartenderPfad: String?
+    static var wartenderPfad: String? {
+        didSet { wartenderPfadSeit = wartenderPfad == nil ? nil : Date() }
+    }
+    /// Wann der Pfad gemerkt wurde: nach `pfadFrist` verfällt er, damit ein Tipp auf der Anmeldeseite
+    /// nicht Minuten später (oder nach einem Kontowechsel) unerwartet aufspringt
+    static private(set) var wartenderPfadSeit: Date?
+    static let pfadFrist: TimeInterval = 600
 
     /// Nur eigene, relative Pfade mit harmlosen Zeichen — nie eine fremde Adresse
     static func istEigenerPfad(_ pfad: String) -> Bool {
