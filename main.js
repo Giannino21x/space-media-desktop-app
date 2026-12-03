@@ -67,12 +67,14 @@ function kindFenster(kind) {
     if (url && url !== 'about:blank' && versteckt()) kind.show();
   });
   // Nothing came: closed after a minute, unless it is still loading or carrying a download (then checked again, at
-  // most ten minutes)
+  // most ten minutes). A window still on about:blank counts as busy: window.open('') sets its address only after the
+  // app's fetch (chat attachments, company files), which can take longer than a minute (Prüfer 03.12.2026).
+  const wartetAufAdresse = () => { const url = wc.getURL(); return !url || url === 'about:blank'; };
   const start = Date.now();
   let leer = null;
   const pruefen = () => {
     if (!versteckt()) return;
-    const beschaeftigt = (kindDownloads.get(id) || 0) > 0 || wc.isLoadingMainFrame();
+    const beschaeftigt = (kindDownloads.get(id) || 0) > 0 || wc.isLoadingMainFrame() || wartetAufAdresse();
     if (beschaeftigt && Date.now() - start < KIND_LAENGSTENS_MS) { leer = setTimeout(pruefen, KIND_LEER_MS); return; }
     kind.destroy();
   };
