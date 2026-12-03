@@ -960,13 +960,24 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
     /// Web-App meldet (Kanal «push», art «token», NativePush). Vorher (bis 03.12.2026) lief hier nach
     /// festen 1,5 s `location.assign`: auf about:blank wirft das («Invalid URL»), der Pfad war schon
     /// gelöscht, und der Tipp auf eine Mitteilung landete im zuletzt offenen Chat statt bei der Nachricht.
+    ///
+    /// Einstellungen (spacemedia://konto/verbindungen nach der Anmeldung im Browser) laden ganz neu, sobald
+    /// eine echte Seite steht, damit die frisch verbundene App erscheint. Ein Pfad älter als
+    /// `AppDelegate.pfadFrist` verfällt. Der Pfad ist vor dem Aufruf weg, damit Timer und Meldung «token»
+    /// ihn nicht zweimal öffnen; kommt «warten» zurück, liegt er wieder bereit (nur wenn kein neuerer kam).
     @objc private func pfadOeffnen() {
         guard let pfad = AppDelegate.wartenderPfad, AppDelegate.istEigenerPfad(pfad) else { return }
-        let skript = "(function(p){if(typeof window.__nativeOeffne==='function'){window.__nativeOeffne(p);return 'ok'}return 'warten'})('\(pfad)')"
-        webView?.evaluateJavaScript(skript) { ergebnis, _ in
-            // Nur der zugestellte Pfad geht weg; ein neuerer Tipp in der Zwischenzeit bleibt stehen
-            guard (ergebnis as? String) == "ok", AppDelegate.wartenderPfad == pfad else { return }
+        if let seit = AppDelegate.wartenderPfadSeit, Date().timeIntervalSince(seit) > AppDelegate.pfadFrist {
             AppDelegate.wartenderPfad = nil
+            return
+        }
+        guard let webView else { return }
+        AppDelegate.wartenderPfad = nil
+        let neuLaden = pfad.hasPrefix("/settings") ? "true" : "false"
+        let skript = "(function(p,neu){if(neu&&location.protocol==='https:'){location.assign(p);return 'ok'}if(typeof window.__nativeOeffne==='function'){window.__nativeOeffne(p);return 'ok'}return 'warten'})('\(pfad)',\(neuLaden))"
+        webView.evaluateJavaScript(skript) { ergebnis, _ in
+            guard (ergebnis as? String) != "ok", AppDelegate.wartenderPfad == nil else { return }
+            AppDelegate.wartenderPfad = pfad
         }
     }
 
