@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { APP_ID, appModelId, fensterWache } = require('./fenster');
+const { APP_ID, KIND_FENSTER, appModelId, fensterWache } = require('./fenster');
 
 const APP = ['https://app.space-media.ch', 'https://space-media-app.vercel.app'];
 
@@ -46,7 +46,15 @@ test('imFenster: localhost only with --dev', () => {
 
 test('oeffnen (window.open): app pages get a window, the rest goes to the system browser', () => {
   const w = wache(false);
-  assert.deepEqual(w.oeffnen({ url: 'https://app.space-media.ch/api/mcp/download?id=1' }), { action: 'allow' });
+  // Hidden until a real page commits (main.js kindFenster): a link to a download never shows an empty window
+  const versteckt = { action: 'allow', overrideBrowserWindowOptions: KIND_FENSTER };
+  assert.equal(KIND_FENSTER.show, false);
+  assert.equal(KIND_FENSTER.webPreferences.plugins, true);
+  assert.deepEqual(w.oeffnen({ url: 'https://app.space-media.ch/api/mcp/download?id=1' }), versteckt);
+  assert.deepEqual(w.oeffnen({ url: 'https://app.space-media.ch/api/meetings/m1/export?format=pdf' }), versteckt);
+  // window.open('') (opened in the click, address set after a fetch): a hidden window of the app, not the system browser
+  assert.deepEqual(w.oeffnen({ url: 'about:blank' }), versteckt);
+  assert.deepEqual(w.oeffnen({ url: '' }), versteckt);
   assert.deepEqual(w.extern, []);
   assert.deepEqual(w.oeffnen({ url: 'https://app.space-media.ch.evil.com/' }), { action: 'deny' });
   assert.deepEqual(w.oeffnen({ url: 'http://localhost:3000/' }), { action: 'deny' });
