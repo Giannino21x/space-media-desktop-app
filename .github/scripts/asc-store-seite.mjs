@@ -43,7 +43,12 @@ const KLASSE = (typ) => (typ.startsWith('APP_IPHONE') ? 'iphone' : typ.startsWit
 const GRENZEN = { name: 30, subtitle: 30, promotionalText: 170, keywords: 100, description: 4000 }
 const BEARBEITBAR = new Set(['PREPARE_FOR_SUBMISSION', 'READY_FOR_REVIEW', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY'])
 // App-Infos, die Apple noch ändern lässt (die anderen gehören zur Version im Store).
-const INFO_BEARBEITBAR = new Set(['PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED', 'WAITING_FOR_REVIEW', 'READY_FOR_REVIEW'])
+const INFO_BEARBEITBAR = new Set(['PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED', 'READY_FOR_REVIEW'])
+// Versionen, die schon bei Apple liegen oder auf Freigabe warten (wie in asc-einreichen.mjs): dann wird nichts geschrieben.
+const IN_PRUEFUNG = new Set([
+  'WAITING_FOR_REVIEW', 'IN_REVIEW', 'WAITING_FOR_EXPORT_COMPLIANCE', 'ACCEPTED',
+  'PENDING_APPLE_RELEASE', 'PENDING_DEVELOPER_RELEASE', 'PROCESSING_FOR_DISTRIBUTION',
+])
 
 const zusammenfassung = []
 const sag = (zeile = '') => { console.log(zeile); zusammenfassung.push(zeile) }
@@ -52,6 +57,14 @@ function abbruch(text) {
   console.error(`\nABBRUCH: ${text}`)
   schreibeZusammenfassung()
   process.exit(1)
+}
+// Zustand bei Apple lässt keinen Lauf zu: im Trockenlauf eine Warnung (Exit 0, damit die Schritte danach
+// ihre eigene Diagnose zeigen), im echten Lauf ein Abbruch. Wie stopp() in asc-einreichen.mjs.
+function stopp(text) {
+  if (!TROCKEN) abbruch(text)
+  warn(`Trockenlauf, würde abbrechen: ${text}`)
+  schreibeZusammenfassung()
+  process.exit(0)
 }
 function schreibeZusammenfassung() {
   if (!GITHUB_STEP_SUMMARY) return
@@ -114,8 +127,15 @@ sag(`App: ${app.attributes.name} (${app.id})`)
 const versionen = (await asc('GET',
   `/v1/apps/${app.id}/appStoreVersions?filter[platform]=IOS&limit=50&include=build&fields[builds]=version` +
   '&fields[appStoreVersions]=versionString,appStoreState,appVersionState,releaseType,build')).data
+// Dieselben Sperren wie asc-einreichen.mjs, bevor etwas angelegt, umbenannt oder geschrieben wird.
+const blockiert = versionen.find((v) => IN_PRUEFUNG.has(zustand(v)) || IN_PRUEFUNG.has(v.attributes.appStoreState))
+if (blockiert) stopp(`Version ${blockiert.attributes.versionString} ist schon in Prüfung (${zustand(blockiert)}). Nichts geschrieben.`)
+const einreichungen = (await asc('GET', `/v1/reviewSubmissions?filter[app]=${app.id}&filter[platform]=IOS&limit=50&fields[reviewSubmissions]=state`)).data
+for (const e of einreichungen.filter((x) => !['COMPLETE', 'CANCELING', 'READY_FOR_REVIEW', 'UNRESOLVED_ISSUES'].includes(x.attributes.state))) {
+  stopp(`Einreichung ${e.id} ist offen (${e.attributes.state}). Nichts geschrieben.`)
+}
 let version = versionen.find((v) => v.attributes.versionString === VERSION)
-if (version && !BEARBEITBAR.has(zustand(version))) abbruch(`Version ${VERSION} steht auf ${zustand(version)} und lässt sich nicht mehr bearbeiten.`)
+if (version && !BEARBEITBAR.has(zustand(version))) stopp(`Version ${VERSION} steht auf ${zustand(version)} und lässt sich nicht mehr bearbeiten.`)
 if (!version) {
   const offen = versionen.find((v) => BEARBEITBAR.has(zustand(v)))
   if (offen) {
@@ -254,9 +274,13 @@ for (const sprache of sprachen) {
         data: { type: 'appScreenshotSets', attributes: { screenshotDisplayType: def.typ }, relationships: { appStoreVersionLocalization: { data: { type: 'appStoreVersionLocalizations', id: lok.id } } } },
       })).data
     }
-    for (const b of alt) await asc('DELETE', `/v1/appScreenshots/${b.id}`)
+    // Erst die neuen Bilder hochladen, dann die alten löschen: bricht ein Hochladen ab, bleibt der alte Satz
+    // stehen. Nur wenn alt und neu zusammen über Apples Grenze von 10 kämen, zuerst löschen.
+    const zuerstLoeschen = alt.length + neu.length > 10
+    if (zuerstLoeschen) for (const b of alt) await asc('DELETE', `/v1/appScreenshots/${b.id}`)
     const ids = []
     for (const bild of neu) ids.push(await hochladen(satz.id, bild))
+    if (!zuerstLoeschen) for (const b of alt) await asc('DELETE', `/v1/appScreenshots/${b.id}`)
     await asc('PATCH', `/v1/appScreenshotSets/${satz.id}/relationships/appScreenshots`, { data: ids.map((id) => ({ type: 'appScreenshots', id })) })
     sag(`  ${ids.length} hochgeladen, Reihenfolge gesetzt.`)
   }
@@ -287,9 +311,10 @@ async function hochladen(satzId, bild) {
     data: { type: 'appScreenshots', id: reserviert.id, attributes: { uploaded: true, sourceFileChecksum: bild.pruefsumme } },
   })
   // Apple prüft das Bild danach; warten, bis es fertig oder abgelehnt ist (höchstens 2 Min.).
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; ; i++) {
     const s = (await asc('GET', `/v1/appScreenshots/${reserviert.id}?fields[appScreenshots]=assetDeliveryState`)).data.attributes.assetDeliveryState
     if (s?.state === 'COMPLETE') break
+    if (i >= 23) { warn(`${bild.name}: nach 2 Minuten noch ${s?.state ?? 'ohne Zustand'}; Apple verarbeitet es weiter. Mit einem Trockenlauf nachsehen.`); break }
     if (s?.state === 'FAILED') abbruch(`${bild.name} von Apple abgelehnt: ${(s.errors ?? []).map((e) => `${e.code} ${e.description ?? ''}`).join('; ')}`)
     await new Promise((r) => setTimeout(r, 5000))
   }
