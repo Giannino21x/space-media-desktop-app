@@ -1,0 +1,50 @@
+# Store-Seite der iOS-App
+
+Die Store-Seite (App Store, Sprache de-DE) liegt im Repo und läuft mit jeder Version mit.
+
+| Was | Wo |
+|---|---|
+| Name, Untertitel, Werbetext, Stichwörter, Beschreibung, Links, Notiz an die Prüfung | `store/ios/de-DE/texte.json` |
+| Bilder iPhone 6.9 Zoll (1320 × 2868) | `store/ios/de-DE/iphone/*.png` |
+| Bilder iPad 13 Zoll (2064 × 2752) | `store/ios/de-DE/ipad/*.png` |
+| «Neu in dieser Version» | `release_notes.json` am Stand der Version (Tag `testflight-*` oder `ios-*`) |
+| Skript | `.github/scripts/asc-store-seite.mjs` |
+
+Bilder erscheinen in der Reihenfolge der Dateinamen. Grenzen von Apple: Name und Untertitel 30 Zeichen,
+Werbetext 170, Stichwörter 100 (Komma ohne Leerzeichen), Beschreibung 4000. Das Skript prüft sie vor dem Lauf.
+
+## Ablauf
+
+1. Texte oder Bilder hier ändern, PR.
+2. Workflow **iOS Store-Seite** (`ios-store-seite.yml`) mit `dry_run` zeigt, was sich bei Apple ändern würde;
+   mit `dry_run=false` legt er die Version an, falls sie fehlt, hängt den Build an und schreibt Texte und Bilder.
+   Eingereicht wird dabei nichts.
+3. Workflow **iOS App Store einreichen** (`ios-store-einreichen.yml`) schreibt die Store-Seite im Schritt
+   «Store-Seite» noch einmal (ändert nur, was abweicht) und reicht danach ein.
+
+Lokal geht dasselbe mit dem Schlüssel aus `.signing/` (nie ins Repo):
+
+```sh
+ASC_KEY_ID=… ASC_ISSUER_ID=… ASC_KEY_PATH=.signing/AuthKey_….p8 \
+VERSION=1.0.10 BUILD=1014 NOTIZEN_DATEI=release_notes.json TROCKEN=1 \
+node .github/scripts/asc-store-seite.mjs
+```
+
+Gleiche Bilder (gleiche MD5-Prüfsumme, gleiche Reihenfolge) lädt das Skript nicht neu. Bildersätze älterer
+Grössen derselben Geräteklasse (etwa 6.5 Zoll) leert es, damit Apple überall die neuen Bilder zeigt.
+Testkonto und Kontakt in den Prüf-Angaben bleiben, wie sie in App Store Connect stehen; das Skript setzt
+nur die Notiz.
+
+## Regeln für die Texte
+
+- Produkt «Space Engine», Firma «SPACE Media». Der Name unter dem Icon (CFBundleDisplayName) ist davon getrennt.
+- Du-Form, Schweizer Rechtschreibung (ss), kurze Sätze, keine Gender-Doppelpunkte.
+- Nur, was die App auf main heute kann oder was auf space-media-engine.ch steht.
+  Nicht ohne Beleg: «Hosting in der Schweiz», «revDSG-konform» (die KI-Option «Standard» geht an Anthropic in die USA).
+
+## Bilder neu aufnehmen
+
+Echte Ansichten der Web-App von `main`, gegen Staging, mit einem Wegwerf-Konto und erfundener Firma,
+dunkles Design. iPhone: Ansicht 440 × 856 Punkt bei 3x, darüber 300 Pixel mit einer kurzen Zeile.
+iPad: 1032 × 1226 Punkt bei 2x, ebenso. Keine Kunden, keine echten Personen oder Mails.
+Stand 1.0.10 (04.12.2026): Team, Chat mit dem SPACE Bot, Heute, Steno mit Protokoll, Postino.
