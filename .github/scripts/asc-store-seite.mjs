@@ -314,8 +314,8 @@ async function hochladen(satzId, bild) {
   for (let i = 0; ; i++) {
     const s = (await asc('GET', `/v1/appScreenshots/${reserviert.id}?fields[appScreenshots]=assetDeliveryState`)).data.attributes.assetDeliveryState
     if (s?.state === 'COMPLETE') break
-    if (i >= 23) { warn(`${bild.name}: nach 2 Minuten noch ${s?.state ?? 'ohne Zustand'}; Apple verarbeitet es weiter. Mit einem Trockenlauf nachsehen.`); break }
     if (s?.state === 'FAILED') abbruch(`${bild.name} von Apple abgelehnt: ${(s.errors ?? []).map((e) => `${e.code} ${e.description ?? ''}`).join('; ')}`)
+    if (i >= 23) { warn(`${bild.name}: nach 2 Minuten noch ${s?.state ?? 'ohne Zustand'}; Apple verarbeitet es weiter. Mit einem Trockenlauf nachsehen.`); break }
     await new Promise((r) => setTimeout(r, 5000))
   }
   return reserviert.id

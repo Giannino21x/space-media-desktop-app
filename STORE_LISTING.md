@@ -19,7 +19,7 @@ Werbetext 170, Stichwörter 100 (Komma ohne Leerzeichen), Beschreibung 4000. Das
 2. Workflow **iOS Store-Seite** (`ios-store-seite.yml`) mit `dry_run` zeigt, was sich bei Apple ändern würde;
    mit `dry_run=false` legt er die Version an, falls sie fehlt (gibt es eine andere offene Version, wird sie
    auf die neue Nummer umbenannt), hängt den Build an und schreibt Texte und Bilder. Eingereicht wird dabei nichts.
-   Liegt schon eine Version in Prüfung oder ist eine Einreichung offen, schreibt das Skript nichts.
+   Liegt schon eine Version oder Einreichung bei Apple in Prüfung, schreibt das Skript nichts.
 3. Workflow **iOS App Store einreichen** (`ios-store-einreichen.yml`) schreibt die Store-Seite im Schritt
    «Store-Seite» noch einmal (ändert nur, was abweicht) und reicht danach ein.
 
