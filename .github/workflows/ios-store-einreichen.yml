@@ -1,6 +1,9 @@
 # iOS-App zur App-Review einreichen, mit einem Build, der schon bei Apple liegt
 # (hochgeladen über ios-testflight.yml, Tag testflight-*). Baut nichts.
 #
+# Vorher schreibt der Schritt «Store-Seite» (.github/scripts/asc-store-seite.mjs) Texte und Bilder
+# aus store/ios/ an die Version.
+#
 # Ablauf (.github/scripts/asc-einreichen.mjs): App-Store-Version anlegen oder die offene
 # wiederverwenden, Build zuordnen, «Neu in dieser Version» aus release_notes.json des
 # gewählten Stands, Freigabe nach der Prüfung (AFTER_APPROVAL), einreichen.
@@ -26,13 +29,13 @@ on:
         default: true
       version:
         description: 'App-Store-Version (CFBundleShortVersionString)'
-        default: '1.0.7'
+        default: '1.0.10'
       build:
         description: 'Build-Nummer bei Apple (leer = neuester gültiger dieser Version)'
-        default: '1011'
+        default: '1014'
       ref:
         description: 'Stand für release_notes.json und die Versionsprüfung (Tag oder Commit)'
-        default: 'ios-1.0.7'
+        default: 'testflight-1.0.10-preview-1'
 
 concurrency:
   group: ios-store-einreichen
@@ -44,7 +47,7 @@ permissions:
 jobs:
   einreichen:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -61,6 +64,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      # Store-Seite aus store/ios/ (Texte, Bilder, Notiz an die Prüfung) vor dem Einreichen
+      # an die Version schreiben; im Trockenlauf nur zeigen. Bricht ab, wenn etwas nicht passt.
+      - name: Store-Seite
+        shell: bash
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          TROCKEN: ${{ inputs.dry_run && '1' || '0' }}
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ inputs.build }}
+          NOTIZEN_DATEI: quelle/release_notes.json
+        run: node .github/scripts/asc-store-seite.mjs
 
       - name: Einreichen
         shell: bash
