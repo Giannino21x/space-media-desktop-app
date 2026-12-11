@@ -98,22 +98,24 @@ const dateienAufruf = async (kanal, ...args) => {
 };
 
 contextBridge.exposeInMainWorld('spaceDateien', {
-  // v2 (31.10.2026): schreiben and oeffnen — after the person confirmed it in the chat and in a dialog of this PC.
+  // v2 (31.10.2026): oeffnen — after the person confirmed it in the chat and in a dialog of this PC.
   // No ausfuehren: the rules in befehle-regeln.js do not hold (security review 02.11.2026, web docs/plans/2026-10-31-pc-befehle.md).
-  version: 2,
-  ordnerWaehlen: async () => {
+  // v3 (11.12.2026, Scheibe 4): no schreiben any more; arbeitErlauben asks on this PC whether the bot may work in a folder
+  // she picked (the connector works there, logged and undoable). ordnerWaehlen(id) starts the dialog in that share.
+  version: 3,
+  ordnerWaehlen: async (vorschlag) => {
     // Only right after a click or key press of the person — no page pops the dialog up on its own.
     if (navigator.userActivation && !navigator.userActivation.isActive) {
       throw new Error('Ordner wählen geht nur direkt nach einem Klick.');
     }
-    return dateienAufruf('dateien:ordner-waehlen');
+    return dateienAufruf('dateien:ordner-waehlen', typeof vorschlag === 'string' ? vorschlag : undefined);
   },
   freigaben: () => dateienAufruf('dateien:freigaben'),
   freigabeAendern: (id, felder) => dateienAufruf('dateien:freigabe-aendern', id, felder),
   freigabeEntfernen: async (id) => { await dateienAufruf('dateien:freigabe-entfernen', id); },
   liste: (id, unterpfad) => dateienAufruf('dateien:liste', id, unterpfad),
   alle: (id) => dateienAufruf('dateien:alle', id),
-  schreiben: (id, pfad, inhalt, opts) => dateienAufruf('dateien:schreiben', id, pfad, inhalt, opts),
+  arbeitErlauben: (id, wer) => dateienAufruf('dateien:arbeit-erlauben', id, wer),
   oeffnen: (id, pfad) => dateienAufruf('dateien:oeffnen', id, pfad),
   lesen: async (id, pfad) => {
     const datei = await dateienAufruf('dateien:lesen', id, pfad);

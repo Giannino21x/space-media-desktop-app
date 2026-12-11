@@ -534,8 +534,10 @@ ipcMain.handle('connector:entkoppeln', (event) => { connectorSenderOrigin(event)
 
 // «Dateien» (window.spaceDateien, dateien.js): PC folders the person picked in the system dialog (plus Documents,
 // Desktop and Downloads, shared once at the first start — live only). The web app lists,
-// reads and watches them — sync into «Meine Dateien», the bots' live access while the app is open. Writing one text
-// file or opening one document needs a yes in a dialog here (aufDiesemPcBestaetigen); commands are not exposed at all.
+// reads and watches them — sync into «Meine Dateien», the bots' live access while the app is open. Opening one document
+// needs a yes in a dialog here (aufDiesemPcBestaetigen); commands are not exposed at all. Nothing is written through this
+// bridge since v3 (Scheibe 4): a folder the person picked and allowed here («Arbeiten lassen») is a work folder, the
+// connector reads the list (arbeitsordner.json in its home) and Claude Code works in it, logged and undoable.
 // Answers are { ok, wert } / { ok: false, grund, meldung }, so the page gets the German message, not Electron's
 // «Error invoking remote method …».
 let dateien = null;
@@ -543,12 +545,12 @@ let ordnerDialogOffen = false;
 let pcFrageOffen = false;
 /** The web tool waits 90 s (WARTEN_BESTAETIGUNG_MS), a request can take up to 30 s to arrive: an unanswered question ends first, as a no. */
 const PC_FRAGE_MS = 55_000;
-const pcGroesse = (bytes) => (bytes < 1024 ? `${bytes} Bytes` : `${Math.round(bytes / 1024)} KB`);
 
 /**
- * The person's own yes before a bot writes or opens something on this PC (security review 02.11.2026). Runs in the main
- * process, so a page cannot answer it, only someone at this computer can. One question at a time, Cancel is the
- * default, no answer within 55 s is a no. No parent window: the main window may be hidden in the tray.
+ * The person's own yes on this PC (security review 02.11.2026): before a bot opens something, and once per folder before
+ * the bot may work in it (Scheibe 4). Runs in the main process, so a page cannot answer it, only someone at this computer
+ * can. One question at a time, the careful answer is the default, no answer within 55 s is a no. No parent window: the
+ * main window may be hidden in the tray.
  */
 const aufDiesemPcBestaetigen = async (frage) => {
   if (pcFrageOffen) return false;
@@ -556,18 +558,17 @@ const aufDiesemPcBestaetigen = async (frage) => {
   const abbruch = new AbortController();
   const zeit = setTimeout(() => abbruch.abort(), PC_FRAGE_MS);
   try {
-    const schreiben = frage.art === 'schreiben';
-    const zeilen = schreiben
-      ? [frage.ort, `${pcGroesse(frage.bytes)}${frage.ueberschreiben ? ', die bestehende Datei wird ersetzt' : ''}`, '', frage.vorschau]
-      : [frage.ort];
+    const arbeit = frage.art === 'arbeit';
     const { response } = await dialog.showMessageBox({
       type: 'question',
       title: 'Space Media Engine',
-      message: schreiben
-        ? (frage.ueberschreiben ? 'Ein Bot möchte diese Datei auf diesem PC ersetzen.' : 'Ein Bot möchte diese Datei auf diesem PC anlegen.')
+      message: arbeit
+        ? `Darf SME in «${frage.name}» arbeiten?`
         : (frage.ordner ? 'Ein Bot möchte diesen Ordner auf diesem PC öffnen.' : 'Ein Bot möchte diese Datei auf diesem PC öffnen.'),
-      detail: zeilen.join('\n'),
-      buttons: ['Abbrechen', schreiben ? (frage.ueberschreiben ? 'Ersetzen' : 'Anlegen') : 'Öffnen'],
+      detail: arbeit
+        ? [frage.ort, '', 'Der Bot legt Ordner an, verschiebt Dateien und schreibt neue Dateien. Gelöscht wird nichts. Jede Änderung lässt sich zurücknehmen.'].join('\n')
+        : frage.ort,
+      buttons: arbeit ? ['Nur lesen', 'Arbeiten lassen'] : ['Abbrechen', 'Öffnen'],
       defaultId: 0,
       cancelId: 0,
       noLink: true,
@@ -610,16 +611,19 @@ function dateienSeiteFuer(wc) {
   return eintrag;
 }
 
-dateienKanal('dateien:ordner-waehlen', async (event) => {
+// vorschlag: id of a share the dialog starts in (an offered usual folder becomes her own choice once she picks it here)
+dateienKanal('dateien:ordner-waehlen', async (event, vorschlag) => {
   if (ordnerDialogOffen) throw new DateienFehler('dialogOffen');
   ordnerDialogOffen = true;
   try {
     const fenster = BrowserWindow.fromWebContents(event.sender);
+    const start = typeof vorschlag === 'string' ? dateien.freigaben().find((f) => f.id === vorschlag) : null;
     const optionen = {
       title: 'Ordner für SME freigeben',
       buttonLabel: 'Freigeben',
-      message: 'Bots dürfen diesen Ordner lesen. Schreiben oder öffnen nur mit deinem Ja hier auf dem PC.',
+      message: 'Bots dürfen diesen Ordner lesen. Arbeiten darin nur mit deinem Ja hier auf dem PC.',
       properties: ['openDirectory', 'dontAddToRecent'],
+      ...(start ? { defaultPath: start.ort } : {}),
     };
     const { canceled, filePaths } = fenster ? await dialog.showOpenDialog(fenster, optionen) : await dialog.showOpenDialog(optionen);
     if (canceled || !filePaths || !filePaths[0]) return null;
@@ -634,7 +638,7 @@ dateienKanal('dateien:freigabe-entfernen', (_event, id) => { dateien.freigabeEnt
 dateienKanal('dateien:liste', (_event, id, unterpfad) => dateien.liste(id, unterpfad));
 dateienKanal('dateien:alle', (_event, id) => dateien.alle(id));
 dateienKanal('dateien:lesen', (_event, id, pfad) => dateien.lesen(id, pfad));
-dateienKanal('dateien:schreiben', (_event, id, pfad, inhalt, opts) => dateien.schreiben(id, pfad, inhalt, opts));
+dateienKanal('dateien:arbeit-erlauben', (_event, id, wer) => dateien.arbeitErlauben(id, wer));
 dateienKanal('dateien:oeffnen', (_event, id, pfad) => dateien.oeffnen(id, pfad));
 dateienKanal('dateien:beobachten', async (event, input) => {
   const abo = input && typeof input.abo === 'string' && /^[\w-]{1,64}$/.test(input.abo) ? input.abo : null;
@@ -726,7 +730,11 @@ app.on('ready', () => {
     // over the subscription after a restart. «Mit Windows starten» in the tray menu turns it off.
     onGekoppelt: () => mitWindowsStarten(true),
   });
-  dateien = createDateienHost({ userDataDir: app.getPath('userData'), isDev, home: os.homedir(), oeffnen: (real) => shell.openPath(real), bestaetigen: aufDiesemPcBestaetigen });
+  dateien = createDateienHost({
+    userDataDir: app.getPath('userData'), isDev, home: os.homedir(), oeffnen: (real) => shell.openPath(real), bestaetigen: aufDiesemPcBestaetigen,
+    // The connector's home (connector.js): it reads the work folders from there
+    arbeitsDatei: path.join(app.getPath('userData'), isDev ? 'connector-dev' : 'connector', 'arbeitsordner.json'),
+  });
   // «Done for you» (27.10.2026): Documents, Desktop and Downloads are shared once, live only — the bots look in
   // while the app is open, nothing is copied; a folder the person removes stays removed (dateien.js standardFreigeben).
   const ueblicheOrdner = [['documents', 'Dokumente'], ['desktop', 'Schreibtisch'], ['downloads', 'Downloads']]

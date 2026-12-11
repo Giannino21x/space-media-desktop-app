@@ -8,8 +8,8 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const {
-  MAX_AUSGABE_BYTES, MAX_LESEN_BYTES, MAX_SCHREIBEN_BYTES, MELDUNG, ausgelassen, begrenzt, createDateienHost, eigenerRechner, eindeutigerName, fehlerMeldung,
-  freigabeVerboten, istInnerhalb, mimeVon, oeffnenErlaubt, oeffnenZielErlaubt, pfadTeile, schreibenErlaubt, umgebungFuer,
+  MAX_AUSGABE_BYTES, MAX_LESEN_BYTES, MELDUNG, ausgelassen, begrenzt, createDateienHost, eigenerRechner, eindeutigerName, fehlerMeldung,
+  freigabeVerboten, istInnerhalb, mimeVon, oeffnenErlaubt, oeffnenZielErlaubt, pfadTeile, umgebungFuer,
 } = require('./dateien');
 
 // ── Pure rules ───────────────────────────────────────────────────────────────
@@ -177,13 +177,19 @@ function aufbauen() {
   const geoeffnet = [];
   const fragen = [];
   const antwort = { ja: true };
+  const arbeitsDatei = path.join(userDataDir, 'connector', 'arbeitsordner.json');
   const host = createDateienHost({
-    userDataDir, isDev: false, home, env: {},
+    userDataDir, isDev: false, home, env: {}, arbeitsDatei,
     oeffnen: async (real) => { geoeffnet.push(real); return real.endsWith('Kaputt.txt') ? 'Failed to open' : ''; },
     bestaetigen: async (frage) => { fragen.push(frage); return antwort.ja; },
   });
-  return { tmp, home, userDataDir, freigabe, draussen, schreiben, host, geoeffnet, fragen, antwort };
+  return { tmp, home, userDataDir, freigabe, draussen, schreiben, host, geoeffnet, fragen, antwort, arbeitsDatei };
 }
+
+/** What the connector reads: the work folders of this computer (arbeitsordner.json). */
+const arbeitsordner = (datei) => {
+  try { return JSON.parse(fs.readFileSync(datei, 'utf8')).ordner; } catch { return null; }
+};
 
 /** Directory link that works without admin rights on Windows (junction). */
 const ordnerLink = (ziel, link) => fs.symlinkSync(ziel, link, process.platform === 'win32' ? 'junction' : 'dir');
@@ -199,7 +205,7 @@ test('freigabeAnlegen: picked folder → share with a stable id, stored, unique 
 
   const f = await host.freigabeAnlegen(freigabe);
   assert.match(f.id, /^[0-9a-f-]{36}$/);
-  assert.deepEqual({ ...f, id: undefined }, { id: undefined, name: 'Projekte', ort: freigabe, sync: false, live: false });
+  assert.deepEqual({ ...f, id: undefined }, { id: undefined, name: 'Projekte', ort: freigabe, sync: false, live: false, gewaehlt: true, arbeit: false });
   // The same folder again → the same share
   assert.equal((await host.freigabeAnlegen(path.join(freigabe, '.'))).id, f.id);
   assert.deepEqual(host.freigaben(), [f]);
@@ -264,6 +270,90 @@ test('freigabeAendern / freigabeEntfernen', async (t) => {
   assert.deepEqual(host.freigaben(), []);
   await abweisen(host.liste(f.id, ''), 'unbekannt');
   assert.ok(fs.existsSync(path.join(freigabe, 'Offerte.pdf')), 'the folder itself stays');
+});
+
+test('arbeitErlauben: a picked folder, her yes on this PC, bound to person, firm and real path', async (t) => {
+  const { tmp, freigabe, host, fragen, antwort, arbeitsDatei } = aufbauen();
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const f = await host.freigabeAnlegen(freigabe);
+  const wer = { person: 'person-1', firma: 'firma-1' };
+
+  // «Nur lesen» (or no answer): nothing changes, no error
+  antwort.ja = false;
+  assert.deepEqual(await host.arbeitErlauben(f.id, wer), f);
+  assert.deepEqual(fragen, [{ art: 'arbeit', ort: freigabe, name: 'Projekte' }]);
+  assert.deepEqual(arbeitsordner(arbeitsDatei) ?? [], []);
+
+  // «Arbeiten lassen»: live, marked, and in the connector's file with the real path, the person and the firm
+  antwort.ja = true;
+  assert.deepEqual(await host.arbeitErlauben(f.id, wer), { ...f, live: true, arbeit: true });
+  const [eintrag, ...rest] = arbeitsordner(arbeitsDatei);
+  assert.deepEqual(rest, []);
+  assert.deepEqual({ ...eintrag, am: undefined }, { id: f.id, name: 'Projekte', ort: freigabe, person: 'person-1', firma: 'firma-1', am: undefined });
+  assert.match(eintrag.am, /^\d{4}-\d\d-\d\dT/);
+  // Survives a restart
+  assert.equal(createDateienHost({ userDataDir: path.dirname(path.dirname(arbeitsDatei)), isDev: false, home: path.join(tmp, 'home'), env: {} }).freigaben()[0].arbeit, true);
+
+  // Only by her yes: freigabeAendern never sets it, but takes it back; so do «live» off and removing the share
+  host.freigabeAendern(f.id, { arbeit: false });
+  assert.equal(host.freigaben()[0].arbeit, false);
+  assert.deepEqual(arbeitsordner(arbeitsDatei), []);
+  host.freigabeAendern(f.id, { arbeit: true });
+  assert.equal(host.freigaben()[0].arbeit, false);
+  await host.arbeitErlauben(f.id, wer);
+  host.freigabeAendern(f.id, { live: false });
+  assert.deepEqual(arbeitsordner(arbeitsDatei), []);
+  await host.arbeitErlauben(f.id, wer);
+  host.freigabeEntfernen(f.id);
+  assert.deepEqual(arbeitsordner(arbeitsDatei), []);
+
+  // Person and firm are required: without them nobody is asked
+  const g = await host.freigabeAnlegen(freigabe);
+  const vorher = fragen.length;
+  for (const falsch of [undefined, {}, { person: 'p' }, { person: '', firma: 'f' }, { person: 'p', firma: 'x'.repeat(200) }]) {
+    await abweisen(host.arbeitErlauben(g.id, falsch), 'arbeitAngaben');
+  }
+  await abweisen(host.arbeitErlauben('gibt-es-nicht', wer), 'unbekannt');
+  assert.equal(fragen.length, vorher);
+});
+
+test('arbeitErlauben: an offered usual folder counts only once she picks it herself', async (t) => {
+  const { tmp, home, host, fragen, antwort, arbeitsDatei } = aufbauen();
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const dokumente = path.join(home, 'Dokumente');
+  assert.equal(await host.standardFreigeben([{ ort: dokumente, name: 'Dokumente' }]), 1);
+  const [angeboten] = host.freigaben();
+  assert.equal(angeboten.gewaehlt, false);
+  antwort.ja = true;
+  await abweisen(host.arbeitErlauben(angeboten.id, { person: 'p', firma: 'f' }), 'nichtGewaehlt');
+  assert.equal(fragen.length, 0);
+  assert.deepEqual(arbeitsordner(arbeitsDatei) ?? [], []);
+  // Picked in the system dialog: the same share, now her own choice
+  const gewaehlt = await host.freigabeAnlegen(dokumente);
+  assert.equal(gewaehlt.id, angeboten.id);
+  assert.equal(gewaehlt.gewaehlt, true);
+  assert.equal((await host.arbeitErlauben(gewaehlt.id, { person: 'p', firma: 'f' })).arbeit, true);
+});
+
+test('arbeitErlauben: the yes fails closed; a list from before counts picked folders as picked', async (t) => {
+  const { tmp, home, userDataDir, freigabe } = aufbauen();
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const arbeitsDatei = path.join(tmp, 'arbeit.json');
+  for (const bestaetigen of [undefined, async () => { throw new Error('kaputt'); }, async () => 'ja']) {
+    const host = createDateienHost({ userDataDir, isDev: false, home, env: {}, arbeitsDatei, bestaetigen });
+    const f = await host.freigabeAnlegen(freigabe);
+    assert.equal((await host.arbeitErlauben(f.id, { person: 'p', firma: 'f' })).arbeit, false);
+  }
+  assert.deepEqual(arbeitsordner(arbeitsDatei) ?? [], []);
+  // dateien.json of 1.0.19: no «gewaehlt»; a folder in «angeboten» was offered, any other was picked
+  const dokumente = path.join(home, 'Dokumente');
+  fs.writeFileSync(path.join(userDataDir, 'dateien.json'), JSON.stringify({
+    version: 1,
+    freigaben: [{ id: 'a', name: 'Projekte', ort: freigabe, sync: false, live: true }, { id: 'b', name: 'Dokumente', ort: dokumente, sync: false, live: true }],
+    angeboten: [dokumente],
+  }));
+  const host = createDateienHost({ userDataDir, isDev: false, home, env: {} });
+  assert.deepEqual(host.freigaben().map((x) => [x.id, x.gewaehlt, x.arbeit]), [['a', true, false], ['b', false, false]]);
 });
 
 test('liste: one level, folders first, without hidden and system files', async (t) => {
@@ -444,51 +534,6 @@ test('lesen: content, name, mime, time — at most 50 MB, only files inside', as
   await abweisen(host.lesen(id, 'Gross.bin'), 'zuGross');
 });
 
-test('schreiben (v2): text file inside the share; no replace without flag; never hidden, outside or over 1 MB', async (t) => {
-  const { tmp, freigabe, draussen, host } = aufbauen();
-  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
-  const { id } = await host.freigabeAnlegen(freigabe);
-  host.freigabeAendern(id, { live: true });
-
-  assert.deepEqual(await host.schreiben(id, 'Unterordner/Antwort.txt', 'Halbtax: CHF 190'), { bytes: 16 });
-  assert.equal(fs.readFileSync(path.join(freigabe, 'Unterordner', 'Antwort.txt'), 'utf8'), 'Halbtax: CHF 190');
-  await abweisen(host.schreiben(id, 'Unterordner/Antwort.txt', 'neu'), 'vorhanden');
-  assert.deepEqual(await host.schreiben(id, 'Unterordner/Antwort.txt', 'neu', { ueberschreiben: true }), { bytes: 3 });
-  assert.equal(fs.readFileSync(path.join(freigabe, 'Unterordner', 'Antwort.txt'), 'utf8'), 'neu');
-  // Umlauts as UTF-8, bytes counted, not characters
-  assert.deepEqual(await host.schreiben(id, 'Notiz-ä.md', 'Grüezi'), { bytes: 7 });
-
-  await abweisen(host.schreiben(id, '.env', 'x'), 'pfad');
-  await abweisen(host.schreiben(id, 'Thumbs.db', 'x', { ueberschreiben: true }), 'pfad');
-  await abweisen(host.schreiben(id, '../../../geheim/neu.txt', 'x'), 'pfad');
-  assert.ok(!fs.existsSync(path.join(draussen, 'neu.txt')));
-  await abweisen(host.schreiben(id, 'Fehlt/neu.txt', 'x'), 'nichtGefunden');
-  await abweisen(host.schreiben(id, 'Unterordner', 'x', { ueberschreiben: true }), 'dateityp');
-  fs.mkdirSync(path.join(freigabe, 'Ordner.txt'));
-  await abweisen(host.schreiben(id, 'Ordner.txt', 'x', { ueberschreiben: true }), 'keineDatei');
-  await abweisen(host.schreiben(id, '', 'x'), 'keineDatei');
-  await abweisen(host.schreiben(id, 'gross.txt', 'x'.repeat(MAX_SCHREIBEN_BYTES + 1)), 'zuGrossSchreiben');
-  await abweisen(host.schreiben(id, 'zahl.txt', 42), 'keinText');
-  assert.ok(!fs.existsSync(path.join(freigabe, 'gross.txt')));
-  // A link under the name is never written through, even with the flag
-  fs.writeFileSync(path.join(draussen, 'ziel.txt'), 'draussen');
-  let link = true;
-  try { fs.symlinkSync(path.join(draussen, 'ziel.txt'), path.join(freigabe, 'Link.txt'), 'file'); } catch (err) {
-    if (err.code !== 'EPERM') throw err;
-    link = false; // file links need a privilege on Windows — the folder-link cases cover the same rule
-  }
-  if (link) {
-    await abweisen(host.schreiben(id, 'Link.txt', 'x', { ueberschreiben: true }), 'keineDatei');
-    assert.equal(fs.readFileSync(path.join(draussen, 'ziel.txt'), 'utf8'), 'draussen');
-  }
-  // A folder link under the name (junction, no privilege needed) is refused the same way
-  ordnerLink(draussen, path.join(freigabe, 'LinkOrdner'));
-  ordnerLink(draussen, path.join(freigabe, 'LinkOrdner.txt'));
-  await abweisen(host.schreiben(id, 'LinkOrdner.txt', 'x', { ueberschreiben: true }), 'keineDatei');
-  await abweisen(host.schreiben(id, 'LinkOrdner/neu.txt', 'x'), 'nichtGefunden');
-  assert.ok(!fs.existsSync(path.join(draussen, 'neu.txt')));
-});
-
 test('oeffnen (v2): file or folder inside the share through the default program; nothing outside, nothing missing', async (t) => {
   const { tmp, freigabe, draussen, host, geoeffnet } = aufbauen();
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -514,18 +559,14 @@ test('oeffnen (v2): file or folder inside the share through the default program;
   await abweisen(ohne.oeffnen(f2.id, 'Offerte.pdf'), 'nichtVerfuegbar');
 });
 
-test('file types: a bot writes only text and opens only documents, never programs, scripts or shortcuts', () => {
-  for (const name of ['Notiz.md', 'liste.CSV', 'a.b.txt']) assert.equal(schreibenErlaubt(name), true, name);
-  for (const name of ['x.bat', 'x.cmd', 'x.exe', 'x.ps1', 'x.hta', 'x.vbs', 'x.js', 'x.lnk', 'x.url', 'x.scf', 'x.reg', 'x.msi', 'x.jar', 'x.html', 'x.svg',
-    'x.txt.', 'x.txt ', 'x.txt.bat', 'Makefile', '.txt']) assert.equal(schreibenErlaubt(name), false, name);
+test('file types: a bot opens only documents, never programs, scripts or shortcuts', () => {
   for (const name of ['Offerte.PDF', 'Plan.dwg', 'Bericht.docx', 'Foto.jpg', 'Notiz.md']) assert.equal(oeffnenErlaubt(name), true, name);
   for (const name of ['setup.exe', 'x.bat', 'x.lnk', 'x.url', 'x.hta', 'x.ps1', 'x.msi', 'Makro.docm', 'Makro.xlsm', 'x.html', 'x.pdf.exe', 'x.pdf ']) {
     assert.equal(oeffnenErlaubt(name), false, name);
   }
 });
 
-test('.xml is written but not opened; on macOS a folder with an extension (a program) is not opened', () => {
-  assert.equal(schreibenErlaubt('Daten.xml'), true);
+test('.xml is not opened; on macOS a folder with an extension (a program) is not opened', () => {
   assert.equal(oeffnenErlaubt('Daten.xml'), false);
   assert.equal(oeffnenZielErlaubt('Evil.app', true, 'darwin'), false);
   assert.equal(oeffnenZielErlaubt('Projekte', true, 'darwin'), true);
@@ -545,10 +586,7 @@ test('what would fail anyway is refused before anyone is asked', async (t) => {
   const { id } = await host.freigabeAnlegen(freigabe);
   host.freigabeAendern(id, { live: true });
   ordnerLink(draussen, path.join(freigabe, 'Raus'));
-  fs.writeFileSync(path.join(freigabe, 'da.txt'), 'x');
-  await abweisen(host.schreiben(id, 'da.txt', 'neu'), 'vorhanden');
-  await abweisen(host.schreiben(id, 'Raus/c.txt', 'x'), 'nichtGefunden');
-  await abweisen(host.schreiben(id, 'Fehlt/c.txt', 'x'), 'nichtGefunden');
+  await abweisen(host.oeffnen(id, 'Raus'), 'nichtGefunden');
   await abweisen(host.oeffnen(id, 'Fehlt.pdf'), 'nichtGefunden');
   assert.equal(fragen.length, 0);
 });
@@ -570,10 +608,6 @@ test('what she said yes to must still be what happens', async (t) => {
   waehrendDerFrage = async () => fs.rmSync(path.join(freigabe, 'Weg.pdf'));
   await abweisen(host.oeffnen(id, 'Weg.pdf'), 'nichtGefunden');
   assert.deepEqual(geoeffnet, []);
-  // A file with that name appeared while she was asked: a new file never replaces it
-  waehrendDerFrage = async () => fs.writeFileSync(path.join(freigabe, 'neu.txt'), 'vorher');
-  await abweisen(host.schreiben(id, 'neu.txt', 'x'), 'vorhanden');
-  assert.equal(fs.readFileSync(path.join(freigabe, 'neu.txt'), 'utf8'), 'vorher');
 });
 
 test('an 8.3 alias does not reach a hidden file (Windows, where the volume has short names)', async (t) => {
@@ -584,41 +618,35 @@ test('an 8.3 alias does not reach a hidden file (Windows, where the volume has s
   const versteckt = path.join(freigabe, '.env.txt');
   fs.writeFileSync(versteckt, 'geheim');
   if (process.platform !== 'win32' || !fs.existsSync(path.join(freigabe, 'ENV~1.TXT'))) return;
-  await abweisen(host.schreiben(id, 'ENV~1.TXT', 'neu', { ueberschreiben: true }), 'dateityp');
+  await abweisen(host.oeffnen(id, 'ENV~1.TXT'), 'nichtGefunden');
   assert.equal(fs.readFileSync(versteckt, 'utf8'), 'geheim');
 });
 
-test('write and open need a live share and the yes on this PC; without it nothing happens', async (t) => {
+test('open needs a live share and the yes on this PC; without it nothing happens', async (t) => {
   const { tmp, freigabe, host, geoeffnet, fragen, antwort } = aufbauen();
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const { id } = await host.freigabeAnlegen(freigabe);
 
   // Share without live access: refused before anyone is asked
-  await abweisen(host.schreiben(id, 'a.txt', 'x'), 'nichtLive');
   await abweisen(host.oeffnen(id, 'Offerte.pdf'), 'nichtLive');
   assert.equal(fragen.length, 0);
   host.freigabeAendern(id, { live: true });
 
   // A forbidden type: refused before anyone is asked
   fs.writeFileSync(path.join(freigabe, 'setup.exe'), 'MZ');
-  await abweisen(host.schreiben(id, 'start.bat', 'x'), 'dateityp');
   await abweisen(host.oeffnen(id, 'setup.exe'), 'dateityp');
   assert.equal(fragen.length, 0);
 
   // The person says no
   antwort.ja = false;
-  await abweisen(host.schreiben(id, 'a.txt', 'Inhalt'), 'nichtBestaetigt');
   await abweisen(host.oeffnen(id, 'Offerte.pdf'), 'nichtBestaetigt');
-  assert.ok(!fs.existsSync(path.join(freigabe, 'a.txt')));
   assert.deepEqual(geoeffnet, []);
-  assert.equal(fragen.length, 2);
-  // She sees the full place on this PC, the size and the start of the text
-  assert.deepEqual(fragen[0], { art: 'schreiben', ort: path.join(freigabe, 'a.txt'), bytes: 6, ueberschreiben: false, vorschau: 'Inhalt' });
-  assert.deepEqual(fragen[1], { art: 'oeffnen', ort: path.join(freigabe, 'Offerte.pdf'), ordner: false });
+  assert.equal(fragen.length, 1);
+  // She sees the full place on this PC
+  assert.deepEqual(fragen[0], { art: 'oeffnen', ort: path.join(freigabe, 'Offerte.pdf'), ordner: false });
 
   // Yes
   antwort.ja = true;
-  assert.deepEqual(await host.schreiben(id, 'a.txt', 'Inhalt'), { bytes: 6 });
   assert.deepEqual(await host.oeffnen(id, 'Offerte.pdf'), { geoeffnet: true });
 });
 
@@ -631,9 +659,7 @@ test('the yes fails closed: no question possible, an error or anything but true 
     const host = createDateienHost({ userDataDir, isDev: false, home, env: {}, oeffnen: async () => '', bestaetigen });
     const { id } = await host.freigabeAnlegen(freigabe);
     host.freigabeAendern(id, { live: true });
-    await abweisen(host.schreiben(id, `b${i}.txt`, 'x'), 'nichtBestaetigt');
     await abweisen(host.oeffnen(id, 'Offerte.pdf'), 'nichtBestaetigt');
-    assert.ok(!fs.existsSync(path.join(freigabe, `b${i}.txt`)));
   }
 });
 
@@ -643,9 +669,9 @@ test('the dialog shows the real name: no direction or control characters', async
   const { id } = await host.freigabeAnlegen(freigabe);
   host.freigabeAendern(id, { live: true });
   antwort.ja = false;
-  await abweisen(host.schreiben(id, 'a\u202egnp.txt', 'Text\u202eumgedreht\u0007'), 'nichtBestaetigt');
+  fs.writeFileSync(path.join(freigabe, 'a\u202egnp.txt'), 'x');
+  await abweisen(host.oeffnen(id, 'a\u202egnp.txt'), 'nichtBestaetigt');
   assert.equal(fragen[0].ort, path.join(freigabe, 'agnp.txt'));
-  assert.equal(fragen[0].vorschau, 'Textumgedreht');
 });
 
 test('umgebungFuer: only the path and program places, never secrets', () => {
