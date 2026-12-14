@@ -7,7 +7,8 @@ name: laufzeit-probe
 # profile folder with a space and an umlaut («Jürg Müller», as many customers' profiles are). No model call (a
 # local stand-in for the API answers), no secrets, no signing. Started by hand only; the Mac after Windows passed.
 # The job «installer» builds a test app with its own appId and folders (testbau.cjs), installs it silently, updates it
-# through the window's banner against a local server and uninstalls it (installer-probe.ps1).
+# through the window's banner against a local server and uninstalls it (installer-probe.ps1), with the app's own link
+# (einladung.js). The job «link-mac» proves the link on the Mac with an unsigned test build (link-mac.sh).
 
 on:
   workflow_dispatch:
@@ -91,6 +92,21 @@ jobs:
 
       - name: Testbau 1.0.20 und 1.0.21, still installieren, Update ueber den Banner, still entfernen
         run: pwsh .github/laufzeit-probe/installer-probe.ps1 "$env:RUNNER_TEMP\testbau"
+
+  link-mac:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Testbau fuer den Mac, Link in der laufenden App und beim Kaltstart
+        run: bash .github/laufzeit-probe/link-mac.sh "$RUNNER_TEMP/testbau"
 
   mac:
     if: inputs.mac
