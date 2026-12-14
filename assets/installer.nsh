@@ -6,12 +6,21 @@
 ; Windows Search showed the app with a blank page as icon. customInstall runs after electron-builder's own
 ; shortcut step. An existing shortcut is left as it is. The desktop shortcut is not touched: deleting it is a
 ; choice of the person.
+;
+; The app's own link (einladung.js): space-media://einladung?t=… from the invitation page opens this app. The scheme is
+; the package name (a test build has its own). Written at every install and update, so it points to this exe; removed
+; only on uninstall. «--» before the link ends Chromium's switches: nothing in a link can be read as a switch.
 !macro customInstall
   ${ifNot} ${FileExists} "$newStartMenuLink"
     CreateShortCut "$newStartMenuLink" "$appExe" "" "$appExe" 0 "" "" "${APP_DESCRIPTION}"
     ClearErrors
     WinShell::SetLnkAUMI "$newStartMenuLink" "${APP_ID}"
   ${endIf}
+  WriteRegStr SHCTX "Software\Classes\${APP_PACKAGE_NAME}" "" "URL:${PRODUCT_NAME}"
+  WriteRegStr SHCTX "Software\Classes\${APP_PACKAGE_NAME}" "URL Protocol" ""
+  WriteRegStr SHCTX "Software\Classes\${APP_PACKAGE_NAME}\DefaultIcon" "" "$appExe,0"
+  WriteRegStr SHCTX "Software\Classes\${APP_PACKAGE_NAME}\shell\open\command" "" '"$appExe" "--" "%1"'
+  ClearErrors
 !macroend
 
 ; The agent's tools (laufzeit.js: Claude, Python, PDF tools, Git Bash, about 1 GB) live outside the install folder in
@@ -29,5 +38,8 @@
     ${if} $installMode == "all"
       SetShellVarContext all
     ${endIf}
+    ; the app's link (customInstall), and the copy the app writes itself at its start (main.js)
+    DeleteRegKey SHCTX "Software\Classes\${APP_PACKAGE_NAME}"
+    DeleteRegKey HKCU "Software\Classes\${APP_PACKAGE_NAME}"
   ${endIf}
 !macroend
