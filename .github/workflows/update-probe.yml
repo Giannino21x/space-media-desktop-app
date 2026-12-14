@@ -1,0 +1,25 @@
+name: update-probe
+
+# The real update of the released app on a GitHub machine, never on a person's computer: v1.0.19 from its release,
+# installed silently, updated by its own updater from the latest release through the window's banner, removed
+# (echtes-update.ps1). No secrets, no signing. Runs only on a push to its own trial branch.
+
+on:
+  push:
+    branches: [Giannino21x/update-probe-versuch]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: v1.0.19 installieren, ueber den Banner auf 1.0.21, entfernen
+        run: pwsh .github/laufzeit-probe/echtes-update.ps1 "$env:RUNNER_TEMP\update" 1.0.19 1.0.21
