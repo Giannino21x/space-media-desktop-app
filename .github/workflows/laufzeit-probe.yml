@@ -3,7 +3,8 @@ name: laufzeit-probe
 # Proof in the background on GitHub's machines, never on a person's computer: the quiet setup of the agent's tools
 # (laufzeit.js) with the real downloads, the office probe with the shipped Python and PDF tools, and on Windows one
 # Bash call of claude.exe through the shipped Git Bash, with Git moved away and PATH holding only the Windows folders.
-# A pip.ini and pip variables with a wrong source show that the person's pip settings never apply. No model call (a
+# A pip.ini and pip variables with a wrong source show that the person's pip settings never apply. Everything runs in a
+# profile folder with a space and an umlaut («Jürg Müller», as many customers' profiles are). No model call (a
 # local stand-in for the API answers), no secrets, no signing. Started by hand only; the Mac after Windows passed.
 # The job «installer» builds a test app with its own appId and folders (testbau.cjs), installs it silently, updates it
 # through the window's banner against a local server and uninstalls it (installer-probe.ps1).
@@ -38,25 +39,34 @@ jobs:
           New-Item -ItemType Directory -Force 'C:\ProgramData\pip' | Out-Null
           Set-Content 'C:\ProgramData\pip\pip.ini' "[global]`nindex-url = https://pip.invalid/simple`nrequire-virtualenv = true"
 
-      - name: Einrichtung und Bueroprobe, PATH nur Windows
+      - name: Einrichtung und Bueroprobe, PATH nur Windows, Profil mit Leerzeichen und Umlaut
         run: |
+          # «Jürg Müller» with a real ü (built from its code point, independent of the script's encoding)
+          $profil = Join-Path $env:RUNNER_TEMP "J$([char]0xFC)rg M$([char]0xFC)ller"
+          $env:LOCALAPPDATA = Join-Path $profil 'AppData\Local'
+          New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
           $node = (Get-Command node).Source
           $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
           $env:PIP_INDEX_URL = 'https://pip.invalid/simple'
           $env:PYTHONHOME = 'C:\nirgends'
-          & $node .github/laufzeit-probe/einrichten-probe.cjs $PWD "$env:RUNNER_TEMP\probe"
+          & $node .github/laufzeit-probe/einrichten-probe.cjs $PWD (Join-Path $profil 'probe')
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          $p = Get-Content (Join-Path $profil 'probe\pfade.json') | ConvertFrom-Json
+          if (-not $p.SME_GIT_BASH_PFAD.StartsWith($env:LOCALAPPDATA)) { Write-Host "Nicht im Profil: $($p.SME_GIT_BASH_PFAD)"; exit 1 }
+          Write-Host "Werkzeuge unter $env:LOCALAPPDATA"
 
       - name: Bash-Aufruf von claude.exe ueber das mitgelieferte Git Bash
         run: |
-          $p = Get-Content "$env:RUNNER_TEMP\probe\pfade.json" | ConvertFrom-Json
-          node .github/laufzeit-probe/bash-probe.cjs $p.SME_CLAUDE_LAUFZEIT $p.SME_GIT_BASH_PFAD "$env:RUNNER_TEMP\profil"
+          $profil = Join-Path $env:RUNNER_TEMP "J$([char]0xFC)rg M$([char]0xFC)ller"
+          $p = Get-Content (Join-Path $profil 'probe\pfade.json') | ConvertFrom-Json
+          node .github/laufzeit-probe/bash-probe.cjs $p.SME_CLAUDE_LAUFZEIT $p.SME_GIT_BASH_PFAD (Join-Path $profil 'profil')
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Gegenprobe ohne Git Bash
         run: |
-          $p = Get-Content "$env:RUNNER_TEMP\probe\pfade.json" | ConvertFrom-Json
-          node .github/laufzeit-probe/bash-probe.cjs $p.SME_CLAUDE_LAUFZEIT "$env:RUNNER_TEMP\fehlt\bash.exe" "$env:RUNNER_TEMP\profil-ohne"
+          $profil = Join-Path $env:RUNNER_TEMP "J$([char]0xFC)rg M$([char]0xFC)ller"
+          $p = Get-Content (Join-Path $profil 'probe\pfade.json') | ConvertFrom-Json
+          node .github/laufzeit-probe/bash-probe.cjs $p.SME_CLAUDE_LAUFZEIT "$env:RUNNER_TEMP\fehlt\bash.exe" (Join-Path $profil 'profil-ohne')
           if ($LASTEXITCODE -eq 0) { Write-Host 'Bash lief ohne Git Bash: die Probe beweist nichts'; exit 1 }
           exit 0
 
@@ -107,4 +117,4 @@ jobs:
           node="$(command -v node)"
           uname -m
           PATH=/usr/bin:/bin:/usr/sbin:/sbin PIP_INDEX_URL=https://pip.invalid/simple PYTHONHOME=/nirgends \
-            "$node" .github/laufzeit-probe/einrichten-probe.cjs "$PWD" "$RUNNER_TEMP/probe"
+            "$node" .github/laufzeit-probe/einrichten-probe.cjs "$PWD" "$RUNNER_TEMP/J$(printf '\303\274')rg M$(printf '\303\274')ller/probe"

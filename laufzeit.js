@@ -21,7 +21,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const zlib = require('zlib');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const R = require('./laufzeit-regeln');
 const { zipEintraege } = require('./lokal-regeln');
 
@@ -33,6 +33,11 @@ const PROBE_TIMEOUT_MS = 60_000;
 const ENTPACKEN_TIMEOUT_MS = 10 * 60_000;
 // Downloads, unpacked runtime, Python with packages and room to spare
 const MIN_FREI_BYTES = 3 * 1024 ** 3;
+// A ready part found changed at a start this often (a virus scanner's quarantine): it is not set up again, the turn
+// stays in the cloud (until an update brings another version of the part)
+const MAX_ABWEICHUNGEN = 3;
+// setTimeout runs at once above 2^31-1 ms: the next attempt is never planned further than a day ahead
+const TAG_MS = 24 * 60 * 60_000;
 
 const MELDUNG = {
   netz: 'Download gescheitert',
@@ -41,6 +46,57 @@ const MELDUNG = {
   platz: 'zu wenig Speicherplatz',
   probe: 'Probe gescheitert',
 };
+
+/**
+ * Ends a child and everything it started (the self-extractor runs post-install.bat, pip may run a build). Windows:
+ * taskkill /T from System32 (the person's PATH may lack it); POSIX: the child's own process group (spawned detached).
+ */
+function baumBeenden(proc) {
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
+  try {
+    if (process.platform === 'win32') {
+      const taskkill = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
+      spawnSync(taskkill, ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true, timeout: 5_000 });
+    } else {
+      process.kill(-proc.pid, 'SIGKILL');
+    }
+  } catch { /* gone */ }
+  try { if (proc.exitCode === null) proc.kill('SIGKILL'); } catch { /* gone */ }
+}
+
+/**
+ * Runs a program without a window at low priority; after `opts.timeout` its whole process tree is ended.
+ * `beiStart(proc)`: the running child (shutdown ends it). Never throws: { code, ausgabe }, code -1 when it did not run.
+ */
+function prozessAusfuehren(befehl, args, opts, beiStart) {
+  return new Promise((res) => {
+    let ausgabe = '';
+    let proc;
+    try {
+      proc = spawn(befehl, args, { ...opts, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+    } catch (err) {
+      res({ code: -1, ausgabe: err.message });
+      return;
+    }
+    beiStart?.(proc);
+    try { os.setPriority(proc.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* best effort */ }
+    const sammeln = (d) => { if (ausgabe.length < 20_000) ausgabe += d.toString(); };
+    proc.stdout.on('data', sammeln);
+    proc.stderr.on('data', sammeln);
+    let fertig = false;
+    const ende = (code, text) => {
+      if (fertig) return;
+      fertig = true;
+      clearTimeout(uhr);
+      beiStart?.(null);
+      res({ code, ausgabe: text ?? ausgabe });
+    };
+    // close waits for the pipes, which a grandchild may hold open: after the tree is ended, exit decides
+    const uhr = setTimeout(() => { baumBeenden(proc); setTimeout(() => ende(-1), 2_000).unref?.(); }, opts.timeout || PROBE_TIMEOUT_MS);
+    proc.on('error', (err) => ende(-1, err.message));
+    proc.on('close', (code) => ende(code == null ? -1 : code));
+  });
+}
 
 class LaufzeitFehler extends Error {
   constructor(grund, detail) {
@@ -85,6 +141,7 @@ function createLaufzeitHost(o) {
   /** folders whose mark and files were checked in this session: only these count as ready */
   const geprueft = new Set();
   let pruefungFertig = false;
+  let pruefung = null; // the check of this session (pruefenEinmal), shared by the connector's start and the setup
   let laeuft = null;
   let laedt = false; // setting up (not only checking): the quiet line says so
   let nochmalsTimer = null;
@@ -102,6 +159,8 @@ function createLaufzeitHost(o) {
 
   const ordnerVon = (teil) => path.join(wurzel, teil.ordner);
   const bereit = (teil) => geprueft.has(teil.ordner);
+  /** Changed too often at a start: not set up again in this version. */
+  const aufgegeben = (teil, v) => (v[teil.ordner]?.abweichungen || 0) >= MAX_ABWEICHUNGEN;
 
   /** Failed attempts per part folder, on disk: { [ordner]: { versuche, naechster, grund } }. */
   function versucheLesen() {
@@ -277,18 +336,7 @@ function createLaufzeitHost(o) {
 
   // ── probes and pip ─────────────────────────────────────────────────────────────────────────────────────────────
 
-  const ausfuehren = o.ausfuehren || ((befehl, args, opts) => new Promise((res) => {
-    let ausgabe = '';
-    const proc = spawn(befehl, args, { ...opts, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    aktiv = proc;
-    try { os.setPriority(proc.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* best effort */ }
-    const sammeln = (d) => { if (ausgabe.length < 20_000) ausgabe += d.toString(); };
-    proc.stdout.on('data', sammeln);
-    proc.stderr.on('data', sammeln);
-    const uhr = setTimeout(() => { try { proc.kill(); } catch { /* gone */ } }, opts.timeout || PROBE_TIMEOUT_MS);
-    proc.on('error', (err) => { clearTimeout(uhr); aktiv = null; res({ code: -1, ausgabe: err.message }); });
-    proc.on('close', (code) => { clearTimeout(uhr); aktiv = null; res({ code: code == null ? -1 : code, ausgabe }); });
-  }));
+  const ausfuehren = o.ausfuehren || ((befehl, args, opts) => prozessAusfuehren(befehl, args, opts, (p) => { aktiv = p; }));
 
   async function claudeProbe(dir, teil) {
     const r = await ausfuehren(path.join(dir, teil.datei), ['--version'], { cwd: dir, env: { ...baseEnv }, timeout: PROBE_TIMEOUT_MS });
@@ -311,7 +359,12 @@ function createLaufzeitHost(o) {
   }
 
   /** Portable Git: the checked self-extractor unpacks and runs its post-install without a window, then a probe. */
-  async function gitEinrichten(archiv, dir) {
+  async function gitEinrichten(teil, archiv, dir) {
+    // The only download that runs as a program: read back once more right before it starts
+    if (!await aufPlatteRichtig(teil.quelle, archiv)) {
+      fs.rmSync(archiv, { force: true });
+      throw new LaufzeitFehler('pruefsumme', 'vor dem Start');
+    }
     const r = await ausfuehren(archiv, R.sfxArgs(dir), { cwd: ladeDir, env: { ...baseEnv }, timeout: ENTPACKEN_TIMEOUT_MS });
     if (r.code !== 0 || !fs.existsSync(path.join(dir, 'bin', 'bash.exe'))) {
       throw new LaufzeitFehler('probe', `git: Entpacken ${r.code} ${r.ausgabe.trim().slice(0, 200)}`);
@@ -359,25 +412,60 @@ function createLaufzeitHost(o) {
   }
 
   /**
-   * At the start of a session: which part folders are complete? A folder without its mark is half done, one with a
-   * missing or changed file was touched (quarantine): both are removed and set up again, never handed out.
+   * At the start of a session: which part folders are complete? Only checks, never loads. A folder without its mark
+   * is half done (a setup cut off when the app quit): removed and set up again. One with a missing or changed file
+   * was touched (a virus scanner's quarantine): removed and counted as a failed attempt, so it waits like one
+   * (R.warteZeit); after MAX_ABWEICHUNGEN it is not set up again and the turn stays in the cloud. Neither is handed out.
    */
   async function pruefen() {
+    const v = versucheLesen();
+    let geaendert = false;
     for (const teil of teile) {
       const dir = ordnerVon(teil);
       if (!fs.existsSync(dir)) continue;
       let marke = null;
       try { marke = JSON.parse(await fs.promises.readFile(path.join(dir, R.FERTIG), 'utf8')); } catch { /* none */ }
-      const fehlt = !marke || !Array.isArray(marke.dateien) ? 'Markierung' : await abweichung(dir, marke.dateien);
+      if (!marke || !Array.isArray(marke.dateien)) {
+        log(`${teil.id}: halb eingerichtet, wird neu eingerichtet`);
+        await entfernen(dir);
+        continue;
+      }
+      const fehlt = await abweichung(dir, marke.dateien);
       if (!fehlt) { geprueft.add(teil.ordner); continue; }
-      log(`${teil.id}: ${fehlt === 'Markierung' ? 'halb eingerichtet' : `${fehlt} fehlt oder ist verändert`}, wird neu eingerichtet`);
+      const alt = v[teil.ordner] || {};
+      const abweichungen = (alt.abweichungen || 0) + 1;
+      const versuche = (alt.versuche || 0) + 1;
+      const grund = `${fehlt} fehlt oder ist verändert`;
+      v[teil.ordner] = { versuche, naechster: jetzt() + R.warteZeit(versuche), grund, abweichungen };
+      geaendert = true;
+      log(`${teil.id}: ${grund} (Abweichung ${abweichungen} von ${MAX_ABWEICHUNGEN}, ${abweichungen >= MAX_ABWEICHUNGEN
+        ? 'wird nicht mehr eingerichtet, die Arbeit läuft in der Cloud'
+        : `nächster Versuch in ${Math.round(R.warteZeit(versuche) / 60_000)} min`})`);
       await entfernen(dir);
     }
+    if (geaendert) versucheSchreiben(v);
     // what an older setup left half done
     let namen = [];
     try { namen = await fs.promises.readdir(wurzel); } catch { /* nothing yet */ }
     for (const n of namen) if (n.endsWith('.teil')) await entfernen(path.join(wurzel, n));
     pruefungFertig = true;
+  }
+
+  /**
+   * The check of this session, once (about half a second, reads the file lists): the connector awaits it before it
+   * starts, so a connector next to Claude Code or Codex gets the ready tools too; the setup awaits the same promise.
+   */
+  function pruefenEinmal() {
+    if (!teile.length) return Promise.resolve({});
+    if (!pruefung) {
+      const t0 = Date.now();
+      pruefung = pruefen()
+        .catch((err) => log(`prüfen: ${err.code || err.message}`))
+        .then(() => {
+          if (fs.existsSync(wurzel)) log(`geprüft in ${Date.now() - t0} ms: ${[...geprueft].join(', ') || 'nichts bereit'}`);
+        });
+    }
+    return pruefung.then(() => pfade());
   }
 
   async function entfernen(dir) {
@@ -396,7 +484,7 @@ function createLaufzeitHost(o) {
     await entfernen(ziel);
     await fs.promises.mkdir(ziel, { recursive: true });
     try {
-      if (teil.art === 'sfx') await gitEinrichten(archiv, ziel);
+      if (teil.art === 'sfx') await gitEinrichten(teil, archiv, ziel);
       else if (teil.art === 'zip') await zipEntpacken(teil, archiv, ziel);
       else await tgzEntpacken(teil, archiv, ziel);
       if (teil.id === 'claude') await claudeProbe(ziel, teil);
@@ -452,9 +540,10 @@ function createLaufzeitHost(o) {
     nochmalsTimer = null;
     if (beendet) return;
     // a part without an entry (too little disk space) is tried again in half an hour
-    const faellig = teile.filter((t) => !bereit(t)).map((t) => v[t.ordner]?.naechster ?? jetzt() + R.warteZeit(1));
+    const faellig = teile.filter((t) => !bereit(t) && !aufgegeben(t, v)).map((t) => v[t.ordner]?.naechster ?? jetzt() + R.warteZeit(1));
     if (!faellig.length) return;
-    nochmalsTimer = setTimeout(() => { nochmalsTimer = null; void einrichten(); }, Math.max(60_000, Math.min(...faellig) - jetzt()));
+    const warten = Math.min(TAG_MS, Math.max(60_000, Math.min(...faellig) - jetzt()));
+    nochmalsTimer = setTimeout(() => { nochmalsTimer = null; void einrichten(); }, warten);
     nochmalsTimer.unref?.();
   }
 
@@ -466,8 +555,8 @@ function createLaufzeitHost(o) {
     if (laeuft || beendet) return laeuft;
     // Nothing offered for this computer (e.g. Windows on ARM): no folder, no log, no file of attempts
     if (!teile.length) return Promise.resolve({});
-    const v = versucheLesen();
-    const faellig = () => teile.filter((t) => !bereit(t) && !(v[t.ordner]?.naechster > jetzt()));
+    let v = versucheLesen();
+    const faellig = () => teile.filter((t) => !bereit(t) && !aufgegeben(t, v) && !(v[t.ordner]?.naechster > jetzt()));
     if (pruefungFertig) {
       for (const t of teile) if (!bereit(t) && v[t.ordner]) fehler[t.id] = v[t.ordner].grund || MELDUNG.probe;
       if (!faellig().length) { spaeterNochmals(v); return Promise.resolve(pfade()); }
@@ -476,9 +565,8 @@ function createLaufzeitHost(o) {
     nochmalsTimer = null;
     laeuft = (async () => {
       if (!pruefungFertig) {
-        const t0 = Date.now();
-        await pruefen();
-        log(`geprüft in ${Date.now() - t0} ms: ${[...geprueft].join(", ") || "nichts bereit"}`);
+        await pruefenEinmal();
+        v = versucheLesen(); // the check counts a changed part as a failed attempt
       }
       // entries of versions that are no longer wanted
       for (const k of Object.keys(v)) if (!teile.some((t) => t.ordner === k)) delete v[k];
@@ -497,10 +585,13 @@ function createLaufzeitHost(o) {
         try {
           await teilEinrichten(teil);
           delete fehler[teil.id];
-          delete v[teil.ordner];
+          // the deviations stay counted: a scanner that takes a file after every setup stops at MAX_ABWEICHUNGEN
+          const abweichungen = v[teil.ordner]?.abweichungen;
+          if (abweichungen) v[teil.ordner] = { abweichungen };
+          else delete v[teil.ordner];
         } catch (err) {
           const versuche = (v[teil.ordner]?.versuche || 0) + 1;
-          v[teil.ordner] = { versuche, naechster: jetzt() + R.warteZeit(versuche), grund: err.message };
+          v[teil.ordner] = { ...v[teil.ordner], versuche, naechster: jetzt() + R.warteZeit(versuche), grund: err.message };
           fehler[teil.id] = err.message;
           log(`${teil.id}: ${err.message} (Versuch ${versuche}, nächster in ${Math.round(R.warteZeit(versuche) / 60_000)} min)`);
         }
@@ -510,7 +601,7 @@ function createLaufzeitHost(o) {
       // downloads stay only for parts that still wait (their probe failed); everything else goes
       try {
         const behalten = new Set(teile.filter((t) => !bereit(t)).map((t) => t.ordner));
-        for (const n of fs.readdirSync(ladeDir)) if (!behalten.has(n.replace(/\.(tgz|zip|exe)$/, ''))) fs.rmSync(path.join(ladeDir, n), { force: true });
+        for (const n of fs.readdirSync(ladeDir)) if (!behalten.has(n.replace(/\.(tgz|zip|exe)$/, ''))) fs.rmSync(path.join(ladeDir, n), { recursive: true, force: true });
         if (!fs.readdirSync(ladeDir).length) fs.rmdirSync(ladeDir);
       } catch { /* nothing to clear */ }
       return pfade();
@@ -538,6 +629,8 @@ function createLaufzeitHost(o) {
     /** Is anything offered for this computer (Windows x64, Mac)? */
     verfuegbar: () => teile.length > 0,
     einrichten,
+    /** Only the check of this session (no download), once; resolves to the paths of the ready parts. */
+    pruefen: pruefenEinmal,
     pfade,
     stand,
     /** Environment for the connector: only ready parts. */
@@ -545,9 +638,9 @@ function createLaufzeitHost(o) {
     shutdown() {
       beendet = true;
       clearTimeout(nochmalsTimer);
-      if (aktiv) { try { aktiv.kill(); } catch { /* gone */ } }
+      if (aktiv) baumBeenden(aktiv);
     },
   };
 }
 
-module.exports = { createLaufzeitHost, LaufzeitFehler };
+module.exports = { createLaufzeitHost, LaufzeitFehler, prozessAusfuehren, MAX_ABWEICHUNGEN };

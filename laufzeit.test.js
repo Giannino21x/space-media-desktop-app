@@ -8,7 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const zlib = require('zlib');
-const { createLaufzeitHost } = require('./laufzeit');
+const { createLaufzeitHost, prozessAusfuehren, MAX_ABWEICHUNGEN } = require('./laufzeit');
 const { createConnectorHost } = require('./connector');
 
 /** A tar entry (ustar header + data + padding), as in laufzeit-regeln.test.js. */
@@ -247,6 +247,88 @@ test('connector: waits quietly for the app\'s own runtime and pairs without Clau
   } finally { host.shutdown(); fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
+test('connector next to Claude Code: the check comes before the start, so the connector gets the ready tools', async () => {
+  const w = welt();
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'space-laufzeit-conn2-'));
+  let host = null;
+  try {
+    await w.host.einrichten();
+    const laufzeit = w.neu(); // the next start of the app: the tools are on disk, not checked yet
+    assert.deepEqual(laufzeit.umgebung(), {});
+    // Claude Code is installed (node stands in: its «auth status» fails, signed in unknown)
+    const claudeBin = process.execPath;
+    const aus = path.join(tmp, 'umgebung.json');
+    // a connector double: writes the names of the app's tools it got, then reports that it runs
+    const buendel = [
+      '// SPACE Connector (test double)',
+      "import fs from 'node:fs'",
+      "fs.writeFileSync(process.env.PROBE_AUS, JSON.stringify(Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('SME_')))))",
+      "console.log('SPACE Connector läuft. Verbunden mit https://app.test')",
+      'setInterval(() => {}, 1000)',
+      'function main() {}',
+      'export { main }',
+    ].join('\n');
+    host = createConnectorHost({
+      userDataDir: tmp, isDev: false, allowedOrigins: ['https://app.test'], fetchText: async () => buendel,
+      execPath: process.execPath, home: tmp, deviceName: 'Test', env: { ...process.env, CLAUDE_BIN: claudeBin, PROBE_AUS: aus },
+      laufzeit,
+    });
+    fs.mkdirSync(path.join(tmp, 'connector'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'connector', 'config.json'), JSON.stringify({ url: 'https://app.test', deviceId: 'd1', token: 'spcdev_x' }));
+    host.autostart();
+    for (let i = 0; i < 100 && !fs.existsSync(aus); i++) await new Promise((r) => setTimeout(r, 100));
+    const env = JSON.parse(fs.readFileSync(aus, 'utf8'));
+    assert.equal((await host.status()).claude.gefunden, true);
+    assert.equal(env.SME_PYTHON_ORDNER, path.join(w.wurzel, 'python-3.13.18-20261211-abc'));
+    assert.equal(env.SME_POPPLER_ORDNER, path.join(w.wurzel, 'poppler-26.09.0-0'));
+    assert.ok(env.SME_CLAUDE_LAUFZEIT);
+  } finally {
+    host?.shutdown();
+    await new Promise((r) => setTimeout(r, 300));
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
+    w.aufraeumen();
+  }
+});
+
+test('pairing in a running session starts the setup of the tools at once, also next to Claude Code', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'space-laufzeit-koppeln-'));
+  let eingerichtet = 0;
+  const laufzeit = {
+    verfuegbar: () => true, umgebung: () => ({}), stand: () => ({ teile: {}, laeuft: false, zeile: null }),
+    pruefen: async () => ({}), einrichten: () => { eingerichtet++; },
+  };
+  // a connector double: «pair» writes the config and ends, «run» reports that it runs
+  const buendel = [
+    '// SPACE Connector (test double)',
+    "import fs from 'node:fs'",
+    "import path from 'node:path'",
+    "if (process.argv[2] === 'pair') {",
+    "  fs.writeFileSync(path.join(process.env.SPACE_CONNECTOR_HOME, 'config.json'), JSON.stringify({ url: 'https://app.test', deviceId: 'd1', token: 'spcdev_x' }))",
+    "  console.log('Gekoppelt.')",
+    '  process.exit(0)',
+    '}',
+    "console.log('SPACE Connector läuft. Verbunden mit https://app.test')",
+    'setInterval(() => {}, 1000)',
+    'function main() {}',
+    'export { main }',
+  ].join('\n');
+  const host = createConnectorHost({
+    userDataDir: tmp, isDev: false, allowedOrigins: ['https://app.test'], fetchText: async () => buendel,
+    execPath: process.execPath, home: tmp, deviceName: 'Test', env: { ...process.env, CLAUDE_BIN: process.execPath }, laufzeit,
+  });
+  try {
+    assert.equal(host.gekoppelt(), false);
+    const k = await host.koppeln('SPACE-ABCD-EFGH', 'https://app.test');
+    assert.equal(k.ok, true, k.meldung);
+    assert.equal(host.gekoppelt(), true);
+    assert.equal(eingerichtet, 1, 'not only at the next start of the app');
+  } finally {
+    host.shutdown();
+    await new Promise((r) => setTimeout(r, 300));
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
 /** Git part alone: the self-extractor double writes a small Git tree into the folder its -o switch names. */
 function gitWelt({ probe, entpacken } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'space-laufzeit-git-'));
@@ -300,7 +382,7 @@ test('Git Bash: a probe without process substitution or a failed extractor leave
   }
 });
 
-test('a new start checks every file: one missing (quarantine) removes the part, it is set up again, never handed out before', async () => {
+test('a new start checks every file: one missing (quarantine) removes the part and counts as a failed attempt; set up again after the wait, never handed out before', async () => {
   const w = welt();
   try {
     await w.host.einrichten();
@@ -313,11 +395,89 @@ test('a new start checks every file: one missing (quarantine) removes the part, 
     const laufen = neu.einrichten();
     assert.equal(neu.stand().laeuft, true, 'the connector waits while the folders are checked');
     await laufen;
+    // not loaded again at once: a scanner that takes a file after every setup would otherwise load 800 MB at every start
+    assert.deepEqual(w.abrufe, []);
+    assert.deepEqual(Object.keys(neu.umgebung()), ['SME_CLAUDE_LAUFZEIT']);
+    assert.equal(fs.existsSync(py), false, 'a changed part is never handed out');
+    assert.match(w.log(), /python: Lib\/os\.py fehlt oder ist verändert \(Abweichung 1 von 3, nächster Versuch in 30 min\)/);
+    assert.match(w.log(), /pdf: poppler\.dll fehlt oder ist verändert/);
+    const v = JSON.parse(fs.readFileSync(path.join(w.wurzel, 'versuche.json'), 'utf8'));
+    assert.deepEqual(v['python-3.13.18-20261211-abc'], { versuche: 1, naechster: w.zustand.uhr + 30 * 60_000, grund: 'Lib/os.py fehlt oder ist verändert', abweichungen: 1 });
+    assert.match(neu.stand().zeile, /später nochmals/);
+    // after the wait: set up again, the count of deviations stays
+    w.zustand.uhr += 31 * 60_000;
+    const danach = w.neu();
+    await danach.einrichten();
     assert.deepEqual(w.abrufe.map((u) => u.split('/').pop()).sort(), ['pdf', 'python']);
     assert.equal(fs.readFileSync(path.join(py, 'Lib', 'os.py'), 'utf8'), '# os');
-    assert.equal(Object.keys(neu.umgebung()).length, 3);
-    assert.match(w.log(), /python: Lib\/os\.py fehlt oder ist verändert/);
+    assert.equal(Object.keys(danach.umgebung()).length, 3);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(w.wurzel, 'versuche.json'), 'utf8'))['python-3.13.18-20261211-abc'], { abweichungen: 1 });
   } finally { w.aufraeumen(); }
+});
+
+test('a part changed at three starts is not set up again: the turn stays in the cloud, quietly', async () => {
+  const w = welt();
+  try {
+    assert.equal(MAX_ABWEICHUNGEN, 3);
+    await w.host.einrichten();
+    const dll = path.join(w.wurzel, 'poppler-26.09.0-0', 'poppler.dll');
+    for (let i = 1; i <= 3; i++) {
+      fs.rmSync(dll); // the scanner takes it after every setup
+      w.abrufe.length = 0;
+      const h = w.neu();
+      await h.einrichten();
+      assert.equal(h.umgebung().SME_POPPLER_ORDNER, undefined, `start ${i}: never handed out`);
+      w.zustand.uhr += 25 * 60 * 60_000; // past any wait
+      const nachher = w.neu();
+      await nachher.einrichten();
+      if (i < 3) assert.deepEqual(w.abrufe.map((u) => u.split('/').pop()), ['pdf'], `start ${i}: set up again after the wait`);
+      else {
+        assert.deepEqual(w.abrufe, [], 'after the third deviation nothing is loaded any more');
+        assert.equal(nachher.umgebung().SME_POPPLER_ORDNER, undefined);
+        assert.equal(nachher.umgebung().SME_PYTHON_ORDNER !== undefined, true, 'the other parts stay');
+        assert.match(nachher.stand().zeile, /Cloud/);
+      }
+    }
+    assert.match(w.log(), /pdf: poppler\.dll fehlt oder ist verändert \(Abweichung 3 von 3, wird nicht mehr eingerichtet/);
+  } finally { w.aufraeumen(); }
+});
+
+test('the check alone: ready parts count without the setup, nothing is loaded, the setup reuses it', async () => {
+  const w = welt();
+  try {
+    await w.host.einrichten();
+    w.abrufe.length = 0;
+    const h = w.neu({ herunterladen: async () => { throw new Error('die Prüfung lädt nie'); } });
+    assert.deepEqual(h.umgebung(), {});
+    const [a, b] = await Promise.all([h.pruefen(), h.pruefen()]);
+    assert.deepEqual(Object.keys(a).sort(), ['claude', 'pdf', 'python']);
+    assert.deepEqual(a, b);
+    assert.equal(Object.keys(h.umgebung()).length, 3);
+    await h.einrichten();
+    // once in this session (the first host found nothing yet and wrote no line for it)
+    assert.equal(w.log().match(/geprüft in/g).length, 1);
+  } finally { w.aufraeumen(); }
+});
+
+test('a timed out program is ended with everything it started (the self-extractor runs post-install.bat)', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'space-laufzeit-baum-'));
+  const pidDatei = path.join(tmp, 'enkel.pid');
+  // the child starts a grandchild that would live a minute, writes its pid, then waits as well
+  const kind = `const { spawn } = require('child_process');
+const e = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+require('fs').writeFileSync(process.argv[1], String(e.pid));
+setTimeout(() => {}, 60000);`;
+  const lebt = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  try {
+    const t0 = Date.now();
+    const r = await prozessAusfuehren(process.execPath, ['-e', kind, pidDatei], { timeout: 1500 });
+    assert.equal(r.code, -1);
+    assert.ok(Date.now() - t0 < 10_000);
+    const enkel = Number(fs.readFileSync(pidDatei, 'utf8'));
+    let tot = false;
+    for (let i = 0; i < 50 && !tot; i++) { tot = !lebt(enkel); if (!tot) await new Promise((res) => setTimeout(res, 100)); }
+    assert.equal(tot, true, 'the grandchild is ended too');
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
 test('a folder without its mark (stopped half way) and an old .teil folder are removed and set up again', async () => {

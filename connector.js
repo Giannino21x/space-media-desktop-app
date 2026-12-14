@@ -402,6 +402,9 @@ function createConnectorHost(o) {
       if (!cfg) return set('aus');
       const origin = connectorOrigin(cfg.url, { allowed: o.allowedOrigins, isDev: o.isDev });
       if (!origin) return set('fehler', MELDUNG.fremdeAdresse);
+      // The check of the app's own tools (about half a second, once per session, no download): without it a connector
+      // next to Claude Code or Codex would start without them and keep running so for the whole session
+      if (eigeneLaufzeit()) await o.laufzeit.pruefen?.();
       const c = await checkClaude(!claude.at);
       if (!c.gefunden && !codexInstalled(baseEnv, platform, o.home) && !laufzeitUmgebung().SME_CLAUDE_LAUFZEIT) {
         // The app's own runtime: set it up now that this computer is paired (laufzeit.js waits on its own after a
@@ -522,6 +525,8 @@ function createConnectorHost(o) {
 
       writePrefs({ ...readPrefs(), pausiert: false });
       failures = 0;
+      // Paired just now: the app's own tools are set up at once, not only at the next start of the app
+      if (eigeneLaufzeit()) void o.laufzeit.einrichten?.();
       await start();
       try { o.onGekoppelt?.(); } catch { /* optional */ }
       return { ok: true, status: snapshot() };
