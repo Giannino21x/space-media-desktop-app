@@ -74,7 +74,7 @@ try {
   # 4. The new version is installed, the tools stayed
   $t = Get-Date
   if (-not (WartenBis { $x = Eintrag; $x -and $x.DisplayVersion -eq '1.0.21' } 180)) { Fehler "Registry nach dem Update: $((Eintrag).DisplayVersion)" }
-  if (-not (WartenBis { (Test-Path $exe) -and (Get-Item $exe).VersionInfo.ProductVersion -eq '1.0.21' } 60)) { Fehler "App nach dem Update: $((Get-Item $exe -ErrorAction SilentlyContinue).VersionInfo.ProductVersion)" }
+  if (-not (WartenBis { (Test-Path $exe) -and (Get-Item $exe).VersionInfo.ProductVersion -match '^1\.0\.21(\.0)?$' } 60)) { Fehler "App nach dem Update: $((Get-Item $exe -ErrorAction SilentlyContinue).VersionInfo.ProductVersion)" }
   Write-Host ("Update auf 1.0.21 in {0:N0} s nach dem Klick" -f ((Get-Date) - $t).TotalSeconds)
   Write-Host 'Server:'; Get-Content $serverLog | ForEach-Object { Write-Host "  $_" }
   if (-not (Test-Path (Join-Path $lz 'probe.txt'))) { Fehler 'das Update hat die Werkzeuge gelöscht' }
