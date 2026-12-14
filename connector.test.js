@@ -99,6 +99,16 @@ test('connectorEnv: only the app sets the agent\'s tools; one that is not ready 
   assert.equal('SME_PYTHON_ORDNER' in mit, false);
 });
 
+test('connectorEnv: with the app\'s own Python, the person\'s Python and pip settings stay out', () => {
+  const opts = { platform: 'win32', home: 'C:\\Users\\anna', connectorHome: 'C:\\d\\connector', bundle: 'C:\\d\\connector\\b.mjs' };
+  const geerbt = { Path: 'C:\\Windows', PYTHONHOME: 'C:\\Python39', PYTHONPATH: 'C:\\x', PIP_INDEX_URL: 'http://intern', VIRTUAL_ENV: 'C:\\v', HTTPS_PROXY: 'http://proxy' };
+  const mit = connectorEnv(geerbt, { ...opts, laufzeit: { SME_PYTHON_ORDNER: 'C:\\d\\laufzeit\\py' } });
+  for (const n of ['PYTHONHOME', 'PYTHONPATH', 'PIP_INDEX_URL', 'VIRTUAL_ENV']) assert.equal(n in mit, false, n);
+  assert.equal(mit.HTTPS_PROXY, 'http://proxy');
+  // without it, the person's own Claude Code keeps their Python as it is
+  assert.equal(connectorEnv(geerbt, opts).PYTHONHOME, 'C:\\Python39');
+});
+
 test('claude itself runs without Electron node mode and without API keys', () => {
   const env = claudeEnv(
     { PATH: '/usr/bin', ANTHROPIC_API_KEY: 'sk-ant-api', ELECTRON_RUN_AS_NODE: '1' },

@@ -42,7 +42,7 @@ lokal.js           → «KI auf dem Gerät» auf dem PC (Windows): Brücke `wind
                      auf 127.0.0.1 mit Zufallsport + API-Key; lokal-regeln.js = rein + Tests (Katalog 1:1 aus dem Web-Repo,
                      Zip-Leser, Anfrage, Entscheid lokal/Cloud), lokal-wav.js = WAV-Encoder (Preload-Kopie + Pille)
 laufzeit.js        → Werkzeuge des Agenten am Rechner (Windows x64, Mac), beim ersten Start still nach
-                     %LOCALAPPDATA%\SPACE Media Engine\laufzeit (Mac: <userData>/laufzeit):
+                     %LOCALAPPDATA%\<App-Name>\laufzeit (Mac: <userData>/laufzeit):
                      Claude-Laufzeit (npm-Paket des Agent SDK, sha512), eigenes Python (python-build-standalone, sha256)
                      mit den Paketen der Cloud-Maschine (laufzeit-pakete.txt, pip --require-hashes), pdftotext/pdftoppm;
                      fertig = Ordner da (umbenannt erst nach Probe). Der Connector bekommt nur fertige Teile als

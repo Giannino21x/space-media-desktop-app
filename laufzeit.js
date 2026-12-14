@@ -45,6 +45,7 @@ class LaufzeitFehler extends Error {
 /**
  * @param {object} o
  * @param {string} o.userDataDir      app.getPath('userData')
+ * @param {string} [o.appName]        app.getName(): Windows keeps the tools in %LOCALAPPDATA%\<name>\laufzeit
  * @param {(url: string, init?: object) => Promise<Response>} o.herunterladen  fetch (main: net.fetch, system proxy)
  * @param {string} o.paketeDatei      laufzeit-pakete.txt (may sit inside app.asar: read here, copied for pip)
  * @param {() => void} [o.onStand]    a part became ready, failed or started (not for every download tick)
@@ -58,7 +59,7 @@ function createLaufzeitHost(o) {
   const platform = o.platform || process.platform;
   const arch = o.arch || process.arch;
   const baseEnv = o.env || process.env;
-  const wurzel = R.laufzeitWurzel({ platform, env: baseEnv, userDataDir: o.userDataDir });
+  const wurzel = R.laufzeitWurzel({ platform, env: baseEnv, userDataDir: o.userDataDir, name: o.appName });
   const ladeDir = path.join(wurzel, 'laden');
   const logDatei = path.join(wurzel, 'laufzeit.log');
   const herunterladen = o.herunterladen || ((url, init) => fetch(url, init));
@@ -224,7 +225,7 @@ function createLaufzeitHost(o) {
 
   async function pythonEinrichten(dir) {
     const python = platform === 'win32' ? path.join(dir, 'python.exe') : path.join(dir, 'bin', 'python3');
-    const env = R.pythonEnv(baseEnv);
+    const env = R.pythonEnv(baseEnv, platform);
     // pip cannot read from app.asar: the pinned list goes next to the download
     const lock = path.join(ladeDir, 'pakete.txt');
     fs.writeFileSync(lock, paketeText);

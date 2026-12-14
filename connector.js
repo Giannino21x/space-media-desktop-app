@@ -125,6 +125,10 @@ function connectorEnv(base, { platform, home, connectorHome, bundle, claudeBin, 
   const env = { ...base };
   for (const name of LAUFZEIT_NAMEN) delete env[name];
   for (const name of LAUFZEIT_NAMEN) if (laufzeit && laufzeit[name]) env[name] = laufzeit[name];
+  // The app's own Python must not pick up the person's Python or pip settings (PYTHONHOME would load another stdlib).
+  if (env.SME_PYTHON_ORDNER) {
+    for (const k of Object.keys(env)) if (/^(PYTHON|PIP_|VIRTUAL_ENV$|CONDA_PREFIX$)/i.test(k)) delete env[k];
+  }
   const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
   env[pathKey] = claudeSearchDirs(env, platform, home).join(platform === 'win32' ? ';' : ':');
   env.ELECTRON_RUN_AS_NODE = '1';

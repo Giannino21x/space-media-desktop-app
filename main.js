@@ -713,6 +713,7 @@ app.on('ready', () => {
 
   laufzeit = createLaufzeitHost({
     userDataDir: app.getPath('userData'),
+    appName: app.getName(),
     paketeDatei: path.join(__dirname, 'laufzeit-pakete.txt'),
     herunterladen: (url, init) => net.fetch(url, init),
     log: (zeile) => console.log(`[laufzeit] ${zeile}`),

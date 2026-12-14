@@ -105,12 +105,13 @@ function teileFuer(platform, arch, paketeHash) {
 }
 
 /**
- * Where the tools live. Windows: %LOCALAPPDATA%\SPACE Media Engine\laufzeit — 800 MB never roam with a profile, and the
- * path stays short; elsewhere (or without LOCALAPPDATA) <userData>/laufzeit.
+ * Where the tools live. Windows: %LOCALAPPDATA%\<app name>\laufzeit — 800 MB never roam with a profile, and the path
+ * stays short; elsewhere (or without LOCALAPPDATA) <userData>/laufzeit. The name is the app's (a test build keeps its own).
  */
-function laufzeitWurzel({ platform, env, userDataDir }) {
+function laufzeitWurzel({ platform, env, userDataDir, name }) {
   const lokal = env && env.LOCALAPPDATA;
-  if (platform === 'win32' && lokal && path.win32.isAbsolute(lokal)) return path.win32.join(lokal, 'SPACE Media Engine', 'laufzeit');
+  const app = name || path.basename(userDataDir);
+  if (platform === 'win32' && lokal && path.win32.isAbsolute(lokal)) return path.win32.join(lokal, app, 'laufzeit');
   return path.join(userDataDir, 'laufzeit');
 }
 
@@ -187,8 +188,13 @@ function laufzeitUmgebung(bereit) {
   return env;
 }
 
-/** Environment for pip and the probes: no inherited Python or pip settings of the person. */
-function pythonEnv(base) {
+/**
+ * Environment for pip and the probes: no inherited Python or pip settings of the person. pip reads the global
+ * configuration (ProgramData\pip\pip.ini, /etc/pip.conf) even with --isolated; PIP_CONFIG_FILE set to Python's
+ * os.devnull makes it skip every configuration file. It must be Python's spelling («nul», not Node's os.devNull):
+ * pip compares the value with os.devnull.
+ */
+function pythonEnv(base, platform = process.platform) {
   const env = {};
   for (const [k, v] of Object.entries(base)) {
     if (/^(PYTHON|PIP_|VIRTUAL_ENV|CONDA|UV_)/i.test(k)) continue;
@@ -197,6 +203,7 @@ function pythonEnv(base) {
   env.PYTHONNOUSERSITE = '1';
   env.PYTHONDONTWRITEBYTECODE = '1';
   env.PIP_DISABLE_PIP_VERSION_CHECK = '1';
+  env.PIP_CONFIG_FILE = platform === 'win32' ? 'nul' : '/dev/null';
   return env;
 }
 

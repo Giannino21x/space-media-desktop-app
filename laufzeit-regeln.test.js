@@ -149,7 +149,11 @@ test('archivZiel: only the runtime binary, the Python tree, the PDF tools', () =
 });
 
 test('laufzeitWurzel: Windows in LocalAppData (never roams), otherwise in userData', () => {
-  assert.equal(R.laufzeitWurzel({ platform: 'win32', env: { LOCALAPPDATA: 'C:\\Users\\anna\\AppData\\Local' }, userDataDir: 'C:\\x' }), 'C:\\Users\\anna\\AppData\\Local\\SPACE Media Engine\\laufzeit');
+  const local = { LOCALAPPDATA: 'C:\\Users\\anna\\AppData\\Local' };
+  assert.equal(R.laufzeitWurzel({ platform: 'win32', env: local, userDataDir: 'C:\\x\\SPACE Media Engine', name: 'SPACE Media Engine' }), 'C:\\Users\\anna\\AppData\\Local\\SPACE Media Engine\\laufzeit');
+  // a test build («SPACE Engine Test») never shares the tools of the installed app
+  assert.equal(R.laufzeitWurzel({ platform: 'win32', env: local, userDataDir: 'C:\\x', name: 'SPACE Engine Test' }), 'C:\\Users\\anna\\AppData\\Local\\SPACE Engine Test\\laufzeit');
+  assert.equal(R.laufzeitWurzel({ platform: 'win32', env: local, userDataDir: path.join('a', 'SPACE Media Engine') }), 'C:\\Users\\anna\\AppData\\Local\\SPACE Media Engine\\laufzeit');
   assert.equal(R.laufzeitWurzel({ platform: 'win32', env: { LOCALAPPDATA: 'relativ' }, userDataDir: 'u' }), path.join('u', 'laufzeit'));
   assert.equal(R.laufzeitWurzel({ platform: 'darwin', env: { LOCALAPPDATA: 'C:\\x' }, userDataDir: 'u' }), path.join('u', 'laufzeit'));
 });
@@ -177,6 +181,13 @@ test('pip: the person\'s Python and pip settings never apply; only pinned wheels
   const args = R.pipArgs('C:\\l\\pakete.txt');
   for (const a of ['-I', '--isolated', '--require-hashes', '--only-binary=:all:', '--no-deps', '--no-cache-dir']) assert.ok(args.includes(a), a);
   assert.deepEqual(args.slice(-2), ['-r', 'C:\\l\\pakete.txt']);
+});
+
+test('pip: no configuration file applies, not even the global one (PIP_CONFIG_FILE is Python\'s os.devnull)', () => {
+  // Windows: Python's os.devnull is «nul»; Node's os.devNull would not match, and pip.ini would load
+  assert.equal(R.pythonEnv({ PIP_CONFIG_FILE: 'C:\\ProgramData\\pip\\pip.ini' }, 'win32').PIP_CONFIG_FILE, 'nul');
+  assert.equal(R.pythonEnv({ PIP_CONFIG_FILE: '/etc/pip.conf' }, 'darwin').PIP_CONFIG_FILE, '/dev/null');
+  assert.equal(R.pythonEnv({}).PIP_CONFIG_FILE, process.platform === 'win32' ? 'nul' : '/dev/null');
 });
 
 test('laufzeit-pakete.txt: every package pinned with ==, with hashes, and the base image packages are in it', () => {
