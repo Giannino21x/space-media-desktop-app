@@ -1,7 +1,8 @@
 // The person's click on the update banner, over the test app's DevTools port: waits until the main window shows the
 // banner «Update … bereit», reads its text and calls window.__electronRestart() (what the banner's click calls).
 // Exit 0: banner seen and clicked. Exit 2: no banner within the time, restart through the same bridge anyway (the
-// update had loaded before the page). Exit 1: no window with the bridge at all.
+// update had loaded before the page). Exit 1: no window with the bridge at all. The restart call is not awaited: the
+// app quits before it can answer, and a wait for that answer never ends.
 // Use: node update-klick.cjs <port> [seconds]
 const port = process.argv[2];
 const sekunden = Number(process.argv[3] || 180);
@@ -13,13 +14,16 @@ async function verbinden(ziel) {
   const ws = new WebSocket(ziel.webSocketDebuggerUrl);
   await new Promise((ok, nein) => { ws.addEventListener('open', ok); ws.addEventListener('error', nein); });
   let id = 0;
+  // an answer within 5 s, else undefined (a window that closes or navigates never answers)
   const senden = (ausdruck) => new Promise((ok) => {
     const n = ++id;
-    ws.addEventListener('message', function h(e) {
+    const frist = setTimeout(() => { ws.removeEventListener('message', h); ok(undefined); }, 5000);
+    function h(e) {
       const m = JSON.parse(e.data);
-      if (m.id === n) { ws.removeEventListener('message', h); ok(m.result && m.result.result ? m.result.result.value : undefined); }
-    });
-    ws.send(JSON.stringify({ id: n, method: 'Runtime.evaluate', params: { expression: ausdruck } }));
+      if (m.id === n) { clearTimeout(frist); ws.removeEventListener('message', h); ok(m.result && m.result.result ? m.result.result.value : undefined); }
+    }
+    ws.addEventListener('message', h);
+    try { ws.send(JSON.stringify({ id: n, method: 'Runtime.evaluate', params: { expression: ausdruck } })); } catch { clearTimeout(frist); ok(undefined); }
   });
   const v = { ws, senden };
   verbunden.set(ziel.id, v);
@@ -47,7 +51,7 @@ async function seiten() {
       if (b && t) {
         console.log('Fenster', ziel.url);
         console.log('Banner:', t.trim());
-        await v.senden('window.__electronRestart()');
+        void v.senden('window.__electronRestart()');
         console.log('Neustart über das Banner ausgelöst');
         await warten(500);
         process.exit(0);
@@ -57,7 +61,7 @@ async function seiten() {
   }
   if (!mitBruecke) { console.log('kein Fenster mit window.__electronRestart'); process.exit(1); }
   console.log('kein Banner in', sekunden, 's, Fenster', mitBruecke.url, ': Neustart über dieselbe Brücke');
-  await mitBruecke.v.senden('window.__electronRestart()');
+  void mitBruecke.v.senden('window.__electronRestart()');
   await warten(500);
   process.exit(2);
 })();

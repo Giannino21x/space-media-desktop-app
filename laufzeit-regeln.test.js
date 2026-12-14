@@ -236,6 +236,9 @@ test('uninstall removes the tools, an update keeps them, and the folder name mat
   const nurOhneUpdate = /\$\{ifNot\} \$\{isUpdated\}([\s\S]*)\$\{endIf\}\s*$/.exec(makro[1]);
   assert.ok(nurOhneUpdate, 'das Löschen muss unter ${ifNot} ${isUpdated} stehen');
   assert.match(nurOhneUpdate[1], /RMDir \/r "\$LOCALAPPDATA\\\$\{APP_PACKAGE_NAME\}\\laufzeit"/);
+  // the folder above only if empty: never RMDir /r there (other files of the person or the app may lie in it)
+  assert.match(nurOhneUpdate[1], /\n\s*RMDir "\$LOCALAPPDATA\\\$\{APP_PACKAGE_NAME\}"\n/);
+  assert.doesNotMatch(nsh, /RMDir \/r "\$LOCALAPPDATA\\\$\{APP_PACKAGE_NAME\}"/);
   // The installer knows the package name, the app knows app.getName(): equal only without a top-level productName.
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
   assert.equal(pkg.productName, undefined);

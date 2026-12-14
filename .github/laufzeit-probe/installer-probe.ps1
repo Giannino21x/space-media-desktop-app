@@ -77,6 +77,8 @@ try {
   if (-not (WartenBis { (Test-Path $exe) -and (Get-Item $exe).VersionInfo.ProductVersion -match '^1\.0\.21(\.0)?$' } 60)) { Fehler "App nach dem Update: $((Get-Item $exe -ErrorAction SilentlyContinue).VersionInfo.ProductVersion)" }
   Write-Host ("Update auf 1.0.21 in {0:N0} s nach dem Klick" -f ((Get-Date) - $t).TotalSeconds)
   Write-Host 'Server:'; Get-Content $serverLog | ForEach-Object { Write-Host "  $_" }
+  $voll = @(Get-Content $serverLog | Where-Object { $_ -match 'GET /SPACE-Engine-Test-Setup-1\.0\.21\.exe\s*$' }).Count
+  Write-Host "Download: $(if ($voll) { 'ganzer Installer (der Differenz-Download ging nicht)' } else { 'nur die geänderten Blöcke' })"
   if (-not (Test-Path (Join-Path $lz 'probe.txt'))) { Fehler 'das Update hat die Werkzeuge gelöscht' }
   Write-Host 'Werkzeuge nach dem Update noch da'
   $neu = WartenBis { Get-Process | Where-Object { $_.Path -eq $exe } } 30
@@ -95,7 +97,8 @@ try {
   foreach ($l in $verknuepfungen) { if (Test-Path $l) { Fehler "Verknüpfung noch da: $l" } }
   if (-not $weg) { Fehler 'Entfernen unvollständig' }
   $rest = Join-Path $env:LOCALAPPDATA $paket
-  Write-Host "Werkzeuge entfernt; $rest $(if (Test-Path $rest) { 'bleibt (leer: ' + -not (Get-ChildItem $rest -Force) + ')' } else { 'ist weg' })"
+  if (Test-Path $rest) { Fehler "der leere Ordner bleibt: $rest" }
+  Write-Host "Werkzeuge und $rest entfernt"
 
   if ($klick -eq 2) { Write-Host 'Hinweis: der Banner kam nicht in die Seite, das Update lief über dieselbe Brücke' }
   Write-Host 'INSTALLER BESTANDEN'

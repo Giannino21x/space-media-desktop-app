@@ -24,6 +24,8 @@
       SetShellVarContext current
     ${endIf}
     RMDir /r "$LOCALAPPDATA\${APP_PACKAGE_NAME}\laufzeit"
+    ; the folder above only when nothing else is in it (RMDir without /r)
+    RMDir "$LOCALAPPDATA\${APP_PACKAGE_NAME}"
     ${if} $installMode == "all"
       SetShellVarContext all
     ${endIf}
