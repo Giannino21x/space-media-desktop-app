@@ -404,7 +404,9 @@ function createConnectorHost(o) {
       if (!origin) return set('fehler', MELDUNG.fremdeAdresse);
       const c = await checkClaude(!claude.at);
       if (!c.gefunden && !codexInstalled(baseEnv, platform, o.home) && !laufzeitUmgebung().SME_CLAUDE_LAUFZEIT) {
-        // The app's own runtime is on its way: wait quietly, laufzeitGeaendert() starts the connector when it is ready
+        // The app's own runtime: set it up now that this computer is paired (laufzeit.js waits on its own after a
+        // failure), wait quietly, laufzeitGeaendert() starts the connector when it is ready
+        if (eigeneLaufzeit()) void o.laufzeit.einrichten?.();
         if (eigeneLaufzeit() && o.laufzeit.stand().laeuft) return set('startet');
         return set('fehler', eigeneLaufzeit() ? MELDUNG.laufzeitFehlt : MELDUNG.claudeFehlt);
       }
@@ -591,6 +593,8 @@ function createConnectorHost(o) {
       log('Werkzeuge für diesen Computer bereit: Connector neu gestartet');
       void (async () => { await stopChild(); failures = 0; await start(); })();
     },
+    /** Is this computer paired (config written)? The app sets up the agent's tools only then (laufzeit.js). */
+    gekoppelt: () => Boolean(readConfig()),
     /** App start: run again if this computer is paired and the person did not stop it. */
     autostart() {
       if (readConfig() && !readPrefs().pausiert) void start();

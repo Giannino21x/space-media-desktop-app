@@ -818,8 +818,9 @@ app.on('ready', () => {
   trayAnlegen();
   // A few seconds after start, so the connector never competes with the first paint.
   setTimeout(() => connector.autostart(), 4000);
-  // Later and quietly (no window, no message): what the agent needs on this computer, once (laufzeit.js)
-  setTimeout(() => { void laufzeit.einrichten(); }, 20_000);
+  // Later and quietly (no window, no message): what the agent needs on this computer, once (laufzeit.js). Only on a
+  // paired computer: nobody else loads 800 MB. Pairing starts it through the connector (start() of connector.js).
+  setTimeout(() => { if (connector.gekoppelt()) void laufzeit.einrichten(); }, 20_000);
 
   // Check for updates (not in dev mode)
   if (!isDev) {

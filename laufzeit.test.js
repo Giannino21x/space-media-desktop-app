@@ -48,7 +48,7 @@ const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const sri512 = (b) => `sha512-${crypto.createHash('sha512').update(b).digest('base64')}`;
 
 /** One world per test: temp userData, archives served by a fetch double, probes answered by a double. */
-function welt({ dateienFuer = {}, falsch = {}, probe = {}, frei } = {}) {
+function welt({ dateienFuer = {}, falsch = {}, probe = {}, frei, platform = 'win32', laden } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'space-laufzeit-'));
   const archive = {
     claude: tgz([['package/package.json', '{}'], ['package/claude.exe', 'CLAUDE-BINARY'], ['package/README.md', 'x']]),
@@ -64,35 +64,50 @@ function welt({ dateienFuer = {}, falsch = {}, probe = {}, frei } = {}) {
   const abrufe = [];
   const befehle = [];
   const staende = [];
-  const host = createLaufzeitHost({
-    userDataDir: tmp,
-    platform: 'win32',
-    arch: 'x64',
-    env: { Path: 'C:\\Windows', PYTHONPATH: 'C:\\fremd' },
-    paketeText: 'openpyxl==3.1.5 --hash=sha256:00\n',
-    teile,
-    nochmalsMs: 60_000,
-    onStand: () => staende.push(host.stand()),
-    freiBytes: () => (frei === undefined ? Infinity : frei),
-    herunterladen: async (u) => {
-      abrufe.push(u);
-      const id = u.split('/').pop();
-      let body = archive[id];
-      if (falsch[id]) body = Buffer.concat([body.subarray(0, body.length - 1), Buffer.from([body[body.length - 1] ^ 1])]);
-      return new Response(body, { status: 200 });
-    },
-    ausfuehren: async (befehl, args, opts) => {
-      befehle.push({ befehl: path.basename(befehl), args, env: opts.env, cwd: opts.cwd });
-      const name = path.basename(befehl);
-      if (name === 'claude.exe') return probe.claude || { code: 0, ausgabe: '2.1.346 (Claude Code)\n' };
-      if (name === 'python.exe' && args.includes('pip')) return probe.pip || { code: 0, ausgabe: '' };
-      if (name === 'python.exe') return probe.python || { code: 0, ausgabe: 'ok\n' };
-      if (name === 'pdftotext.exe') return { code: 0, ausgabe: 'pdftotext version 26.09.0\n' };
-      return { code: 1, ausgabe: 'unbekannt' };
-    },
-  });
+  // changeable between hosts on the same folder (a restart): probes, wrong files, the clock
+  const zustand = { probe, falsch, uhr: 1_000_000_000_000 };
+  const hosts = [];
+  /** A host on the same folder, as after a restart of the app. */
+  const neu = (mehr = {}) => {
+    const h = createLaufzeitHost({
+      userDataDir: tmp,
+      platform,
+      arch: 'x64',
+      env: { Path: 'C:\\Windows', PYTHONPATH: 'C:\\fremd' },
+      paketeText: 'openpyxl==3.1.5 --hash=sha256:00\n',
+      teile,
+      onStand: () => staende.push(h.stand()),
+      freiBytes: () => (frei === undefined ? Infinity : frei),
+      jetzt: () => zustand.uhr,
+      herunterladen: laden || (async (u) => {
+        abrufe.push(u);
+        const id = u.split('/').pop();
+        let body = archive[id];
+        if (zustand.falsch[id] === 'kurz') body = body.subarray(0, body.length - 1);
+        else if (zustand.falsch[id]) body = Buffer.concat([body.subarray(0, body.length - 1), Buffer.from([body[body.length - 1] ^ 1])]);
+        return new Response(body, { status: 200 });
+      }),
+      ausfuehren: async (befehl, args, opts) => {
+        befehle.push({ befehl: path.basename(befehl), args, env: opts.env, cwd: opts.cwd });
+        const name = path.basename(befehl);
+        if (name === 'claude.exe') return zustand.probe.claude || { code: 0, ausgabe: '2.1.346 (Claude Code)\n' };
+        if (name === 'python.exe' && args.includes('pip')) return zustand.probe.pip || { code: 0, ausgabe: '' };
+        if (name === 'python.exe') return zustand.probe.python || { code: 0, ausgabe: 'ok\n' };
+        if (name === 'pdftotext.exe') return { code: 0, ausgabe: 'pdftotext version 26.09.0\n' };
+        return { code: 1, ausgabe: 'unbekannt' };
+      },
+      ...mehr,
+    });
+    hosts.push(h);
+    return h;
+  };
+  const host = neu();
   const wurzel = path.join(tmp, 'laufzeit');
-  return { tmp, host, wurzel, abrufe, befehle, staende, aufraeumen: () => { host.shutdown(); fs.rmSync(tmp, { recursive: true, force: true }); } };
+  const log = () => fs.readFileSync(path.join(wurzel, 'laufzeit.log'), 'utf8');
+  return {
+    tmp, host, neu, zustand, wurzel, abrufe, befehle, staende, log,
+    aufraeumen: () => { for (const h of hosts) h.shutdown(); fs.rmSync(tmp, { recursive: true, force: true }); },
+  };
 }
 
 test('sets up all three parts: checked, unpacked, probed, then in the environment', async () => {
@@ -106,10 +121,16 @@ test('sets up all three parts: checked, unpacked, probed, then in the environmen
     assert.equal(env.SME_PYTHON_ORDNER, path.join(w.wurzel, 'python-3.13.18-20261211-abc'));
     assert.equal(env.SME_POPPLER_ORDNER, path.join(w.wurzel, 'poppler-26.09.0-0'));
     assert.equal(fs.readFileSync(env.SME_CLAUDE_LAUFZEIT, 'utf8'), 'CLAUDE-BINARY');
-    assert.deepEqual(fs.readdirSync(path.join(w.wurzel, 'claude-0.3.346')), ['claude.exe']);
-    assert.deepEqual(fs.readdirSync(env.SME_PYTHON_ORDNER).sort(), ['Lib', 'python.exe'], 'pdb left out');
-    assert.deepEqual(fs.readdirSync(env.SME_POPPLER_ORDNER).sort(), ['pdftotext.exe', 'poppler.dll']);
-    // nothing half done left behind
+    const ohneMarke = (d) => fs.readdirSync(d).filter((n) => n !== '.sme-fertig.json').sort();
+    assert.deepEqual(ohneMarke(path.join(w.wurzel, 'claude-0.3.346')), ['claude.exe']);
+    assert.deepEqual(ohneMarke(env.SME_PYTHON_ORDNER), ['Lib', 'python.exe'], 'pdb left out');
+    assert.deepEqual(ohneMarke(env.SME_POPPLER_ORDNER), ['pdftotext.exe', 'poppler.dll']);
+    // marked ready last, with every file and its size
+    const marke = JSON.parse(fs.readFileSync(path.join(env.SME_PYTHON_ORDNER, '.sme-fertig.json'), 'utf8'));
+    assert.deepEqual(marke.dateien.sort(), [['Lib/os.py', 4], ['python.exe', 2]]);
+    // pip ran in the final folder: its start scripts carry the path they keep
+    assert.equal(w.befehle.find((b) => b.args.includes('pip')).cwd, env.SME_PYTHON_ORDNER);
+    // nothing half done left behind, no download kept
     assert.deepEqual(fs.readdirSync(w.wurzel).filter((n) => n.endsWith('.teil') || n === 'laden'), []);
     // pip: pinned list, hashes, only wheels, no dependencies, without the person's Python settings
     const pip = w.befehle.find((b) => b.args.includes('pip'));
@@ -137,7 +158,7 @@ test('a wrong checksum unpacks nothing, the other parts still come, the turn run
     assert.equal(env.SME_CLAUDE_LAUFZEIT, undefined);
     assert.ok(env.SME_PYTHON_ORDNER && env.SME_POPPLER_ORDNER);
     assert.equal(fs.existsSync(path.join(w.wurzel, 'claude-0.3.346')), false);
-    assert.equal(fs.existsSync(path.join(w.wurzel, 'claude-0.3.346.teil')), false, 'not even unpacked');
+    assert.equal(fs.existsSync(path.join(w.wurzel, 'laden', 'claude-0.3.346.tgz')), false, 'a wrong download is not kept');
     assert.equal(w.befehle.some((b) => b.befehl === 'claude.exe'), false, 'never run');
     assert.match(fs.readFileSync(path.join(w.wurzel, 'laufzeit.log'), 'utf8'), /claude: Prüfsumme stimmt nicht/);
     assert.match(w.host.stand().zeile, /Cloud/);
@@ -188,7 +209,8 @@ test('connector: waits quietly for the app\'s own runtime and pairs without Clau
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'space-laufzeit-conn-'));
   let umgebung = {};
   let laeuft = true;
-  const laufzeit = { verfuegbar: () => true, umgebung: () => umgebung, stand: () => ({ teile: {}, laeuft, zeile: null }) };
+  let eingerichtet = 0;
+  const laufzeit = { verfuegbar: () => true, umgebung: () => umgebung, stand: () => ({ teile: {}, laeuft, zeile: null }), einrichten: () => { eingerichtet++; } };
   const aenderungen = [];
   const host = createConnectorHost({
     userDataDir: tmp, isDev: false, allowedOrigins: ['https://app.test'], fetchText: async () => { throw new Error('offline'); },
@@ -202,6 +224,8 @@ test('connector: waits quietly for the app\'s own runtime and pairs without Clau
     await host.starten();
     let s = await host.status();
     assert.equal(s.zustand, 'startet', 'waits quietly while the runtime is being set up');
+    assert.ok(eingerichtet >= 1, 'a paired computer without Claude Code starts the setup itself');
+    assert.equal(host.gekoppelt(), true);
     assert.equal(s.meldung, null);
     assert.deepEqual(s.laufzeit, { teile: {}, laeuft: true, zeile: null });
     // setup failed for good: one plain sentence, never «install Claude Code»
@@ -254,8 +278,8 @@ test('Git Bash: checked self-extractor into the part folder, probe, then SME_GIT
     const ordner = path.join(w.wurzel, 'git-2.56.1.2');
     assert.deepEqual(w.host.umgebung(), { SME_GIT_BASH_PFAD: path.join(ordner, 'bin', 'bash.exe') });
     const [sfx, probe] = w.befehle;
-    assert.deepEqual(sfx.args, ['-y', `-o${ordner}.teil`]);
-    assert.equal(probe.befehl, path.join(`${ordner}.teil`, 'bin', 'bash.exe'));
+    assert.deepEqual(sfx.args, ['-y', `-o${ordner}`]);
+    assert.equal(probe.befehl, path.join(ordner, 'bin', 'bash.exe'));
     assert.equal(w.befehle.length, 2);
     assert.deepEqual(fs.readdirSync(w.wurzel).filter((n) => n.endsWith('.teil') || n === 'laden'), []);
   } finally { w.aufraeumen(); }
@@ -271,4 +295,179 @@ test('Git Bash: a probe without process substitution or a failed extractor leave
       assert.match(w.host.stand().zeile, /später nochmals/);
     } finally { w.aufraeumen(); }
   }
+});
+
+test('a new start checks every file: one missing (quarantine) removes the part, it is set up again, never handed out before', async () => {
+  const w = welt();
+  try {
+    await w.host.einrichten();
+    const py = w.host.umgebung().SME_PYTHON_ORDNER;
+    fs.rmSync(path.join(py, 'Lib', 'os.py'));
+    fs.writeFileSync(path.join(w.wurzel, 'poppler-26.09.0-0', 'poppler.dll'), 'ANDERE GROESSE');
+    w.abrufe.length = 0;
+    const neu = w.neu();
+    assert.deepEqual(neu.umgebung(), {}, 'nothing counts before the check');
+    const laufen = neu.einrichten();
+    assert.equal(neu.stand().laeuft, true, 'the connector waits while the folders are checked');
+    await laufen;
+    assert.deepEqual(w.abrufe.map((u) => u.split('/').pop()).sort(), ['pdf', 'python']);
+    assert.equal(fs.readFileSync(path.join(py, 'Lib', 'os.py'), 'utf8'), '# os');
+    assert.equal(Object.keys(neu.umgebung()).length, 3);
+    assert.match(w.log(), /python: Lib\/os\.py fehlt oder ist verändert/);
+  } finally { w.aufraeumen(); }
+});
+
+test('a folder without its mark (stopped half way) and an old .teil folder are removed and set up again', async () => {
+  const w = welt();
+  try {
+    fs.mkdirSync(path.join(w.wurzel, 'claude-0.3.346'), { recursive: true });
+    fs.writeFileSync(path.join(w.wurzel, 'claude-0.3.346', 'claude.exe'), 'HALB');
+    fs.mkdirSync(path.join(w.wurzel, 'py-alt.teil', 'Lib'), { recursive: true });
+    await w.host.einrichten();
+    assert.equal(fs.readFileSync(w.host.umgebung().SME_CLAUDE_LAUFZEIT, 'utf8'), 'CLAUDE-BINARY');
+    assert.equal(fs.existsSync(path.join(w.wurzel, 'py-alt.teil')), false);
+    assert.match(w.log(), /claude: halb eingerichtet/);
+  } finally { w.aufraeumen(); }
+});
+
+test('a failed probe keeps the checked download and waits on disk, also across a restart; then nothing is loaded twice', async () => {
+  const w = welt({ probe: { pip: { code: 1, ausgabe: 'blockiert' } } });
+  try {
+    await w.host.einrichten();
+    const versuche = JSON.parse(fs.readFileSync(path.join(w.wurzel, 'versuche.json'), 'utf8'));
+    const eintrag = versuche['python-3.13.18-20261211-abc'];
+    assert.equal(eintrag.versuche, 1);
+    assert.equal(eintrag.naechster, w.zustand.uhr + 30 * 60_000);
+    assert.deepEqual(fs.readdirSync(path.join(w.wurzel, 'laden')), ['python-3.13.18-20261211-abc.tgz'], 'only the waiting part keeps its download');
+    // restart 10 minutes later: the part still waits, nothing is fetched or run
+    w.zustand.uhr += 10 * 60_000;
+    w.abrufe.length = 0;
+    const zweiter = w.neu();
+    await zweiter.einrichten();
+    assert.deepEqual(w.abrufe, []);
+    assert.equal(zweiter.umgebung().SME_PYTHON_ORDNER, undefined);
+    assert.match(zweiter.stand().zeile, /später nochmals/);
+    // fails again after the wait: the next wait doubles
+    w.zustand.uhr += 21 * 60_000;
+    const dritter = w.neu();
+    await dritter.einrichten();
+    assert.deepEqual(w.abrufe, [], 'the kept download is used, checked again');
+    assert.match(w.log(), /python: geprüfter Download von früher/);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(w.wurzel, 'versuche.json'), 'utf8'))['python-3.13.18-20261211-abc'].naechster, w.zustand.uhr + 60 * 60_000);
+    // the block is gone: ready, the entry and the download go
+    w.zustand.uhr += 61 * 60_000;
+    w.zustand.probe = {};
+    const vierter = w.neu();
+    await vierter.einrichten();
+    assert.ok(vierter.umgebung().SME_PYTHON_ORDNER);
+    assert.deepEqual(w.abrufe, []);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(w.wurzel, 'versuche.json'), 'utf8')), {});
+    assert.equal(fs.existsSync(path.join(w.wurzel, 'laden')), false);
+  } finally { w.aufraeumen(); }
+});
+
+test('the wait between attempts: 30 minutes, doubling, at most a day', () => {
+  const R = require('./laufzeit-regeln');
+  assert.deepEqual([1, 2, 3, 4].map(R.warteZeit), [30, 60, 120, 240].map((m) => m * 60_000));
+  assert.equal(R.warteZeit(12), 24 * 60 * 60_000);
+});
+
+test('a kept download that no longer matches its checksum is loaded again', async () => {
+  const w = welt({ probe: { pip: { code: 1, ausgabe: 'blockiert' } } });
+  try {
+    await w.host.einrichten();
+    fs.appendFileSync(path.join(w.wurzel, 'laden', 'python-3.13.18-20261211-abc.tgz'), 'X');
+    w.zustand.uhr += 31 * 60_000;
+    w.zustand.probe = {};
+    w.abrufe.length = 0;
+    const neu = w.neu();
+    await neu.einrichten();
+    assert.deepEqual(w.abrufe.map((u) => u.split('/').pop()), ['python']);
+    assert.ok(neu.umgebung().SME_PYTHON_ORDNER);
+  } finally { w.aufraeumen(); }
+});
+
+test('a wrong size: too short at the end or too long while streaming, nothing unpacked, nothing kept', async () => {
+  const w = welt({ falsch: { claude: 'kurz', pdf: true } });
+  try {
+    await w.host.einrichten();
+    assert.equal(w.host.umgebung().SME_CLAUDE_LAUFZEIT, undefined);
+    assert.match(w.log(), /claude: Grösse stimmt nicht/);
+    assert.match(w.log(), /pdf: Prüfsumme stimmt nicht/);
+    assert.equal(fs.existsSync(path.join(w.wurzel, 'claude-0.3.346')), false);
+    assert.equal(fs.existsSync(path.join(w.wurzel, 'laden')), false);
+  } finally { w.aufraeumen(); }
+  // longer than pinned: cut off while it streams
+  const lang = welt({ laden: async () => new Response(Buffer.alloc(10_000_000, 1), { status: 200 }) });
+  try {
+    await lang.host.einrichten();
+    assert.deepEqual(lang.host.umgebung(), {});
+    assert.match(lang.log(), /claude: Grösse stimmt nicht/);
+  } finally { lang.aufraeumen(); }
+});
+
+test('only https: an http source is refused before anything is fetched', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'space-laufzeit-http-'));
+  const abrufe = [];
+  const host = createLaufzeitHost({
+    userDataDir: tmp, platform: 'win32', arch: 'x64', env: {}, paketeText: '', freiBytes: () => Infinity,
+    teile: [{ id: 'claude', ordner: 'claude-x', art: 'tgz', datei: 'claude.exe', quelle: { url: 'http://downloads.test/claude', sha256: '0'.repeat(64), bytes: 10 } }],
+    herunterladen: async (u) => { abrufe.push(u); return new Response('x'); },
+  });
+  try {
+    await host.einrichten();
+    assert.deepEqual(abrufe, []);
+    assert.match(fs.readFileSync(path.join(tmp, 'laufzeit', 'laufzeit.log'), 'utf8'), /claude: Download gescheitert \(nur https\)/);
+  } finally { host.shutdown(); fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test('a stalled download, a server that never answers and an endless trickle are cut off; nothing is left', async () => {
+  // a stream that stops its timer when the reader gives up
+  const strom = (fn) => { let t; return new ReadableStream({ start: (c) => { t = fn(c); }, cancel: () => clearInterval(t) }); };
+  const faelle = [
+    ['Stillstand', async () => new Response(strom((c) => { c.enqueue(new Uint8Array(10)); }))],
+    ['keine Antwort', () => new Promise(() => {})],
+    ['dauert zu lange', async () => new Response(strom((c) => { const t = setInterval(() => { try { c.enqueue(new Uint8Array(1)); } catch { clearInterval(t); } }, 10); t.unref(); return t; }))],
+  ];
+  for (const [grund, laden] of faelle) {
+    const w = welt({ laden });
+    const host = w.neu({ stillstandMs: 80, gesamtMs: 300, teile: undefined });
+    try {
+      const t0 = Date.now();
+      await host.einrichten();
+      assert.ok(Date.now() - t0 < 5000, `${grund}: cut off in time`);
+      assert.deepEqual(host.umgebung(), {});
+      assert.match(w.log(), new RegExp(`claude: Download gescheitert \\(${grund}\\)`));
+      assert.equal(fs.existsSync(path.join(w.wurzel, 'laden')), false);
+    } finally { w.aufraeumen(); }
+  }
+});
+
+test('Mac: links of the Python tree are made inside its folder, a link out of it is refused', async (t) => {
+  const probe = path.join(os.tmpdir(), `space-link-${process.pid}`);
+  try { fs.symlinkSync('ziel', probe); fs.unlinkSync(probe); } catch { t.skip('this computer makes no links (Windows without the right)'); return; }
+  const gut = [['python/', '', { typ: '5' }], ['python/bin/python3.13', 'PY'], ['python/bin/python3', '', { typ: '2', link: 'python3.13' }], ['python/lib/os.py', '# os']];
+  const w = welt({ platform: 'darwin', dateienFuer: { python: gut } });
+  try {
+    const host = w.neu({
+      ausfuehren: async (befehl, args) => {
+        const name = path.basename(befehl);
+        if (name === 'python3' && args.includes('pip')) return { code: 0, ausgabe: '' };
+        if (name === 'python3') return { code: 0, ausgabe: 'ok\n' };
+        if (name === 'claude.exe') return { code: 0, ausgabe: '2.1.346\n' };
+        if (name === 'pdftotext') return { code: 0, ausgabe: 'pdftotext version 4.06\n' };
+        return { code: 1, ausgabe: name };
+      },
+    });
+    await host.einrichten();
+    const bin = host.umgebung().SME_PYTHON_ORDNER;
+    assert.ok(bin, w.log());
+    assert.equal(fs.readlinkSync(path.join(bin, 'python3')), 'python3.13');
+  } finally { w.aufraeumen(); }
+  const boese = welt({ platform: 'darwin', dateienFuer: { python: [['python/bin/python3', '', { typ: '2', link: '../../../etc/passwd' }]] } });
+  try {
+    await boese.host.einrichten();
+    assert.equal(boese.host.umgebung().SME_PYTHON_ORDNER, undefined);
+    assert.match(boese.log(), /Unsicherer Link/);
+  } finally { boese.aufraeumen(); }
 });

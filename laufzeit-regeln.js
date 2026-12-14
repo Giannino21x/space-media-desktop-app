@@ -198,6 +198,17 @@ function paketeHash(text) {
   return crypto.createHash('sha256').update(String(text)).digest('hex');
 }
 
+/**
+ * Mark of a ready part, inside its folder: written last, after the probe, with every file and its size. A folder
+ * without it is half done; one whose files no longer match (a virus scanner took one) is set up again.
+ */
+const FERTIG = '.sme-fertig.json';
+
+/** Wait before the next attempt after `versuche` failures: 30 minutes, doubling, at most a day. */
+function warteZeit(versuche) {
+  return Math.min(30 * 60_000 * 2 ** Math.max(0, versuche - 1), 24 * 60 * 60_000);
+}
+
 /** Environment for a ready set of parts: { SME_…: path }; a missing part has no entry (the turn runs in the cloud). */
 function laufzeitUmgebung(bereit) {
   const env = {};
@@ -417,7 +428,7 @@ function standZeile({ teile, laeuft, fehler }) {
 }
 
 module.exports = {
-  CLAUDE, PYTHON, PDF, GIT, PYTHON_PROBE, UMGEBUNG, GIT_PROBE,
+  CLAUDE, PYTHON, PDF, GIT, PYTHON_PROBE, UMGEBUNG, GIT_PROBE, FERTIG, warteZeit,
   plattform, teileFuer, laufzeitWurzel, teilPfad, archivZiel, entbehrlich, sichererPfad, sichererLink, pruefsumme, paketeHash,
   laufzeitUmgebung, pythonEnv, pipArgs, sfxArgs, TarStrom, standZeile,
 };

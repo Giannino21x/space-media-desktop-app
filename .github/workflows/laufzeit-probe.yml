@@ -27,6 +27,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Tests der Laufzeit (mit Links, die Windows hier anlegen darf)
+        run: node --test laufzeit-regeln.test.js laufzeit.test.js connector.test.js
+
       - name: Rechner ohne Git; pip.ini mit falscher Quelle
         run: |
           Rename-Item 'C:\Program Files\Git' 'Git-weg'
@@ -70,6 +73,11 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+
+      - name: Reine Tests und die Links des Python-Baums (die übrigen Tests sind für Windows-Pfade geschrieben)
+        run: |
+          node --test laufzeit-regeln.test.js
+          node --test --test-name-pattern="Mac: links" laufzeit.test.js
 
       - name: pip.conf mit falscher Quelle
         run: printf '[global]\nindex-url = https://pip.invalid/simple\nrequire-virtualenv = true\n' | sudo tee /etc/pip.conf

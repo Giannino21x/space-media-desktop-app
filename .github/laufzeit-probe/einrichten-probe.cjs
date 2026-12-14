@@ -20,20 +20,24 @@ fs.mkdirSync(userData, { recursive: true });
 console.log(`PATH: ${process.env.PATH || process.env.Path}`);
 for (const k of Object.keys(process.env)) if (/^(PYTHON|PIP_)/i.test(k)) console.log(`geerbt: ${k}=${process.env[k]}`);
 
-const host = createLaufzeitHost({
-  userDataDir: userData,
-  appName: 'laufzeit-probe',
-  paketeDatei: path.join(repo, 'laufzeit-pakete.txt'),
-  log: (z) => console.log(`${zeit()} ${z}`),
-  onStand: () => console.log(`${zeit()} stand ${JSON.stringify(host.stand())}`),
-});
+const neuerHost = () => {
+  const h = createLaufzeitHost({
+    userDataDir: userData,
+    appName: 'laufzeit-probe',
+    paketeDatei: path.join(repo, 'laufzeit-pakete.txt'),
+    log: (z) => console.log(`${zeit()} ${z}`),
+    onStand: () => console.log(`${zeit()} stand ${JSON.stringify(h.stand())}`),
+  });
+  return h;
+};
+const host = neuerHost();
 
 function lauf(exe, args, env) {
   const r = spawnSync(exe, args, { env, encoding: 'utf8', timeout: 120_000 });
   return { code: r.status, ausgabe: `${r.stdout || ''}${r.stderr || ''}`.trim() };
 }
 
-host.einrichten().then((pfade) => {
+host.einrichten().then(async (pfade) => {
   host.shutdown();
   const umgebung = host.umgebung();
   console.log(`${zeit()} pfade ${JSON.stringify(pfade)}`);
@@ -58,5 +62,12 @@ host.einrichten().then((pfade) => {
   // what lies in the root after the setup (no .teil folder, no download left)
   const wurzel = path.dirname(path.dirname(pfade.claude));
   for (const n of fs.readdirSync(wurzel)) console.log(`ordner ${n}`);
+  // a second start, as after a restart of the app: every file of every part is checked, nothing is loaded
+  const zweiter = neuerHost();
+  const t1 = Date.now();
+  const wieder = await zweiter.einrichten();
+  zweiter.shutdown();
+  console.log(`zweiter Start: geprüft in ${Date.now() - t1} ms, bereit ${Object.keys(wieder).join(', ')}`);
+  if (Object.keys(wieder).length !== erwartet.length) process.exit(1);
   console.log('EINRICHTUNG BESTANDEN');
 }).catch((err) => { console.log(`Fehler: ${err.stack || err}`); process.exit(1); });
