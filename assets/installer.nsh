@@ -13,3 +13,21 @@
     WinShell::SetLnkAUMI "$newStartMenuLink" "${APP_ID}"
   ${endIf}
 !macroend
+
+; The agent's tools (laufzeit.js: Claude, Python, PDF tools, Git Bash, about 1 GB) live outside the install folder in
+; %LOCALAPPDATA%\<package name>\laufzeit, the same name app.getName() gives (package.json has no top-level productName).
+; Removing the app removes them too. An update runs the old uninstaller with --updated: then they stay, so the new
+; version does not download them again.
+!macro customUnInstall
+  ${ifNot} ${isUpdated}
+    ${if} $installMode == "all"
+      SetShellVarContext current
+    ${endIf}
+    RMDir /r "$LOCALAPPDATA\${APP_PACKAGE_NAME}\laufzeit"
+    ; the folder above only when nothing else is in it (RMDir without /r)
+    RMDir "$LOCALAPPDATA\${APP_PACKAGE_NAME}"
+    ${if} $installMode == "all"
+      SetShellVarContext all
+    ${endIf}
+  ${endIf}
+!macroend

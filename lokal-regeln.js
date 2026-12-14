@@ -122,9 +122,10 @@ function benoetigteDatei(name) {
 
 /**
  * Entries of a zip file (Buffer) → [{ name, daten }]. Reads the central directory, inflates stored (0) and
- * deflated (8) entries. Enough for the llama.cpp release zips; anything else is refused.
+ * deflated (8) entries. Enough for the llama.cpp release zips; anything else is refused. `nimm(name)` = false skips an
+ * entry before it is inflated (Poppler for the agent: 143 of 900 entries).
  */
-function zipEintraege(buf) {
+function zipEintraege(buf, nimm) {
   if (!Buffer.isBuffer(buf) || buf.length < 22) throw new Error('Kein Zip-Archiv.');
   // End of central directory: signature 0x06054b50, searched from the back (comment may follow)
   let eocd = -1;
@@ -147,6 +148,7 @@ function zipEintraege(buf) {
     const name = buf.toString('utf8', p + 46, p + 46 + nameLen);
     p += 46 + nameLen + extraLen + kommentarLen;
     if (name.endsWith('/')) continue; // folder
+    if (nimm && !nimm(name)) continue;
     if (buf.readUInt32LE(lokal) !== 0x04034b50) throw new Error('Zip-Archiv beschädigt.');
     const start = lokal + 30 + buf.readUInt16LE(lokal + 26) + buf.readUInt16LE(lokal + 28);
     const roh = buf.subarray(start, start + komprimiert);

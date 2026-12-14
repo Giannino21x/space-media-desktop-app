@@ -32,6 +32,7 @@ const MELDUNG = {
   anmeldungLaeuft: 'Die Anmeldung läuft schon — bestätige sie im Browser.',
   anmeldungOffen: 'Die Anmeldung bei Claude wurde nicht abgeschlossen. Versuche es nochmals.',
   anmeldungAbgebrochen: 'Anmeldung abgebrochen.',
+  laufzeitFehlt: 'Die Werkzeuge für Arbeiten auf diesem Computer sind noch nicht eingerichtet. Die App versucht es später nochmals, bis dahin läuft die Arbeit in der Cloud.',
 };
 
 // ── Pure helpers (connector.test.js) ─────────────────────────────────────────
@@ -113,9 +114,21 @@ function parseAuthStatus(stdout) {
   }
 }
 
-/** Environment of the connector process. Uses the PATH key the platform already has (Windows: «Path»). */
-function connectorEnv(base, { platform, home, connectorHome, bundle, claudeBin }) {
+/** Names of the agent's tools on this computer (laufzeit-regeln.js UMGEBUNG): only the app sets them, never the person's env. */
+const LAUFZEIT_NAMEN = ['SME_CLAUDE_LAUFZEIT', 'SME_PYTHON_ORDNER', 'SME_POPPLER_ORDNER', 'SME_GIT_BASH_PFAD'];
+
+/**
+ * Environment of the connector process. Uses the PATH key the platform already has (Windows: «Path»). `laufzeit`: the
+ * ready tools of laufzeit.js ({ SME_…: absolute path }); one that is not ready is missing, the turn then runs in the cloud.
+ */
+function connectorEnv(base, { platform, home, connectorHome, bundle, claudeBin, laufzeit }) {
   const env = { ...base };
+  for (const name of LAUFZEIT_NAMEN) delete env[name];
+  for (const name of LAUFZEIT_NAMEN) if (laufzeit && laufzeit[name]) env[name] = laufzeit[name];
+  // The app's own Python must not pick up the person's Python or pip settings (PYTHONHOME would load another stdlib).
+  if (env.SME_PYTHON_ORDNER) {
+    for (const k of Object.keys(env)) if (/^(PYTHON|PIP_|VIRTUAL_ENV$|CONDA_PREFIX$)/i.test(k)) delete env[k];
+  }
   const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
   env[pathKey] = claudeSearchDirs(env, platform, home).join(platform === 'win32' ? ';' : ':');
   env.ELECTRON_RUN_AS_NODE = '1';
@@ -250,6 +263,11 @@ function createConnectorHost(o) {
   let claude = { at: 0, gefunden: false, angemeldet: null, bin: null };
   let logStarted = false;
   let login = null; // running `claude auth login`: { proc, abbrechen, url }
+  let gestartetMit = ''; // the tools the running connector got (JSON of laufzeitUmgebung)
+
+  /** The agent's tools on this computer (laufzeit.js): offered here at all, and the ones that are ready. */
+  const eigeneLaufzeit = () => Boolean(o.laufzeit && o.laufzeit.verfuegbar());
+  const laufzeitUmgebung = () => (o.laufzeit ? o.laufzeit.umgebung() : {});
 
   const log = (line) => {
     try {
@@ -289,6 +307,8 @@ function createConnectorHost(o) {
       anmeldung: Boolean(login),
       /** the app knows the sign-in page and can open it again (v4) */
       anmeldeseite: Boolean(login && login.url),
+      /** the agent's tools on this computer: { teile: { claude, python, pdf }, laeuft, zeile } (v5) */
+      laufzeit: o.laufzeit ? o.laufzeit.stand() : null,
     };
   };
   const set = (z, m = null) => {
@@ -329,9 +349,11 @@ function createConnectorHost(o) {
   };
 
   const spawnConnector = (args) => {
+    const laufzeit = laufzeitUmgebung();
+    if (args[0] === 'run') gestartetMit = JSON.stringify(laufzeit);
     const proc = spawn(o.execPath, [files.host, ...args], {
       cwd: dir,
-      env: connectorEnv(baseEnv, { platform, home: o.home, connectorHome: dir, bundle: files.bundle, claudeBin: claude.bin }),
+      env: connectorEnv(baseEnv, { platform, home: o.home, connectorHome: dir, bundle: files.bundle, claudeBin: claude.bin, laufzeit }),
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
       // POSIX: own process group, so stopping also ends a running `claude` job
@@ -380,8 +402,17 @@ function createConnectorHost(o) {
       if (!cfg) return set('aus');
       const origin = connectorOrigin(cfg.url, { allowed: o.allowedOrigins, isDev: o.isDev });
       if (!origin) return set('fehler', MELDUNG.fremdeAdresse);
+      // The check of the app's own tools (about half a second, once per session, no download): without it a connector
+      // next to Claude Code or Codex would start without them and keep running so for the whole session
+      if (eigeneLaufzeit()) await o.laufzeit.pruefen?.();
       const c = await checkClaude(!claude.at);
-      if (!c.gefunden && !codexInstalled(baseEnv, platform, o.home)) return set('fehler', MELDUNG.claudeFehlt);
+      if (!c.gefunden && !codexInstalled(baseEnv, platform, o.home) && !laufzeitUmgebung().SME_CLAUDE_LAUFZEIT) {
+        // The app's own runtime: set it up now that this computer is paired (laufzeit.js waits on its own after a
+        // failure), wait quietly, laufzeitGeaendert() starts the connector when it is ready
+        if (eigeneLaufzeit()) void o.laufzeit.einrichten?.();
+        if (eigeneLaufzeit() && o.laufzeit.stand().laeuft) return set('startet');
+        return set('fehler', eigeneLaufzeit() ? MELDUNG.laufzeitFehlt : MELDUNG.claudeFehlt);
+      }
       set('startet');
       try { await prepare(origin); } catch { return scheduleRestart(); }
       if (shuttingDown || readPrefs().pausiert) return;
@@ -465,8 +496,10 @@ function createConnectorHost(o) {
     try {
       const c = await checkClaude(true);
       const codex = codexInstalled(baseEnv, platform, o.home);
-      if (!c.gefunden && !codex) return { ok: false, grund: 'claude-fehlt', meldung: MELDUNG.claudeFehlt, status: snapshot() };
-      if (c.gefunden && c.angemeldet === false && !codex) return { ok: false, grund: 'nicht-angemeldet', meldung: MELDUNG.nichtAngemeldet, status: snapshot() };
+      // With the app's own runtime the agent works on this computer without the person's subscription
+      const eigene = eigeneLaufzeit();
+      if (!c.gefunden && !codex && !eigene) return { ok: false, grund: 'claude-fehlt', meldung: MELDUNG.claudeFehlt, status: snapshot() };
+      if (c.gefunden && c.angemeldet === false && !codex && !eigene) return { ok: false, grund: 'nicht-angemeldet', meldung: MELDUNG.nichtAngemeldet, status: snapshot() };
 
       set('koppelt');
       await starting;
@@ -492,6 +525,8 @@ function createConnectorHost(o) {
 
       writePrefs({ ...readPrefs(), pausiert: false });
       failures = 0;
+      // Paired just now: the app's own tools are set up at once, not only at the next start of the app
+      if (eigeneLaufzeit()) void o.laufzeit.einrichten?.();
       await start();
       try { o.onGekoppelt?.(); } catch { /* optional */ }
       return { ok: true, status: snapshot() };
@@ -549,6 +584,22 @@ function createConnectorHost(o) {
       set('aus');
       return snapshot();
     },
+    /**
+     * A tool of laufzeit.js became ready (or failed): the card learns it, and the connector gets the new paths. A
+     * connector that runs without them restarts at once only where it cannot be serving a turn yet (no Claude Code, no
+     * Codex on this computer); otherwise the paths come with its next start, so no running turn is cut off.
+     */
+    laufzeitGeaendert() {
+      try { o.onChange?.(snapshot()); } catch { /* window gone */ }
+      if (shuttingDown || pairing || starting || restartTimer || !readConfig() || readPrefs().pausiert) return;
+      if (!child) { void start(); return; }
+      if (JSON.stringify(laufzeitUmgebung()) === gestartetMit) return;
+      if (claude.gefunden || codexInstalled(baseEnv, platform, o.home)) return;
+      log('Werkzeuge für diesen Computer bereit: Connector neu gestartet');
+      void (async () => { await stopChild(); failures = 0; await start(); })();
+    },
+    /** Is this computer paired (config written)? The app sets up the agent's tools only then (laufzeit.js). */
+    gekoppelt: () => Boolean(readConfig()),
     /** App start: run again if this computer is paired and the person did not stop it. */
     autostart() {
       if (readConfig() && !readPrefs().pausiert) void start();
@@ -569,6 +620,7 @@ function createConnectorHost(o) {
 module.exports = {
   CLAUDE_INSTALL_URL,
   HOST_SCRIPT,
+  LAUFZEIT_NAMEN,
   anmeldeAdresse,
   anmeldungGeklappt,
   claudeEnv,

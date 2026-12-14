@@ -3,9 +3,12 @@
 //
 // The person picks a folder in the system dialog; from then on the app's pages may list it, read files from it
 // and watch it for changes — to sync it into «Meine Dateien» and to let the bots look into it live while the app
-// is open. Reading, and since v2 (31.10.2026, «Vertrag E», first slice) writing ONE text file inside a share or opening
-// one document — both only with a live share, an allowed file type and the person's own yes in a dialog of this PC
-// (o.bestaetigen, security review 02.11.2026). Nothing here moves or deletes a file of the person. Every path is resolved against
+// is open. Opening one document (v2, 31.10.2026) needs a live share, an allowed file type and the person's own yes in a
+// dialog of this PC (o.bestaetigen, security review 02.11.2026). Since v3 (11.12.2026, Scheibe 4, web
+// docs/plans/2026-12-11-arbeitsordner-claude-code.md) nothing here writes: a folder the person picked herself and allowed
+// once in a dialog of this PC («Arbeiten lassen», arbeitErlauben) is a work folder; the SPACE Connector reads the list
+// (o.arbeitsDatei) and lets Claude Code work in it, with every step in a log and undoable. Nothing here moves or deletes
+// a file of the person. Every path is resolved against
 // the real root of the share (realpath, no «..», symlinks pointing outside are invisible), drive roots, the home
 // folder (and above), hidden folders and the places where programs keep secrets (AppData, Library, this app's own
 // data) cannot be shared — also not through a network path back to this computer. Hidden entries, node_modules and
@@ -26,8 +29,6 @@ const MAX_ORDNER = 50_000;
 /** Entries read from one folder at most (liste shows up to this many, alle reports `abgeschnitten`). */
 const MAX_EBENE = 10_000;
 const MAX_LESEN_BYTES = 50 * 1024 * 1024;
-/** v2 schreiben: one text file at most this big (the bot's answer, a note, a CSV). */
-const MAX_SCHREIBEN_BYTES = 1024 * 1024;
 /** v2 ausfuehren: output kept at most this big, a command runs at most this long (Vertrag E). */
 const MAX_AUSGABE_BYTES = 1024 * 1024;
 const MAX_BEFEHL_ZEIT_MS = 5 * 60_000;
@@ -59,10 +60,9 @@ const MELDUNG = {
   pfad: 'Dieser Pfad liegt nicht in der Freigabe.',
   nichtGefunden: 'Datei oder Ordner nicht gefunden.',
   zuGross: 'Die Datei ist grösser als 50 MB.',
-  zuGrossSchreiben: 'Der Inhalt ist grösser als 1 MB.',
-  vorhanden: 'Die Datei gibt es schon. Zum Ersetzen braucht es «überschreiben».',
-  keinText: 'Geschrieben wird nur Text.',
-  dateityp: 'Diese Art Datei schreibt oder öffnet ein Bot nicht: nur Dokumente, Bilder und Pläne, keine Programme, Skripte oder Verknüpfungen.',
+  dateityp: 'Diese Art Datei öffnet ein Bot nicht: nur Dokumente, Bilder und Pläne, keine Programme, Skripte oder Verknüpfungen.',
+  nichtGewaehlt: 'Arbeiten darf der Bot nur in einem Ordner, den du selbst gewählt hast. Wähle ihn über «Ordner hinzufügen».',
+  arbeitAngaben: 'Für einen Arbeitsordner fehlt, wer angemeldet ist. Lade die Seite neu.',
   nichtLive: 'Dieser Ordner ist für die Bots nicht freigegeben.',
   nichtBestaetigt: 'Auf dem PC nicht bestätigt.',
   oeffnen: 'Die Datei liess sich auf dem PC nicht öffnen.',
@@ -86,15 +86,13 @@ class DateienFehler extends Error {
 // ── Pure helpers (dateien.test.js) ───────────────────────────────────────────
 
 /**
- * What a bot may write and open. Allowlists on purpose: a .bat, .hta, .lnk or .url written or opened through the
- * default program is code execution, and a list of what is forbidden would miss the next extension. .docm, .xlsm and
- * .pptm stay out; old .doc, .xls and .ppt can still carry macros, Office asks before running them. .xml can be written
- * but not opened (a written one can start Word through MSOXMLED). A trailing dot or space (Windows drops them) never matches.
+ * What a bot may open. An allowlist on purpose: a .bat, .hta, .lnk or .url opened through the default program is code
+ * execution, and a list of what is forbidden would miss the next extension. .docm, .xlsm and .pptm stay out; old .doc,
+ * .xls and .ppt can still carry macros, Office asks before running them. No .xml (one can start Word through MSOXMLED).
+ * A trailing dot or space (Windows drops them) never matches.
  */
-const TEXT_ENDUNGEN = ['.txt', '.md', '.csv', '.tsv', '.log', '.json', '.xml', '.yaml', '.yml'];
-const SCHREIBEN_ENDUNGEN = new Set(TEXT_ENDUNGEN);
 const OEFFNEN_ENDUNGEN = new Set([
-  ...TEXT_ENDUNGEN.filter((endung) => endung !== '.xml'),
+  '.txt', '.md', '.csv', '.tsv', '.log', '.json', '.yaml', '.yml',
   '.pdf', '.rtf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.odt', '.ods', '.odp',
   '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.tif', '.tiff', '.heic',
   '.mp3', '.wav', '.m4a', '.mp4', '.mov', '.webm', '.avi', '.mkv',
@@ -104,7 +102,6 @@ const endungVon = (name) => {
   const punkt = String(name).lastIndexOf('.');
   return punkt > 0 ? String(name).slice(punkt).toLowerCase() : '';
 };
-const schreibenErlaubt = (name) => SCHREIBEN_ENDUNGEN.has(endungVon(name));
 const oeffnenErlaubt = (name) => OEFFNEN_ENDUNGEN.has(endungVon(name));
 /** On macOS a program is a folder (Evil.app): there a folder with an extension is treated like a file we do not open. */
 const oeffnenZielErlaubt = (name, ordner, platform) => (ordner ? !(platform === 'darwin' && endungVon(name)) : oeffnenErlaubt(name));
@@ -392,6 +389,8 @@ function befehlLaufen(cwd, befehl, zeitMs, { platform = process.platform, env = 
  * @param {number} [o.maxAlle]     tests only
  * @param {(ort: string) => Promise<string|null>} [o.identitaet]  tests only
  * @param {(real: string) => Promise<string>} [o.oeffnen]  v2: Electron shell.openPath ('' = ok, else the error); tests: a fake
+ * @param {(frage: object) => Promise<boolean>} [o.bestaetigen]  the person's yes in a dialog of this PC (main.js)
+ * @param {string} [o.arbeitsDatei]  v3: where the connector reads the work folders (its home, arbeitsordner.json)
  */
 function createDateienHost(o) {
   const platform = o.platform ?? process.platform;
@@ -452,19 +451,41 @@ function createDateienHost(o) {
     const a = rohLaden().angeboten;
     return Array.isArray(a) ? a.filter((x) => typeof x === 'string') : [];
   };
+  /** Who allowed work in a folder: { person, firma, am }, or null. Only arbeitErlauben sets it. */
+  const arbeitVon = (a) => (a && typeof a === 'object' && typeof a.person === 'string' && a.person
+    && typeof a.firma === 'string' && a.firma && typeof a.am === 'string' ? { person: a.person, firma: a.firma, am: a.am } : null);
   const laden = () => {
     try {
       const daten = rohLaden();
+      const angeboten = new Set((Array.isArray(daten.angeboten) ? daten.angeboten : []).map((a) => vergleichbar(String(a), platform)));
       return (Array.isArray(daten.freigaben) ? daten.freigaben : []).filter((f) => f
         && typeof f.id === 'string' && typeof f.name === 'string' && typeof f.ort === 'string')
-        .map((f) => ({ id: f.id, name: f.name, ort: f.ort, sync: f.sync === true, live: f.live === true }));
+        .map((f) => ({
+          id: f.id, name: f.name, ort: f.ort, sync: f.sync === true, live: f.live === true,
+          // A list of 1.0.19 has no «gewaehlt»: a folder that was offered was not picked, any other was
+          gewaehlt: typeof f.gewaehlt === 'boolean' ? f.gewaehlt : !angeboten.has(vergleichbar(f.ort, platform)),
+          arbeit: f.live === true ? arbeitVon(f.arbeit) : null,
+        }));
     } catch { return []; }
   };
+  const schreibenAtomar = (ziel, inhalt) => {
+    fs.mkdirSync(path.dirname(ziel), { recursive: true });
+    const tmp = `${ziel}.tmp`;
+    fs.writeFileSync(tmp, inhalt);
+    fs.renameSync(tmp, ziel);
+  };
+  /**
+   * The connector's list of work folders: id, name, real path, who allowed it. It checks each run against it (id, person,
+   * firm, real path); a folder missing here is no work folder, whatever the app says.
+   */
+  const arbeitsordnerMelden = (freigaben) => {
+    if (!o.arbeitsDatei) return;
+    const ordner = freigaben.filter((f) => f.arbeit).map((f) => ({ id: f.id, name: f.name, ort: f.ort, ...f.arbeit }));
+    schreibenAtomar(o.arbeitsDatei, JSON.stringify({ version: 1, ordner }, null, 2));
+  };
   const speichern = (freigaben, angeboten = angebotenLaden()) => {
-    fs.mkdirSync(path.dirname(datei), { recursive: true });
-    const tmp = `${datei}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify({ version: 1, freigaben, ...(angeboten.length ? { angeboten } : {}) }, null, 2));
-    fs.renameSync(tmp, datei);
+    schreibenAtomar(datei, JSON.stringify({ version: 1, freigaben, ...(angeboten.length ? { angeboten } : {}) }, null, 2));
+    arbeitsordnerMelden(freigaben);
   };
   const finden = (id) => {
     const f = typeof id === 'string' ? laden().find((x) => x.id === id) : null;
@@ -573,7 +594,7 @@ function createDateienHost(o) {
     return { eintraege, abgeschnitten };
   };
 
-  const oeffentlich = ({ id, name, ort, sync, live }) => ({ id, name, ort, sync, live });
+  const oeffentlich = ({ id, name, ort, sync, live, gewaehlt, arbeit }) => ({ id, name, ort, sync, live, gewaehlt, arbeit: !!arbeit });
 
   const alleLesen = begrenzt(ALLE_PARALLEL, async (id) => {
     const { wurzel } = await wurzelVon(id);
@@ -613,73 +634,75 @@ function createDateienHost(o) {
   }, { zeitMs: LESEN_ZEIT_MS });
 
   /** The person's own yes on this PC. Fails closed: no dialog, an error or anything but true means no. */
+  const jaAufDemPc = async (frage) => {
+    try { return typeof o.bestaetigen === 'function' && (await o.bestaetigen(frage)) === true; } catch { return false; }
+  };
   const aufDemPcBestaetigt = async (frage) => {
-    let ja = false;
-    try { ja = typeof o.bestaetigen === 'function' && (await o.bestaetigen(frage)) === true; } catch { ja = false; }
-    if (!ja) throw new DateienFehler('nichtBestaetigt');
+    if (!(await jaAufDemPc(frage))) throw new DateienFehler('nichtBestaetigt');
   };
 
   /**
-   * v2: write a UTF-8 text file inside the share. The parent folder must exist and lie inside (links resolved
-   * like everywhere else); the file itself may be new, or — only with `ueberschreiben` — an existing plain file.
-   * 'wx' creates, 'w' replaces; a link or folder under that name is never written through.
+   * A folder → a share (the existing one if it is already shared). `vomDialog`: the person picked it herself in the
+   * system dialog — only such a folder can become a work folder; an offered usual folder becomes one once she picks it.
    */
-  const schreibZiel = async (id, teile, ueberschreiben) => {
-    const { wurzel } = await wurzelVon(id);
-    const eltern = teile.length > 1 ? await aufloesen(wurzel, teile.slice(0, -1)) : { real: wurzel, stat: await fsp.stat(wurzel) };
-    if (!eltern) throw new DateienFehler('nichtGefunden');
-    if (!eltern.stat.isDirectory()) throw new DateienFehler('nichtGefunden');
-    const ziel = p.join(eltern.real, teile[teile.length - 1]);
-    let vorhanden = null;
-    try { vorhanden = await fsp.lstat(ziel); } catch { /* new file */ }
-    if (vorhanden) {
-      if (!ueberschreiben) throw new DateienFehler('vorhanden');
-      if (!vorhanden.isFile()) throw new DateienFehler('keineDatei');
-      // The name on disk counts: the 8.3 alias ENV~1.TXT passes the allowlist and would write to the hidden .env.txt
-      const real = await fsp.realpath(ziel);
-      if (!schreibenErlaubt(p.basename(real)) || !sichtbar(wurzel, real)) throw new DateienFehler('dateityp');
-    }
-    return ziel;
-  };
+  const anlegen = async (gewaehlt, vomDialog) => {
+    if (typeof gewaehlt !== 'string' || !p.isAbsolute(gewaehlt)) throw new DateienFehler('keinOrdner');
+    let real;
+    try { real = await fsp.realpath(gewaehlt); } catch { throw new DateienFehler('nichtGefunden'); }
+    const stat = await fsp.stat(real);
+    if (!stat.isDirectory()) throw new DateienFehler('keinOrdner');
+    const verboten = freigabeVerboten(real, schutz) || await identitaetVerboten(real);
+    if (verboten) throw new DateienFehler(verboten);
 
-  const dateiSchreiben = begrenzt(LESEN_PARALLEL, async (id, teile, inhalt, ueberschreiben) => {
-    const daten = Buffer.from(inhalt, 'utf8');
-    if (daten.length > MAX_SCHREIBEN_BYTES) throw new DateienFehler('zuGrossSchreiben');
-    const ziel = await schreibZiel(id, teile, ueberschreiben);
-    try {
-      await fsp.writeFile(ziel, daten, { flag: ueberschreiben ? 'w' : 'wx' });
-    } catch (err) {
-      throw new DateienFehler(err && err.code === 'EEXIST' ? 'vorhanden' : grundVon(err));
+    const freigaben = laden();
+    const vorhanden = freigaben.find((f) => gleich(f.ort, real));
+    if (vorhanden) {
+      if (vomDialog && !vorhanden.gewaehlt) { vorhanden.gewaehlt = true; speichern(freigaben); }
+      return oeffentlich(vorhanden);
     }
-    return { bytes: daten.length };
-  }, { zeitMs: LESEN_ZEIT_MS });
+    if (freigaben.length >= MAX_FREIGABEN) throw new DateienFehler('zuViele');
+    const freigabe = {
+      id: randomUUID(),
+      name: eindeutigerName(p.basename(real), freigaben.map((f) => f.name)),
+      ort: real,
+      sync: false,
+      live: false,
+      gewaehlt: vomDialog,
+      arbeit: null,
+    };
+    speichern([...freigaben, freigabe]);
+    return oeffentlich(freigabe);
+  };
 
   const host = {
     datei,
 
     /** A folder the person picked in the system dialog → a share (the existing one if it is already shared). */
-    async freigabeAnlegen(gewaehlt) {
-      if (typeof gewaehlt !== 'string' || !p.isAbsolute(gewaehlt)) throw new DateienFehler('keinOrdner');
-      let real;
-      try { real = await fsp.realpath(gewaehlt); } catch { throw new DateienFehler('nichtGefunden'); }
-      const stat = await fsp.stat(real);
-      if (!stat.isDirectory()) throw new DateienFehler('keinOrdner');
-      const verboten = freigabeVerboten(real, schutz) || await identitaetVerboten(real);
-      if (verboten) throw new DateienFehler(verboten);
+    freigabeAnlegen(gewaehlt) {
+      return anlegen(gewaehlt, true);
+    },
 
+    /**
+     * v3 (Scheibe 4): «Darf SME in diesem Ordner arbeiten?» — asked here, in a dialog of this PC, once per folder. Only a
+     * folder she picked herself; bound to the signed-in person and firm (from the page) and to the real path. Her
+     * «Nur lesen», no answer or no dialog leave the share as it was. Taken back with freigabeAendern({ arbeit: false }),
+     * «live» off or removing the share.
+     */
+    async arbeitErlauben(id, wer) {
+      const gueltig = (x) => typeof x === 'string' && x.length > 0 && x.length <= 100 && !/[\u0000-\u001f\u007f]/.test(x);
+      if (!wer || !gueltig(wer.person) || !gueltig(wer.firma)) throw new DateienFehler('arbeitAngaben');
+      const { freigabe, wurzel } = await wurzelVon(id);
+      if (!freigabe.gewaehlt) throw new DateienFehler('nichtGewaehlt');
+      if (!(await jaAufDemPc({ art: 'arbeit', ort: fuerDialog(wurzel), name: fuerDialog(freigabe.name) }))) return oeffentlich(freigabe);
+      // Still the same folder at the same place after her answer
+      const jetzt = await wurzelVon(id);
+      if (!gleich(jetzt.wurzel, wurzel)) throw new DateienFehler('weg');
       const freigaben = laden();
-      const vorhanden = freigaben.find((f) => gleich(f.ort, real));
-      if (vorhanden) return oeffentlich(vorhanden);
-      if (freigaben.length >= MAX_FREIGABEN) throw new DateienFehler('zuViele');
-      const freigabe = {
-        id: randomUUID(),
-        name: eindeutigerName(p.basename(real), freigaben.map((f) => f.name)),
-        ort: real,
-        sync: false,
-        live: false,
-      };
-      speichern([...freigaben, freigabe]);
-      return oeffentlich(freigabe);
+      const f = freigaben.find((x) => x.id === id);
+      f.live = true;
+      f.arbeit = { person: wer.person, firma: wer.firma, am: new Date().toISOString() };
+      speichern(freigaben);
+      return oeffentlich(f);
     },
 
     freigaben() {
@@ -705,7 +728,7 @@ function createDateienHost(o) {
         angeboten.push(ort);
         try {
           const vorher = laden().length;
-          const f = await host.freigabeAnlegen(ort);
+          const f = await anlegen(ort, false);
           if (laden().length > vorher) {
             const freigaben = laden();
             const g = freigaben.find((x) => x.id === f.id);
@@ -726,6 +749,8 @@ function createDateienHost(o) {
       if (!f) throw new DateienFehler('unbekannt');
       if (felder && typeof felder.sync === 'boolean') f.sync = felder.sync;
       if (felder && typeof felder.live === 'boolean') f.live = felder.live;
+      // Work is only taken back here, never given (arbeitErlauben asks on this PC); without live access none either
+      if ((felder && felder.arbeit === false) || !f.live) f.arbeit = null;
       speichern(freigaben);
       return oeffentlich(f);
     },
@@ -797,26 +822,6 @@ function createDateienHost(o) {
       const { wurzel } = await wurzelVon(id);
       const zeitMs = Math.min(MAX_BEFEHL_ZEIT_MS, Math.max(1_000, Number(opts && opts.zeitMs) || STANDARD_BEFEHL_ZEIT_MS));
       return befehlLaufen(wurzel, befehl, zeitMs, { platform });
-    },
-
-    /** v2 (Vertrag E, Scheibe 1): a text file inside the share — see dateiSchreiben. */
-    async schreiben(id, pfad, inhalt, opts) {
-      const teile = pfadTeile(pfad, platform);
-      if (!teile) throw new DateienFehler('pfad');
-      if (!teile.length) throw new DateienFehler('keineDatei');
-      if (typeof inhalt !== 'string') throw new DateienFehler('keinText');
-      if (!schreibenErlaubt(teile[teile.length - 1])) throw new DateienFehler('dateityp');
-      const bytes = Buffer.byteLength(inhalt, 'utf8');
-      if (bytes > MAX_SCHREIBEN_BYTES) throw new DateienFehler('zuGrossSchreiben');
-      const { freigabe } = await wurzelVon(id);
-      if (!freigabe.live) throw new DateienFehler('nichtLive');
-      const ueberschreiben = !!(opts && opts.ueberschreiben === true);
-      // Refused before anyone is asked: a question that fails anyway only teaches people to click.
-      await schreibZiel(id, teile, ueberschreiben);
-      await aufDemPcBestaetigt({
-        art: 'schreiben', ort: fuerDialog(p.join(freigabe.ort, ...teile)), bytes, ueberschreiben, vorschau: fuerDialog(inhalt.slice(0, 300)),
-      });
-      return dateiSchreiben(id, teile, inhalt, ueberschreiben);
     },
 
     /**
@@ -936,11 +941,9 @@ module.exports = {
   MAX_AUSGABE_BYTES,
   MAX_BEFEHL_ZEIT_MS,
   MAX_LESEN_BYTES,
-  MAX_SCHREIBEN_BYTES,
   MELDUNG,
   oeffnenErlaubt,
   oeffnenZielErlaubt,
-  schreibenErlaubt,
   befehlLaufen,
   umgebungFuer,
   ausgelassen,
