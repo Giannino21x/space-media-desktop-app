@@ -88,6 +88,17 @@ test('connectorEnv: Electron node mode, connector home, Windows Path key kept, n
   assert.equal('ANTHROPIC_AUTH_TOKEN' in env, false);
 });
 
+test('connectorEnv: only the app sets the agent\'s tools; one that is not ready is missing', () => {
+  const opts = { platform: 'win32', home: 'C:\\Users\\anna', connectorHome: 'C:\\d\\connector', bundle: 'C:\\d\\connector\\b.mjs' };
+  const geerbt = { Path: 'C:\\Windows', SME_CLAUDE_LAUFZEIT: 'C:\\fremd\\claude.exe', SME_PYTHON_ORDNER: 'C:\\fremd', SME_POPPLER_ORDNER: 'C:\\fremd' };
+  const ohne = connectorEnv(geerbt, opts);
+  for (const n of ['SME_CLAUDE_LAUFZEIT', 'SME_PYTHON_ORDNER', 'SME_POPPLER_ORDNER']) assert.equal(n in ohne, false, n);
+  const mit = connectorEnv(geerbt, { ...opts, laufzeit: { SME_CLAUDE_LAUFZEIT: 'C:\\d\\laufzeit\\claude-0.3.346\\claude.exe', SME_POPPLER_ORDNER: 'C:\\d\\laufzeit\\poppler' } });
+  assert.equal(mit.SME_CLAUDE_LAUFZEIT, 'C:\\d\\laufzeit\\claude-0.3.346\\claude.exe');
+  assert.equal(mit.SME_POPPLER_ORDNER, 'C:\\d\\laufzeit\\poppler');
+  assert.equal('SME_PYTHON_ORDNER' in mit, false);
+});
+
 test('claude itself runs without Electron node mode and without API keys', () => {
   const env = claudeEnv(
     { PATH: '/usr/bin', ANTHROPIC_API_KEY: 'sk-ant-api', ELECTRON_RUN_AS_NODE: '1' },

@@ -6,6 +6,7 @@ const os = require('os');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { anmeldeAdresse, connectorOrigin, createConnectorHost } = require('./connector');
+const { createLaufzeitHost } = require('./laufzeit');
 const { DateienFehler, createDateienHost, fehlerMeldung, grundVon } = require('./dateien');
 const { appModelId, fensterWache } = require('./fenster');
 const { downloadWache } = require('./herunterladen');
@@ -421,6 +422,8 @@ function appSenderOrigin(event) {
 
 // «Eigenes Claude-Abo»: the SPACE Connector runs in the background while the app is open (connector.js).
 let connector = null;
+// The agent's tools on this computer (laufzeit.js): Claude runtime, Python, PDF tools, set up quietly once.
+let laufzeit = null;
 
 // «KI auf dem Gerät» (window.spaceLokal, lokal.js): the LFM3 model on this PC for the camera mode, dictation and the
 // island — the same bridge as the phone app. Windows only. Answers { ok, wert } / { ok: false, meldung } like «Dateien».
@@ -708,7 +711,15 @@ app.on('ready', () => {
   Menu.setApplicationMenu(null);
   createWindow();
 
+  laufzeit = createLaufzeitHost({
+    userDataDir: app.getPath('userData'),
+    paketeDatei: path.join(__dirname, 'laufzeit-pakete.txt'),
+    herunterladen: (url, init) => net.fetch(url, init),
+    log: (zeile) => console.log(`[laufzeit] ${zeile}`),
+    onStand: () => { if (connector) connector.laufzeitGeaendert(); },
+  });
   connector = createConnectorHost({
+    laufzeit,
     userDataDir: app.getPath('userData'),
     isDev,
     allowedOrigins: APP_ORIGINS,
@@ -806,6 +817,8 @@ app.on('ready', () => {
   trayAnlegen();
   // A few seconds after start, so the connector never competes with the first paint.
   setTimeout(() => connector.autostart(), 4000);
+  // Later and quietly (no window, no message): what the agent needs on this computer, once (laufzeit.js)
+  setTimeout(() => { void laufzeit.einrichten(); }, 20_000);
 
   // Check for updates (not in dev mode)
   if (!isDev) {
@@ -826,6 +839,7 @@ app.on('before-quit', () => { beenden = true; });
 app.on('will-quit', () => {
   if (insel) insel.shutdown();
   if (lokal) lokal.shutdown();
+  if (laufzeit) laufzeit.shutdown();
   if (connector) connector.shutdown();
   if (dateien) dateien.shutdown();
 });

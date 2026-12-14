@@ -68,7 +68,7 @@ contextBridge.exposeInMainWorld('__electronRestart', () => ipcRenderer.send('res
 // the SPACE Connector runs in the background while the app is open (main.js → connector.js). Without this
 // bridge (browser) the card shows the terminal command instead.
 contextBridge.exposeInMainWorld('spaceConnector', {
-  version: 4,
+  version: 5,
   status: (opts) => ipcRenderer.invoke('connector:status', opts),
   koppeln: (code, url) => ipcRenderer.invoke('connector:koppeln', { code, url }),
   // v2: Claude Code's own sign-in — opens Anthropic's page in the browser, resolves when confirmed.
@@ -76,6 +76,7 @@ contextBridge.exposeInMainWorld('spaceConnector', {
   anmelden: (opts) => ipcRenderer.invoke('connector:anmelden', opts),
   anmeldenAbbrechen: () => ipcRenderer.invoke('connector:anmelden-abbrechen'),
   // v4: the app opens Anthropic's page itself (in front); «Seite nochmals öffnen» while a sign-in waits
+  // v5: status().laufzeit — the agent's tools on this computer: { teile: { claude, python, pdf }, laeuft, zeile }
   anmeldeseiteOeffnen: () => ipcRenderer.invoke('connector:anmeldeseite-oeffnen'),
   starten: () => ipcRenderer.invoke('connector:starten'),
   stoppen: () => ipcRenderer.invoke('connector:stoppen'),

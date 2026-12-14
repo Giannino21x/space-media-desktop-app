@@ -41,6 +41,12 @@ lokal.js           → «KI auf dem Gerät» auf dem PC (Windows): Brücke `wind
                      nach <userData>/lokal/modelle/, llama.cpp-Release (b11960, Hash) nach <userData>/lokal/bin/, llama-server
                      auf 127.0.0.1 mit Zufallsport + API-Key; lokal-regeln.js = rein + Tests (Katalog 1:1 aus dem Web-Repo,
                      Zip-Leser, Anfrage, Entscheid lokal/Cloud), lokal-wav.js = WAV-Encoder (Preload-Kopie + Pille)
+laufzeit.js        → Werkzeuge des Agenten am Rechner (Windows x64, Mac), beim ersten Start still nach
+                     %LOCALAPPDATA%\SPACE Media Engine\laufzeit (Mac: <userData>/laufzeit):
+                     Claude-Laufzeit (npm-Paket des Agent SDK, sha512), eigenes Python (python-build-standalone, sha256)
+                     mit den Paketen der Cloud-Maschine (laufzeit-pakete.txt, pip --require-hashes), pdftotext/pdftoppm;
+                     fertig = Ordner da (umbenannt erst nach Probe). Der Connector bekommt nur fertige Teile als
+                     SME_CLAUDE_LAUFZEIT, SME_PYTHON_ORDNER, SME_POPPLER_ORDNER; laufzeit-regeln.js = rein + Tests
 assets/            → icon.ico, icon.png, entitlements.mac.plist (buildResources)
 .github/workflows/ → build.yml — Desktop-Build + GitHub Release
 codemagic.yaml     → 3 Mobile-Workflows (iOS TestFlight, Android Debug-APK, Android Release-AAB)
