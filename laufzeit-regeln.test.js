@@ -228,3 +228,17 @@ test('standZeile: quiet while it sets up, one line when something is missing, no
   assert.equal(R.standZeile({ teile: {}, laeuft: false, fehler: {} }), null);
 });
 
+
+test('uninstall removes the tools, an update keeps them, and the folder name matches the installer', () => {
+  const nsh = fs.readFileSync(path.join(__dirname, 'assets', 'installer.nsh'), 'utf8').replace(/\r\n/g, '\n');
+  const makro = /!macro customUnInstall\n([\s\S]*?)!macroend/.exec(nsh);
+  assert.ok(makro, 'customUnInstall fehlt in assets/installer.nsh');
+  const nurOhneUpdate = /\$\{ifNot\} \$\{isUpdated\}([\s\S]*)\$\{endIf\}\s*$/.exec(makro[1]);
+  assert.ok(nurOhneUpdate, 'das Löschen muss unter ${ifNot} ${isUpdated} stehen');
+  assert.match(nurOhneUpdate[1], /RMDir \/r "\$LOCALAPPDATA\\\$\{APP_PACKAGE_NAME\}\\laufzeit"/);
+  // The installer knows the package name, the app knows app.getName(): equal only without a top-level productName.
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
+  assert.equal(pkg.productName, undefined);
+  const wurzel = R.laufzeitWurzel({ platform: 'win32', env: { LOCALAPPDATA: 'C:\\Users\\p\\AppData\\Local' }, userDataDir: 'x', name: pkg.name });
+  assert.equal(wurzel, `C:\\Users\\p\\AppData\\Local\\${pkg.name}\\laufzeit`);
+});

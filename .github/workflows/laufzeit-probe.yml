@@ -5,6 +5,8 @@ name: laufzeit-probe
 # Bash call of claude.exe through the shipped Git Bash, with Git moved away and PATH holding only the Windows folders.
 # A pip.ini and pip variables with a wrong source show that the person's pip settings never apply. No model call (a
 # local stand-in for the API answers), no secrets, no signing. Started by hand only; the Mac after Windows passed.
+# The job «installer» builds a test app with its own appId and folders (testbau.cjs), installs it silently, updates it
+# through the window's banner against a local server and uninstalls it (installer-probe.ps1).
 
 on:
   workflow_dispatch:
@@ -61,6 +63,24 @@ jobs:
       - name: Git zurueck
         if: always()
         run: if (Test-Path 'C:\Program Files\Git-weg') { Rename-Item 'C:\Program Files\Git-weg' 'Git' }
+
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Testbau 1.0.20 und 1.0.21, still installieren, Update ueber den Banner, still entfernen
+        run: pwsh .github/laufzeit-probe/installer-probe.ps1 "$env:RUNNER_TEMP\testbau"
 
   mac:
     if: inputs.mac
