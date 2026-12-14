@@ -41,6 +41,17 @@ lokal.js           → «KI auf dem Gerät» auf dem PC (Windows): Brücke `wind
                      nach <userData>/lokal/modelle/, llama.cpp-Release (b11960, Hash) nach <userData>/lokal/bin/, llama-server
                      auf 127.0.0.1 mit Zufallsport + API-Key; lokal-regeln.js = rein + Tests (Katalog 1:1 aus dem Web-Repo,
                      Zip-Leser, Anfrage, Entscheid lokal/Cloud), lokal-wav.js = WAV-Encoder (Preload-Kopie + Pille)
+laufzeit.js        → Werkzeuge des Agenten am Rechner (Windows x64, Mac), beim ersten Start still nach
+                     %LOCALAPPDATA%\<App-Name>\laufzeit (Mac: <userData>/laufzeit):
+                     Claude-Laufzeit (npm-Paket des Agent SDK, sha512), eigenes Python (python-build-standalone, sha256)
+                     mit den Paketen der Cloud-Maschine (laufzeit-pakete.txt, pip --require-hashes), pdftotext/pdftoppm,
+                     nur Windows: Git Bash (PortableGit, Selbstentpacker nur mit «-y -o», sonst entpackt er daneben);
+                     fertig = Markierung .sme-fertig.json mit Dateiliste (nach der Probe geschrieben, bei jedem Start
+                     geprüft: fehlt eine Datei, neu einrichten); Fehlversuche warten auf der Platte (versuche.json,
+                     30 Min. doppelt bis 1 Tag), geprüfter Download bleibt bis zum Erfolg; Download mit Stillstand- und
+                     Gesamtfrist; nur auf gekoppeltem Rechner. Der Connector bekommt nur fertige Teile als
+                     SME_CLAUDE_LAUFZEIT, SME_PYTHON_ORDNER, SME_POPPLER_ORDNER, SME_GIT_BASH_PFAD; laufzeit-regeln.js
+                     = rein + Tests. Beweis auf GitHub-Rechnern: Workflow laufzeit-probe (.github/laufzeit-probe/)
 assets/            → icon.ico, icon.png, entitlements.mac.plist (buildResources)
 .github/workflows/ → build.yml — Desktop-Build + GitHub Release
 codemagic.yaml     → 3 Mobile-Workflows (iOS TestFlight, Android Debug-APK, Android Release-AAB)
