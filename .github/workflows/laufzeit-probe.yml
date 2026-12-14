@@ -11,6 +11,9 @@ name: laufzeit-probe
 
 on:
   workflow_dispatch:
+  # nur auf dem Versuchsbranch: workflow_dispatch braucht die Datei auf main, und main haelt nur die Store-Dateien
+  push:
+    branches: [Giannino21x/laufzeit-probe-versuch]
     inputs:
       mac:
         description: 'Danach auch auf dem Mac (arm64 und x64)'
@@ -93,7 +96,7 @@ jobs:
         run: pwsh .github/laufzeit-probe/installer-probe.ps1 "$env:RUNNER_TEMP\testbau"
 
   mac:
-    if: inputs.mac
+    if: inputs.mac || github.event_name == 'push'
     needs: windows
     strategy:
       fail-fast: false
