@@ -198,11 +198,13 @@ test('too little disk space: nothing is downloaded', async () => {
 
 test('a computer without offer (Windows on ARM) sets up nothing', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'space-laufzeit-'));
-  const host = createLaufzeitHost({ userDataDir: tmp, platform: 'win32', arch: 'arm64', paketeText: '', herunterladen: () => { throw new Error('nie'); } });
+  // LOCALAPPDATA in the temp folder: the test never writes into the real one of this computer
+  const host = createLaufzeitHost({ userDataDir: tmp, platform: 'win32', arch: 'arm64', env: { LOCALAPPDATA: tmp }, paketeText: '', herunterladen: () => { throw new Error('nie'); } });
   try {
     assert.equal(host.verfuegbar(), false);
     assert.deepEqual(await host.einrichten(), {});
     assert.deepEqual(host.umgebung(), {});
+    assert.deepEqual(fs.readdirSync(tmp), [], 'ohne Angebot kein Ordner, kein Log');
   } finally { host.shutdown(); fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 

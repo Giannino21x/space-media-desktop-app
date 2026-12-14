@@ -464,6 +464,8 @@ function createLaufzeitHost(o) {
    */
   function einrichten() {
     if (laeuft || beendet) return laeuft;
+    // Nothing offered for this computer (e.g. Windows on ARM): no folder, no log, no file of attempts
+    if (!teile.length) return Promise.resolve({});
     const v = versucheLesen();
     const faellig = () => teile.filter((t) => !bereit(t) && !(v[t.ordner]?.naechster > jetzt()));
     if (pruefungFertig) {
