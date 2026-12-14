@@ -33,7 +33,10 @@ try {
   New-Item -ItemType Directory -Force $Arbeit | Out-Null
   $setup = Join-Path $Arbeit "SPACE-Media-Engine-Setup-$Von.exe"
   Invoke-WebRequest "$repo/v$Von/SPACE-Media-Engine-Setup-$Von.exe" -OutFile $setup
-  $yml = (Invoke-WebRequest "$repo/v$Von/latest.yml").Content
+  # served as application/octet-stream: Content would be bytes, so through a file
+  $ymlDatei = Join-Path $Arbeit "latest-$Von.yml"
+  Invoke-WebRequest "$repo/v$Von/latest.yml" -OutFile $ymlDatei
+  $yml = Get-Content -Raw $ymlDatei
   $soll = [regex]::Match($yml, '(?m)^sha512:\s*(\S+)').Groups[1].Value
   $ist = [Convert]::ToBase64String([Security.Cryptography.SHA512]::Create().ComputeHash([IO.File]::ReadAllBytes($setup)))
   if (-not $soll -or $ist -ne $soll) { Fehler "Prüfsumme des Installers v$Von stimmt nicht" }
