@@ -12,13 +12,14 @@ const { createLaufzeitHost } = require('./laufzeit');
 const { createConnectorHost } = require('./connector');
 
 /** A tar entry (ustar header + data + padding), as in laufzeit-regeln.test.js. */
-function tarEintrag(name, inhalt = '', { typ = '0', modus = 0o644 } = {}) {
+function tarEintrag(name, inhalt = '', { typ = '0', modus = 0o644, link = '' } = {}) {
   const daten = Buffer.from(inhalt);
   const kopf = Buffer.alloc(512);
   kopf.write(name, 0, 100, 'utf8');
   kopf.write(modus.toString(8).padStart(7, '0'), 100, 8, 'latin1');
   kopf.write(daten.length.toString(8).padStart(11, '0'), 124, 12, 'latin1');
   kopf.write(typ, 156, 1, 'latin1');
+  kopf.write(link, 157, 100, 'utf8');
   kopf.write('ustar', 257, 6, 'latin1');
   kopf.fill(32, 148, 156);
   let summe = 0;
