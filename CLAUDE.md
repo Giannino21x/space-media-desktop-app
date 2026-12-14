@@ -44,9 +44,11 @@ lokal.js           → «KI auf dem Gerät» auf dem PC (Windows): Brücke `wind
 laufzeit.js        → Werkzeuge des Agenten am Rechner (Windows x64, Mac), beim ersten Start still nach
                      %LOCALAPPDATA%\<App-Name>\laufzeit (Mac: <userData>/laufzeit):
                      Claude-Laufzeit (npm-Paket des Agent SDK, sha512), eigenes Python (python-build-standalone, sha256)
-                     mit den Paketen der Cloud-Maschine (laufzeit-pakete.txt, pip --require-hashes), pdftotext/pdftoppm;
+                     mit den Paketen der Cloud-Maschine (laufzeit-pakete.txt, pip --require-hashes), pdftotext/pdftoppm,
+                     nur Windows: Git Bash (PortableGit, Selbstentpacker nur mit «-y -o», sonst entpackt er daneben);
                      fertig = Ordner da (umbenannt erst nach Probe). Der Connector bekommt nur fertige Teile als
-                     SME_CLAUDE_LAUFZEIT, SME_PYTHON_ORDNER, SME_POPPLER_ORDNER; laufzeit-regeln.js = rein + Tests
+                     SME_CLAUDE_LAUFZEIT, SME_PYTHON_ORDNER, SME_POPPLER_ORDNER, SME_GIT_BASH_PFAD; laufzeit-regeln.js
+                     = rein + Tests. Beweis auf GitHub-Rechnern: Workflow laufzeit-probe (.github/laufzeit-probe/)
 assets/            → icon.ico, icon.png, entitlements.mac.plist (buildResources)
 .github/workflows/ → build.yml — Desktop-Build + GitHub Release
 codemagic.yaml     → 3 Mobile-Workflows (iOS TestFlight, Android Debug-APK, Android Release-AAB)

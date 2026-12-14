@@ -115,7 +115,7 @@ function parseAuthStatus(stdout) {
 }
 
 /** Names of the agent's tools on this computer (laufzeit-regeln.js UMGEBUNG): only the app sets them, never the person's env. */
-const LAUFZEIT_NAMEN = ['SME_CLAUDE_LAUFZEIT', 'SME_PYTHON_ORDNER', 'SME_POPPLER_ORDNER'];
+const LAUFZEIT_NAMEN = ['SME_CLAUDE_LAUFZEIT', 'SME_PYTHON_ORDNER', 'SME_POPPLER_ORDNER', 'SME_GIT_BASH_PFAD'];
 
 /**
  * Environment of the connector process. Uses the PATH key the platform already has (Windows: «Path»). `laufzeit`: the

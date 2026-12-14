@@ -1,0 +1,82 @@
+name: laufzeit-probe
+
+# Proof in the background on GitHub's machines, never on a person's computer: the quiet setup of the agent's tools
+# (laufzeit.js) with the real downloads, the office probe with the shipped Python and PDF tools, and on Windows one
+# Bash call of claude.exe through the shipped Git Bash, with Git moved away and PATH holding only the Windows folders.
+# A pip.ini and pip variables with a wrong source show that the person's pip settings never apply. No model call (a
+# local stand-in for the API answers), no secrets, no signing. Started by hand only; the Mac after Windows passed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mac:
+        description: 'Danach auch auf dem Mac (arm64 und x64)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rechner ohne Git; pip.ini mit falscher Quelle
+        run: |
+          Rename-Item 'C:\Program Files\Git' 'Git-weg'
+          New-Item -ItemType Directory -Force 'C:\ProgramData\pip' | Out-Null
+          Set-Content 'C:\ProgramData\pip\pip.ini' "[global]`nindex-url = https://pip.invalid/simple`nrequire-virtualenv = true"
+
+      - name: Einrichtung und Bueroprobe, PATH nur Windows
+        run: |
+          $node = (Get-Command node).Source
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:PIP_INDEX_URL = 'https://pip.invalid/simple'
+          $env:PYTHONHOME = 'C:\nirgends'
+          & $node .github/laufzeit-probe/einrichten-probe.cjs $PWD "$env:RUNNER_TEMP\probe"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Bash-Aufruf von claude.exe ueber das mitgelieferte Git Bash
+        run: |
+          $p = Get-Content "$env:RUNNER_TEMP\probe\pfade.json" | ConvertFrom-Json
+          node .github/laufzeit-probe/bash-probe.cjs $p.SME_CLAUDE_LAUFZEIT $p.SME_GIT_BASH_PFAD "$env:RUNNER_TEMP\profil"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Gegenprobe ohne Git Bash
+        run: |
+          $p = Get-Content "$env:RUNNER_TEMP\probe\pfade.json" | ConvertFrom-Json
+          node .github/laufzeit-probe/bash-probe.cjs $p.SME_CLAUDE_LAUFZEIT "$env:RUNNER_TEMP\fehlt\bash.exe" "$env:RUNNER_TEMP\profil-ohne"
+          if ($LASTEXITCODE -eq 0) { Write-Host 'Bash lief ohne Git Bash: die Probe beweist nichts'; exit 1 }
+          exit 0
+
+      - name: Git zurueck
+        if: always()
+        run: if (Test-Path 'C:\Program Files\Git-weg') { Rename-Item 'C:\Program Files\Git-weg' 'Git' }
+
+  mac:
+    if: inputs.mac
+    needs: windows
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: pip.conf mit falscher Quelle
+        run: printf '[global]\nindex-url = https://pip.invalid/simple\nrequire-virtualenv = true\n' | sudo tee /etc/pip.conf
+
+      - name: Einrichtung und Bueroprobe, PATH ohne Homebrew
+        run: |
+          node="$(command -v node)"
+          uname -m
+          PATH=/usr/bin:/bin:/usr/sbin:/sbin PIP_INDEX_URL=https://pip.invalid/simple PYTHONHOME=/nirgends \
+            "$node" .github/laufzeit-probe/einrichten-probe.cjs "$PWD" "$RUNNER_TEMP/probe"

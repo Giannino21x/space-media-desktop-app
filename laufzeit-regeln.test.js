@@ -104,7 +104,8 @@ test('sichererPfad and sichererLink keep everything inside the part folder', () 
 test('teileFuer: Windows x64 and both Macs; nothing elsewhere; version and package hash in the folder name', () => {
   for (const [p, a] of [['win32', 'x64'], ['darwin', 'arm64'], ['darwin', 'x64']]) {
     const t = R.teileFuer(p, a, 'abcdef0123456789');
-    assert.deepEqual(t.map((x) => x.id), ['claude', 'python', 'pdf']);
+    // Git Bash only on Windows: the Mac has its own shell
+    assert.deepEqual(t.map((x) => x.id), p === 'win32' ? ['claude', 'python', 'pdf', 'git'] : ['claude', 'python', 'pdf']);
     assert.equal(t[0].ordner, 'claude-0.3.346');
     assert.equal(t[1].ordner, 'py-3.13.18-abcdef0123');
     assert.equal(t[0].datei, p === 'win32' ? 'claude.exe' : 'claude');
@@ -115,10 +116,10 @@ test('teileFuer: Windows x64 and both Macs; nothing elsewhere; version and packa
 
 test('every download is https with a pinned size and checksum', () => {
   const quellen = [];
-  for (const tabelle of [R.CLAUDE, R.PYTHON, R.PDF]) {
+  for (const tabelle of [R.CLAUDE, R.PYTHON, R.PDF, R.GIT]) {
     for (const [k, v] of Object.entries(tabelle)) if (typeof v === 'object') quellen.push([k, v]);
   }
-  assert.equal(quellen.length, 9);
+  assert.equal(quellen.length, 10);
   for (const [k, q] of quellen) {
     assert.match(q.url, /^https:\/\//, k);
     assert.ok(Number.isInteger(q.bytes) && q.bytes > 1_000_000, k);
@@ -165,6 +166,19 @@ test('teilPfad: the binary for Claude, the folder with python(.exe) and the PDF 
   assert.equal(R.teilPfad(pdf, 'C:\\d\\laufzeit', 'win32'), 'C:\\d\\laufzeit\\poppler-26.09.0-0');
   const [, pyMac] = R.teileFuer('darwin', 'arm64', 'h');
   assert.equal(R.teilPfad(pyMac, '/d/laufzeit', 'darwin'), `/d/laufzeit/${pyMac.ordner}/bin`);
+  // Git: the bash.exe Claude Code is pointed at (the launcher in bin\, as in an installed Git)
+  const git = R.teileFuer('win32', 'x64', 'h')[3];
+  assert.equal(R.teilPfad(git, 'C:\\d\\laufzeit', 'win32'), 'C:\\d\\laufzeit\\git-2.56.1.2\\bin\\bash.exe');
+});
+
+test('Git Bash: the self-extractor answers yes and unpacks into the part folder, nothing else', () => {
+  const git = R.teileFuer('win32', 'x64', 'h')[3];
+  assert.equal(git.art, 'sfx');
+  assert.match(git.quelle.url, /^https:\/\/github\.com\/git-for-windows\/git\/releases\/download\/.*PortableGit-.*-64-bit\.7z\.exe$/);
+  // only these two: «-gm2» or «-nr» end its reading of switches, and it unpacks next to itself (laufzeit-probe)
+  assert.deepEqual(R.sfxArgs('C:\\d\\git-2.56.1.2.teil'), ['-y', '-oC:\\d\\git-2.56.1.2.teil']);
+  assert.equal(R.UMGEBUNG.git, 'SME_GIT_BASH_PFAD');
+  assert.match(R.GIT_PROBE[1], /<\(/);
 });
 
 test('laufzeitUmgebung names only ready parts', () => {

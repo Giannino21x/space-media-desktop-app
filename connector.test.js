@@ -182,3 +182,7 @@ test('codexInstalled: Codex alone is enough to run the connector (since 0.3.0)',
   assert.equal(codexInstalled(env, 'win32', home, () => false), false);
   assert.equal(codexInstalled({ PATH: '/usr/bin' }, 'linux', '/home/p', (p) => p === '/usr/bin/codex'), true);
 });
+
+test('connector strips and sets exactly the names of the app\'s tools (laufzeit-regeln.js UMGEBUNG)', () => {
+  assert.deepEqual([...require('./connector').LAUFZEIT_NAMEN].sort(), Object.values(require('./laufzeit-regeln').UMGEBUNG).sort());
+});

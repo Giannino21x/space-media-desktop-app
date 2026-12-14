@@ -3,10 +3,11 @@
 //   claude-<version>/claude(.exe)    Claude Agent SDK runtime (npm package of the SDK, about 300 MB unpacked)
 //   py-<version>-<hash>/              its own Python (python-build-standalone) with the packages of the cloud machine
 //   <pdf-version>/                    pdftotext and pdftoppm (Windows Poppler, Mac Xpdf)
+//   git-<version>/bin/bash.exe        Windows only: portable Git, the Bash that Claude Code's Bash tool needs there
 // Each part is downloaded over https, checked against its pinned size and checksum (nothing is unpacked otherwise),
 // unpacked into «<folder>.teil», probed, and only then renamed to its final folder: a folder that exists is complete.
 // The connector gets the paths of ready parts in its environment (SME_CLAUDE_LAUFZEIT, SME_PYTHON_ORDNER,
-// SME_POPPLER_ORDNER, laufzeit-regeln.js); a part that is missing has no entry, and the turn runs in the cloud.
+// SME_POPPLER_ORDNER, SME_GIT_BASH_PFAD, laufzeit-regeln.js); a part that is missing has no entry, and the turn runs in the cloud.
 // No window, no message: at most a quiet line on the settings card (connector status `laufzeit`). A failed part is
 // tried again 30 minutes later and at the next start; the app stays fully usable. The person's Python, PATH and
 // settings are never touched. Pure parts in laufzeit-regeln.js (`npm test`).
@@ -24,6 +25,7 @@ const NOCHMALS_MS = 30 * 60_000;
 const MAX_VERSUCHE = 3;
 const PIP_TIMEOUT_MS = 20 * 60_000;
 const PROBE_TIMEOUT_MS = 60_000;
+const ENTPACKEN_TIMEOUT_MS = 10 * 60_000;
 // Downloads, unpacked runtime, Python with packages and room to spare
 const MIN_FREI_BYTES = 3 * 1024 ** 3;
 
@@ -237,6 +239,19 @@ function createLaufzeitHost(o) {
     if (probe.code !== 0 || probe.ausgabe.trim() !== 'ok') throw new LaufzeitFehler('probe', `python: ${probe.ausgabe.trim().slice(-300)}`);
   }
 
+  /** Portable Git: the checked self-extractor unpacks and runs its post-install without a window, then a probe. */
+  async function gitEinrichten(archiv, dir) {
+    const r = await ausfuehren(archiv, R.sfxArgs(dir), { cwd: ladeDir, env: { ...baseEnv }, timeout: ENTPACKEN_TIMEOUT_MS });
+    if (r.code !== 0 || !fs.existsSync(path.join(dir, 'bin', 'bash.exe'))) {
+      throw new LaufzeitFehler('probe', `git: Entpacken ${r.code} ${r.ausgabe.trim().slice(0, 200)}`);
+    }
+    const probe = await ausfuehren(path.join(dir, 'bin', 'bash.exe'), R.GIT_PROBE, { cwd: dir, env: { ...baseEnv }, timeout: PROBE_TIMEOUT_MS });
+    if (probe.code !== 0 || !/^bash \d+\.\d+/m.test(probe.ausgabe) || !/^ok$/m.test(probe.ausgabe)) {
+      throw new LaufzeitFehler('probe', `bash: ${probe.ausgabe.trim().slice(0, 200)}`);
+    }
+    log(`Git Bash ${probe.ausgabe.trim().split('\n')[0]}`);
+  }
+
   async function pdfProbe(dir) {
     const exe = path.join(dir, platform === 'win32' ? 'pdftotext.exe' : 'pdftotext');
     const r = await ausfuehren(exe, ['-v'], { cwd: dir, env: { ...baseEnv }, timeout: PROBE_TIMEOUT_MS });
@@ -248,19 +263,20 @@ function createLaufzeitHost(o) {
   async function teilEinrichten(teil) {
     const ziel = ordnerVon(teil);
     const teilDir = `${ziel}.teil`;
-    const archiv = path.join(ladeDir, `${teil.ordner}.${teil.art === 'zip' ? 'zip' : 'tgz'}`);
+    const archiv = path.join(ladeDir, `${teil.ordner}.${{ zip: 'zip', sfx: 'exe' }[teil.art] || 'tgz'}`);
     const start = Date.now();
     log(`${teil.id}: laden ${teil.quelle.url}`);
     await laden(teil.quelle, archiv);
     await fs.promises.rm(teilDir, { recursive: true, force: true });
     await fs.promises.mkdir(teilDir, { recursive: true });
     try {
-      if (teil.art === 'zip') await zipEntpacken(teil, archiv, teilDir);
+      if (teil.art === 'sfx') await gitEinrichten(archiv, teilDir);
+      else if (teil.art === 'zip') await zipEntpacken(teil, archiv, teilDir);
       else await tgzEntpacken(teil, archiv, teilDir);
       fs.rmSync(archiv, { force: true });
       if (teil.id === 'claude') await claudeProbe(teilDir, teil);
       else if (teil.id === 'python') await pythonEinrichten(teilDir);
-      else await pdfProbe(teilDir);
+      else if (teil.id === 'pdf') await pdfProbe(teilDir);
       await umbenennen(teilDir, ziel);
     } catch (err) {
       fs.rmSync(archiv, { force: true });

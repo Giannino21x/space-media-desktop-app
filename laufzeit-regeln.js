@@ -79,11 +79,26 @@ const PDF = {
   },
 };
 
+/**
+ * Git for Windows, portable (Windows only): Claude Code's Bash tool needs a Git Bash there and answers «No suitable
+ * shell found» without one; the Mac has its own shell. MinGit has no bash.exe, so the portable build: a 7-Zip
+ * self-extractor, run without a window once its size and checksum matched.
+ */
+const GIT = {
+  'win32-x64': {
+    fassung: '2.56.1.2',
+    art: 'sfx',
+    url: 'https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/PortableGit-2.56.1.2-64-bit.7z.exe',
+    sha256: '61c3b2828a05e801c8b0f70abfd6df3d8af8c25dfd117d96aadb28f6f326f391',
+    bytes: 69_576_064,
+  },
+};
+
 /** Python modules that must import after pip (the probe of the base image, plus HEIC). */
 const PYTHON_PROBE = 'import openpyxl, pandas, docx, pypdf, pdfplumber, reportlab, PIL, pillow_heif, fitz, pypdfium2, pptx, matplotlib; print("ok")';
 
 /** Environment names the connector reads (web repo, agent on the computer). */
-const UMGEBUNG = { claude: 'SME_CLAUDE_LAUFZEIT', python: 'SME_PYTHON_ORDNER', pdf: 'SME_POPPLER_ORDNER' };
+const UMGEBUNG = { claude: 'SME_CLAUDE_LAUFZEIT', python: 'SME_PYTHON_ORDNER', pdf: 'SME_POPPLER_ORDNER', git: 'SME_GIT_BASH_PFAD' };
 
 /** «win32-x64» etc., or null where nothing is offered (Windows on ARM, Linux). */
 function plattform(platform, arch) {
@@ -101,6 +116,7 @@ function teileFuer(platform, arch, paketeHash) {
     // short: Windows loads a DLL only from a path under 260 characters (lxml failed in a long profile path)
     { id: 'python', ordner: `py-${PYTHON.fassung.split('-')[0]}-${String(paketeHash).slice(0, 10)}`, quelle: PYTHON[p], art: 'tgz' },
     { id: 'pdf', ordner: PDF[p].fassung, quelle: PDF[p], art: PDF[p].art },
+    ...(GIT[p] ? [{ id: 'git', ordner: `git-${GIT[p].fassung}`, quelle: GIT[p], art: GIT[p].art }] : []),
   ];
 }
 
@@ -115,11 +131,12 @@ function laufzeitWurzel({ platform, env, userDataDir, name }) {
   return path.join(userDataDir, 'laufzeit');
 }
 
-/** Path of a ready part that goes into the environment: the binary for Claude, a folder for Python and PDF. */
+/** Path of a ready part that goes into the environment: the binary for Claude and Bash, a folder for Python and PDF. */
 function teilPfad(teil, wurzel, platform) {
   const join = platform === 'win32' ? path.win32.join : path.posix.join;
   const dir = join(wurzel, teil.ordner);
   if (teil.id === 'claude') return join(dir, teil.datei);
+  if (teil.id === 'git') return join(dir, 'bin', 'bash.exe');
   if (teil.id === 'python') return platform === 'win32' ? dir : join(dir, 'bin');
   return dir;
 }
@@ -215,6 +232,19 @@ function pipArgs(lockDatei) {
     '-r', lockDatei,
   ];
 }
+
+/**
+ * Self-extractor of the portable Git: «-y» answers its questions, «-o» names the folder. It then runs its own
+ * post-install.bat hidden (git-bash --hide: /dev/fd and the other links) and exits after it; no window (workflow
+ * laufzeit-probe, Server 2022 and 2025). Any other switch («-gm2», «-nr») ends its reading of switches, and it unpacks
+ * next to itself instead: never add one.
+ */
+function sfxArgs(ziel) {
+  return ['-y', `-o${ziel}`];
+}
+
+/** Probe of the Git Bash: its version and a process substitution (needs /dev/fd from its post-install.bat). */
+const GIT_PROBE = ['-c', 'echo "bash $BASH_VERSION"; cat <(echo ok)'];
 
 // ── tar ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -387,7 +417,7 @@ function standZeile({ teile, laeuft, fehler }) {
 }
 
 module.exports = {
-  CLAUDE, PYTHON, PDF, PYTHON_PROBE, UMGEBUNG,
+  CLAUDE, PYTHON, PDF, GIT, PYTHON_PROBE, UMGEBUNG, GIT_PROBE,
   plattform, teileFuer, laufzeitWurzel, teilPfad, archivZiel, entbehrlich, sichererPfad, sichererLink, pruefsumme, paketeHash,
-  laufzeitUmgebung, pythonEnv, pipArgs, TarStrom, standZeile,
+  laufzeitUmgebung, pythonEnv, pipArgs, sfxArgs, TarStrom, standZeile,
 };

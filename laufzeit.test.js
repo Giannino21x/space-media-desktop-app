@@ -219,3 +219,56 @@ test('connector: waits quietly for the app\'s own runtime and pairs without Clau
     umgebung = { SME_CLAUDE_LAUFZEIT: 'C:\\x\\claude.exe' };
   } finally { host.shutdown(); fs.rmSync(tmp, { recursive: true, force: true }); }
 });
+
+/** Git part alone: the self-extractor double writes a small Git tree into the folder its -o switch names. */
+function gitWelt({ probe, entpacken } = {}) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'space-laufzeit-git-'));
+  const sfx = Buffer.from('MZ-PORTABLE-GIT');
+  const teile = [{ id: 'git', ordner: 'git-2.56.1.2', art: 'sfx', quelle: { url: 'https://downloads.test/git', sha256: sha256(sfx), bytes: sfx.length } }];
+  const befehle = [];
+  const host = createLaufzeitHost({
+    userDataDir: tmp, platform: 'win32', arch: 'x64', env: { Path: 'C:\\Windows' }, paketeText: '', teile, nochmalsMs: 60_000,
+    freiBytes: () => Infinity,
+    herunterladen: async () => new Response(sfx, { status: 200 }),
+    ausfuehren: async (befehl, args, opts) => {
+      befehle.push({ befehl, args, cwd: opts.cwd });
+      if (befehl.endsWith('git-2.56.1.2.exe')) {
+        if (entpacken) return entpacken;
+        const ziel = args.find((a) => a.startsWith('-o')).slice(2);
+        for (const d of ['bin', 'usr/bin']) fs.mkdirSync(path.join(ziel, d), { recursive: true });
+        for (const f of ['bin/bash.exe', 'usr/bin/bash.exe']) fs.writeFileSync(path.join(ziel, f), 'x');
+        return { code: 0, ausgabe: '' };
+      }
+      if (befehl.endsWith(path.join('bin', 'bash.exe'))) return probe || { code: 0, ausgabe: 'bash 5.2.37(1)-release\nok\n' };
+      return { code: 1, ausgabe: 'unbekannt' };
+    },
+  });
+  const wurzel = path.join(tmp, 'laufzeit');
+  return { host, wurzel, befehle, aufraeumen: () => { host.shutdown(); fs.rmSync(tmp, { recursive: true, force: true }); } };
+}
+
+test('Git Bash: checked self-extractor into the part folder, probe, then SME_GIT_BASH_PFAD', async () => {
+  const w = gitWelt();
+  try {
+    await w.host.einrichten();
+    const ordner = path.join(w.wurzel, 'git-2.56.1.2');
+    assert.deepEqual(w.host.umgebung(), { SME_GIT_BASH_PFAD: path.join(ordner, 'bin', 'bash.exe') });
+    const [sfx, probe] = w.befehle;
+    assert.deepEqual(sfx.args, ['-y', `-o${ordner}.teil`]);
+    assert.equal(probe.befehl, path.join(`${ordner}.teil`, 'bin', 'bash.exe'));
+    assert.equal(w.befehle.length, 2);
+    assert.deepEqual(fs.readdirSync(w.wurzel).filter((n) => n.endsWith('.teil') || n === 'laden'), []);
+  } finally { w.aufraeumen(); }
+});
+
+test('Git Bash: a probe without process substitution or a failed extractor leaves no folder, the turn runs in the cloud', async () => {
+  for (const fall of [{ probe: { code: 0, ausgabe: 'bash 5.2.37(1)-release\n' } }, { entpacken: { code: 2, ausgabe: 'Abbruch' } }]) {
+    const w = gitWelt(fall);
+    try {
+      await w.host.einrichten();
+      assert.deepEqual(w.host.umgebung(), {});
+      assert.deepEqual(fs.readdirSync(w.wurzel).filter((n) => n.startsWith('git-')), []);
+      assert.match(w.host.stand().zeile, /später nochmals/);
+    } finally { w.aufraeumen(); }
+  }
+});
