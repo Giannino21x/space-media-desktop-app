@@ -91,7 +91,7 @@ try {
   # 4b. The app's own link. app.space-media.ch resolves to nothing in this app (Chromium switch), so the window tries
   #     /einladung?t=<made-up token> and no request leaves the runner; the DevTools port shows what it loads.
   $befehl = (Get-ItemProperty "HKCU:\Software\Classes\$paket\shell\open\command" -ErrorAction SilentlyContinue).'(default)'
-  if ($befehl -ne "`"$exe`" `"--`" `"%1`"") { Fehler "Link nicht registriert: $befehl" }
+  if ($befehl -ne "`"$exe`" -- `"%1`"") { Fehler "Link nicht registriert: $befehl" }
   Write-Host "Link registriert: $befehl"
   $token = 'PROBE' + ('x' * 38)
   $regel = '"--host-resolver-rules=MAP app.space-media.ch ~NOTFOUND"'

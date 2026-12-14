@@ -85,7 +85,7 @@ test('Windows: the installer registers the scheme for this user and removes it o
   const install = nsh.slice(nsh.indexOf('!macro customInstall'), nsh.indexOf('!macroend', nsh.indexOf('!macro customInstall')));
   assert.match(install, /WriteRegStr SHCTX "Software\\Classes\\\$\{APP_PACKAGE_NAME\}" "URL Protocol" ""/);
   // «--» ends the switches: nothing in the link can be read as a switch of Chromium
-  assert.match(install, /WriteRegStr SHCTX "Software\\Classes\\\$\{APP_PACKAGE_NAME\}\\shell\\open\\command" "" '"\$appExe" "--" "%1"'/);
+  assert.match(install, /WriteRegStr SHCTX "Software\\Classes\\\$\{APP_PACKAGE_NAME\}\\shell\\open\\command" "" '"\$appExe" -- "%1"'/);
   const un = nsh.slice(nsh.indexOf('!macro customUnInstall'));
   const nichtUpdate = un.slice(un.indexOf('${ifNot} ${isUpdated}'));
   assert.match(nichtUpdate, /DeleteRegKey SHCTX "Software\\Classes\\\$\{APP_PACKAGE_NAME\}"/);

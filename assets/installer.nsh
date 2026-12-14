@@ -9,7 +9,8 @@
 ;
 ; The app's own link (einladung.js): space-media://einladung?t=… from the invitation page opens this app. The scheme is
 ; the package name (a test build has its own). Written at every install and update, so it points to this exe; removed
-; only on uninstall. «--» before the link ends Chromium's switches: nothing in a link can be read as a switch.
+; only on uninstall. «--» before the link ends Chromium's switches: nothing in a link can be read as a switch. The
+; command is the one Electron's setAsDefaultProtocolClient writes at the start (main.js), so the two never differ.
 !macro customInstall
   ${ifNot} ${FileExists} "$newStartMenuLink"
     CreateShortCut "$newStartMenuLink" "$appExe" "" "$appExe" 0 "" "" "${APP_DESCRIPTION}"
@@ -19,7 +20,7 @@
   WriteRegStr SHCTX "Software\Classes\${APP_PACKAGE_NAME}" "" "URL:${PRODUCT_NAME}"
   WriteRegStr SHCTX "Software\Classes\${APP_PACKAGE_NAME}" "URL Protocol" ""
   WriteRegStr SHCTX "Software\Classes\${APP_PACKAGE_NAME}\DefaultIcon" "" "$appExe,0"
-  WriteRegStr SHCTX "Software\Classes\${APP_PACKAGE_NAME}\shell\open\command" "" '"$appExe" "--" "%1"'
+  WriteRegStr SHCTX "Software\Classes\${APP_PACKAGE_NAME}\shell\open\command" "" '"$appExe" -- "%1"'
   ClearErrors
 !macroend
 
