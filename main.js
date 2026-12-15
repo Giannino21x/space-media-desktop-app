@@ -13,6 +13,7 @@ const { downloadWache } = require('./herunterladen');
 const { tonWache } = require('./ton');
 const { createInselHost } = require('./insel/insel');
 const { createLokalHost } = require('./lokal');
+const { schemaFuer, einladungsPfad, einladungAusArgv } = require('./einladung');
 
 // Tests can run a second copy next to the installed app with their own data.
 if (process.env.SPACE_USER_DATA) app.setPath('userData', process.env.SPACE_USER_DATA);
@@ -41,6 +42,12 @@ const IM_HINTERGRUND_ARG = '--im-hintergrund';
 const hintergrund = process.platform === 'win32';
 const versteckterStart = process.argv.includes(IM_HINTERGRUND_ARG);
 let beenden = false;
+
+// The app's own link (einladung.js): space-media://einladung?t=… from the invitation page. The scheme is the package
+// name (a test build has its own). A link at the start (Windows: an argument; Mac: open-url before ready) waits here
+// until the window loads; a link to the running app comes through the second start (Windows) or open-url (Mac).
+const LINK_SCHEMA = schemaFuer(app.getName());
+let wartendeEinladung = einladungAusArgv(process.argv, LINK_SCHEMA);
 let tray = null;
 
 let mainWindow;
@@ -162,8 +169,11 @@ function createWindow() {
   tonFenster = tonWache(mainWindow);
 
   // Show after first paint is composited (prevents flash). Started with Windows: stay in the tray.
+  // an invitation opened the app: the window shows, also when Windows started it hidden at login
+  const einladung = wartendeEinladung;
+  wartendeEinladung = null;
   mainWindow.once('ready-to-show', () => {
-    if (!versteckterStart) mainWindow.show();
+    if (!versteckterStart || einladung) mainWindow.show();
   });
 
   mainWindow.on('close', (event) => {
@@ -176,7 +186,7 @@ function createWindow() {
   // --dev loads a local Next dev server; SPACE_DEV_URL overrides the port
   // when 3000 is taken (e.g. SPACE_DEV_URL=http://localhost:3100 npm run dev).
   const url = isDev ? (process.env.SPACE_DEV_URL || 'http://localhost:3000') : APP_URL;
-  mainWindow.loadURL(url);
+  mainWindow.loadURL(url + (einladung || ''));
 
   // External links → system browser; the app's own links open hidden (fenster.js KIND_FENSTER, kindFenster below)
   mainWindow.webContents.setWindowOpenHandler(appFenster.oeffnen);
@@ -319,6 +329,26 @@ function zeigen() {
   mainWindow.show();
   mainWindow.focus();
 }
+
+/** An accepted invitation link (einladung.js): the window loads /einladung?t=… of the app's own origin, in front. */
+function einladungOeffnen(pfad) {
+  if (!app.isReady() || !mainWindow || mainWindow.isDestroyed()) {
+    wartendeEinladung = pfad;
+    if (app.isReady()) zeigen();
+    return;
+  }
+  const basis = isDev ? (process.env.SPACE_DEV_URL || 'http://localhost:3000') : APP_URL;
+  mainWindow.loadURL(basis + pfad);
+  zeigen();
+}
+
+// Mac: a link arrives as an event, also before the app is ready (a cold start through the link)
+app.on('open-url', (event, link) => {
+  event.preventDefault();
+  const pfad = einladungsPfad(link, LINK_SCHEMA);
+  if (pfad) einladungOeffnen(pfad);
+  else if (app.isReady()) zeigen();
+});
 
 const hintergrundDatei = () => path.join(app.getPath('userData'), 'hintergrund.json');
 
@@ -528,6 +558,8 @@ ipcMain.handle('connector:anmelden-abbrechen', (event) => { connectorSenderOrigi
 ipcMain.handle('connector:anmeldeseite-oeffnen', (event) => { connectorSenderOrigin(event); return connector.anmeldeseiteOeffnen(); });
 
 app.on('second-instance', (_event, argv) => {
+  const einladung = einladungAusArgv(argv, LINK_SCHEMA);
+  if (einladung) return einladungOeffnen(einladung);
   if (connector && connector.anmeldeseiteAnnehmen(anmeldeAdresse(argv))) return;
   zeigen();
 });
@@ -707,6 +739,11 @@ autoUpdater.on('update-downloaded', (info) => {
 });
 
 app.on('ready', () => {
+  // Windows: the installer registers the link (assets/installer.nsh); written here again with the same command, so a
+  // removed key comes back. Only packaged: a dev start must never take the links of the installed app.
+  if (app.isPackaged && process.platform === 'win32') {
+    try { app.setAsDefaultProtocolClient(LINK_SCHEMA, process.execPath, ['--']); } catch { /* the link stays as it was */ }
+  }
   if (!einzigeInstanz) return;
   Menu.setApplicationMenu(null);
   createWindow();
