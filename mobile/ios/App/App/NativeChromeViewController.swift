@@ -96,6 +96,8 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
     private let dateiNavigation = NativeDateiNavigation()
     /// Anmelde-Fenster für App-Verbindungen (NativeAnmeldung.swift, Item 370)
     private let anmeldung = NativeAnmeldung()
+    /// Haptik Stufe 2 unter dem Namen «Haptics», ersetzt @capacitor/haptics (HaptikPlugin.swift)
+    private let haptik = HaptikPlugin()
     private var kopfInhalt: NativeKopfleiste.Inhalt?
     private var kopfSichtbar = false
     /// Startbild über dem WebView, bis die Seite ihr erstes Bild gezeichnet hat
@@ -204,6 +206,8 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         dateiNavigation.datei = datei
         bridge?.registerPluginInstance(dateiNavigation)
         bridge?.registerPluginInstance(anmeldung)
+        // Nach den Paket-Plugins: überschreibt «Haptics» aus @capacitor/haptics
+        bridge?.registerPluginInstance(haptik)
     }
 
     override func viewDidLoad() {
