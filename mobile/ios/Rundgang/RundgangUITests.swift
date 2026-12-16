@@ -53,6 +53,8 @@ final class RundgangUITests: XCTestCase {
         let pfad: String
         let knopf: String
         let feld: String?
+        /// Knöpfe der Fussleiste, die über der Tastatur stehen müssen (leer = gefundene prüfen)
+        var fuss: [String] = []
     }
 
     private let plusBlaetter = [
@@ -62,7 +64,10 @@ final class RundgangUITests: XCTestCase {
     ]
 
     private var tastaturBlaetter: [Blatt] {
-        [Blatt(id: "neuer-termin", pfad: "/calendar", knopf: "Neuer Termin", feld: "Teilnehmer hinzufügen")] + plusBlaetter
+        // Immer ausdrücklich (Giannino 16.12.2026, Chief): Kalender, «Neuer Termin», Feld «Teilnehmer hinzufügen…»,
+        // Feld und Fussleiste «Abbrechen / Erstellen» über der Tastatur
+        [Blatt(id: "neuer-termin", pfad: "/calendar", knopf: "Neuer Termin", feld: "Teilnehmer hinzufügen",
+               fuss: ["Abbrechen", "Erstellen"])] + plusBlaetter
     }
 
     // MARK: - Zustand
@@ -370,6 +375,14 @@ final class RundgangUITests: XCTestCase {
         bild("weg-10-\(blatt.id)-unterstes-feld")
         try ueberTastatur(unterstes, "Feld")
         let tastatur = app.keyboards.firstMatch.frame
+        for name in blatt.fuss {
+            let knopf = web.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex
+                .filter { $0.exists }.max(by: { $0.frame.minY < $1.frame.minY })
+            guard let knopf else { throw Abbruch(grund: "Knopf «\(name)» der Fussleiste fehlt") }
+            if knopf.frame.maxY > tastatur.minY + 1 {
+                throw Abbruch(grund: "«\(name)» hinter der Tastatur (unten \(Int(knopf.frame.maxY)), Tastatur oben \(Int(tastatur.minY)))")
+            }
+        }
         let fuss = web.buttons.matching(NSPredicate(format: "label IN %@", Name.fussKnoepfe as NSArray))
             .allElementsBoundByIndex.filter { $0.exists && $0.frame.minY > unterstes.frame.minY - 4 }
         for knopf in fuss where knopf.frame.maxY > tastatur.minY + 1 {
