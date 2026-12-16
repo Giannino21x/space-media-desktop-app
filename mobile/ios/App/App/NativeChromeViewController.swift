@@ -72,6 +72,7 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         var labelSize: CGFloat = 10.5   // nur System-Leiste
         var aktionKreis: CGFloat = 44   // Scheibe bzw. Ring im Kreis neben der Leiste (iOS 26)
         var aktionSymbol: CGFloat = 21  // Mikrofon darin
+        var aktionFigur: CGFloat = 50   // Figur von SPACE Bot im Kreis (Web-Knopf m2-botruf: 50 in 62)
     }
     private var glassConfig = GlassConfig()
 
@@ -685,9 +686,10 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         }
     }
 
-    /// Mikrofon im Kreis als Tab in der Leiste (ältere iOS, ältere Web-Stände):
-    /// bleibt in jedem Zustand gleich. Ab 1.0.6 in den Farben des Produkts.
+    /// Tab in der Leiste (ältere iOS, ältere Web-Stände): ab 99.0.4 die Figur von SPACE Bot,
+    /// bleibt in jedem Zustand gleich. Ohne Asset wie bisher Mikrofon im Kreis in den Farben des Produkts.
     private func aktionsTabBild(_ tab: SystemTab) -> UIImage? {
+        if let figur = figurBild(durchmesser: 28) { return figur }
         let kreisSymbol = tab.symbol.hasSuffix(".circle.fill")
             ? tab.symbol
             : tab.symbol.replacingOccurrences(of: ".fill", with: "") + ".circle.fill"
@@ -727,10 +729,29 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         return UIImage(systemName: tab.symbol)
     }
 
-    /// Bild im Kreis neben der Leiste. Steno: Scheibe im Verlauf (Steno-Gelb) mit
-    /// Mikrofon; Bot-Team: Ring aus den Bot-Farben ums Mikrofon. Die Grössen kommen
-    /// aus der Glas-Konfiguration der Web-App (nachjustieren ohne App Store).
+    /// Figur von SPACE Bot (Asset «SpaceBotFigur», dasselbe Porträt wie im Web-Knopf m2-botruf),
+    /// rund beschnitten, nie als Vorlage eingefärbt. Ein Bot zeigt seine Figur, nie ein Zeichen
+    /// (Giannino 16.12.2026). nil nur, wenn das Asset fehlt.
+    private func figurBild(durchmesser d: CGFloat) -> UIImage? {
+        guard let figur = UIImage(named: "SpaceBotFigur") else { return nil }
+        let groesse = CGSize(width: d, height: d)
+        let format = UIGraphicsImageRendererFormat.preferred()
+        format.opaque = false
+        let bild = UIGraphicsImageRenderer(size: groesse, format: format).image { ctx in
+            let rect = CGRect(origin: .zero, size: groesse)
+            ctx.cgContext.interpolationQuality = .high
+            UIBezierPath(ovalIn: rect).addClip()
+            figur.draw(in: rect)
+        }
+        return bild.withRenderingMode(.alwaysOriginal)
+    }
+
+    /// Bild im Kreis neben der Leiste: ab 99.0.4 die Figur von SPACE Bot, so gross wie im
+    /// Web-Knopf; Apples Glas-Kreis darum ist der Ring. Ohne Asset wie bisher: Steno-Scheibe
+    /// bzw. Ring aus den Bot-Farben ums Symbol. Die Grössen kommen aus der Glas-Konfiguration
+    /// der Web-App (nachjustieren ohne App Store).
     private func kreisBild(_ tab: SystemTab) -> UIImage? {
+        if let figur = figurBild(durchmesser: glassConfig.aktionFigur) { return figur }
         let d = glassConfig.aktionKreis
         let groesse = CGSize(width: d, height: d)
         let ringModus = !tab.ring.isEmpty
@@ -1436,6 +1457,7 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         if let v = raw["labelSize"] as? Double { config.labelSize = CGFloat(v) }
         if let v = raw["aktionKreis"] as? Double { config.aktionKreis = CGFloat(max(24, min(60, v))) }
         if let v = raw["aktionSymbol"] as? Double { config.aktionSymbol = CGFloat(max(12, min(30, v))) }
+        if let v = raw["aktionFigur"] as? Double { config.aktionFigur = CGFloat(max(24, min(60, v))) }
         return config
     }
 
