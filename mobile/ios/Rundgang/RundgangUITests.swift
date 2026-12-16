@@ -134,9 +134,16 @@ final class RundgangUITests: XCTestCase {
         try warteAufTastatur("Feld E-Mail")
         emailFeld.typeText(email + "\n")
         let passwortFeld = feld(Name.passwort)
+        if !passwortFeld.waitForExistence(timeout: 4) {
+            // Return hat das Formular nicht abgeschickt: «Weiter» antippen
+            try? tippe(element("Weiter", typ: .button, in: web), "Knopf Weiter")
+        }
         guard passwortFeld.waitForExistence(timeout: 10) else { throw Abbruch(grund: "Feld Passwort erscheint nicht") }
         try tippe(passwortFeld, "Feld Passwort")
         passwortFeld.typeText(passwort + "\n")
+        if !warteBis(6, { self.pfad() != "/login" && !self.pfad().isEmpty }) {
+            try? tippe(element("Anmelden", typ: .button, in: web), "Knopf Anmelden")
+        }
         guard warteBis(40, { self.pfad() != "/login" && !self.pfad().isEmpty }) else {
             throw Abbruch(grund: "Anmeldung führt nicht weiter")
         }
