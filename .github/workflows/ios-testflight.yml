@@ -164,6 +164,13 @@ jobs:
             archive 2>&1 | tee archive.log | grep -E "error:|warning: .*(sign|profile|entitlement)|ARCHIVE (SUCCEEDED|FAILED)" || true
           grep -q "ARCHIVE SUCCEEDED" archive.log
 
+      # Sonde und Kalender-Nachstellung des Rundgangs gehören nur in den UI-Test-Build (ziel-einrichten.rb läuft
+      # erst nach dem Hochladen). Diese Prüfung hält das am Archiv fest; der Rundgang-Bau macht die Gegenprobe.
+      - name: Archiv ohne Rundgang prüfen
+        if: env.TESTFLIGHT == '1'
+        shell: bash
+        run: bash .github/scripts/rundgang.sh archiv_pruefen "$RUNNER_TEMP/App.xcarchive"
+
       - name: Zu TestFlight hochladen
         if: env.TESTFLIGHT == '1'
         shell: bash

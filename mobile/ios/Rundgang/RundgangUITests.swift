@@ -44,6 +44,8 @@ final class RundgangUITests: XCTestCase {
         static let darstellung = "Darstellung"
         static let einstellungen = "Einstellungen"
         static let abmelden = "Abmelden"
+        /// Startargument: die Sonde stellt einen verbundenen, leeren Kalender nach (nur im UI-Test-Build)
+        static let kalenderArgument = "-RundgangKalender"
         static let modelle = ["Auto", "Opus", "Sonnet", "Fable", "Haiku"]
         static let schliessen = ["Schliessen", "Abbrechen", "Zurück"]
         static let fussKnoepfe = ["Erstellen", "Speichern", "Hinzufügen", "Senden", "Fertig", "Anlegen", "Abbrechen"]
@@ -63,6 +65,16 @@ final class RundgangUITests: XCTestCase {
         var tab = false
         /// Zweiter Tipp im Blatt, gefunden am Ende des Labels (z. B. «…: Konto öffnen»)
         var weiterEndet: String? = nil
+        /// App mit -RundgangKalender starten: die Sonde spielt einen verbundenen, leeren Kalender nach
+        var kalender = false
+        /// Fehlt der zweite Knopf oder das Feld, ist das ein Hinweis mit diesem Grund statt ein Fehler
+        var fehltHinweis: String? = nil
+    }
+
+    /// Erfundene Daten, die der Lauf selbst anlegt und am Ende wieder löscht (Weg 10, Weg 11)
+    private enum Testdaten {
+        static let projekt = "Rundgang-Projekt (erfunden)"
+        static let todo = "Rundgang-To-do (erfunden)"
     }
 
     private let plusBlaetter = [
@@ -72,14 +84,15 @@ final class RundgangUITests: XCTestCase {
     ]
 
     /// Weg 10: das unterste Feld je Blatt mit festem Namen (Spalte «XCUITest» in rundgang-wege.md, Auftrag 41).
-    /// Nur Blätter, die das Testkonto ohne weitere Daten öffnen kann; Wörterbuch, Steno einladen, Anweisungen,
-    /// To-do-Notiz und Neue E-Mail brauchen Sitzung, Projekt, To-do oder verbundene Mail.
+    /// Anweisungen und To-do-Notiz haben eigene Wege (der Lauf legt Projekt und To-do selbst an). Die Sitzung für
+    /// Wörterbuch und Steno liegt einmal erfunden im Testkonto auf Staging. Ohne verbundene Mail bleibt
+    /// «Neue E-Mail» ein Hinweis (Entscheid Chief 16.12.2026).
     private var tastaturBlaetter: [Blatt] {
         // Immer ausdrücklich (Giannino 16.12.2026, Chief): Kalender, «Neuer Termin», Feld «Teilnehmer hinzufügen…»,
-        // Feld und Fussleiste «Abbrechen / Erstellen» über der Tastatur
+        // Feld und Fussleiste «Abbrechen / Erstellen» über der Tastatur. Der Kalender ist nachgestellt (Sonde).
         [
             Blatt(id: "neuer-termin", pfad: "/calendar", knopf: "Neuer Termin", feld: "Teilnehmer hinzufügen",
-                  fuss: ["Abbrechen", "Erstellen"]),
+                  fuss: ["Abbrechen", "Erstellen"], kalender: true),
             Blatt(id: "neues-projekt", pfad: "/projekte", knopf: "Neues Projekt", feld: "Name"),
             Blatt(id: "neues-todo", pfad: "/aufgaben", knopf: "Neues To-do", feld: "To-do"),
             Blatt(id: "neue-nachricht", pfad: "/dashboard/chat", knopf: "Neue Nachricht", feld: "Person suchen"),
@@ -87,6 +100,11 @@ final class RundgangUITests: XCTestCase {
             Blatt(id: "chat", pfad: "/chat", knopf: nil, feld: "Nachricht eingeben"),
             Blatt(id: "einstellungen-konto", pfad: "/heute", knopf: Name.einstellungen, feld: "Über mich",
                   weiterEndet: ": Konto öffnen"),
+            Blatt(id: "woerterbuch", pfad: "/sitzungen", knopf: "Wörterbuch", feld: "Hinweis"),
+            Blatt(id: "steno-einladen", pfad: "/sitzungen", knopf: "Weitere Arten festzuhalten", feld: "Titel (optional)",
+                  fuss: ["Abbrechen", "Steno einladen"], weiterEndet: "Steno ins Online-Meeting einladen",
+                  fehltHinweis: "Steno ins Online-Meeting ist für das Testkonto nicht verfügbar"),
+            Blatt(id: "neue-email", pfad: "/mail?neu=1", knopf: nil, feld: "Auftrag an", fehltHinweis: "keine Mail verbunden"),
         ]
     }
 
@@ -142,6 +160,9 @@ final class RundgangUITests: XCTestCase {
         for blatt in tastaturBlaetter {
             weg("10", "\(blatt.id)-unterstes-feld") { try self.weg10(blatt) }
         }
+        weg("10", "anweisungen-unterstes-feld") { try self.weg10Anweisungen() }
+        weg("10", "todo-notiz-unterstes-feld") { try self.weg10TodoNotiz() }
+        weg("11", "aufraeumen") { try self.aufraeumen() }
     }
 
     // MARK: - Wege
@@ -386,6 +407,142 @@ final class RundgangUITests: XCTestCase {
     /// 10: Unterstes Feld des Blatts antippen: Feld und Fussleiste stehen über der Tastatur.
     private func weg10(_ blatt: Blatt) throws {
         try blattOeffnen(blatt)
+        try unterstesFeldPruefen(blatt)
+    }
+
+    /// 10: Projekt anlegen (erfunden), «Anweisungen festlegen»: Feld «Anweisungen» und «Abbrechen / Anweisungen
+    /// speichern» über der Tastatur. Gespeichert wird nichts; das Projekt löscht Weg 11.
+    private func weg10Anweisungen() throws {
+        try projektOeffnenOderAnlegen()
+        let knopf = web.buttons.matching(NSPredicate(format: "label == %@ OR label == %@",
+                                                     "Anweisungen festlegen", "Anweisungen bearbeiten")).firstMatch
+        guard knopf.waitForExistence(timeout: 12) else { throw Abbruch(grund: "Knopf «Anweisungen festlegen» nicht gefunden") }
+        sichtbarMachen(knopf)
+        try tippe(knopf, "Knopf Anweisungen festlegen")
+        warte(1.5)
+        try unterstesFeldPruefen(Blatt(id: "anweisungen", pfad: "", knopf: nil, feld: "Anweisungen",
+                                       fuss: ["Abbrechen", "Anweisungen speichern"]))
+    }
+
+    /// 10: To-do anlegen (erfunden), antippen: Feld «Notiz» über der Tastatur. Das To-do löscht Weg 11.
+    private func weg10TodoNotiz() throws {
+        try neuStarten("/aufgaben")
+        warte(1)
+        if !todoZeile().waitForExistence(timeout: 4) {
+            try tippe(element("Neues To-do", in: app), "Knopf Neues To-do", sekunden: 10)
+            warte(1.2)
+            let eingabe = feld("To-do")
+            try tippe(eingabe, "Feld To-do")
+            eingabe.typeText(Testdaten.todo + "\n")
+            warte(2)
+            let hinzu = knopf("Hinzufügen")
+            if hinzu.exists && hinzu.isHittable && hinzu.isEnabled { hinzu.tap(); warte(2) }
+        }
+        let zeile = todoZeile()
+        guard zeile.waitForExistence(timeout: 10) else { throw Abbruch(grund: "To-do erscheint nicht in der Liste") }
+        try tippe(zeile, "To-do in der Liste")
+        warte(1.5)
+        try unterstesFeldPruefen(Blatt(id: "todo-notiz", pfad: "", knopf: nil, feld: "Notiz"))
+    }
+
+    /// 11: Erfundenes Projekt und To-do löschen, auch Reste früherer Läufe. Beides geht in den Papierkorb.
+    private func aufraeumen() throws {
+        var fehler: [String] = []
+        do {
+            try neuStarten("/aufgaben")
+            warte(1)
+            for _ in 0..<4 {
+                let zeile = todoZeile()
+                guard zeile.waitForExistence(timeout: 4) else { break }
+                try tippe(zeile, "To-do in der Liste")
+                warte(1.5)
+                let loeschen = knopf("To-do löschen")
+                guard loeschen.waitForExistence(timeout: 8) else { throw Abbruch(grund: "«To-do löschen» nicht gefunden") }
+                sichtbarMachen(loeschen)
+                try tippe(loeschen, "Knopf To-do löschen")
+                warte(2.5)
+            }
+            if todoZeile().exists { fehler.append("To-do steht noch") }
+        } catch let e as Abbruch {
+            fehler.append("To-do: \(e.grund)")
+        }
+        do {
+            for _ in 0..<4 {
+                try neuStarten("/projekte")
+                warte(1)
+                let zeile = projektZeile()
+                guard zeile.waitForExistence(timeout: 4) else { break }
+                try tippe(zeile, "Projekt in der Liste")
+                guard warteBis(15, { self.pfad().hasPrefix("/projekte/") }) else { throw Abbruch(grund: "Projekt öffnet nicht") }
+                warte(1.5)
+                try tippe(knopf("Projekt-Aktionen"), "Knopf Projekt-Aktionen")
+                warte(1.2)
+                let loeschen = knopf("Projekt löschen")
+                guard loeschen.waitForExistence(timeout: 8) else { throw Abbruch(grund: "«Projekt löschen» nicht gefunden") }
+                sichtbarMachen(loeschen)
+                try tippe(loeschen, "Knopf Projekt löschen")
+                _ = warteAufPfad("/projekte", 10)
+                warte(2.5)
+            }
+            try neuStarten("/projekte")
+            if projektZeile().waitForExistence(timeout: 4) { fehler.append("Projekt steht noch") }
+        } catch let e as Abbruch {
+            fehler.append("Projekt: \(e.grund)")
+        }
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ")) }
+    }
+
+    /// Öffnet das erfundene Projekt; gibt es keins, legt «Neues Projekt» es an (die App öffnet es danach selbst).
+    private func projektOeffnenOderAnlegen() throws {
+        try neuStarten("/projekte")
+        warte(1)
+        let vorhanden = projektZeile()
+        if vorhanden.waitForExistence(timeout: 4) {
+            try tippe(vorhanden, "Projekt in der Liste")
+        } else {
+            try tippe(element("Neues Projekt", in: app), "Knopf Neues Projekt", sekunden: 10)
+            warte(1.2)
+            let name = feld("Name")
+            try tippe(name, "Feld Name")
+            name.typeText(Testdaten.projekt + "\n")
+            if !warteBis(4, { self.pfad().hasPrefix("/projekte/") }) {
+                let anlegen = knopf("Anlegen")
+                if anlegen.exists && anlegen.isEnabled { try tippe(anlegen, "Knopf Anlegen") }
+            }
+        }
+        guard warteBis(15, { self.pfad().hasPrefix("/projekte/") }) else { throw Abbruch(grund: "Projekt öffnet nicht") }
+        warte(1.5)
+    }
+
+    private func projektZeile() -> XCUIElement {
+        web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", Testdaten.projekt)).firstMatch
+    }
+
+    /// Die Zeile des erfundenen To-dos, nie sein Haken («… erledigt», ««…» erledigen»): der würde es abhaken
+    private func todoZeile() -> XCUIElement {
+        web.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT (label CONTAINS %@)", Testdaten.todo, "erledig"))
+            .firstMatch
+    }
+
+    /// Knopf nach Label in der ganzen App (Seite und Leiste der Hülle), bevorzugt der antippbare.
+    private func knopf(_ label: String) -> XCUIElement {
+        let alle = app.buttons.matching(NSPredicate(format: "label == %@", label))
+        return alle.allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable }) ?? alle.firstMatch
+    }
+
+    /// Rollt, bis das Element antippbar ist (höchstens vier Mal).
+    private func sichtbarMachen(_ el: XCUIElement) {
+        let fenster = app.windows.firstMatch.frame
+        var versuche = 0
+        while el.exists && !(el.isHittable && el.frame.maxY < fenster.maxY - 20) && versuche < 4 {
+            wische(von: fenster.height * 0.7, bis: fenster.height * 0.35, schnell: false)
+            warte(0.6); versuche += 1
+        }
+    }
+
+    /// Rollt ans Ende des offenen Blatts, tippt das unterste Feld an, prüft Feld und Fussleiste über der Tastatur.
+    private func unterstesFeldPruefen(_ blatt: Blatt) throws {
         let fenster = app.windows.firstMatch.frame
         // ans Ende des Blatts rollen
         for _ in 0..<2 { wische(von: fenster.height * 0.7, bis: fenster.height * 0.35, schnell: false); warte(0.4) }
@@ -398,9 +555,7 @@ final class RundgangUITests: XCTestCase {
         }
         guard let unterstes = ziel else {
             bild("weg-10-\(blatt.id)-unterstes-feld")
-            if blatt.id == "neuer-termin" && element("Kalender nicht verbunden").exists {
-                throw Hinweis(grund: "Testkonto ohne Kalender")
-            }
+            if let hinweis = blatt.fehltHinweis { throw Hinweis(grund: hinweis) }
             throw Abbruch(grund: blatt.feld == nil ? "kein Feld im Blatt" : "Feld «\(blatt.feld!)» nicht gefunden")
         }
         try tippe(unterstes, "unterstes Feld")
@@ -514,19 +669,25 @@ final class RundgangUITests: XCTestCase {
     }
 
     private func blattOeffnen(_ blatt: Blatt) throws {
+        // Nur für dieses Blatt: Startargument für die Nachstellung des Kalenders; der nächste Weg startet ohne
+        if blatt.kalender { app.launchArguments.append(Name.kalenderArgument) }
+        defer { app.launchArguments.removeAll { $0 == Name.kalenderArgument } }
         try neuStarten(blatt.pfad)
+        if blatt.kalender && !warteBis(5, { (self.sonde()["kn"] as? Int) == 1 }) {
+            throw Abbruch(grund: "Nachstellung des Kalenders ist nicht aktiv")
+        }
         warte(1)
         guard let name = blatt.knopf else { warte(1); return }
         let knopf = blatt.tab ? tabKnopf(name) : element(name, in: app)
         if !knopf.waitForExistence(timeout: 12), blatt.id == "neuer-termin", element("Kalender nicht verbunden").exists {
-            // Entscheid Chief 16.12.2026: bis das Testkonto einen echten Kalender hat, ein Hinweis
-            throw Hinweis(grund: "Testkonto ohne Kalender")
+            throw Abbruch(grund: "Kalender trotz Nachstellung «nicht verbunden»")
         }
         try tippe(knopf, "Knopf \(name)", sekunden: 3)
         warte(1.5)
         if let ende = blatt.weiterEndet {
-            let zeile = web.buttons.matching(NSPredicate(format: "label ENDSWITH %@", ende)).firstMatch
-            try tippe(zeile, "Zeile «\(ende.trimmingCharacters(in: CharacterSet(charactersIn: ": ")))»", sekunden: 10)
+            let zeile = web.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH %@", ende)).firstMatch
+            if !zeile.waitForExistence(timeout: 10), let hinweis = blatt.fehltHinweis { throw Hinweis(grund: hinweis) }
+            try tippe(zeile, "Zeile «\(ende.trimmingCharacters(in: CharacterSet(charactersIn: ": ")))»", sekunden: 2)
             warte(1.5)
         }
     }

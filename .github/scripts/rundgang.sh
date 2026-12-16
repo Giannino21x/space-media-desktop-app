@@ -3,6 +3,7 @@
 # server.url, XCUITest je Darstellung (hell, dunkel), Bilder und Film, Übersicht im Job-Summary.
 #
 #   bash .github/scripts/rundgang.sh vorbereiten | bauen | laufen | zusammenfassen
+#   bash .github/scripts/rundgang.sh archiv_pruefen <App.xcarchive>   (TestFlight: vor dem Hochladen)
 #
 # Sicherheit (öffentliches Repo): Zugangsdaten nur maskiert in der Umgebung des Tests.
 # Die Protokolle von xcodebuild (darin tippt XCTest die Zugangsdaten) und die Ergebnisdatei
@@ -15,6 +16,27 @@ RG="${RUNNER_TEMP:?}/rundgang"
 AUS="$RG/aus"
 PROJEKT="mobile/ios/App/App.xcodeproj"
 BUNDLE="ch.spacemedia.app"
+# Merkmale, die nur der Rundgang-Build trägt: Sonde und Nachstellung des Kalenders (RundgangSonde.m).
+# Steht eins davon im TestFlight-Archiv, bricht der Lauf vor dem Hochladen ab.
+MERKMALE='RundgangSonde|rundgang\.sonde|RundgangKalender|__rundgangKalender'
+
+# Dateien eines App-Bündels mit einem der Merkmale (relativ zum Bündel), leer wenn keine
+merkmale_in() {
+  grep -rlaE "$MERKMALE" "$1" 2>/dev/null | sed "s#^$1/##" || true
+}
+
+archiv_pruefen() {
+  local archiv="${1:?Pfad zum Archiv fehlt}" app treffer
+  app=$(find "$archiv/Products/Applications" -maxdepth 1 -name '*.app' 2>/dev/null | head -1 || true)
+  [ -n "$app" ] || { echo "::error::Im Archiv steht kein App-Bündel."; exit 1; }
+  treffer=$(merkmale_in "$app")
+  if [ -n "$treffer" ]; then
+    echo "::error::Das TestFlight-Archiv enthält Code des Rundgangs (Sonde oder Kalender-Nachstellung):"
+    echo "$treffer"
+    exit 1
+  fi
+  echo "Archiv ohne Rundgang: keine Sonde, keine Kalender-Nachstellung in $(basename "$app")."
+}
 
 maskieren() {
   if [ -n "${RUNDGANG_EMAIL:-}" ]; then echo "::add-mask::${RUNDGANG_EMAIL}"; fi
@@ -77,6 +99,18 @@ bauen() {
     -destination "id=$RUNDGANG_UDID" -derivedDataPath "$RG/dd" CODE_SIGNING_ALLOWED=NO \
     > "$RG/bauen.log" 2>&1 || status=$?
   grep -E "error:|\*\* TEST BUILD (SUCCEEDED|FAILED) \*\*" "$RG/bauen.log" | sort -u | head -80 || true
+  if [ "$status" -eq 0 ]; then
+    # Gegenprobe: dieselbe Suche wie am TestFlight-Archiv muss die Sonde im Rundgang-Build finden,
+    # sonst wäre die Prüfung am Archiv blind
+    local app_pfad
+    app_pfad=$(find "$RG/dd/Build/Products" -maxdepth 2 -name App.app -path '*iphonesimulator*' | head -1)
+    if [ -n "$app_pfad" ] && [ -n "$(merkmale_in "$app_pfad")" ]; then
+      echo "Gegenprobe: die Prüfung am Archiv erkennt die Sonde im Rundgang-Build."
+    else
+      echo "::error::Gegenprobe gescheitert: die Prüfung am Archiv fände die Sonde nicht."
+      status=1
+    fi
+  fi
   return $status
 }
 
