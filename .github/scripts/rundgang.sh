@@ -1,0 +1,207 @@
+#!/usr/bin/env bash
+# Rundgang in der echten iOS-Hülle (Auftrag 40, 16.12.2026): Simulator-Build mit eigener
+# server.url, XCUITest je Darstellung (hell, dunkel), Bilder und Film, Übersicht im Job-Summary.
+#
+#   bash .github/scripts/rundgang.sh vorbereiten | bauen | laufen | zusammenfassen
+#
+# Sicherheit (öffentliches Repo): Zugangsdaten nur maskiert in der Umgebung des Tests.
+# Die Protokolle von xcodebuild (darin tippt XCTest die Zugangsdaten) und die Ergebnisdatei
+# (.xcresult) bleiben auf dem Runner; ins Log kommen nur die Zeilen «RUNDGANG|…» mit festen
+# Sätzen aus dem Test sowie Fehler des Compilers. Ins Artefakt kommen nur Bilder, Filme und
+# die Übersicht; Diagnose nur verschlüsselt (Schlüssel bei Design, nicht im Repo).
+set -euo pipefail
+
+RG="${RUNNER_TEMP:?}/rundgang"
+AUS="$RG/aus"
+PROJEKT="mobile/ios/App/App.xcodeproj"
+BUNDLE="ch.spacemedia.app"
+
+maskieren() {
+  if [ -n "${RUNDGANG_EMAIL:-}" ]; then echo "::add-mask::${RUNDGANG_EMAIL}"; fi
+  if [ -n "${RUNDGANG_PASSWORT:-}" ]; then echo "::add-mask::${RUNDGANG_PASSWORT}"; fi
+}
+
+vorbereiten() {
+  maskieren
+  mkdir -p "$AUS"
+  if [ -z "${RUNDGANG_EMAIL:-}" ] || [ -z "${RUNDGANG_PASSWORT:-}" ]; then
+    echo "Geheimnisse RUNDGANG_EMAIL / RUNDGANG_PASSWORT fehlen."; exit 1
+  fi
+  # Nur Vorschau-Adressen des Teams, nie Produktion (app.space-media.ch, space-media-app.vercel.app)
+  if ! [[ "${ADRESSE:-}" =~ ^https://sme-[a-z0-9-]+\.vercel\.app/?$ ]]; then
+    echo "Adresse nicht erlaubt: nur https://sme-….vercel.app (Vorschau), nie Produktion."; exit 1
+  fi
+  echo "Adresse für den Simulator: $ADRESSE"
+  node -e '
+    const fs = require("fs"); const [datei, url] = process.argv.slice(1)
+    const c = JSON.parse(fs.readFileSync(datei, "utf8")); c.server = { ...(c.server || {}), url }
+    fs.writeFileSync(datei, JSON.stringify(c, null, 2))' mobile/ios/App/App/capacitor.config.json "${ADRESSE%/}"
+
+  if ! ruby -e 'require "xcodeproj"' 2>/dev/null; then
+    gem install xcodeproj --no-document >/dev/null 2>&1 || gem install xcodeproj --no-document --user-install >/dev/null
+  fi
+  ruby mobile/ios/Rundgang/ziel-einrichten.rb "$PROJEKT" mobile/ios/Rundgang
+
+  # iPhone mit Dynamic Island, neuestes iOS 26.x
+  local wahl
+  wahl=$(xcrun simctl list -j runtimes devicetypes | node -e '
+    const d = JSON.parse(require("fs").readFileSync(0, "utf8"))
+    const rt = d.runtimes.filter(r => r.isAvailable && r.platform === "iOS" && /^26\./.test(r.version))
+      .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))[0]
+    if (!rt) { console.error("Kein iOS 26 im Simulator"); process.exit(1) }
+    const namen = ["iPhone 17", "iPhone 16", "iPhone 17 Pro", "iPhone 16 Pro"]
+    const typen = rt.supportedDeviceTypes?.length ? rt.supportedDeviceTypes : d.devicetypes
+    const typ = namen.map(n => typen.find(t => t.name === n)).find(Boolean)
+    if (!typ) { console.error("Kein passendes iPhone"); process.exit(1) }
+    console.log([typ.identifier, rt.identifier, typ.name, rt.version].join("|"))')
+  IFS='|' read -r TYP RUNTIME NAME VERSION <<< "$wahl"
+  echo "Simulator: $NAME, iOS $VERSION"
+  defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+  UDID=$(xcrun simctl create Rundgang "$TYP" "$RUNTIME")
+  xcrun simctl boot "$UDID"
+  xcrun simctl bootstatus "$UDID" -b > /dev/null
+  xcrun simctl spawn "$UDID" defaults write com.apple.Preferences DidShowContinuousPathIntroduction -bool true || true
+  xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
+  xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
+    --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 || true
+  {
+    echo "RUNDGANG_UDID=$UDID"
+    echo "RUNDGANG_GERAET=$NAME, iOS $VERSION"
+  } >> "$GITHUB_ENV"
+}
+
+bauen() {
+  : "${RUNDGANG_UDID:?}"
+  local status=0
+  xcodebuild build-for-testing -project "$PROJEKT" -scheme Rundgang -configuration Debug \
+    -destination "id=$RUNDGANG_UDID" -derivedDataPath "$RG/dd" CODE_SIGNING_ALLOWED=NO \
+    > "$RG/bauen.log" 2>&1 || status=$?
+  grep -E "error:|\*\* TEST BUILD (SUCCEEDED|FAILED) \*\*" "$RG/bauen.log" | sort -u | head -80 || true
+  return $status
+}
+
+laufen() {
+  maskieren
+  : "${RUNDGANG_UDID:?}"
+  local app_pfad
+  app_pfad=$(find "$RG/dd/Build/Products" -maxdepth 2 -name App.app -path '*iphonesimulator*' | head -1)
+  [ -n "$app_pfad" ] || { echo "App.app fehlt im Build"; exit 1; }
+  local diag=0
+  [ "${DIAGNOSE:-false}" = "true" ] && diag=1
+  for thema in hell dunkel; do
+    local aussehen=light senden=0
+    [ "$thema" = dunkel ] && aussehen=dark
+    [ "$thema" = hell ] && [ "${CHAT_SENDEN:-true}" = "true" ] && senden=1
+    echo "::group::Rundgang $thema"
+    xcrun simctl ui "$RUNDGANG_UDID" appearance "$aussehen"
+    # frische App: leere Sitzung, Anmeldeseite
+    xcrun simctl terminate "$RUNDGANG_UDID" "$BUNDLE" 2>/dev/null || true
+    xcrun simctl uninstall "$RUNDGANG_UDID" "$BUNDLE" 2>/dev/null || true
+    xcrun simctl install "$RUNDGANG_UDID" "$app_pfad"
+    xcrun simctl privacy "$RUNDGANG_UDID" grant microphone "$BUNDLE" 2>/dev/null || true
+    xcrun simctl privacy "$RUNDGANG_UDID" grant photos "$BUNDLE" 2>/dev/null || true
+    xcrun simctl io "$RUNDGANG_UDID" recordVideo --codec=h264 --force "$AUS/film-$thema.mp4" > "$RG/film-$thema.log" 2>&1 &
+    local film=$!
+    sleep 2
+    local start=$SECONDS
+    TEST_RUNNER_RUNDGANG_EMAIL="$RUNDGANG_EMAIL" \
+    TEST_RUNNER_RUNDGANG_PASSWORT="$RUNDGANG_PASSWORT" \
+    TEST_RUNNER_RUNDGANG_THEMA="$thema" \
+    TEST_RUNNER_RUNDGANG_AUSGABE="$AUS" \
+    TEST_RUNNER_RUNDGANG_CHAT_SENDEN="$senden" \
+    TEST_RUNNER_RUNDGANG_DIAGNOSE="$diag" \
+      xcodebuild test-without-building -project "$PROJEKT" -scheme Rundgang \
+        -destination "id=$RUNDGANG_UDID" -derivedDataPath "$RG/dd" \
+        -resultBundlePath "$RG/ergebnis-$thema.xcresult" \
+        -test-timeouts-enabled YES -default-test-execution-time-allowance 2400 -maximum-test-execution-time-allowance 2400 \
+        > "$RG/test-$thema.log" 2>&1 || true
+    kill -INT "$film" 2>/dev/null || true
+    wait "$film" 2>/dev/null || true
+    echo "Dauer $thema: $(( (SECONDS - start) / 60 )) min $(( (SECONDS - start) % 60 )) s"
+    # nur feste Zeilen aus dem Test und das Ende von xcodebuild
+    grep -E '^RUNDGANG\|' "$RG/test-$thema.log" || echo "Keine Zeilen vom Test (siehe unten)."
+    grep -E "^\*\* TEST (EXECUTE )?(SUCCEEDED|FAILED) \*\*|Testing failed:|error: .*(launch|install|Runner)" "$RG/test-$thema.log" | sort -u | head -10 || true
+    # Rückfall: konnte der Test keine Bilder auf den Mac schreiben, die Anhänge aus dem Ergebnis holen
+    if ! ls "$AUS"/*-"$thema".png > /dev/null 2>&1 && [ -d "$RG/ergebnis-$thema.xcresult" ]; then
+      echo "Bilder aus den Anhängen"
+      xcrun xcresulttool export attachments --path "$RG/ergebnis-$thema.xcresult" --output-path "$RG/anhang-$thema" > /dev/null 2>&1 || true
+      if [ -f "$RG/anhang-$thema/manifest.json" ]; then
+        node -e '
+          const fs = require("fs"), path = require("path"); const [ordner, ziel] = process.argv.slice(1)
+          for (const test of JSON.parse(fs.readFileSync(path.join(ordner, "manifest.json"), "utf8")))
+            for (const a of test.attachments || []) {
+              const name = (a.suggestedHumanReadableName || "").split("_")[0]
+              if (/^weg-[0-9]{2}-[a-z0-9-]+$/.test(name)) fs.copyFileSync(path.join(ordner, a.exportedFileName), path.join(ziel, name + ".png"))
+            }' "$RG/anhang-$thema" "$AUS"
+      fi
+    fi
+    grep -E '^RUNDGANG\|' "$RG/test-$thema.log" > "$RG/zeilen-$thema.txt" || true
+    echo "::endgroup::"
+  done
+}
+
+zusammenfassen() {
+  local s="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+  {
+    echo "## Rundgang in der Hülle"
+    echo
+    echo "Adresse: \`${ADRESSE:-?}\` · Gerät: ${RUNDGANG_GERAET:-?}"
+    if [ -n "${GH_TOKEN:-}" ]; then
+      gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq '.jobs[0].started_at' > "$RG/job-start.txt" 2>/dev/null || true
+      gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at' > "$RG/lauf-start.txt" 2>/dev/null || true
+      node -e '
+        const fs = require("fs"); const lies = f => { try { return new Date(fs.readFileSync(f, "utf8").trim()) } catch { return null } }
+        const [lauf, job] = [lies(process.argv[1]), lies(process.argv[2])]
+        if (!lauf || !job || isNaN(lauf) || isNaN(job)) process.exit(0)
+        const min = ms => (ms / 60000).toFixed(1)
+        console.log(`Wartezeit auf den Runner: ${min(job - lauf)} min · Laufzeit des Jobs bis hier: ${min(Date.now() - job)} min`)
+      ' "$RG/lauf-start.txt" "$RG/job-start.txt" || true
+    fi
+    echo
+    { cat "$RG"/zeilen-*.txt 2>/dev/null || true; } | node -e '
+      const zeilen = require("fs").readFileSync(0, "utf8").split("\n").filter(z => z.startsWith("RUNDGANG|"))
+      const wege = new Map()
+      for (const z of zeilen) {
+        const [, nr, weg, thema, status, sek, grund] = z.split("|")
+        if (nr === "--") continue
+        const k = nr + " " + weg
+        if (!wege.has(k)) wege.set(k, {})
+        wege.get(k)[thema] = { status, sek, grund }
+      }
+      const zeichen = { bestanden: "✅ bestanden", gescheitert: "❌ gescheitert", hinweis: "⚠️ Hinweis" }
+      const zelle = e => e ? `${zeichen[e.status] || e.status} (${e.sek} s)` : "–"
+      console.log("| Weg | hell | dunkel | Grund |")
+      console.log("|---|---|---|---|")
+      for (const [k, t] of wege) {
+        const gruende = [...new Set([t.hell?.grund, t.dunkel?.grund].filter(Boolean))].join(" · ")
+        console.log(`| ${k} | ${zelle(t.hell)} | ${zelle(t.dunkel)} | ${gruende} |`)
+      }
+      const alle = [...wege.values()].flatMap(t => Object.values(t))
+      const n = s => alle.filter(e => e.status === s).length
+      console.log(`\n${n("bestanden")} bestanden, ${n("gescheitert")} gescheitert, ${n("hinweis")} mit Hinweis.`)
+      if (alle.length === 0) console.log("Der Test hat keine Wege gemeldet (Bau oder Start gescheitert, siehe Log).")
+      require("fs").writeFileSync(process.argv[1], alle.length ? String(n("gescheitert")) : "keine")' "$RG/gescheitert.txt"
+    echo
+    echo "Bilder: $(ls "$AUS"/*.png 2>/dev/null | wc -l | tr -d ' ') · Filme: $(ls "$AUS"/*.mp4 2>/dev/null | wc -l | tr -d ' ') (Artefakt rundgang-$GITHUB_RUN_NUMBER, 7 Tage)"
+  } >> "$s"
+
+  # Diagnose nur verschlüsselt (öffentlicher Schlüssel im Repo, privater bei Design)
+  if [ -d "$AUS/diagnose" ]; then
+    if [ "${DIAGNOSE:-false}" = "true" ] && ls "$AUS/diagnose"/*.txt > /dev/null 2>&1; then
+      local schluessel iv
+      schluessel=$(openssl rand -hex 32)
+      iv=$(openssl rand -hex 16)
+      tar -C "$AUS" -czf "$RG/diagnose.tgz" diagnose
+      openssl enc -aes-256-cbc -K "$schluessel" -iv "$iv" -in "$RG/diagnose.tgz" -out "$AUS/diagnose.tgz.enc"
+      printf "%s %s" "$schluessel" "$iv" | openssl pkeyutl -encrypt -pubin -inkey mobile/ios/Rundgang/diagnose.pem \
+        -out "$AUS/diagnose.schluessel.enc"
+      rm -f "$RG/diagnose.tgz"
+      schluessel=""; iv=""
+    fi
+    rm -rf "$AUS/diagnose"
+  fi
+  rm -f "$AUS"/ergebnis-*.jsonl.tmp
+  ls -la "$AUS" | tail -n +2 | awk '{print $5, $9}'
+}
+
+"$@"

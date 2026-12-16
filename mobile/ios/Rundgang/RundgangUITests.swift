@@ -1,0 +1,660 @@
+import XCTest
+
+/// Rundgang durch die echte Hülle im iOS-Simulator (Auftrag 40, 16.12.2026).
+///
+/// Fährt die festen Wege ab, legt je Weg ein Bild ab und schreibt je Weg eine Zeile
+/// bestanden / gescheitert / Hinweis. Ein Weg, der scheitert, bricht den Lauf nicht ab.
+/// Der Workflow (.github/scripts/rundgang.sh) startet den Test je Darstellung einmal
+/// (hell, dunkel) auf einer frisch installierten App.
+///
+/// Sicherheit (öffentliches Repo): Dieser Test schreibt nie Zugangsdaten, die Adresse des
+/// Kontos oder Text der App in die Ausgabe. Gründe in den Ergebnissen sind feste Sätze aus
+/// dieser Datei. Die Bedienelemente landen nur mit RUNDGANG_DIAGNOSE=1 in einer Datei,
+/// die der Workflow vor dem Hochladen verschlüsselt.
+///
+/// Umgebung (xcodebuild reicht TEST_RUNNER_<NAME> als <NAME> durch):
+///   RUNDGANG_EMAIL, RUNDGANG_PASSWORT  Testkonto «Rundgang Hülle (erfunden)»
+///   RUNDGANG_THEMA                     hell | dunkel (nur für die Dateinamen)
+///   RUNDGANG_AUSGABE                   Ordner auf dem Mac für Bilder und Ergebnisse
+///   RUNDGANG_CHAT_SENDEN               1 = im Weg 2 genau eine kurze Nachricht senden
+///   RUNDGANG_DIAGNOSE                  1 = Bedienelemente gescheiterter Wege ablegen
+@MainActor
+final class RundgangUITests: XCTestCase {
+
+    // MARK: - Feste Namen (aus der Web-App; ändern sie sich, hier nachziehen)
+
+    private enum Name {
+        static let email = "E-Mail"
+        static let passwort = "Passwort"
+        static let plus = "Optionen"              // Plus im Eingabefeld, auch «Optionen · Modell: …»
+        static let modell = "Modell"
+        static let eingabe = "Nachricht eingeben"
+        static let senden = "Nachricht senden"
+        static let stopp = "Antwort stoppen"
+        static let mehr = "Mehr"
+        static let anrufStarten = "Sprachgespräch starten"
+        static let anrufBeenden = "Gespräch beenden"
+        static let anrufGeht = "kann kein Sprachgespräch"
+        static let tabHeute = "Heute"
+        static let runderKnopf = "Fragen"
+        static let fotoWaehlen = "Foto wählen"
+        static let dateiWaehlen = "Datei wählen"
+        static let fotoOderDatei = "Foto oder Datei"
+        static let automatisch = "Automatisch"
+        static let modelle = ["Auto", "Opus", "Sonnet", "Fable", "Haiku"]
+        static let schliessen = ["Schliessen", "Abbrechen", "Zurück"]
+        static let fussKnoepfe = ["Erstellen", "Speichern", "Hinzufügen", "Senden", "Fertig", "Anlegen", "Abbrechen"]
+    }
+
+    /// Blätter mit Eingabefeld: Seite, Knopf, der es öffnet, und das unterste Feld
+    /// (nil = das unterste sichtbare). Liste aus ~/arbeit/design/tastatur/rundgang-wege.md (Auftrag 41).
+    private struct Blatt {
+        let id: String
+        let pfad: String
+        let knopf: String
+        let feld: String?
+    }
+
+    private let plusBlaetter = [
+        Blatt(id: "neues-todo", pfad: "/aufgaben", knopf: "Neues To-do", feld: nil),
+        Blatt(id: "neues-projekt", pfad: "/projekte", knopf: "Neues Projekt", feld: nil),
+        Blatt(id: "neue-nachricht", pfad: "/dashboard/chat", knopf: "Neue Nachricht", feld: nil),
+    ]
+
+    private var tastaturBlaetter: [Blatt] {
+        [Blatt(id: "neuer-termin", pfad: "/calendar", knopf: "Neuer Termin", feld: "Teilnehmer hinzufügen")] + plusBlaetter
+    }
+
+    // MARK: - Zustand
+
+    private var app: XCUIApplication!
+    private var springboard: XCUIApplication!
+    private var thema = "hell"
+    private var ausgabe = URL(fileURLWithPath: NSTemporaryDirectory())
+    private var diagnose = false
+    private var probleme: [String] = []
+    private var inWeg = false
+
+    private struct Abbruch: Error { let grund: String }
+    private struct Hinweis: Error { let grund: String }
+
+    // MARK: - Der Lauf
+
+    func testRundgang() throws {
+        continueAfterFailure = true
+        let umgebung = ProcessInfo.processInfo.environment
+        thema = umgebung["RUNDGANG_THEMA"] ?? "hell"
+        if let pfad = umgebung["RUNDGANG_AUSGABE"], !pfad.isEmpty { ausgabe = URL(fileURLWithPath: pfad) }
+        try? FileManager.default.createDirectory(at: ausgabe, withIntermediateDirectories: true)
+        diagnose = umgebung["RUNDGANG_DIAGNOSE"] == "1"
+        let email = umgebung["RUNDGANG_EMAIL"] ?? ""
+        let passwort = umgebung["RUNDGANG_PASSWORT"] ?? ""
+        let chatSenden = umgebung["RUNDGANG_CHAT_SENDEN"] == "1"
+
+        app = XCUIApplication()
+        springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        app.launchEnvironment["RUNDGANG_SONDE"] = "1"
+        app.launchArguments += ["-AppleLanguages", "(de-CH)", "-AppleLocale", "de_CH"]
+        app.launch()
+
+        weg("00", "anmelden-modell") { try self.weg0(email: email, passwort: passwort) }
+        themaSicherstellen()
+        weg("01", "heute") { try self.weg1() }
+        weg("02", "chat") { try self.weg2(senden: chatSenden) }
+        weg("03", "runder-knopf") { try self.weg3() }
+        for blatt in plusBlaetter {
+            weg("04", "\(blatt.id)-tastatur") { try self.weg4(blatt) }
+        }
+        for blatt in plusBlaetter {
+            weg("05", "\(blatt.id)-wegwischen") { try self.weg5(blatt) }
+        }
+        weg("06", "plus-menue-ohne-tastatur") { try self.weg6Menue(mitTastatur: false) }
+        weg("06", "plus-menue-mit-tastatur") { try self.weg6Menue(mitTastatur: true) }
+        weg("06", "foto-datei") { try self.weg6FotoDatei() }
+        weg("07", "mehr-blatt") { try self.weg7() }
+        weg("08", "anruf") { try self.weg8() }
+        weg("09", "einstellungen") { try self.weg9() }
+        for blatt in tastaturBlaetter {
+            weg("10", "\(blatt.id)-unterstes-feld") { try self.weg10(blatt) }
+        }
+    }
+
+    // MARK: - Wege
+
+    /// 0: Anmelden über das Formular, ohne Neuladen in den Chat, Plus und «Modell» öffnen.
+    /// Erwartung: Menü als Glas (Bild), Haken nur beim gewählten Eintrag, html[data-baukasten].
+    /// «Abmelden» ist hier die frisch installierte App (leere Sitzung, Anmeldeseite).
+    private func weg0(email: String, passwort: String) throws {
+        guard !email.isEmpty, !passwort.isEmpty else { throw Abbruch(grund: "Zugangsdaten fehlen") }
+        guard warteAufPfad("/login", 45) else { throw Abbruch(grund: "Anmeldeseite erscheint nicht") }
+        systemDialogeWeg()
+        bild("weg-00-anmeldeseite")
+        let emailFeld = feld(Name.email)
+        try tippe(emailFeld, "Feld E-Mail", sekunden: 25)
+        try warteAufTastatur("Feld E-Mail")
+        emailFeld.typeText(email + "\n")
+        let passwortFeld = feld(Name.passwort)
+        guard passwortFeld.waitForExistence(timeout: 10) else { throw Abbruch(grund: "Feld Passwort erscheint nicht") }
+        try tippe(passwortFeld, "Feld Passwort")
+        passwortFeld.typeText(passwort + "\n")
+        guard warteBis(40, { self.pfad() != "/login" && !self.pfad().isEmpty }) else {
+            throw Abbruch(grund: "Anmeldung führt nicht weiter")
+        }
+        systemDialogeWeg()
+        warte(2)
+        systemDialogeWeg()
+        // Ohne Neuladen in den Faden: der Link geht über __nativeOeffne (Navigation in der Seite)
+        try oeffne("/chat")
+        try tippe(element(Name.plus, beginnt: true, in: web), "Plus im Eingabefeld", sekunden: 20)
+        try tippe(element(Name.modell, beginnt: true, in: web, ausser: Name.plus), "Eintrag Modell")
+        warte(0.8)
+        bild("weg-00-anmelden-modell")
+        var fehler: [String] = []
+        if (sonde()["b"] as? String) != "1" { fehler.append("html ohne data-baukasten") }
+        let haken = gewaehlteModelle()
+        if haken != 1 { fehler.append("Haken bei \(haken) Einträgen statt einem") }
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ")) }
+    }
+
+    /// 1: Heute über die native Leiste.
+    private func weg1() throws {
+        try neuStarten()
+        let tab = tabKnopf(Name.tabHeute)
+        try tippe(tab, "Tab Heute")
+        guard warteAufPfad("/heute", 15) else { throw Abbruch(grund: "Heute öffnet nicht") }
+        warte(1.5)
+        bild("weg-01-heute")
+    }
+
+    /// 2: Chat. Mit `senden` genau eine kurze Nachricht (echter Modell-Lauf): Arbeitszeile und Stopp
+    /// im Eingabefeld, Antwort kommt, Faden steht danach am Ende. Ohne `senden` nur der Faden.
+    private func weg2(senden: Bool) throws {
+        try neuStarten("/chat")
+        warte(1.5)
+        guard senden else {
+            bild("weg-02-chat-faden")
+            try fadenAmEnde()
+            return
+        }
+        let eingabe = feld(Name.eingabe)
+        try tippe(eingabe, "Eingabefeld", sekunden: 15)
+        try warteAufTastatur("Eingabefeld")
+        eingabe.typeText("Rundgang: Antworte bitte nur mit einem kurzen Satz.")
+        try tippe(element(Name.senden, typ: .button, in: web), "Knopf Senden")
+        let stopp = element(Name.stopp, typ: .button, in: web)
+        guard stopp.waitForExistence(timeout: 15) else { throw Abbruch(grund: "Stopp erscheint nicht nach dem Senden") }
+        warte(0.6)
+        bild("weg-02-chat-arbeitet")
+        guard warteBis(150, { !stopp.exists }) else {
+            bild("weg-02-chat-antwort")
+            throw Abbruch(grund: "Antwort nach 150 s nicht fertig")
+        }
+        warte(1.5)
+        bild("weg-02-chat-antwort")
+        try fadenAmEnde()
+    }
+
+    /// 3: Runder Knopf der nativen Leiste mit seinem Blatt.
+    private func weg3() throws {
+        try neuStarten()
+        try tippe(tabKnopf(Name.runderKnopf), "Runder Knopf")
+        warte(2)
+        systemDialogeWeg()
+        bild("weg-03-runder-knopf")
+        if !textEingaben().contains(where: { $0.isHittable }) && !element("Dem Team sagen").exists {
+            throw Hinweis(grund: "Blatt des runden Knopfs nicht sicher erkannt (Bild prüfen)")
+        }
+    }
+
+    /// 4: Plus-Blatt öffnen, erstes Feld antippen, Tastatur da, Feld über der Tastatur.
+    private func weg4(_ blatt: Blatt) throws {
+        try blattOeffnen(blatt)
+        guard let erstes = textEingaben().first(where: { $0.isHittable }) else {
+            bild("weg-04-\(blatt.id)-tastatur")
+            throw Abbruch(grund: "kein Feld im Blatt")
+        }
+        try tippe(erstes, "erstes Feld")
+        try warteAufTastatur("erstes Feld")
+        warte(1)
+        bild("weg-04-\(blatt.id)-tastatur")
+        try ueberTastatur(erstes, "Feld")
+    }
+
+    /// 5: Blatt halb nach unten wischen (bleibt offen), dann ganz (geht zu).
+    private func weg5(_ blatt: Blatt) throws {
+        try blattOeffnen(blatt)
+        guard let anker = blattKopf() else {
+            bild("weg-05-\(blatt.id)-halb")
+            throw Abbruch(grund: "Kopf des Blatts nicht gefunden")
+        }
+        let fenster = app.windows.firstMatch.frame
+        let y = anker.frame.midY
+        wische(von: y, bis: y + fenster.height * 0.22, schnell: false)
+        warte(1.2)
+        bild("weg-05-\(blatt.id)-halb")
+        let nachHalb = blattKopf()
+        wische(von: (nachHalb?.frame.midY ?? y), bis: fenster.height * 0.97, schnell: true)
+        warte(1.5)
+        bild("weg-05-\(blatt.id)-ganz")
+        var fehler: [String] = []
+        if nachHalb == nil { fehler.append("halb gewischt geht das Blatt schon zu") }
+        if let k = blattKopf(), k.isHittable, k.frame.minY < fenster.height * 0.6 { fehler.append("ganz gewischt bleibt das Blatt offen") }
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ")) }
+    }
+
+    /// 6a/6b: Menü des Plus samt «Modell», mit geschlossener und mit offener Tastatur.
+    private func weg6Menue(mitTastatur: Bool) throws {
+        try neuStarten("/chat")
+        let teil = mitTastatur ? "mit-tastatur" : "ohne-tastatur"
+        if mitTastatur {
+            try tippe(feld(Name.eingabe), "Eingabefeld", sekunden: 15)
+            try warteAufTastatur("Eingabefeld")
+            warte(0.6)
+        }
+        try tippe(element(Name.plus, beginnt: true, in: web), "Plus im Eingabefeld", sekunden: 15)
+        warte(0.8)
+        bild("weg-06-plus-menue-\(teil)")
+        var fehler: [String] = []
+        if mitTastatur && !app.keyboards.firstMatch.exists { fehler.append("Tastatur geht beim Plus zu") }
+        try tippe(element(Name.modell, beginnt: true, in: web, ausser: Name.plus), "Eintrag Modell")
+        warte(0.8)
+        bild("weg-06-modell-\(teil)")
+        let haken = gewaehlteModelle()
+        if haken != 1 { fehler.append("Haken bei \(haken) Einträgen statt einem") }
+        if (sonde()["b"] as? String) != "1" { fehler.append("html ohne data-baukasten") }
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ")) }
+    }
+
+    /// 6c: «Foto wählen» und «Datei wählen» öffnen Verschiedenes (oder es gibt nur «Foto oder Datei»).
+    private func weg6FotoDatei() throws {
+        try neuStarten("/chat")
+        try tippe(element(Name.plus, beginnt: true, in: web), "Plus im Eingabefeld", sekunden: 15)
+        warte(0.8)
+        let einer = element(Name.fotoOderDatei, beginnt: true, in: web)
+        if einer.exists {
+            try tippe(einer, "Foto oder Datei")
+            warte(2.5)
+            let art = auswahlArt()
+            bild("weg-06-foto-oder-datei")
+            auswahlAbbrechen()
+            throw Hinweis(grund: "ein Eintrag «Foto oder Datei», öffnet: \(art)")
+        }
+        try tippe(element(Name.fotoWaehlen, beginnt: true, in: web), "Foto wählen")
+        warte(2.5)
+        let artFoto = auswahlArt()
+        bild("weg-06-foto-waehlen")
+        auswahlAbbrechen()
+
+        try neuStarten("/chat")
+        try tippe(element(Name.plus, beginnt: true, in: web), "Plus im Eingabefeld", sekunden: 15)
+        warte(0.8)
+        try tippe(element(Name.dateiWaehlen, beginnt: true, in: web), "Datei wählen")
+        warte(2.5)
+        let artDatei = auswahlArt()
+        bild("weg-06-datei-waehlen")
+        auswahlAbbrechen()
+        let satz = "Foto wählen: \(artFoto) · Datei wählen: \(artDatei)"
+        if artFoto == artDatei { throw Abbruch(grund: "beide öffnen dasselbe (\(satz))") }
+        if artFoto == "unbekannt" || artDatei == "unbekannt" { throw Hinweis(grund: satz) }
+        throw Bestanden(grund: satz)
+    }
+
+    /// 7: Blatt «Mehr» unter der letzten Antwort.
+    private func weg7() throws {
+        try neuStarten("/chat")
+        warte(1.5)
+        let mehr = web.buttons.matching(NSPredicate(format: "label == %@", Name.mehr)).allElementsBoundByIndex
+            .filter { $0.exists && $0.frame.height > 0 }
+            .max(by: { $0.frame.minY < $1.frame.minY })
+        guard let knopf = mehr else { throw Abbruch(grund: "kein «Mehr» unter einer Antwort") }
+        try tippe(knopf, "Mehr")
+        warte(1.5)
+        bild("weg-07-mehr-blatt")
+    }
+
+    /// 8: Anruf starten und beenden. Im Simulator fehlt das Mikrofon: zeigt die App, dass sie kein
+    /// Sprachgespräch führen kann, ist das ein Hinweis mit Bild.
+    private func weg8() throws {
+        try neuStarten("/chat")
+        warte(1)
+        try tippe(element(Name.anrufStarten, typ: .button, in: web), "Knopf Sprachgespräch starten", sekunden: 15)
+        warte(2)
+        systemDialogeWeg()
+        warte(2.5)
+        systemDialogeWeg()
+        bild("weg-08-anruf")
+        let geht = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", Name.anrufGeht)).firstMatch
+        if geht.exists { throw Hinweis(grund: "Simulator ohne Mikrofon: App zeigt «kann kein Sprachgespräch führen»") }
+        let beenden = element(Name.anrufBeenden, in: app)
+        guard beenden.waitForExistence(timeout: 8) else { throw Abbruch(grund: "weder Gespräch noch Hinweis sichtbar") }
+        try tippe(beenden, "Gespräch beenden")
+        warte(1.5)
+        bild("weg-08-anruf-beendet")
+    }
+
+    /// 9: Einstellungen.
+    private func weg9() throws {
+        try neuStarten("/settings")
+        warte(2)
+        bild("weg-09-einstellungen")
+        guard pfad().hasPrefix("/settings") else { throw Abbruch(grund: "Einstellungen öffnen nicht") }
+    }
+
+    /// 10: Unterstes Feld des Blatts antippen: Feld und Fussleiste stehen über der Tastatur.
+    private func weg10(_ blatt: Blatt) throws {
+        try blattOeffnen(blatt)
+        let fenster = app.windows.firstMatch.frame
+        // ans Ende des Blatts rollen
+        for _ in 0..<2 { wische(von: fenster.height * 0.7, bis: fenster.height * 0.35, schnell: false); warte(0.4) }
+        let kandidaten = textEingaben().filter { $0.exists && $0.frame.height > 0 && $0.frame.maxY <= fenster.maxY }
+        let ziel: XCUIElement?
+        if let name = blatt.feld {
+            ziel = kandidaten.first { ($0.label.hasPrefix(name)) || (($0.placeholderValue ?? "").hasPrefix(name)) }
+        } else {
+            ziel = kandidaten.max(by: { $0.frame.minY < $1.frame.minY })
+        }
+        guard let unterstes = ziel else {
+            bild("weg-10-\(blatt.id)-unterstes-feld")
+            throw Abbruch(grund: blatt.feld == nil ? "kein Feld im Blatt" : "Feld «\(blatt.feld!)» nicht gefunden")
+        }
+        try tippe(unterstes, "unterstes Feld")
+        try warteAufTastatur("unterstes Feld")
+        warte(1.2)
+        bild("weg-10-\(blatt.id)-unterstes-feld")
+        try ueberTastatur(unterstes, "Feld")
+        let tastatur = app.keyboards.firstMatch.frame
+        let fuss = web.buttons.matching(NSPredicate(format: "label IN %@", Name.fussKnoepfe as NSArray))
+            .allElementsBoundByIndex.filter { $0.exists && $0.frame.minY > unterstes.frame.minY - 4 }
+        for knopf in fuss where knopf.frame.maxY > tastatur.minY + 1 {
+            throw Abbruch(grund: "Fussleiste hinter der Tastatur (unten \(Int(knopf.frame.maxY)), Tastatur oben \(Int(tastatur.minY)))")
+        }
+    }
+
+    // MARK: - Bausteine der Wege
+
+    private struct Bestanden: Error { let grund: String }
+
+    /// Führt einen Weg aus; Fehler werden zu einer Zeile, nie zum Abbruch des Laufs.
+    private func weg(_ nr: String, _ name: String, _ block: () throws -> Void) {
+        let start = Date()
+        probleme = []
+        inWeg = true
+        var status = "bestanden"
+        var grund = ""
+        do {
+            try block()
+        } catch let e as Bestanden {
+            grund = e.grund
+        } catch let e as Hinweis {
+            status = "hinweis"; grund = e.grund
+        } catch let e as Abbruch {
+            status = "gescheitert"; grund = e.grund
+        } catch {
+            status = "gescheitert"; grund = "unerwarteter Fehler"
+        }
+        if status == "bestanden" && !probleme.isEmpty {
+            status = "gescheitert"; grund = "Bedienung gescheitert (XCTest)"
+        }
+        inWeg = false
+        if status != "bestanden" {
+            bild("weg-\(nr)-\(name)-\(status)")
+            if diagnose { diagnoseAblegen("weg-\(nr)-\(name)") }
+        }
+        let sekunden = Int(Date().timeIntervalSince(start).rounded())
+        let zeile: [String: String] = ["nr": nr, "weg": name, "thema": thema, "status": status, "grund": grund, "sekunden": "\(sekunden)"]
+        if let daten = try? JSONSerialization.data(withJSONObject: zeile, options: [.sortedKeys]),
+           let text = String(data: daten, encoding: .utf8) {
+            anhaengen(text + "\n", an: ausgabe.appendingPathComponent("ergebnis-\(thema).jsonl"))
+        }
+        print("RUNDGANG|\(nr)|\(name)|\(thema)|\(status)|\(sekunden)|\(grund)")
+    }
+
+    /// Bedienfehler von XCTest (z. B. Tippen ins Leere) gehören zum laufenden Weg und brechen ihn nicht ab.
+    nonisolated override func record(_ issue: XCTIssue) {
+        guard Thread.isMainThread else { super.record(issue); return }
+        let erfasst: Bool = MainActor.assumeIsolated {
+            guard self.inWeg else { return false }
+            self.probleme.append(issue.compactDescription)
+            return true
+        }
+        if !erfasst { super.record(issue) }
+    }
+
+    private var web: XCUIElement { app.webViews.firstMatch }
+
+    /// Frisch starten (Sitzung bleibt), optional einen Pfad in der Seite öffnen.
+    private func neuStarten(_ ziel: String? = nil) throws {
+        app.terminate()
+        app.launch()
+        guard warteBis(45, { self.sonde()["rs"] as? String == "complete" && !self.pfad().isEmpty }) else {
+            throw Abbruch(grund: "Seite lädt nach dem Start nicht")
+        }
+        systemDialogeWeg()
+        if pfad() == "/login" { throw Abbruch(grund: "nach dem Start abgemeldet") }
+        warte(1)
+        if let ziel { try oeffne(ziel) }
+    }
+
+    /// Öffnet einen Pfad über den Link der Hülle (spacemedia://oeffne), wie ein Tipp auf eine Mitteilung.
+    private func oeffne(_ ziel: String) throws {
+        guard let url = URL(string: "spacemedia://oeffne?pfad=\(ziel)") else { throw Abbruch(grund: "Link ungültig") }
+        app.open(url)
+        let ohneAbfrage = ziel.components(separatedBy: "?")[0]
+        guard warteAufPfad(ohneAbfrage, 20) else { throw Abbruch(grund: "Seite \(ohneAbfrage) öffnet nicht") }
+        warte(1.2)
+    }
+
+    private func blattOeffnen(_ blatt: Blatt) throws {
+        try neuStarten(blatt.pfad)
+        warte(1)
+        try tippe(element(blatt.knopf, in: app), "Knopf \(blatt.knopf)", sekunden: 15)
+        warte(1.5)
+    }
+
+    /// Kopf des offenen Blatts: der oberste Schliessen-Knopf in der Seite.
+    private func blattKopf() -> XCUIElement? {
+        let knoepfe = web.buttons.matching(NSPredicate(format: "label IN %@", Name.schliessen as NSArray))
+            .allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
+        return knoepfe.min(by: { $0.frame.minY < $1.frame.minY })
+    }
+
+    private func wische(von y1: CGFloat, bis y2: CGFloat, schnell: Bool) {
+        let fenster = app.windows.firstMatch.frame
+        let null = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+        let start = null.withOffset(CGVector(dx: fenster.midX, dy: y1))
+        let ende = null.withOffset(CGVector(dx: fenster.midX, dy: min(y2, fenster.maxY - 2)))
+        start.press(forDuration: 0.08, thenDragTo: ende, withVelocity: schnell ? .fast : .slow,
+                    thenHoldForDuration: schnell ? 0 : 0.35)
+    }
+
+    private func tabKnopf(_ label: String) -> XCUIElement {
+        let inLeiste = app.tabBars.buttons[label]
+        if inLeiste.exists { return inLeiste }
+        return app.buttons[label]
+    }
+
+    private func element(_ label: String, typ: XCUIElement.ElementType = .any, beginnt: Bool = false,
+                         in wurzel: XCUIElement, ausser: String? = nil) -> XCUIElement {
+        var format = beginnt ? "label BEGINSWITH %@" : "label == %@"
+        var argumente: [Any] = [label]
+        if let ausser {
+            format += " AND NOT (label BEGINSWITH %@)"
+            argumente.append(ausser)
+        }
+        return wurzel.descendants(matching: typ).matching(NSPredicate(format: format, argumentArray: argumente)).firstMatch
+    }
+
+    private func element(_ label: String) -> XCUIElement { element(label, in: app) }
+
+    /// Textfeld nach Label oder Platzhalter, in der Seite.
+    private func feld(_ name: String) -> XCUIElement {
+        let typen = [XCUIElement.ElementType.textField, .secureTextField, .textView, .searchField].map { NSNumber(value: $0.rawValue) }
+        return web.descendants(matching: .any)
+            .matching(NSPredicate(format: "elementType IN %@ AND (label BEGINSWITH %@ OR placeholderValue BEGINSWITH %@)", typen as NSArray, name, name))
+            .firstMatch
+    }
+
+    private func textEingaben() -> [XCUIElement] {
+        let typen = [XCUIElement.ElementType.textField, .secureTextField, .textView, .searchField].map { NSNumber(value: $0.rawValue) }
+        return web.descendants(matching: .any).matching(NSPredicate(format: "elementType IN %@", typen as NSArray))
+            .allElementsBoundByIndex.filter { $0.exists }
+            .sorted(by: { $0.frame.minY < $1.frame.minY })
+    }
+
+    private func tippe(_ el: XCUIElement, _ was: String, sekunden: TimeInterval = 10) throws {
+        guard el.waitForExistence(timeout: sekunden) else { throw Abbruch(grund: "\(was) nicht gefunden") }
+        let tastatur = app.keyboards.firstMatch
+        if tastatur.exists, tastatur.frame.contains(CGPoint(x: el.frame.midX, y: el.frame.midY)) {
+            throw Abbruch(grund: "\(was) liegt unter der Tastatur")
+        }
+        if el.isHittable {
+            el.tap()
+        } else {
+            el.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+    }
+
+    private func warteAufTastatur(_ was: String) throws {
+        guard app.keyboards.firstMatch.waitForExistence(timeout: 8) else {
+            throw Abbruch(grund: "keine Tastatur bei \(was)")
+        }
+    }
+
+    private func ueberTastatur(_ el: XCUIElement, _ was: String) throws {
+        let tastatur = app.keyboards.firstMatch
+        guard tastatur.exists else { throw Abbruch(grund: "Tastatur ging wieder zu") }
+        let unten = el.frame.maxY
+        let oben = tastatur.frame.minY
+        if unten > oben + 1 {
+            throw Abbruch(grund: "\(was) hinter der Tastatur (unten \(Int(unten)), Tastatur oben \(Int(oben)))")
+        }
+    }
+
+    private func fadenAmEnde() throws {
+        guard warteBis(6, { (self.sonde()["e"] as? Int).map { $0 >= 0 && $0 <= 80 } ?? false }) else {
+            let rest = sonde()["e"] as? Int ?? -1
+            throw Abbruch(grund: rest < 0 ? "Faden nicht gefunden" : "Faden steht nicht am Ende (\(rest) px darunter)")
+        }
+    }
+
+    /// Wie viele Modelle im offenen Menü einen Haken tragen.
+    private func gewaehlteModelle() -> Int {
+        let format = Name.modelle.map { _ in "label BEGINSWITH %@" }.joined(separator: " OR ")
+        let typen = [XCUIElement.ElementType.radioButton, .menuItem, .button, .cell].map { NSNumber(value: $0.rawValue) }
+        let alle = web.descendants(matching: .any)
+            .matching(NSPredicate(format: "elementType IN %@ AND (\(format))", argumentArray: ([typen] as [Any]) + Name.modelle.map { $0 as Any }))
+            .allElementsBoundByIndex.filter { $0.exists }
+        return alle.filter { el in
+            if el.isSelected { return true }
+            if let s = el.value as? String { return s == "1" || s.lowercased() == "true" }
+            if let n = el.value as? NSNumber { return n.intValue == 1 }
+            return false
+        }.count
+    }
+
+    /// Was nach «Foto wählen» / «Datei wählen» offen ist: feste Wörter, nie Text der App.
+    private func auswahlArt() -> String {
+        func da(_ labels: [String]) -> Bool {
+            labels.contains { app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", $0)).firstMatch.exists }
+        }
+        if da(["Fotomediathek", "Photo Library"]) && da(["Datei auswählen", "Choose File", "Choose Files", "Dateien auswählen"]) {
+            return "Auswahlmenü (Fotos und Dateien)"
+        }
+        if da(["Fotomediathek", "Photo Library"]) { return "Auswahlmenü (Fotos)" }
+        if da(["Durchsuchen", "Browse", "Zuletzt", "Recents", "Zuletzt verwendet"]) { return "Dateien" }
+        if da(["Fotos", "Photos", "Alben", "Albums", "Sammlungen", "Collections"]) { return "Fotomediathek" }
+        return "unbekannt"
+    }
+
+    private func auswahlAbbrechen() {
+        for label in ["Abbrechen", "Cancel"] {
+            let knopf = app.buttons[label]
+            if knopf.exists && knopf.isHittable { knopf.tap(); warte(1); return }
+        }
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+        warte(1)
+    }
+
+    /// Darstellung der Seite auf «Automatisch», falls sie nicht der des Simulators folgt.
+    private func themaSicherstellen() {
+        let erwartet = thema == "hell" ? "liquid-glass" : "dark"
+        if (sonde()["t"] as? String) == erwartet { return }
+        guard (try? oeffne("/settings?tab=darstellung")) != nil else { return }
+        let auto = element(Name.automatisch, in: web)
+        if auto.waitForExistence(timeout: 10) {
+            if auto.isHittable { auto.tap() } else { auto.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+            warte(1.5)
+        }
+        print("RUNDGANG|--|darstellung|\(thema)|\((sonde()["t"] as? String) == erwartet ? "angepasst" : "nicht-angepasst")|0|")
+    }
+
+    private func systemDialogeWeg() {
+        let knoepfe = ["Erlauben", "Allow", "OK", "Beim Verwenden der App erlauben", "Allow While Using App",
+                       "Nicht jetzt", "Not Now", "Jetzt nicht"]
+        for quelle in [springboard!, app!] {
+            let dialog = quelle.alerts.firstMatch
+            guard dialog.exists else { continue }
+            for label in knoepfe {
+                let knopf = dialog.buttons[label]
+                if knopf.exists { knopf.tap(); warte(0.8); break }
+            }
+        }
+    }
+
+    // MARK: - Sonde, Warten, Ausgabe
+
+    /// Feste Merkmale der Seite aus RundgangSonde.m: b (data-baukasten), t (Theme), k (Tastatur offen),
+    /// p (Pfad), rs (readyState), e (Abstand des Fadens zum Ende in px, -1 ohne Faden).
+    private func sonde() -> [String: Any] {
+        let el = app.descendants(matching: .any)["rundgang.sonde"]
+        guard el.exists, let wert = el.value as? String, let daten = wert.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: daten) as? [String: Any] else { return [:] }
+        return json
+    }
+
+    private func pfad() -> String { sonde()["p"] as? String ?? "" }
+
+    private func warteAufPfad(_ ziel: String, _ sekunden: TimeInterval) -> Bool {
+        warteBis(sekunden) { self.pfad() == ziel || self.pfad().hasPrefix(ziel + "/") }
+    }
+
+    private func warteBis(_ sekunden: TimeInterval, _ bedingung: () -> Bool) -> Bool {
+        let ende = Date().addingTimeInterval(sekunden)
+        repeat {
+            if bedingung() { return true }
+            warte(0.5)
+        } while Date() < ende
+        return bedingung()
+    }
+
+    private func warte(_ sekunden: TimeInterval) {
+        RunLoop.current.run(until: Date().addingTimeInterval(sekunden))
+    }
+
+    private func bild(_ name: String) {
+        let aufnahme = XCUIScreen.main.screenshot()
+        try? aufnahme.pngRepresentation.write(to: ausgabe.appendingPathComponent("\(name)-\(thema).png"))
+        let anhang = XCTAttachment(screenshot: aufnahme)
+        anhang.name = "\(name)-\(thema)"
+        anhang.lifetime = .keepAlways
+        add(anhang)
+    }
+
+    private func diagnoseAblegen(_ name: String) {
+        let ordner = ausgabe.appendingPathComponent("diagnose")
+        try? FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
+        let text = "Probleme:\n" + probleme.joined(separator: "\n") + "\n\nSonde: \(sonde())\n\n" + app.debugDescription
+        try? text.write(to: ordner.appendingPathComponent("\(name)-\(thema).txt"), atomically: true, encoding: .utf8)
+    }
+
+    private func anhaengen(_ text: String, an datei: URL) {
+        guard let daten = text.data(using: .utf8) else { return }
+        if let griff = try? FileHandle(forWritingTo: datei) {
+            griff.seekToEndOfFile()
+            griff.write(daten)
+            try? griff.close()
+        } else {
+            try? daten.write(to: datei)
+        }
+    }
+}
