@@ -8,7 +8,7 @@ const config: CapacitorConfig = {
     /* Nur Zweig Giannino21x/testflight-tunnel (Version 99.x): Localhost-Vorschau von Design über
        den cloudflared Quick Tunnel. Nur TestFlight, nur interne Tester, nie zur Store-Prüfung.
        Die Store-Fassung lädt https://app.space-media.ch. */
-    url: 'https://scsi-ringtones-dot-www.trycloudflare.com',
+    url: 'https://ensemble-grocery-marilyn-imagination.trycloudflare.com',
     cleartext: false,
     androidScheme: 'https',
   },
