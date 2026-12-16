@@ -54,10 +54,15 @@ final class RundgangUITests: XCTestCase {
     private struct Blatt {
         let id: String
         let pfad: String
-        let knopf: String
+        /// Knopf, der das Blatt öffnet (nil = die Seite selbst, z. B. der Chat)
+        let knopf: String?
         let feld: String?
         /// Knöpfe der Fussleiste, die über der Tastatur stehen müssen (leer = gefundene prüfen)
         var fuss: [String] = []
+        /// Knopf in der Leiste der Hülle statt in der Seite
+        var tab = false
+        /// Zweiter Tipp im Blatt, gefunden am Ende des Labels (z. B. «…: Konto öffnen»)
+        var weiterEndet: String? = nil
     }
 
     private let plusBlaetter = [
@@ -66,11 +71,23 @@ final class RundgangUITests: XCTestCase {
         Blatt(id: "neue-nachricht", pfad: "/dashboard/chat", knopf: "Neue Nachricht", feld: nil),
     ]
 
+    /// Weg 10: das unterste Feld je Blatt mit festem Namen (Spalte «XCUITest» in rundgang-wege.md, Auftrag 41).
+    /// Nur Blätter, die das Testkonto ohne weitere Daten öffnen kann; Wörterbuch, Steno einladen, Anweisungen,
+    /// To-do-Notiz und Neue E-Mail brauchen Sitzung, Projekt, To-do oder verbundene Mail.
     private var tastaturBlaetter: [Blatt] {
         // Immer ausdrücklich (Giannino 16.12.2026, Chief): Kalender, «Neuer Termin», Feld «Teilnehmer hinzufügen…»,
         // Feld und Fussleiste «Abbrechen / Erstellen» über der Tastatur
-        [Blatt(id: "neuer-termin", pfad: "/calendar", knopf: "Neuer Termin", feld: "Teilnehmer hinzufügen",
-               fuss: ["Abbrechen", "Erstellen"])] + plusBlaetter
+        [
+            Blatt(id: "neuer-termin", pfad: "/calendar", knopf: "Neuer Termin", feld: "Teilnehmer hinzufügen",
+                  fuss: ["Abbrechen", "Erstellen"]),
+            Blatt(id: "neues-projekt", pfad: "/projekte", knopf: "Neues Projekt", feld: "Name"),
+            Blatt(id: "neues-todo", pfad: "/aufgaben", knopf: "Neues To-do", feld: "To-do"),
+            Blatt(id: "neue-nachricht", pfad: "/dashboard/chat", knopf: "Neue Nachricht", feld: "Person suchen"),
+            Blatt(id: "runder-knopf", pfad: "/heute", knopf: Name.runderKnopf, feld: "Nachricht an", tab: true),
+            Blatt(id: "chat", pfad: "/chat", knopf: nil, feld: "Nachricht eingeben"),
+            Blatt(id: "einstellungen-konto", pfad: "/heute", knopf: Name.einstellungen, feld: "Über mich",
+                  weiterEndet: ": Konto öffnen"),
+        ]
     }
 
     // MARK: - Zustand
@@ -382,7 +399,7 @@ final class RundgangUITests: XCTestCase {
         guard let unterstes = ziel else {
             bild("weg-10-\(blatt.id)-unterstes-feld")
             if blatt.id == "neuer-termin" && element("Kalender nicht verbunden").exists {
-                throw Abbruch(grund: "Testkonto ohne Kalender: «Neuer Termin» gibt es erst mit verbundenem Kalender")
+                throw Hinweis(grund: "Testkonto ohne Kalender")
             }
             throw Abbruch(grund: blatt.feld == nil ? "kein Feld im Blatt" : "Feld «\(blatt.feld!)» nicht gefunden")
         }
@@ -499,12 +516,19 @@ final class RundgangUITests: XCTestCase {
     private func blattOeffnen(_ blatt: Blatt) throws {
         try neuStarten(blatt.pfad)
         warte(1)
-        let knopf = element(blatt.knopf, in: app)
+        guard let name = blatt.knopf else { warte(1); return }
+        let knopf = blatt.tab ? tabKnopf(name) : element(name, in: app)
         if !knopf.waitForExistence(timeout: 12), blatt.id == "neuer-termin", element("Kalender nicht verbunden").exists {
-            throw Abbruch(grund: "Testkonto ohne Kalender: «Neuer Termin» gibt es erst mit verbundenem Kalender")
+            // Entscheid Chief 16.12.2026: bis das Testkonto einen echten Kalender hat, ein Hinweis
+            throw Hinweis(grund: "Testkonto ohne Kalender")
         }
-        try tippe(knopf, "Knopf \(blatt.knopf)", sekunden: 3)
+        try tippe(knopf, "Knopf \(name)", sekunden: 3)
         warte(1.5)
+        if let ende = blatt.weiterEndet {
+            let zeile = web.buttons.matching(NSPredicate(format: "label ENDSWITH %@", ende)).firstMatch
+            try tippe(zeile, "Zeile «\(ende.trimmingCharacters(in: CharacterSet(charactersIn: ": ")))»", sekunden: 10)
+            warte(1.5)
+        }
     }
 
     private func fussKnoepfe() -> [XCUIElement] {
