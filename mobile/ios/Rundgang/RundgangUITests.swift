@@ -117,6 +117,8 @@ final class RundgangUITests: XCTestCase {
     private var diagnose = false
     private var probleme: [String] = []
     private var inWeg = false
+    /// Die Zugangsdaten stehen gerade im Formular: kein Bild, keine Diagnose, kein Film
+    private var zugangSichtbar = false
 
     private struct Abbruch: Error { let grund: String }
     private struct Hinweis: Error { let grund: String }
@@ -141,6 +143,7 @@ final class RundgangUITests: XCTestCase {
         app.launch()
 
         weg("00", "anmelden-modell") { try self.weg0(email: email, passwort: passwort) }
+        filmFreigeben()
         themaSicherstellen()
         weg("01", "heute") { try self.weg1() }
         weg("02", "chat") { try self.weg2(senden: chatSenden) }
@@ -183,6 +186,7 @@ final class RundgangUITests: XCTestCase {
         guard emailFeld.waitForExistence(timeout: 25) else { throw Abbruch(grund: "Feld E-Mail nicht gefunden") }
         warte(1)
         bild("weg-00-anmeldeseite")
+        zugangSichtbar = true
         try tippe(emailFeld, "Feld E-Mail", sekunden: 5)
         try warteAufTastatur("Feld E-Mail")
         emailFeld.typeText(email + "\n")
@@ -200,6 +204,8 @@ final class RundgangUITests: XCTestCase {
         guard warteBis(40, { self.pfad() != "/login" && !self.pfad().isEmpty }) else {
             throw Abbruch(grund: "Anmeldung führt nicht weiter")
         }
+        zugangSichtbar = false
+        filmFreigeben()
         systemDialogeWeg()
         warte(2)
         systemDialogeWeg()
@@ -219,11 +225,18 @@ final class RundgangUITests: XCTestCase {
     /// 1: Heute über die native Leiste.
     private func weg1() throws {
         try neuStarten("/aufgaben")   // eine Seite mit Leiste; im Faden ist die Leiste weg
-        let tab = tabKnopf(Name.tabHeute)
-        try tippe(tab, "Tab Heute")
+        var spaet = false
+        if !tabKnopf(Name.tabHeute).waitForExistence(timeout: 12) {
+            // Nach dem Anmelden fehlte die Leiste einmal ganz (Lauf 49916325468, dunkel): Bild, neu starten
+            bild("weg-01-heute-ohne-leiste")
+            spaet = true
+            try neuStarten("/aufgaben")
+        }
+        try tippe(tabKnopf(Name.tabHeute), "Tab Heute", sekunden: 12)
         guard warteAufPfad("/heute", 15) else { throw Abbruch(grund: "Heute öffnet nicht") }
         warte(1.5)
         bild("weg-01-heute")
+        if spaet { throw Hinweis(grund: "native Leiste fehlte nach dem Start, nach erneutem Start da") }
     }
 
     /// 2: Chat. Mit `senden` genau eine kurze Nachricht (echter Modell-Lauf): Arbeitszeile und Stopp
@@ -366,7 +379,7 @@ final class RundgangUITests: XCTestCase {
     private func weg7() throws {
         try neuStarten("/chat")
         warte(1.5)
-        let mehr = web.buttons.matching(NSPredicate(format: "label == %@", Name.mehr)).allElementsBoundByIndex
+        let mehr = knoepfe(Name.mehr, in: web).allElementsBoundByIndex
             .filter { $0.exists && $0.frame.height > 0 }
             .max(by: { $0.frame.minY < $1.frame.minY })
         guard let knopf = mehr else { throw Abbruch(grund: "kein «Mehr» unter einer Antwort") }
@@ -397,7 +410,7 @@ final class RundgangUITests: XCTestCase {
     /// 9: Einstellungen.
     private func weg9() throws {
         try neuStarten("/heute")
-        try tippe(element(Name.einstellungen, typ: .button, in: app), "Profilbild (Einstellungen)", sekunden: 15)
+        try tippe(knopf(Name.einstellungen), "Profilbild (Einstellungen)", sekunden: 15)
         warte(1.5)
         bild("weg-09-einstellungen")
         let titel = app.staticTexts.matching(NSPredicate(format: "label == %@", Name.einstellungen)).firstMatch
@@ -525,9 +538,17 @@ final class RundgangUITests: XCTestCase {
             .firstMatch
     }
 
+    /// Knöpfe nach Label. WebKit meldet Knöpfe mit aria-haspopup («Mehr», Profilbild, Zeilen, die ein Blatt
+    /// öffnen) nicht als Button, sondern als Other (Diagnose Lauf 49916325468).
+    private func knoepfe(_ label: String, in wurzel: XCUIElement) -> XCUIElementQuery {
+        let typen = [XCUIElement.ElementType.button, .popUpButton, .menuButton, .other].map { NSNumber(value: $0.rawValue) }
+        return wurzel.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@ AND elementType IN %@", label, typen as NSArray))
+    }
+
     /// Knopf nach Label in der ganzen App (Seite und Leiste der Hülle), bevorzugt der antippbare.
     private func knopf(_ label: String) -> XCUIElement {
-        let alle = app.buttons.matching(NSPredicate(format: "label == %@", label))
+        let alle = knoepfe(label, in: app)
         return alle.allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable }) ?? alle.firstMatch
     }
 
@@ -605,7 +626,7 @@ final class RundgangUITests: XCTestCase {
             status = "gescheitert"; grund = "Bedienung gescheitert (XCTest)"
         }
         inWeg = false
-        if status != "bestanden" {
+        if status != "bestanden" && !zugangSichtbar {
             bild("weg-\(nr)-\(name)-\(status)")
             if diagnose { diagnoseAblegen("weg-\(nr)-\(name)") }
         }
@@ -633,6 +654,16 @@ final class RundgangUITests: XCTestCase {
 
     private var web: XCUIElement { app.webViews.firstMatch }
 
+    /// Zeichen an rundgang.sh, den Film zu starten: erst nach der Anmeldung, denn beim Anmelden steht die Adresse
+    /// des Kontos im Feld. Scheiterte die Anmeldung mit Daten im Formular, geht die App vorher zu.
+    private func filmFreigeben() {
+        if zugangSichtbar { app.terminate(); zugangSichtbar = false }
+        let marke = ausgabe.appendingPathComponent(".film-los-\(thema)")
+        if !FileManager.default.fileExists(atPath: marke.path) {
+            FileManager.default.createFile(atPath: marke.path, contents: Data())
+        }
+    }
+
     /// Frisch starten (Sitzung bleibt), optional einen Pfad in der Seite öffnen.
     private func neuStarten(_ ziel: String? = nil) throws {
         app.terminate()
@@ -654,7 +685,15 @@ final class RundgangUITests: XCTestCase {
         if !warteAufPfad(ohneAbfrage, 8) {
             // Die Seite war beim ersten Link noch nicht bereit: noch einmal
             app.open(url)
-            guard warteAufPfad(ohneAbfrage, 15) else { throw Abbruch(grund: "Seite \(ohneAbfrage) öffnet nicht") }
+            if !warteAufPfad(ohneAbfrage, 12) {
+                // Zweimal hielt der Faden mit frischer Antwort den Link fest (Lauf 49916325468): neu starten
+                app.terminate()
+                app.launch()
+                _ = warteBis(45) { self.sonde()["rs"] as? String == "complete" && !self.pfad().isEmpty }
+                warte(3)
+                app.open(url)
+                guard warteAufPfad(ohneAbfrage, 15) else { throw Abbruch(grund: "Seite \(ohneAbfrage) öffnet nicht") }
+            }
         }
         warte(1.2)
     }
@@ -701,7 +740,12 @@ final class RundgangUITests: XCTestCase {
     private func abmelden() throws {
         try oeffneOhnePfad("/settings")
         let zeile = web.buttons.matching(NSPredicate(format: "label == %@", Name.abmelden)).firstMatch
-        guard zeile.waitForExistence(timeout: 15) else { throw Abbruch(grund: "Abmelden: Blatt Einstellungen öffnet nicht") }
+        if !zeile.waitForExistence(timeout: 10) {
+            // Rückfall: das Konto-Blatt über das Profilbild
+            try? tippe(knopf(Name.einstellungen), "Profilbild", sekunden: 10)
+            warte(1.5)
+        }
+        guard zeile.waitForExistence(timeout: 10) else { throw Abbruch(grund: "Abmelden: Blatt Einstellungen öffnet nicht") }
         let fenster = app.windows.firstMatch.frame
         var versuche = 0
         while !(zeile.isHittable && zeile.frame.maxY < fenster.maxY - 20) && versuche < 5 {
@@ -845,24 +889,32 @@ final class RundgangUITests: XCTestCase {
     }
 
     /// Darstellung der Seite auf «Automatisch», falls sie nicht der des Simulators folgt.
+    /// Darstellung «Automatisch» im Konto-Blatt (Profilbild › Darstellung), damit die Seite dem System folgt.
+    /// Der Link /settings?tab=darstellung öffnete auf dem Handy kein Blatt (Lauf 49916325468).
     private func themaSicherstellen() {
         let erwartet = thema == "hell" ? "liquid-glass" : "dark"
         if (sonde()["t"] as? String) == erwartet { return }
-        guard (try? oeffneOhnePfad("/settings?tab=darstellung")) != nil else { return }
-        let auto = element(Name.automatisch, typ: .radioButton, in: web)
-        if !auto.waitForExistence(timeout: 6) {
-            // Blatt steht auf der ersten Seite: Zeile «Darstellung» öffnen
-            let zeile = element(Name.darstellung, typ: .button, beginnt: true, in: web)
-            if zeile.waitForExistence(timeout: 8) {
-                if zeile.isHittable { zeile.tap() } else { zeile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
-                warte(1.2)
-            }
-        }
-        if auto.waitForExistence(timeout: 10) {
-            if auto.isHittable { auto.tap() } else { auto.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        var ok = false
+        do {
+            try neuStarten("/heute")
+            try tippe(knopf(Name.einstellungen), "Profilbild", sekunden: 15)
             warte(1.5)
-        }
-        print("RUNDGANG|--|darstellung|\(thema)|\((sonde()["t"] as? String) == erwartet ? "angepasst" : "nicht-angepasst")|0|")
+            let zeile = web.descendants(matching: .any)
+                .matching(NSPredicate(format: "label BEGINSWITH %@", Name.darstellung)).firstMatch
+            if zeile.waitForExistence(timeout: 8) {
+                sichtbarMachen(zeile)
+                try tippe(zeile, "Zeile Darstellung")
+                warte(1.5)
+            }
+            let auto = web.descendants(matching: .any)
+                .matching(NSPredicate(format: "label == %@", Name.automatisch)).allElementsBoundByIndex
+                .first { $0.exists && $0.isHittable }
+            if let auto {
+                auto.tap()
+                ok = warteBis(8) { (self.sonde()["t"] as? String) == erwartet }
+            }
+        } catch {}
+        print("RUNDGANG|--|darstellung|\(thema)|\(ok ? "angepasst" : "nicht-angepasst")|0|")
     }
 
     private func systemDialogeWeg() {

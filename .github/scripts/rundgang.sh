@@ -134,9 +134,15 @@ laufen() {
     xcrun simctl install "$RUNDGANG_UDID" "$app_pfad"
     xcrun simctl privacy "$RUNDGANG_UDID" grant microphone "$BUNDLE" 2>/dev/null || true
     xcrun simctl privacy "$RUNDGANG_UDID" grant photos "$BUNDLE" 2>/dev/null || true
-    xcrun simctl io "$RUNDGANG_UDID" recordVideo --codec=h264 --force "$AUS/film-$thema.mp4" > "$RG/film-$thema.log" 2>&1 &
+    # Film erst nach der Anmeldung: beim Anmelden steht die Adresse des Kontos im Feld. Der Test legt
+    # .film-los-<thema> in die Ausgabe, sobald die Anmeldung durch ist (Punktdatei: nie im Artefakt).
+    rm -f "$AUS/.film-los-$thema"
+    (
+      for _ in $(seq 1 1200); do [ -f "$AUS/.film-los-$thema" ] && break; sleep 0.5; done
+      [ -f "$AUS/.film-los-$thema" ] || exit 0
+      exec xcrun simctl io "$RUNDGANG_UDID" recordVideo --codec=h264 --force "$AUS/film-$thema.mp4"
+    ) > "$RG/film-$thema.log" 2>&1 &
     local film=$!
-    sleep 2
     local start=$SECONDS
     TEST_RUNNER_RUNDGANG_EMAIL="$RUNDGANG_EMAIL" \
     TEST_RUNNER_RUNDGANG_PASSWORT="$RUNDGANG_PASSWORT" \
@@ -149,8 +155,7 @@ laufen() {
         -resultBundlePath "$RG/ergebnis-$thema.xcresult" \
         -test-timeouts-enabled YES -default-test-execution-time-allowance 2400 -maximum-test-execution-time-allowance 2400 \
         2>&1 | tee "$RG/test-$thema.log" | grep --line-buffered -E '^RUNDGANG\|' || true
-    kill -INT "$film" 2>/dev/null || true
-    wait "$film" 2>/dev/null || true
+    film_beenden "$film" "$thema"
     echo "Dauer $thema: $(( (SECONDS - start) / 60 )) min $(( (SECONDS - start) % 60 )) s"
     echo "$thema $(( SECONDS - start ))" >> "$RG/dauer.txt"
     # Film kleiner rechnen (macOS avconvert, 1080 hoch); scheitert es, bleibt das Original
@@ -181,6 +186,22 @@ laufen() {
     grep -E '^RUNDGANG\|' "$RG/test-$thema.log" > "$RG/zeilen-$thema.txt" || true
     echo "::endgroup::"
   done
+}
+
+# Aufnahme sauber beenden (SIGINT schliesst die Datei ab). Wartet sie noch auf die Marke, endet sie mit TERM;
+# hängt sie, nach 15 s mit KILL.
+film_beenden() {
+  local pid="$1" thema="$2"
+  if [ -f "$AUS/.film-los-$thema" ]; then
+    sleep 1
+    kill -INT "$pid" 2>/dev/null || true
+  else
+    kill -TERM "$pid" 2>/dev/null || true
+  fi
+  for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+  kill -KILL "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  rm -f "$AUS/.film-los-$thema"
 }
 
 zusammenfassen() {
