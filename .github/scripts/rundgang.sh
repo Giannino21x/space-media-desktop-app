@@ -114,12 +114,21 @@ laufen() {
         -destination "id=$RUNDGANG_UDID" -derivedDataPath "$RG/dd" \
         -resultBundlePath "$RG/ergebnis-$thema.xcresult" \
         -test-timeouts-enabled YES -default-test-execution-time-allowance 2400 -maximum-test-execution-time-allowance 2400 \
-        > "$RG/test-$thema.log" 2>&1 || true
+        2>&1 | tee "$RG/test-$thema.log" | grep --line-buffered -E '^RUNDGANG\|' || true
     kill -INT "$film" 2>/dev/null || true
     wait "$film" 2>/dev/null || true
     echo "Dauer $thema: $(( (SECONDS - start) / 60 )) min $(( (SECONDS - start) % 60 )) s"
-    # nur feste Zeilen aus dem Test und das Ende von xcodebuild
-    grep -E '^RUNDGANG\|' "$RG/test-$thema.log" || echo "Keine Zeilen vom Test (siehe unten)."
+    echo "$thema $(( SECONDS - start ))" >> "$RG/dauer.txt"
+    # Film kleiner rechnen (macOS avconvert, 1080 hoch); scheitert es, bleibt das Original
+    if command -v avconvert > /dev/null && [ -s "$AUS/film-$thema.mp4" ]; then
+      if avconvert --source "$AUS/film-$thema.mp4" --output "$RG/film-$thema-klein.mp4" --preset Preset1920x1080 --replace > /dev/null 2>&1 \
+        && [ -s "$RG/film-$thema-klein.mp4" ]; then
+        echo "Film $thema: $(( $(stat -f%z "$AUS/film-$thema.mp4") / 1048576 )) MB -> $(( $(stat -f%z "$RG/film-$thema-klein.mp4") / 1048576 )) MB"
+        mv -f "$RG/film-$thema-klein.mp4" "$AUS/film-$thema.mp4"
+      fi
+    fi
+    # oben liefen nur die festen Zeilen aus dem Test mit; hier das Ende von xcodebuild
+    grep -q -E '^RUNDGANG\|' "$RG/test-$thema.log" || echo "Keine Zeilen vom Test."
     grep -E "^\*\* TEST (EXECUTE )?(SUCCEEDED|FAILED) \*\*|Testing failed:|error: .*(launch|install|Runner)" "$RG/test-$thema.log" | sort -u | head -10 || true
     # Rückfall: konnte der Test keine Bilder auf den Mac schreiben, die Anhänge aus dem Ergebnis holen
     if ! ls "$AUS"/*-"$thema".png > /dev/null 2>&1 && [ -d "$RG/ergebnis-$thema.xcresult" ]; then
@@ -156,6 +165,10 @@ zusammenfassen() {
         const min = ms => (ms / 60000).toFixed(1)
         console.log(`Wartezeit auf den Runner: ${min(job - lauf)} min · Laufzeit des Jobs bis hier: ${min(Date.now() - job)} min`)
       ' "$RG/lauf-start.txt" "$RG/job-start.txt" || true
+    fi
+    if [ -f "$RG/dauer.txt" ]; then
+      echo
+      awk '{ printf "Durchgang %s: %d min %d s · ", $1, $2 / 60, $2 % 60 } END { print "" }' "$RG/dauer.txt"
     fi
     echo
     { cat "$RG"/zeilen-*.txt 2>/dev/null || true; } | node -e '

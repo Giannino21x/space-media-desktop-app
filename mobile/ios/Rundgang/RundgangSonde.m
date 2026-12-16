@@ -71,8 +71,9 @@ static NSString *const kMessung =
         sondenAnsicht.accessibilityLabel = @"rundgang.sonde";
         sondenAnsicht.accessibilityValue = @"{}";
     }
-    if (sondenAnsicht.superview != fenster) [fenster addSubview:sondenAnsicht];
-    [fenster bringSubviewToFront:sondenAnsicht];
+    // Ganz hinten (Index 0): die Abfrage des Tests findet sie als Erstes, ohne den Baum der Seite zu durchlaufen
+    if (sondenAnsicht.superview != fenster) [fenster insertSubview:sondenAnsicht atIndex:0];
+    else if (fenster.subviews.firstObject != sondenAnsicht) [fenster sendSubviewToBack:sondenAnsicht];
     [web evaluateJavaScript:kMessung completionHandler:^(id ergebnis, NSError *fehler) {
         if ([ergebnis isKindOfClass:[NSString class]]) sondenAnsicht.accessibilityValue = ergebnis;
     }];
