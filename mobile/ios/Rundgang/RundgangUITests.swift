@@ -703,7 +703,7 @@ final class RundgangUITests: XCTestCase {
            let text = String(data: daten, encoding: .utf8) {
             anhaengen(text + "\n", an: ausgabe.appendingPathComponent("ergebnis-\(thema).jsonl"))
         }
-        print("RUNDGANG|\(nr)|\(name)|\(thema)|\(status)|\(sekunden)|\(grund)")
+        ausgeben("RUNDGANG|\(nr)|\(name)|\(thema)|\(status)|\(sekunden)|\(grund)")
     }
 
     /// Bedienfehler von XCTest (z. B. Tippen ins Leere) gehören zum laufenden Weg und brechen ihn nicht ab.
@@ -783,8 +783,14 @@ final class RundgangUITests: XCTestCase {
     }
 
     /// Nach einem Neustart stand die App im Faden des SPACE Bot (native Kopfleiste «Zurück zu Chat»), und der Link kam
-    /// dort nicht an, auch nicht nach einem weiteren Neustart (Lauf 49951856997, Pfad blieb /chat). Wie eine Person:
-    /// zurück und den Link noch einmal. Hält das Ergebnis als Beobachtung fest, nicht als Ergebnis des Wegs.
+    /// dort nicht an, auch nicht nach «Zurück» oder einem Neustart; die Seite lud ganz neu und blieb auf /chat (Lauf
+    /// 49951856997 und 49963053656, Film). Wie eine Person: zurück, den Link noch einmal, sonst den Bereich in der
+    /// Liste «Bereiche» oder in der Leiste antippen. Hält den Hergang als Beobachtung fest (Ladeart und Pfade aus der
+    /// Sonde), nicht als Ergebnis des Wegs.
+    private static let bereichFuerPfad = ["/projekte": "Projekte", "/dashboard/chat": "Nachrichten", "/mail": "Mail",
+                                          "/calendar": "Kalender", "/sitzungen": "Sitzungen"]
+    private static let tabFuerPfad = ["/heute": "Heute", "/aufgaben": "To-dos", "/chat": "Chat"]
+
     private func ausDemFaden(_ url: URL, _ ziel: String) -> Bool {
         let zurueck = app.buttons[Name.zurueckZuChat]
         guard zurueck.exists, zurueck.isHittable else { return false }
@@ -794,9 +800,26 @@ final class RundgangUITests: XCTestCase {
         zurueck.tap()
         warte(2)
         app.open(url)
-        let an = warteAufPfad(ziel, 12)
-        beobachtung("link-im-faden", "\(ziel) kam im Faden nicht an (Pfad \(vorher["p"] as? String ?? "?"), Empfänger \(empfaenger)), "
-            + (an ? "nach «Zurück» angekommen" : "auch nach «Zurück» nicht"))
+        var an = warteAufPfad(ziel, 12)
+        var hergang = an ? "nach «Zurück» angekommen" : "auch nach «Zurück» nicht"
+        if !an {
+            var knopf: XCUIElement?
+            if let tab = Self.tabFuerPfad[ziel] {
+                knopf = tabKnopf(tab)
+            } else if let bereich = Self.bereichFuerPfad[ziel] {
+                knopf = web.descendants(matching: .any)
+                    .matching(NSPredicate(format: "label BEGINSWITH %@", bereich)).firstMatch
+            }
+            if let knopf, knopf.waitForExistence(timeout: 5), knopf.isHittable {
+                knopf.tap()
+                an = warteAufPfad(ziel, 15)
+                hergang += an ? ", über den Bereich angekommen" : ", auch über den Bereich nicht"
+            }
+        }
+        let nachher = sonde()
+        let laden = nachher["nt"] as? String ?? "?"
+        let pfade = nachher["ph"] as? String ?? "?"
+        beobachtung("link-im-faden", "\(ziel) kam im Faden nicht an (Empfänger \(empfaenger), Laden \(laden), Pfade \(pfade)), \(hergang)")
         return an
     }
 
@@ -1054,7 +1077,12 @@ final class RundgangUITests: XCTestCase {
     /// Zeile ausserhalb der Wege (Zusammenfassung «Beobachtungen»): nur feste Texte des Tests, nie Antworten der App.
     private func beobachtung(_ name: String, _ text: String) {
         let sauber = text.replacingOccurrences(of: "|", with: "/").replacingOccurrences(of: "\n", with: " ")
-        print("RUNDGANG|--|\(name)|\(thema)|\(sauber)|0|")
+        ausgeben("RUNDGANG|--|\(name)|\(thema)|\(sauber)|0|")
+    }
+
+    /// Zeile sofort und ungepuffert auf stdout (print puffert in eine Pipe; endet der Prozess, wäre sie weg)
+    private func ausgeben(_ zeile: String) {
+        if let daten = (zeile + "\n").data(using: .utf8) { FileHandle.standardOutput.write(daten) }
     }
 
     private func warteAufPfad(_ ziel: String, _ sekunden: TimeInterval) -> Bool {

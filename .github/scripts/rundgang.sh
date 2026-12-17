@@ -167,6 +167,9 @@ laufen() {
     # oben liefen nur die festen Zeilen aus dem Test mit; hier das Ende von xcodebuild
     grep -q -E '^RUNDGANG\|' "$RG/test-$thema.log" || echo "Keine Zeilen vom Test."
     grep -E "^\*\* TEST (EXECUTE )?(SUCCEEDED|FAILED) \*\*|Testing failed:|error: .*(launch|install|Runner)" "$RG/test-$thema.log" | sort -u | head -10 || true
+    # Hergang des Tests aus xcodebuild: nur feste Muster, Adresse und Passwort durch *** ersetzt (dazu maskiert GitHub sie)
+    grep -E "Test Case .*(started|passed|failed|skipped)|Executed [0-9]+ test|Restarting after|unexpected exit|[Cc]rash|Test runner|Early unexpected|Failing tests|skipped" "$RG/test-$thema.log" \
+      | ohne_geheimnis | cut -c1-240 | head -20 || true
     # Rückfall: konnte der Test keine Bilder auf den Mac schreiben, die Anhänge aus dem Ergebnis holen
     if ! ls "$AUS"/*-"$thema".png > /dev/null 2>&1 && [ -d "$RG/ergebnis-$thema.xcresult" ]; then
       echo "Bilder aus den Anhängen"
@@ -184,6 +187,13 @@ laufen() {
     grep -E '^RUNDGANG\|' "$RG/test-$thema.log" > "$RG/zeilen-$thema.txt" || true
     echo "::endgroup::"
   done
+}
+
+# stdin nach stdout, Adresse und Passwort des Testkontos wörtlich durch *** ersetzt (ENVIRON: keine Escape-Auswertung)
+ohne_geheimnis() {
+  A="${RUNDGANG_EMAIL:-}" B="${RUNDGANG_PASSWORT:-}" awk '
+    function weg(s, t,   i) { if (t == "") return s; while ((i = index(s, t)) > 0) s = substr(s, 1, i - 1) "***" substr(s, i + length(t)); return s }
+    { print weg(weg($0, ENVIRON["A"]), ENVIRON["B"]) }'
 }
 
 # Film in Teilen (film-<thema>-01.mp4, -02 …): wartet auf .film-los-<thema>, nimmt auf, solange die Marke liegt.
