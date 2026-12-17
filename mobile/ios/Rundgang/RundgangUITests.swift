@@ -59,6 +59,7 @@ final class RundgangUITests: XCTestCase {
         /// Startargument: die Sonde beantwortet das Senden im Chat mit einer festen Antwort, ohne Modell (Auftrag 51)
         static let antwortArgument = "-RundgangAntwort"
         static let zumEnde = "Zum Ende der Unterhaltung"
+        static let neuerChat = "Neuer Chat"
         static let modelle = ["Auto", "Opus", "Sonnet", "Fable", "Haiku"]
         static let schliessen = ["Schliessen", "Abbrechen", "Zurück"]
         static let fussKnoepfe = ["Erstellen", "Speichern", "Hinzufügen", "Senden", "Fertig", "Anlegen", "Abbrechen"]
@@ -203,6 +204,7 @@ final class RundgangUITests: XCTestCase {
             weg("06", "plus-menue-ohne-tastatur") { try self.weg6Menue(mitTastatur: false) }
             weg("06", "plus-menue-mit-tastatur") { try self.weg6Menue(mitTastatur: true) }
             weg("06", "foto-datei") { try self.weg6FotoDatei() }
+            weg("06", "neuer-chat") { try self.weg6NeuerChat() }
         }
         if soll("07") { weg("07", "mehr-blatt") { try self.weg7() } }
         if soll("08") { weg("08", "anruf") { try self.weg8() } }
@@ -604,6 +606,48 @@ final class RundgangUITests: XCTestCase {
         if haken != 1 { fehler.append("Haken bei \(haken) Einträgen statt einem") }
         if (sonde()["b"] as? String) != "1" { fehler.append("html ohne data-baukasten") }
         if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ")) }
+    }
+
+    /// 6, «Neuer Chat» (Auftrag 55): der Stift im Kopf bei offener Tastatur. Danach ist die Tastatur zu und bleibt zu,
+    /// der leere Chat steht. Ein Tipp ins Feld öffnet sie wieder: dann steht die Frage mit allen Vorschlägen ganz zwischen
+    /// Kopf und Feld, die Figur ist klein (72) oder auf einem kleinen Gerät weg, das Datum weg. Gemessen von der Sonde
+    /// (lz, lo, lu, lf, lx), ohne Text der Seite.
+    private func weg6NeuerChat() throws {
+        try neuStarten("/chat")
+        try tippe(feld(Name.eingabe), "Eingabefeld", sekunden: 15)
+        try warteAufTastatur("Eingabefeld")
+        warte(0.6)
+        let neu = knopf(Name.neuerChat)
+        guard neu.waitForExistence(timeout: 10) else { throw Abbruch(grund: "«Neuer Chat» im Kopf fehlt") }
+        let kopf = neu.frame.maxY
+        neu.tap()
+        var fehler: [String] = []
+        let zu = warteBis(3) { !self.app.keyboards.firstMatch.exists }
+        // Bleibt sie zu? Früher kam der Fokus nach dem Anlegen des leeren Fadens zurück ins Feld
+        warte(1.5)
+        bild("weg-06-neuer-chat")
+        if !zu {
+            fehler.append("Tastatur nach «Neuer Chat» offen")
+        } else if app.keyboards.firstMatch.exists {
+            fehler.append("Tastatur nach «Neuer Chat» wieder offen")
+        }
+        let leer = warteBis(10) { ((self.sonde()["lz"] as? Int) ?? 0) > 0 }
+        if !leer { throw Abbruch(grund: (fehler + ["kein leerer Chat nach «Neuer Chat»"]).joined(separator: "; ")) }
+        try tippe(feld(Name.eingabe), "Eingabefeld im leeren Chat", sekunden: 10)
+        try warteAufTastatur("Eingabefeld im leeren Chat")
+        warte(1.0)
+        bild("weg-06-neuer-chat-tastatur")
+        let s = sonde()
+        let teile = (s["lz"] as? Int) ?? 0, unten = (s["lu"] as? Int) ?? 999, oben = (s["lo"] as? Int) ?? -999
+        let figur = (s["lf"] as? Int) ?? -1, datum = (s["lx"] as? Int) ?? 1
+        let masse = "Teile \(teile), oben \(oben) (Kopf bis \(Int(kopf))), unten \(unten) px zum Feld, Figur \(figur), Datum \(datum == 1 ? "da" : "weg")"
+        if teile < 2 { fehler.append("Frage oder Vorschläge fehlen") }
+        if unten > 0 { fehler.append("Vorschläge \(unten) px unter dem Feld") }
+        if CGFloat(oben) < kopf - 2 { fehler.append("Frage unter dem Kopf") }
+        if datum == 1 { fehler.append("Datum steht noch") }
+        if figur != 72 && figur != 0 { fehler.append("Figur \(figur) statt 72") }
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (\(masse))") }
+        throw Bestanden(grund: masse)
     }
 
     /// Steht der getippte Text aus Weg 06 noch im Eingabefeld? Verglichen wird nur mit dem eigenen, festen Text: zuerst

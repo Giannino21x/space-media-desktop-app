@@ -55,6 +55,12 @@ static NSString *const kMessung =
     "var pb=document.querySelector('.chat-scroll-bottom-btn');r.pf=pb&&pb.getBoundingClientRect().height>0?1:0;"
     "var A=window.__rundgangAntwort;if(A){r.an=A.n;r.al=A.lauf;r.mw=A.mw;r.mz=A.mz;r.pw=A.pw;r.nm=A.nm;r.ab=A.ab;r.um=A.um||0;r.gs=A.gs||0}"
     "var F=document.querySelector('.chat-messages');if(F){r.fa=Math.round(F.scrollHeight-F.clientHeight-F.scrollTop);r.ft=Math.round(F.scrollTop)}r.sp=window.__rundgangSpaet||0;"
+    // Leerer Chat (Auftrag 55): lz Zahl der Teile (Frage, Vorschläge), lo Oberkante des obersten, lu Unterkante des
+    // untersten minus Oberkante des Eingabefelds (> 0 heisst verdeckt), lf Breite der Figur (0 = weg), lx Datum sichtbar
+    "var G=document.querySelector('.glf');r.lz=0;if(G){var gi=document.querySelector('.chat-input-container')||z,gt=gi?gi.getBoundingClientRect().top:innerHeight,gu=-1e9,go=1e9,"
+    "gl=G.querySelectorAll('.glf-frage,.glf-vorschlaege>li,.glf-gespraech>.ogs');for(var j=0;j<gl.length;j++){var rr=gl[j].getBoundingClientRect();if(rr.height>0){r.lz++;if(rr.bottom>gu)gu=rr.bottom;if(rr.top<go)go=rr.top}}"
+    "r.lu=Math.round(gu-gt);r.lo=Math.round(go);var gf=G.querySelector('.glf-figur');r.lf=gf&&gf.getClientRects().length?Math.round(gf.getBoundingClientRect().width):0;"
+    "var gd=G.querySelector('.glf-datum');r.lx=gd&&gd.getClientRects().length?1:0}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // Die feste Antwort (siehe Kopf). Texte sind erfunden; Fälle: kurz, denken (Denkschritt 3 s), lang (beginnt nach 1,5 s,
