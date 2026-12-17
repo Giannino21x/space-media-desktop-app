@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Rundgang durch die echte Hülle im iOS-Simulator (Auftrag 40, 16.12.2026).
@@ -122,6 +123,8 @@ final class RundgangUITests: XCTestCase {
     private var inWeg = false
     /// Die Zugangsdaten stehen gerade im Formular: kein Bild, keine Diagnose, kein Film
     private var zugangSichtbar = false
+    /// Adresse und Passwort des Testkontos: in keiner Diagnose lesbar
+    private var geheim: [String] = []
 
     private struct Abbruch: Error { let grund: String }
     private struct Hinweis: Error { let grund: String }
@@ -138,6 +141,7 @@ final class RundgangUITests: XCTestCase {
         let email = umgebung["RUNDGANG_EMAIL"] ?? ""
         let passwort = umgebung["RUNDGANG_PASSWORT"] ?? ""
         let chatSenden = umgebung["RUNDGANG_CHAT_SENDEN"] == "1"
+        geheim = [email, passwort]
 
         app = XCUIApplication()
         springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -183,7 +187,8 @@ final class RundgangUITests: XCTestCase {
             throw Abbruch(grund: "Seite lädt nach dem Start nicht")
         }
         systemDialogeWeg()
-        if pfad() != "/login" { try abmelden() }
+        // Abmelden nur, wenn wirklich eine Sitzung steht (Lauf 49943665919: Pfad war nicht /login, Formular aber da)
+        if pfad() != "/login" && !feld(Name.email).waitForExistence(timeout: 4) { try abmelden() }
         guard warteAufPfad("/login", 30) else { throw Abbruch(grund: "Anmeldeseite erscheint nicht") }
         let emailFeld = feld(Name.email)
         guard emailFeld.waitForExistence(timeout: 25) else { throw Abbruch(grund: "Feld E-Mail nicht gefunden") }
@@ -665,7 +670,7 @@ final class RundgangUITests: XCTestCase {
             status = "gescheitert"; grund = "Bedienung gescheitert (XCTest)"
         }
         inWeg = false
-        if status != "bestanden" && !zugangSichtbar {
+        if status != "bestanden" {
             bild("weg-\(nr)-\(name)-\(status)")
             if diagnose { diagnoseAblegen("weg-\(nr)-\(name)") }
         }
@@ -1006,19 +1011,44 @@ final class RundgangUITests: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(sekunden))
     }
 
+    /// Bild des Bildschirms. Stehen die Zugangsdaten im Formular, sind alle Textfelder und jedes Element mit «@» im
+    /// Label schwarz überdeckt (die Adresse des Kontos kommt nie ins Artefakt); gelingt das nicht, entsteht kein Bild.
     private func bild(_ name: String) {
         let aufnahme = XCUIScreen.main.screenshot()
-        try? aufnahme.pngRepresentation.write(to: ausgabe.appendingPathComponent("\(name)-\(thema).png"))
-        let anhang = XCTAttachment(screenshot: aufnahme)
+        let png: Data?
+        if zugangSichtbar {
+            png = geschwaerzt(aufnahme.image)
+        } else {
+            png = aufnahme.pngRepresentation
+        }
+        guard let png else { return }
+        try? png.write(to: ausgabe.appendingPathComponent("\(name)-\(thema).png"))
+        let anhang = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
         anhang.name = "\(name)-\(thema)"
         anhang.lifetime = .keepAlways
         add(anhang)
     }
 
+    private func geschwaerzt(_ bild: UIImage) -> Data? {
+        var flaechen = textEingaben().map { $0.frame }
+        flaechen += app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "@"))
+            .allElementsBoundByIndex.filter { $0.exists }.map { $0.frame }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = bild.scale
+        let zeichner = UIGraphicsImageRenderer(size: bild.size, format: format)
+        return zeichner.image { ctx in
+            bild.draw(at: .zero)
+            UIColor.black.setFill()
+            for f in flaechen where f.width > 0 && f.height > 0 { ctx.fill(f.insetBy(dx: -6, dy: -6)) }
+        }.pngData()
+    }
+
+    /// Diagnose (Baum der Bedienelemente), Adresse und Passwort durch *** ersetzt; ins Artefakt nur verschlüsselt.
     private func diagnoseAblegen(_ name: String) {
         let ordner = ausgabe.appendingPathComponent("diagnose")
         try? FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
-        let text = "Probleme:\n" + probleme.joined(separator: "\n") + "\n\nSonde: \(sonde())\n\n" + app.debugDescription
+        var text = "Probleme:\n" + probleme.joined(separator: "\n") + "\n\nSonde: \(sonde())\n\n" + app.debugDescription
+        for wert in geheim where !wert.isEmpty { text = text.replacingOccurrences(of: wert, with: "***") }
         try? text.write(to: ordner.appendingPathComponent("\(name)-\(thema).txt"), atomically: true, encoding: .utf8)
     }
 
