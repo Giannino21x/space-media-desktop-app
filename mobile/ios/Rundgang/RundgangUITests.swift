@@ -473,7 +473,7 @@ final class RundgangUITests: XCTestCase {
             throw Abbruch(grund: "«Foto wählen»: kein Bild in der Fotomediathek gefunden")
         }
         let vorher = anhaenge().count
-        foto.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        guard mitteTippen(foto) else { auswahlAbbrechen(); throw Abbruch(grund: "Bild in der Fotomediathek verschwand vor dem Tippen") }
         warte(1)
         bild("weg-06-foto-gewaehlt")
         tippeFallsDa(["Hinzufügen", "Add", "Fertig", "Done"])
@@ -556,9 +556,7 @@ final class RundgangUITests: XCTestCase {
             let alle = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label))
                 .allElementsBoundByIndex.filter { $0.exists }
             if let treffer = alle.first(where: { $0.isHittable }) { treffer.tap(); return }
-            if let treffer = alle.first(where: { $0.isEnabled && !$0.frame.isEmpty }) {
-                treffer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); return
-            }
+            if let treffer = alle.first(where: { $0.isEnabled }), mitteTippen(treffer) { return }
         }
     }
 
@@ -1166,9 +1164,21 @@ final class RundgangUITests: XCTestCase {
         }
         if el.isHittable {
             el.tap()
-        } else {
-            el.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        } else if !mitteTippen(el) {
+            throw Abbruch(grund: "\(was) verschwand vor dem Tippen")
         }
+    }
+
+    /// Tippt die Mitte eines Elements über die Lage im App-Fenster. Verschwindet das Element zwischen Suche und Tipp
+    /// (Knopf «Anmelden» beim Weiterleiten, Lauf 50031530042), warf `el.coordinate(…).tap()` eine Ausnahme mit einem
+    /// Punkt im Unendlichen, die den ganzen Test beendete (Lauf 8, 12, 14 hell). Hier: false statt Ausnahme.
+    @discardableResult
+    private func mitteTippen(_ el: XCUIElement) -> Bool {
+        guard el.exists else { return false }
+        let rahmen = el.frame
+        guard !rahmen.isNull, !rahmen.isEmpty, rahmen.midX.isFinite, rahmen.midY.isFinite else { return false }
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: rahmen.midX, dy: rahmen.midY)).tap()
+        return true
     }
 
     private func warteAufTastatur(_ was: String) throws {
