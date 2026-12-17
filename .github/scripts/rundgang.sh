@@ -10,6 +10,11 @@
 # (.xcresult) bleiben auf dem Runner; ins Log kommen nur die Zeilen «RUNDGANG|…» mit festen
 # Sätzen aus dem Test sowie Fehler des Compilers. Ins Artefakt kommen nur Bilder, Filme und
 # die Übersicht; Diagnose nur verschlüsselt (Schlüssel bei Design, nicht im Repo).
+#
+# Kein Modell-Lauf über einen API-Schlüssel (Regel 17.12.2026): CHAT_SENDEN=true (Modell-Läufe erlaubt: echte Nachricht
+# in Weg 02, To-do anlegen in Weg 10) nur mit einem Testkonto auf der KI-Option «abo». Standard ist false; dann
+# beantwortet die Sonde das Senden im Chat fest (-RundgangAntwort, Auftrag 51). WEGE=02 fährt nur diese Wege
+# (00 und 11 laufen immer).
 set -euo pipefail
 
 RG="${RUNNER_TEMP:?}/rundgang"
@@ -18,7 +23,7 @@ PROJEKT="mobile/ios/App/App.xcodeproj"
 BUNDLE="ch.spacemedia.app"
 # Merkmale, die nur der Rundgang-Build trägt: Sonde und Nachstellung des Kalenders (RundgangSonde.m).
 # Steht eins davon im TestFlight-Archiv, bricht der Lauf vor dem Hochladen ab.
-MERKMALE='RundgangSonde|rundgang\.sonde|RundgangKalender|__rundgangKalender'
+MERKMALE='RundgangSonde|rundgang\.sonde|RundgangKalender|__rundgangKalender|RundgangAntwort|__rundgangAntwort'
 
 # Dateien eines App-Bündels mit einem der Merkmale (relativ zum Bündel), leer wenn keine
 merkmale_in() {
@@ -126,7 +131,7 @@ laufen() {
   for thema in hell dunkel; do
     local aussehen=light senden=0
     [ "$thema" = dunkel ] && aussehen=dark
-    [ "$thema" = hell ] && [ "${CHAT_SENDEN:-true}" = "true" ] && senden=1
+    [ "$thema" = hell ] && [ "${CHAT_SENDEN:-false}" = "true" ] && senden=1
     echo "::group::Rundgang $thema"
     # Welcher Stand der Web-App geprüft wird: /api/version des Ziels, nur die SHA (Auftrag Chief, 17.12.2026)
     local stand
@@ -156,6 +161,7 @@ laufen() {
     TEST_RUNNER_RUNDGANG_THEMA="$thema" \
     TEST_RUNNER_RUNDGANG_AUSGABE="$AUS" \
     TEST_RUNNER_RUNDGANG_CHAT_SENDEN="$senden" \
+    TEST_RUNNER_RUNDGANG_WEGE="${WEGE:-}" \
     TEST_RUNNER_RUNDGANG_DIAGNOSE="$diag" \
       xcodebuild test-without-building -project "$PROJEKT" -scheme Rundgang \
         -destination "id=$RUNDGANG_UDID" -derivedDataPath "$RG/dd" \

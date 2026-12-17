@@ -17,7 +17,11 @@ import XCTest
 ///   RUNDGANG_EMAIL, RUNDGANG_PASSWORT  Testkonto «Rundgang Hülle (erfunden)»
 ///   RUNDGANG_THEMA                     hell | dunkel (nur für die Dateinamen)
 ///   RUNDGANG_AUSGABE                   Ordner auf dem Mac für Bilder und Ergebnisse
-///   RUNDGANG_CHAT_SENDEN               1 = im Weg 2 genau eine kurze Nachricht senden
+///   RUNDGANG_CHAT_SENDEN               1 = Modell-Läufe erlaubt: Weg 2 sendet eine echte Nachricht, Weg 10 legt ein
+///                                      To-do in der App an (die App ordnet es mit einem Modell ein). Nur mit einem
+///                                      Testkonto auf der KI-Option «abo», nie über einen API-Schlüssel (Regel 17.12.2026).
+///                                      Sonst (Standard) antwortet die Sonde mit einer festen Antwort (-RundgangAntwort).
+///   RUNDGANG_WEGE                      z. B. «02»: nur diese Wege (00 Anmelden und 11 Aufräumen laufen immer)
 ///   RUNDGANG_DIAGNOSE                  1 = Bedienelemente gescheiterter Wege ablegen
 @MainActor
 final class RundgangUITests: XCTestCase {
@@ -50,6 +54,9 @@ final class RundgangUITests: XCTestCase {
         static let abmelden = "Abmelden"
         /// Startargument: die Sonde stellt einen verbundenen, leeren Kalender nach (nur im UI-Test-Build)
         static let kalenderArgument = "-RundgangKalender"
+        /// Startargument: die Sonde beantwortet das Senden im Chat mit einer festen Antwort, ohne Modell (Auftrag 51)
+        static let antwortArgument = "-RundgangAntwort"
+        static let zumEnde = "Zum Ende der Unterhaltung"
         static let modelle = ["Auto", "Opus", "Sonnet", "Fable", "Haiku"]
         static let schliessen = ["Schliessen", "Abbrechen", "Zurück"]
         static let fussKnoepfe = ["Erstellen", "Speichern", "Hinzufügen", "Senden", "Fertig", "Anlegen", "Abbrechen"]
@@ -81,6 +88,8 @@ final class RundgangUITests: XCTestCase {
     private enum Testdaten {
         static let projekt = "Rundgang-Projekt (erfunden)"
         static let todo = "Rundgang-To-do (erfunden)"
+        /// Weg 06: getippt, nie gesendet, am Ende des Wegs wieder gelöscht
+        static let entwurf = "Rundgang-Entwurf (erfunden)"
     }
 
     private let plusBlaetter = [
@@ -133,6 +142,10 @@ final class RundgangUITests: XCTestCase {
     private var zugangSichtbar = false
     /// Adresse und Passwort des Testkontos: in keiner Diagnose lesbar
     private var geheim: [String] = []
+    /// RUNDGANG_CHAT_SENDEN: Modell-Läufe erlaubt (nur Konto auf «abo»)
+    private var modellErlaubt = false
+    /// RUNDGANG_WEGE: nur diese Wege (leer = alle)
+    private var nurWege: Set<String> = []
 
     private struct Abbruch: Error { let grund: String }
     private struct Hinweis: Error { let grund: String }
@@ -149,37 +162,52 @@ final class RundgangUITests: XCTestCase {
         let email = umgebung["RUNDGANG_EMAIL"] ?? ""
         let passwort = umgebung["RUNDGANG_PASSWORT"] ?? ""
         let chatSenden = umgebung["RUNDGANG_CHAT_SENDEN"] == "1"
+        modellErlaubt = chatSenden
+        nurWege = Set((umgebung["RUNDGANG_WEGE"] ?? "").split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
         geheim = [email, passwort]
 
         app = XCUIApplication()
         springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         app.launchEnvironment["RUNDGANG_SONDE"] = "1"
         app.launchArguments += ["-AppleLanguages", "(de-CH)", "-AppleLocale", "de_CH"]
+        // Ohne erlaubte Modell-Läufe geht kein Senden an den Server: die Sonde antwortet fest (in jedem Weg)
+        if !chatSenden { app.launchArguments.append(Name.antwortArgument) }
         app.launch()
 
         weg("00", "anmelden-modell") { try self.weg0(email: email, passwort: passwort) }
         filmFreigeben()
         themaSicherstellen()
-        weg("01", "heute") { try self.weg1() }
-        weg("02", "chat") { try self.weg2(senden: chatSenden) }
-        weg("03", "runder-knopf") { try self.weg3() }
-        for blatt in plusBlaetter {
-            weg("04", "\(blatt.id)-tastatur") { try self.weg4(blatt) }
+        if soll("01") { weg("01", "heute") { try self.weg1() } }
+        if soll("02") {
+            if chatSenden { weg("02", "chat") { try self.weg2(senden: true) } } else { fadenWege() }
         }
-        for blatt in plusBlaetter {
-            weg("05", "\(blatt.id)-wegwischen") { try self.weg5(blatt) }
+        if soll("03") { weg("03", "runder-knopf") { try self.weg3() } }
+        if soll("04") {
+            for blatt in plusBlaetter {
+                weg("04", "\(blatt.id)-tastatur") { try self.weg4(blatt) }
+            }
         }
-        weg("06", "plus-menue-ohne-tastatur") { try self.weg6Menue(mitTastatur: false) }
-        weg("06", "plus-menue-mit-tastatur") { try self.weg6Menue(mitTastatur: true) }
-        weg("06", "foto-datei") { try self.weg6FotoDatei() }
-        weg("07", "mehr-blatt") { try self.weg7() }
-        weg("08", "anruf") { try self.weg8() }
-        weg("09", "einstellungen") { try self.weg9() }
-        for blatt in tastaturBlaetter {
-            weg("10", "\(blatt.id)-unterstes-feld", ohneFilm: blatt.ohneFilm) { try self.weg10(blatt) }
+        if soll("05") {
+            for blatt in plusBlaetter {
+                weg("05", "\(blatt.id)-wegwischen") { try self.weg5(blatt) }
+            }
         }
-        weg("10", "anweisungen-unterstes-feld") { try self.weg10Anweisungen() }
-        weg("10", "todo-notiz-unterstes-feld") { try self.weg10TodoNotiz() }
+        if soll("06") {
+            weg("06", "plus-menue-ohne-tastatur") { try self.weg6Menue(mitTastatur: false) }
+            weg("06", "plus-menue-mit-tastatur") { try self.weg6Menue(mitTastatur: true) }
+            weg("06", "foto-datei") { try self.weg6FotoDatei() }
+        }
+        if soll("07") { weg("07", "mehr-blatt") { try self.weg7() } }
+        if soll("08") { weg("08", "anruf") { try self.weg8() } }
+        if soll("09") { weg("09", "einstellungen") { try self.weg9() } }
+        if soll("10") {
+            for blatt in tastaturBlaetter {
+                weg("10", "\(blatt.id)-unterstes-feld", ohneFilm: blatt.ohneFilm) { try self.weg10(blatt) }
+            }
+            weg("10", "anweisungen-unterstes-feld") { try self.weg10Anweisungen() }
+            weg("10", "todo-notiz-unterstes-feld") { try self.weg10TodoNotiz() }
+        }
         weg("11", "aufraeumen") { try self.aufraeumen() }
     }
 
@@ -305,6 +333,135 @@ final class RundgangUITests: XCTestCase {
         try fadenAmEnde()
     }
 
+    /// Weg nur, wenn RUNDGANG_WEGE leer ist oder ihn nennt
+    private func soll(_ nr: String) -> Bool { nurWege.isEmpty || nurWege.contains(nr) }
+
+    // MARK: - Weg 02 ohne Modell: Faden mit fester Antwort (Auftrag 51)
+
+    /// Was während einer festen Antwort zusätzlich geschieht
+    private enum Dazu { case nichts, tastaturAuf, tastaturAufUndZu, hintergrund }
+
+    /// Zeitpunkt des letzten Sendens (Gianninos Ablauf: die zweite Nachricht rund 20 s nach der ersten)
+    private var letztesSenden: Date?
+
+    /// Weg 02 ohne Modell (Auftrag 51): die Fälle der Abnahme, je eine Zeile. Zuerst Gianninos Ablauf vom 17.12.2026:
+    /// Kaltstart in den bestehenden Faden, erste Nachricht mit Denkschritt (3 s), rund 20 s später die zweite über die
+    /// echte Tastatur ohne Denkschritt, Antwort ab 1,5 s, fertig nach etwa 6 s, mehrere Absätze; die Tastatur geht beim
+    /// Senden zu. Die Sonde antwortet fest (-RundgangAntwort); die Antwort eines echten Modells bleibt ungeprüft.
+    private func fadenWege() {
+        weg("02", "faden-giannino-1-denkschritt") {
+            // Kaltstart: die App steht danach im zuletzt offenen Faden
+            try self.starten()
+            self.systemDialogeWeg()
+            if self.pfad() == "/login" { throw Abbruch(grund: "nach dem Start abgemeldet") }
+            if !self.pfad().hasPrefix("/chat") { try self.oeffne("/chat") }
+            self.warte(2)
+            try self.fadenFall("giannino-1-denkschritt", wort: "denken")
+        }
+        weg("02", "faden-giannino-2-lang") {
+            if let vorher = self.letztesSenden { self.warte(max(0, 20 - Date().timeIntervalSince(vorher))) }
+            try self.fadenFall("giannino-2-lang", wort: "lang")
+        }
+        weg("02", "faden-riesig") { try self.fadenFall("riesig", wort: "riesig") }
+        weg("02", "faden-karte") { try self.fadenFall("karte", wort: "karte") }
+        weg("02", "faden-tastatur-offen") { try self.fadenFall("tastatur-offen", wort: "lang", dazu: .tastaturAuf) }
+        weg("02", "faden-tastatur-zu-waehrend") {
+            try self.fadenFall("tastatur-zu-waehrend", wort: "langsam", dazu: .tastaturAufUndZu)
+        }
+        weg("02", "faden-hintergrund") { try self.fadenFall("hintergrund", wort: "langsam", dazu: .hintergrund) }
+    }
+
+    /// Eine Nachricht über die echte Tastatur senden; die Sonde antwortet fest (Fall `wort`). Gemessen (Sonde): während
+    /// der Antwort und 2,5 s danach der schlimmste Überstand des Endes der neuesten Nachricht unter dem Eingabefeld, der
+    /// mindestens 0,5 s hielt, und wie lange der Pfeil «nach unten» am Stück stand; am Ende Überstand und Pfeil.
+    /// Ohne aktive Sonde wird nichts gesendet: sonst ginge die Nachricht an ein Modell.
+    private func fadenFall(_ id: String, wort: String, dazu: Dazu = .nichts) throws {
+        guard let vorher = zahl("an") else {
+            bild("weg-02-faden-\(id)-ohne-sonde")
+            throw Abbruch(grund: "feste Antwort der Sonde fehlt, nichts gesendet")
+        }
+        let ladungen = zahl("ld")
+        let eingabe = feld(Name.eingabe)
+        try tippe(eingabe, "Eingabefeld", sekunden: 15)
+        try warteAufTastatur("Eingabefeld")
+        warte(0.5)
+        eingabe.typeText("Rundgang Fall \(wort): \(id)")
+        warte(0.3)
+        try tippe(element(Name.senden, typ: .button, in: web), "Knopf Senden")
+        let gesendet = Date()
+        letztesSenden = gesendet
+        guard warteBis(6, { (self.zahl("an") ?? 0) > vorher }) else {
+            bild("weg-02-faden-\(id)-ohne-antwort")
+            throw Abbruch(grund: "feste Antwort der Sonde kam nicht")
+        }
+        var notizen: [String] = []
+        warte(max(0, 1 - Date().timeIntervalSince(gesendet)))
+        notizen.append(app.keyboards.firstMatch.exists ? "Tastatur nach dem Senden offen" : "Tastatur nach dem Senden zu")
+        switch dazu {
+        case .nichts:
+            warte(max(0, 2.5 - Date().timeIntervalSince(gesendet)))
+            bild("weg-02-faden-\(id)-laeuft")
+        case .tastaturAuf, .tastaturAufUndZu:
+            try tippe(feld(Name.eingabe), "Eingabefeld während der Antwort", sekunden: 5)
+            if !app.keyboards.firstMatch.waitForExistence(timeout: 4) { notizen.append("Tastatur ging während der Antwort nicht auf") }
+            warte(1.5)
+            bild("weg-02-faden-\(id)-laeuft")
+            if dazu == .tastaturAufUndZu {
+                tastaturZuOhneRollen()
+                warte(1)
+                bild("weg-02-faden-\(id)-tastatur-zu")
+                notizen.append(app.keyboards.firstMatch.exists ? "Tastatur liess sich während der Antwort nicht schliessen"
+                                                               : "Tastatur während der Antwort geschlossen")
+            }
+        case .hintergrund:
+            warte(1.5)
+            bild("weg-02-faden-\(id)-laeuft")
+            XCUIDevice.shared.press(.home)
+            warte(4)
+            app.activate()
+            warte(1.5)
+            bild("weg-02-faden-\(id)-zurueck")
+        }
+        guard warteBis(45, { self.zahl("al") == 0 }) else {
+            bild("weg-02-faden-\(id)-ende")
+            throw Abbruch(grund: "feste Antwort endete nicht in 45 s")
+        }
+        // Die Knopfzeile unter der Antwort erscheint am Ende; die Sonde misst noch 2,5 s weiter
+        warte(2.8)
+        bild("weg-02-faden-\(id)-ende")
+        if let ladungen, let jetzt = zahl("ld"), jetzt != ladungen { notizen.append("Seite lud während des Falls neu") }
+        let mw = zahl("mw") ?? 0, mz = zahl("mz") ?? 0, pw = zahl("pw") ?? 0, nm = zahl("nm") ?? 0
+        let ende = zahl("ue")
+        let pfeilAmEnde = zahl("pf") == 1 || web.buttons[Name.zumEnde].exists
+        var fehler: [String] = []
+        if mz >= 500 { fehler.append("während der Antwort lag das Ende bis \(mw) px unter dem Eingabefeld (\(mz) ms am Stück)") }
+        if pw >= 400 { fehler.append("Pfeil «nach unten» stand während der Antwort (\(pw) ms am Stück)") }
+        if let ende {
+            if ende > 12 { fehler.append("am Ende liegt das Ende der Antwort \(ende) px unter dem Eingabefeld") }
+        } else {
+            fehler.append("Ende der Antwort nicht messbar")
+        }
+        if pfeilAmEnde { fehler.append("Pfeil «nach unten» steht am Ende") }
+        if nm > 0 { fehler.append("\(nm) Anfrage(n) an einen Weg mit Modell oder bezahltem Dienst gingen hinaus") }
+        let messung = "Ende \(ende.map { String($0) } ?? "?") px zum Feld, schlimmster Überstand \(mw) px über \(mz) ms, "
+            + "Pfeil \(pw) ms; " + notizen.joined(separator: ", ")
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (" + messung + ")") }
+        throw Bestanden(grund: messung)
+    }
+
+    /// Schliesst die Tastatur, ohne den Faden zu rollen: ein Tipp oben in den Faden (ohne Ziehen), wie eine Person ihn
+    /// macht, um die Tastatur loszuwerden. Ein Tipp auf das Eingabefeld selbst oder einen Knopf hätte eine Wirkung.
+    private func tastaturZuOhneRollen() {
+        let fenster = app.windows.firstMatch.frame
+        guard !fenster.isEmpty else { return }
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: fenster.width * 0.5, dy: fenster.height * 0.22)).tap()
+        _ = warteBis(2) { !self.app.keyboards.firstMatch.exists }
+    }
+
+    /// Eine Zahl der Sonde (nil, wenn sie fehlt oder null ist)
+    private func zahl(_ schluessel: String) -> Int? { (sonde()[schluessel] as? NSNumber)?.intValue }
+
     /// 3: Runder Knopf der nativen Leiste mit seinem Blatt.
     private func weg3() throws {
         try neuStarten("/heute")
@@ -357,27 +514,97 @@ final class RundgangUITests: XCTestCase {
         if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ")) }
     }
 
-    /// 6a/6b: Menü des Plus samt «Modell», mit geschlossener und mit offener Tastatur.
+    /// 6a/6b: Menü des Plus samt «Modell», ohne Tastatur und aus dem Schreiben heraus.
+    /// «mit Tastatur» (Auftrag 50): Text tippen, Plus öffnen. Erwartet: Die Tastatur geht zu, der Text steht noch im
+    /// Feld, und unter «Modell» sind Auto, Opus, Sonnet, Fable und Haiku ganz zu sehen. Bis Auftrag 50 auf dem Kandidaten
+    /// steht, ist das ein bekannter Befund (Lauf 50095224700: Tastatur blieb offen, nur «Auto» zu sehen).
+    /// Die Bildnamen bleiben «mit-tastatur», damit sie sich mit früheren Läufen vergleichen lassen.
     private func weg6Menue(mitTastatur: Bool) throws {
         try neuStarten("/chat")
         let teil = mitTastatur ? "mit-tastatur" : "ohne-tastatur"
+        let eingabe = feld(Name.eingabe)
         if mitTastatur {
-            try tippe(feld(Name.eingabe), "Eingabefeld", sekunden: 15)
+            try tippe(eingabe, "Eingabefeld", sekunden: 15)
             try warteAufTastatur("Eingabefeld")
             warte(0.6)
+            eingabe.typeText(Testdaten.entwurf)
+            warte(0.4)
         }
+        defer { if mitTastatur { entwurfLoeschen() } }
         try tippe(element(Name.plus, beginnt: true, in: web), "Plus im Eingabefeld", sekunden: 15)
-        warte(0.8)
-        bild("weg-06-plus-menue-\(teil)")
         var fehler: [String] = []
-        if mitTastatur && !app.keyboards.firstMatch.exists { fehler.append("Tastatur geht beim Plus zu") }
+        if mitTastatur {
+            // Die Tastatur schliesst mit einer Bewegung; bis 3 s warten, dann gilt sie als offen geblieben
+            let zu = warteBis(3) { !self.app.keyboards.firstMatch.exists }
+            warte(0.5)
+            bild("weg-06-plus-menue-\(teil)")
+            if !zu { fehler.append("Tastatur bleibt beim Plus offen (Auftrag 50)") }
+            if !entwurfSteht() { fehler.append("getippter Text fehlt nach dem Plus") }
+        } else {
+            warte(0.8)
+            bild("weg-06-plus-menue-\(teil)")
+        }
         try tippe(element(Name.modell, beginnt: true, in: web, ausser: Name.plus), "Eintrag Modell")
         warte(0.8)
         bild("weg-06-modell-\(teil)")
+        let verdeckt = verdeckteModelle()
+        if !verdeckt.isEmpty {
+            fehler.append("unter «Modell» nicht ganz zu sehen: \(verdeckt.joined(separator: ", "))\(mitTastatur ? " (Auftrag 50)" : "")")
+        }
+        if mitTastatur && !fehler.contains(where: { $0.hasPrefix("getippter Text") }) && !entwurfSteht() {
+            fehler.append("getippter Text fehlt im Menü «Modell»")
+        }
         let haken = gewaehlteModelle()
         if haken != 1 { fehler.append("Haken bei \(haken) Einträgen statt einem") }
         if (sonde()["b"] as? String) != "1" { fehler.append("html ohne data-baukasten") }
         if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ")) }
+    }
+
+    /// Steht der getippte Text aus Weg 06 noch im Eingabefeld? Verglichen wird nur mit dem eigenen, festen Text: zuerst
+    /// der Wert des Felds, sonst ein Text der Seite mit genau diesem Inhalt (WebKit meldet ihn je nach Version so).
+    private func entwurfSteht() -> Bool {
+        let eingabe = feld(Name.eingabe)
+        guard eingabe.exists else { return false }
+        if let wert = eingabe.value as? String, wert.contains(Testdaten.entwurf) { return true }
+        return web.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", Testdaten.entwurf)).firstMatch.exists
+    }
+
+    /// Den getippten Text wieder löschen, ohne den Weg scheitern zu lassen: Tipp rechts ins Feld (die Schreibmarke
+    /// steht dann hinter dem kurzen Text, ein offenes Menü geht zu), dann so viele Rückschritte wie Zeichen.
+    /// Der nächste Weg startet die App ohnehin neu.
+    private func entwurfLoeschen() {
+        let eingabe = feld(Name.eingabe)
+        for _ in 0..<2 where entwurfSteht() {
+            let r = eingabe.frame
+            guard !r.isNull, !r.isEmpty, r.maxX.isFinite, r.midY.isFinite else { return }
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: r.maxX - 10, dy: r.midY)).tap()
+            guard app.keyboards.firstMatch.waitForExistence(timeout: 3) else { continue }
+            warte(0.4)
+            eingabe.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: Testdaten.entwurf.count + 2))
+            warte(0.4)
+        }
+    }
+
+    /// Welche Modelle im offenen Menü «Modell» nicht ganz zu sehen sind: nicht da, ausserhalb des Fensters, unter der
+    /// Tastatur oder hinter dem Eingabefeld (Lauf 50095224700, offene Tastatur: nur «Auto», die übrigen hinter dem Feld).
+    private func verdeckteModelle() -> [String] {
+        let typen = [XCUIElement.ElementType.radioButton, .menuItem, .button, .cell].map { NSNumber(value: $0.rawValue) }
+        let fenster = app.windows.firstMatch.frame
+        var unten = fenster.maxY
+        let tastatur = app.keyboards.firstMatch
+        if tastatur.exists { unten = min(unten, tastatur.frame.minY) }
+        let eingabe = feld(Name.eingabe)
+        if eingabe.exists, !eingabe.frame.isEmpty { unten = min(unten, eingabe.frame.minY) }
+        return Name.modelle.filter { name in
+            let el = web.descendants(matching: .any)
+                .matching(NSPredicate(format: "elementType IN %@ AND label BEGINSWITH %@", typen as NSArray, name))
+                .firstMatch
+            guard el.exists else { return true }
+            let r = el.frame
+            guard !r.isNull, !r.isEmpty, r.minY.isFinite, r.maxY.isFinite else { return true }
+            return r.minY < fenster.minY || r.maxY > unten + 1
+        }
     }
 
     /// 6c: «Foto wählen» und «Datei wählen» öffnen Verschiedenes (oder es gibt nur «Foto oder Datei»).
@@ -492,13 +719,16 @@ final class RundgangUITests: XCTestCase {
         warte(0.8)
         try tippe(element(Name.dateiWaehlen, beginnt: true, in: web), "Datei wählen")
         warte(3)
-        bild("weg-06-datei-waehlen-dateien")
+        // Bild erst, wenn der Beleg in der Dateien-App steht: 3 s nach dem Tipp war sie in Lauf 16 und 17 noch nicht
+        // offen, das Bild zeigte eine leere Fläche oder den Chat (der Film zeigte die Dateien-App, Lauf 50095224700)
         guard let datei = belegInDateien() else {
             bild("weg-06-datei-waehlen-ohne-beleg")
             if diagnose { diagnoseAblegen("weg-06-dateien") }
             auswahlAbbrechen()
             throw Abbruch(grund: "«Datei wählen»: «\(Name.beleg) (erfunden)» in Dateien nicht gefunden")
         }
+        warte(0.8)
+        bild("weg-06-datei-waehlen-dateien")
         datei.tap()
         warte(1)
         tippeFallsDa(["Öffnen", "Open"])
@@ -573,23 +803,15 @@ final class RundgangUITests: XCTestCase {
         bild("weg-07-mehr-blatt")
     }
 
-    /// 8: Anruf starten und beenden. Im Simulator fehlt das Mikrofon: zeigt die App, dass sie kein
-    /// Sprachgespräch führen kann, ist das ein Hinweis mit Bild.
+    /// 8: Anruf. Ein Sprachgespräch läuft über einen bezahlten Sprachdienst (ElevenLabs, lib/ai/voice-realtime.ts) und
+    /// das Modell; seit der Regel vom 17.12.2026 startet der Rundgang es nie. Geprüft wird nur, dass der Knopf da ist.
     private func weg8() throws {
         try neuStarten("/chat")
         warte(1)
-        try tippe(element(Name.anrufStarten, typ: .button, in: web), "Knopf Sprachgespräch starten", sekunden: 15)
-        warte(1.5)
-        systemDialogeWeg()
-        warte(1.5)
-        bild("weg-08-anruf")
-        let geht = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", Name.anrufGeht)).firstMatch
-        if geht.exists { throw Hinweis(grund: "Simulator ohne Mikrofon: App zeigt «kann kein Sprachgespräch führen»") }
-        let beenden = element(Name.anrufBeenden, in: app)
-        guard beenden.waitForExistence(timeout: 8) else { throw Abbruch(grund: "weder Gespräch noch Hinweis sichtbar") }
-        try tippe(beenden, "Gespräch beenden")
-        warte(1.5)
-        bild("weg-08-anruf-beendet")
+        let knopf = element(Name.anrufStarten, typ: .button, in: web)
+        guard knopf.waitForExistence(timeout: 15) else { throw Abbruch(grund: "Knopf «Sprachgespräch starten» fehlt") }
+        bild("weg-08-anruf-knopf")
+        throw Hinweis(grund: "Anruf nicht gestartet (bezahlter Sprachdienst und Modell), Start und Ende ungeprüft")
     }
 
     /// 9: Einstellungen.
@@ -639,6 +861,12 @@ final class RundgangUITests: XCTestCase {
         try neuStarten("/aufgaben")
         warte(1)
         if !todoZeile().waitForExistence(timeout: 4) {
+            // Ein neues To-do ordnet die App im Hintergrund mit einem Modell ein (lib/todos/vorschlag-server.ts,
+            // todo-einordnen): ohne erlaubte Modell-Läufe legt der Rundgang keins an
+            guard modellErlaubt else {
+                bild("weg-10-todo-notiz-kein-todo")
+                throw Hinweis(grund: "kein erfundenes To-do da; Anlegen ruft ein Modell (Einordnen), Feld Notiz ungeprüft")
+            }
             try tippe(element("Neues To-do", in: app), "Knopf Neues To-do", sekunden: 10)
             warte(1.2)
             let eingabe = feld("To-do")
