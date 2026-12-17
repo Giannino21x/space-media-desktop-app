@@ -41,6 +41,8 @@ final class RundgangUITests: XCTestCase {
         static let fotoWaehlen = "Foto wählen"
         static let dateiWaehlen = "Datei wählen"
         static let fotoOderDatei = "Foto oder Datei"
+        static let fotoAufnehmen = "Foto aufnehmen"
+        static let beleg = "Rundgang-Beleg"
         static let autoWahl = ["Auto", "Automatisch"]
         static let zurueckZuChat = "Zurück zu Chat"
         static let darstellung = "Darstellung"
@@ -358,6 +360,8 @@ final class RundgangUITests: XCTestCase {
         try neuStarten("/chat")
         try tippe(element(Name.plus, beginnt: true, in: web), "Plus im Eingabefeld", sekunden: 15)
         warte(0.8)
+        // Hülle ab 99.0.5 mit nativer Auswahl (html[data-native-auswahl]): drei Einträge, je ein eigenes Fenster
+        if (sonde()["na"] as? Int) == 1 { try weg6NativeAuswahl() }
         // Seit dev f0a78f275 (Befund I): unter iOS ohne native Auswahl der Hülle ein Eintrag «Foto oder Datei», der das
         // iOS-Menü öffnet; «Foto wählen» und «Datei wählen» gibt es dann nicht mehr (lib/mobile/foto-datei-auswahl.ts)
         let einer = element(Name.fotoOderDatei, beginnt: true, in: web)
@@ -395,6 +399,104 @@ final class RundgangUITests: XCTestCase {
         if artFoto == artDatei { throw Abbruch(grund: "beide öffnen dasselbe (\(satz))") }
         if artFoto == "unbekannt" || artDatei == "unbekannt" { throw Hinweis(grund: satz) }
         throw Bestanden(grund: satz)
+    }
+
+    /// 6 mit nativer Auswahl der Hülle (99.0.5, PR 19): «Datei wählen», «Foto aufnehmen», «Foto wählen». «Foto wählen»
+    /// öffnet die Fotomediathek, «Datei wählen» die Dateien-App; das erfundene Bild und die erfundene PDF aus rundgang.sh
+    /// (testmedien) kommen als Anhang ins Eingabefeld. Gesendet wird nichts (kein Modell-Lauf), danach wieder entfernt.
+    private func weg6NativeAuswahl() throws {
+        warte(0.5)
+        let fehlen = [Name.dateiWaehlen, Name.fotoAufnehmen, Name.fotoWaehlen]
+            .filter { !element($0, beginnt: true, in: web).exists }
+        bild("weg-06-plus-menue-drei-eintraege")
+        if !fehlen.isEmpty {
+            throw Abbruch(grund: "native Auswahl: es fehlt \(fehlen.map { "«\($0)»" }.joined(separator: ", "))")
+        }
+        if element(Name.fotoOderDatei, beginnt: true, in: web).exists {
+            throw Abbruch(grund: "native Auswahl, trotzdem «Foto oder Datei»")
+        }
+
+        // Foto aus der Fotomediathek
+        try tippe(element(Name.fotoWaehlen, beginnt: true, in: web), "Foto wählen")
+        warte(3)
+        bild("weg-06-foto-waehlen-fotomediathek")
+        guard let foto = neuestesFoto() else {
+            auswahlAbbrechen()
+            throw Abbruch(grund: "«Foto wählen»: kein Bild in der Fotomediathek gefunden")
+        }
+        foto.tap()
+        warte(1)
+        tippeFallsDa(["Hinzufügen", "Add"])
+        guard warteBis(20, { !self.anhaenge().isEmpty }) else { throw Abbruch(grund: "Foto kam nicht als Anhang an") }
+        warte(1.5)
+        bild("weg-06-foto-anhang")
+
+        // PDF aus der Dateien-App
+        try tippe(element(Name.plus, beginnt: true, in: web), "Plus im Eingabefeld", sekunden: 10)
+        warte(0.8)
+        try tippe(element(Name.dateiWaehlen, beginnt: true, in: web), "Datei wählen")
+        warte(3)
+        bild("weg-06-datei-waehlen-dateien")
+        guard let datei = belegInDateien() else {
+            bild("weg-06-datei-waehlen-ohne-beleg")
+            auswahlAbbrechen()
+            throw Abbruch(grund: "«Datei wählen»: «\(Name.beleg) (erfunden)» in Dateien nicht gefunden")
+        }
+        datei.tap()
+        warte(1)
+        tippeFallsDa(["Öffnen", "Open"])
+        guard warteBis(20, { self.anhaenge().contains { $0.label.contains(Name.beleg) } }) else {
+            throw Abbruch(grund: "PDF kam nicht als Anhang an")
+        }
+        warte(1.5)
+        bild("weg-06-datei-anhang")
+        let anzahl = anhaenge().count
+
+        // Nichts senden: Anhänge wieder weg
+        for _ in 0..<6 {
+            guard let entfernen = anhaenge().first(where: { $0.isHittable }) else { break }
+            entfernen.tap()
+            warte(0.6)
+        }
+        throw Bestanden(grund: "native Auswahl: drei Einträge, Foto aus der Fotomediathek und PDF aus Dateien als Anhang (\(anzahl))")
+    }
+
+    /// Entfernen-Knöpfe der Anhänge im Eingabefeld («Anhang <Name> entfernen», ChatInput.tsx)
+    private func anhaenge() -> [XCUIElement] {
+        web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "Anhang ", " entfernen"))
+            .allElementsBoundByIndex.filter { $0.exists }
+    }
+
+    /// Das zuletzt hinzugefügte Bild in der Fotomediathek (PHPicker): das erfundene aus testmedien. Bevorzugt eins mit
+    /// heutigem Datum im Label, sonst das letzte im Raster (neueste stehen unten rechts).
+    private func neuestesFoto() -> XCUIElement? {
+        let bilder = app.images.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@",
+                                                      "Foto", "Photo", "Bild"))
+        guard bilder.firstMatch.waitForExistence(timeout: 10) else { return nil }
+        let sichtbar = bilder.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
+        let heute = sichtbar.filter { $0.label.contains("Heute") || $0.label.contains("Today") || $0.label.contains("2026") }
+        return (heute.isEmpty ? sichtbar : heute).max {
+            ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX)
+        }
+    }
+
+    /// Die erfundene PDF in der Dateien-App: erst so, sonst über «Durchsuchen» › «Auf meinem iPhone».
+    private func belegInDateien() -> XCUIElement? {
+        let beleg = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", Name.beleg)).firstMatch
+        if beleg.waitForExistence(timeout: 4) { return beleg }
+        tippeFallsDa(["Durchsuchen", "Browse"])
+        warte(1.5)
+        tippeFallsDa(["Auf meinem iPhone", "On My iPhone"])
+        warte(2)
+        return beleg.waitForExistence(timeout: 8) ? beleg : nil
+    }
+
+    private func tippeFallsDa(_ labels: [String]) {
+        for label in labels {
+            let treffer = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label))
+                .allElementsBoundByIndex.first { $0.exists && $0.isHittable }
+            if let treffer { treffer.tap(); return }
+        }
     }
 
     /// 7: Blatt «Mehr» unter der letzten Antwort.

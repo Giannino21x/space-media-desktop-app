@@ -122,6 +122,7 @@ laufen() {
   [ -n "$app_pfad" ] || { echo "App.app fehlt im Build"; exit 1; }
   local diag=0
   [ "${DIAGNOSE:-false}" = "true" ] && diag=1
+  testmedien || echo "Testmedien: nicht vollständig (Weg 06 meldet es)"
   for thema in hell dunkel; do
     local aussehen=light senden=0
     [ "$thema" = dunkel ] && aussehen=dark
@@ -187,6 +188,58 @@ laufen() {
     grep -E '^RUNDGANG\|' "$RG/test-$thema.log" > "$RG/zeilen-$thema.txt" || true
     echo "::endgroup::"
   done
+}
+
+# Erfundenes Bild in die Fotomediathek und erfundene PDF nach «Auf meinem iPhone» (Weg 06 mit nativer Auswahl der
+# Hülle: «Foto wählen» öffnet die Fotomediathek, «Datei wählen» die Dateien-App). Beide entstehen hier, ohne echte Daten.
+testmedien() {
+  local ordner="$RG/medien" bild pdf gruppe ablage
+  mkdir -p "$ordner"
+  bild="$ordner/rundgang-bild-erfunden.png"
+  pdf="$ordner/Rundgang-Beleg (erfunden).pdf"
+  python3 - "$bild" "$pdf" <<'PY'
+import struct, sys, zlib
+bild, pdf = sys.argv[1], sys.argv[2]
+# PNG 640x420: blauer Grund, heller Balken (erfunden, ohne Text)
+b, h = 640, 420
+zeilen = b''.join(b'\x00' + b''.join((bytes((235, 240, 250)) if 150 <= y < 270 and 80 <= x < 560 else bytes((40, 90, 200))) for x in range(b)) for y in range(h))
+def stueck(art, daten):
+    return struct.pack('>I', len(daten)) + art + daten + struct.pack('>I', zlib.crc32(art + daten) & 0xffffffff)
+with open(bild, 'wb') as f:
+    f.write(b'\x89PNG\r\n\x1a\n' + stueck(b'IHDR', struct.pack('>IIBBBBB', b, h, 8, 2, 0, 0, 0))
+            + stueck(b'IDAT', zlib.compress(zeilen, 9)) + stueck(b'IEND', b''))
+# PDF eine Seite mit dem Satz «Rundgang-Beleg (erfunden)», Verweistabelle mit echten Abständen
+inhalt = b'BT /F1 24 Tf 72 720 Td (Rundgang-Beleg \\(erfunden\\)) Tj ET'
+objekte = [b'<< /Type /Catalog /Pages 2 0 R >>', b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+           b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+           b'<< /Length %d >>\nstream\n' % len(inhalt) + inhalt + b'\nendstream',
+           b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']
+aus = b'%PDF-1.4\n'
+lagen = []
+for i, o in enumerate(objekte, 1):
+    lagen.append(len(aus))
+    aus += b'%d 0 obj\n' % i + o + b'\nendobj\n'
+xref = len(aus)
+aus += b'xref\n0 %d\n0000000000 65535 f \n' % (len(objekte) + 1) + b''.join(b'%010d 00000 n \n' % l for l in lagen)
+aus += b'trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n' % (len(objekte) + 1, xref)
+open(pdf, 'wb').write(aus)
+PY
+  xcrun simctl addmedia "$RUNDGANG_UDID" "$bild" || return 1
+  # Die Dateien-App einmal starten, damit «Auf meinem iPhone» (LocalStorage) angelegt ist
+  xcrun simctl launch "$RUNDGANG_UDID" com.apple.DocumentsApp > /dev/null 2>&1 || true
+  sleep 6
+  xcrun simctl terminate "$RUNDGANG_UDID" com.apple.DocumentsApp > /dev/null 2>&1 || true
+  gruppe=$(xcrun simctl get_app_container "$RUNDGANG_UDID" com.apple.DocumentsApp groups 2>/dev/null \
+    | awk -F'\t' '/FileProvider.LocalStorage/ {print $2; exit}')
+  if [ -z "$gruppe" ]; then
+    gruppe=$(find "$HOME/Library/Developer/CoreSimulator/Devices/$RUNDGANG_UDID/data/Containers/Shared/AppGroup" \
+      -maxdepth 2 -name "File Provider Storage" -print -quit 2>/dev/null | xargs -0 -I{} dirname "{}" 2>/dev/null || true)
+  fi
+  [ -n "$gruppe" ] || { echo "Testmedien: Ablage «Auf meinem iPhone» nicht gefunden"; return 1; }
+  ablage="$gruppe/File Provider Storage"
+  mkdir -p "$ablage"
+  cp -f "$pdf" "$ablage/"
+  echo "Testmedien: Bild in der Fotomediathek, PDF in «Auf meinem iPhone»"
 }
 
 # stdin nach stdout, Adresse und Passwort des Testkontos wörtlich durch *** ersetzt (ENVIRON: keine Escape-Auswertung)
