@@ -53,7 +53,7 @@ static NSString *const kMessung =
     "if(z&&ms.length){var u=-1e9;for(var k=0;k<ms.length;k++){var bb=ms[k].getBoundingClientRect().bottom;if(bb>u)u=bb}"
     "r.ue=Math.round(u-z.getBoundingClientRect().top)}"
     "var pb=document.querySelector('.chat-scroll-bottom-btn');r.pf=pb&&pb.getBoundingClientRect().height>0?1:0;"
-    "var A=window.__rundgangAntwort;if(A){r.an=A.n;r.al=A.lauf;r.mw=A.mw;r.mz=A.mz;r.pw=A.pw;r.nm=A.nm;r.ab=A.ab;r.um=A.um||0}"
+    "var A=window.__rundgangAntwort;if(A){r.an=A.n;r.al=A.lauf;r.mw=A.mw;r.mz=A.mz;r.pw=A.pw;r.nm=A.nm;r.ab=A.ab;r.um=A.um||0;r.gs=A.gs||0}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // Die feste Antwort (siehe Kopf). Texte sind erfunden; Fälle: kurz, denken (Denkschritt 3 s), lang (beginnt nach 1,5 s,
@@ -61,18 +61,20 @@ static NSString *const kMessung =
 // (Entwurfskarte am Ende).
 static NSString *const kAntwort =
     @"(function(){if(window.__rundgangAntwort)return;"
-    "var A=window.__rundgangAntwort={n:0,lauf:0,mw:0,mz:0,pw:0,nm:0,ab:0,bis:0,wache:0};"
+    "var A=window.__rundgangAntwort={n:0,lauf:0,mw:0,mz:0,pw:0,nm:0,ab:0,bis:0,wache:0,gs:0};"
     "var echt=window.fetch.bind(window),enc=new TextEncoder();"
     "var MODELL=/^\\/api\\/(chat(\\/(?!laufend)|$)|voice\\/(realtime|tts|transcribe)|mail\\/ai|mail\\/termin|agent-sdk|agent|computer|arbeitsplatz|onboarding\\/einlesen|team\\/feedback|meetings\\/[^\\/]+\\/ablauf)/;"
     "var SATZ='Das ist ein erfundener Absatz f\\u00fcr den Rundgang. Er hat genug W\\u00f6rter, damit die Antwort mehrere Zeilen f\\u00fcllt und der Faden mitlaufen muss.';"
     "function text(n){var a=[];for(var k=1;k<=n;k++)a.push(k%4===0?'- Punkt '+k+': '+SATZ+'\\n- Noch ein Punkt mit kurzem Text.':'Absatz '+k+'. '+SATZ);return a.join('\\n\\n')}"
     "function teile(t0,n,dauer){var w=text(n).split(' '),o=[],z=Math.ceil(w.length/3),d=Math.max(30,Math.round(dauer/z));"
     "for(var k=0;k<w.length;k+=3)o.push([k===0?t0:d,{content:w.slice(k,k+3).join(' ')+(k+3<w.length?' ':'')}]);return o}"
+    // Ganze Absätze je Stück, wie der Weg über den Arbeitsrechner sie schickt (grosse Sprünge in der Höhe)
+    "function absaetze(t0,n,d){var p=text(n).split('\\n\\n'),o=[];for(var k=0;k<p.length;k++)o.push([k===0?t0:d,{content:p[k]+(k+1<p.length?'\\n\\n':'')}]);return o}"
     "function fall(f){"
     "if(f==='denken'){var s1={satz:'Liest die Unterlagen',ab:0},s2={satz:'Formuliert die Antwort',ab:2};"
     "return [[300,{tool_status:'Liest die Unterlagen',denkspur:{schritte:[s1]}}],[1700,{tool_status:'Formuliert die Antwort',denkspur:{schritte:[s1,s2]}}]]"
     ".concat(teile(1000,2,2000),[[150,{denkspur:{schritte:[s1,s2],dauer:3}}]])}"
-    "if(f==='lang')return teile(1500,5,4500);"
+    "if(f==='lang')return [[500,{tool_status:'Arbeitet \\u2026'}],[1000,{tool_status:null}]].concat(absaetze(0,5,1100));"
     "if(f==='riesig')return teile(1200,14,10000);"
     "if(f==='langsam')return teile(1200,10,14000);"
     "if(f==='karte')return teile(1000,2,2000).concat([[300,{email_draft:{to:'anna.muster@beispiel.ch',subject:'Rundgang (erfunden)',"
@@ -88,11 +90,23 @@ static NSString *const kAntwort =
     "if(u!==null&&u>12){if(!seit)seit=t;var d=t-seit;if(d>=500){if(u>A.mw)A.mw=u;if(d>A.mz)A.mz=d}}else seit=0;"
     "if(pfeil()){if(!pseit)pseit=t;if(t-pseit>A.pw)A.pw=t-pseit}else pseit=0;"
     "if(A.lauf||t-A.bis<2500)setTimeout(wache,100);else A.wache=0}"
-    "function strom(f){var s=fall(f),i=0;A.n++;A.lauf=1;A.mw=0;A.mz=0;A.pw=0;A.ab=0;seit=0;pseit=0;"
+    "function sse(o){return enc.encode('data: '+JSON.stringify(o)+'\\n\\n')}"
+    "function meta(s){var m={};for(var k=0;k<s.length;k++){var e=s[k][1];if(e.denkspur&&e.denkspur.dauer)m.denkspur=e.denkspur;if(e.email_draft)m.emailDraft=e.email_draft}"
+    "return Object.keys(m).length?'\\n\\n<!--msg_meta:'+btoa(unescape(encodeURIComponent(JSON.stringify(m))))+'-->':''}"
+    // Schluss wie beim Server: fertig, Modell, dann die Antwort gespeichert (dieselbe Route, über die sonst die App nach
+    // dem Strom speichert) und ihre ID als antwort_gespeichert; scheitert das Speichern, speichert die App wie bisher selbst
+    "function schluss(c,s,konv){c.enqueue(sse({antwort_fertig:true}));c.enqueue(sse({antwort_modell:'sonnet'}));"
+    "var t='';for(var k=0;k<s.length;k++)if(s[k][1].content)t+=s[k][1].content;"
+    "var fertig=function(){c.enqueue(enc.encode('data: [DONE]\\n\\n'));c.close();A.lauf=0;A.bis=Date.now()};"
+    "if(!konv){fertig();return}"
+    "return echt('/api/conversations/'+konv+'/messages',{method:'POST',headers:{'Content-Type':'application/json'},"
+    "body:JSON.stringify({role:'assistant',content:t+meta(s)})}).then(function(r){return r.ok?r.json():null})"
+    ".then(function(j){if(j&&j.id){A.gs++;c.enqueue(sse({antwort_gespeichert:true,nachricht_id:j.id}))}},function(){}).then(fertig)}"
+    "function strom(f,konv){var s=fall(f),i=0;A.n++;A.lauf=1;A.mw=0;A.mz=0;A.pw=0;A.ab=0;seit=0;pseit=0;"
     "if(!A.wache){A.wache=1;setTimeout(wache,100)}"
-    "return new ReadableStream({pull:function(c){if(i>=s.length){c.enqueue(enc.encode('data: [DONE]\\n\\n'));c.close();A.lauf=0;A.bis=Date.now();return}"
+    "return new ReadableStream({pull:function(c){if(i>=s.length)return schluss(c,s,konv);"
     "var x=s[i++];return new Promise(function(ok){setTimeout(function(){if(x[1].content&&!A.ab)A.ab=1;"
-    "c.enqueue(enc.encode('data: '+JSON.stringify(x[1])+'\\n\\n'));ok()},x[0])})},"
+    "c.enqueue(sse(x[1]));ok()},x[0])})},"
     "cancel:function(){A.lauf=0;A.bis=Date.now()}})}"
     "function leer(){return Promise.resolve(new Response(null,{status:204}))}"
     "window.fetch=function(e,i){try{"
@@ -107,7 +121,8 @@ static NSString *const kAntwort =
     "var t='';try{var b=JSON.parse((i&&i.body)||'{}'),ms=b.messages||[];t=String((ms[ms.length-1]||{}).content||'')}catch(y){}"
     "var f=(t.match(/Fall\\s+([a-z\\u00e4\\u00f6\\u00fc]+)/i)||[])[1];"
     "if(!f)return Promise.resolve(new Response(enc.encode('data: [DONE]\\n\\n'),{status:200,headers:{'Content-Type':'text/event-stream'}}));"
-    "return Promise.resolve(new Response(strom(f.toLowerCase()),{status:200,headers:{'Content-Type':'text/event-stream'}}))}"
+    "var konv=b&&typeof b.conversationId==='string'&&/^[0-9a-f-]{36}$/i.test(b.conversationId)?b.conversationId:null;"
+    "return Promise.resolve(new Response(strom(f.toLowerCase(),konv),{status:200,headers:{'Content-Type':'text/event-stream'}}))}"
     "if(MODELL.test(p)&&(m!=='GET'||/^\\/api\\/voice\\/realtime/.test(p)))A.nm++;"
     "if(/^\\/api\\/todos(\\/[^\\/]+)?$/.test(p)&&(m==='POST'||m==='PATCH'))A.nm++;"
     "}catch(x){}return echt(e,i)}})()";

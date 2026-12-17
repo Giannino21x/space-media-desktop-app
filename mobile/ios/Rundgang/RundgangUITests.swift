@@ -381,6 +381,7 @@ final class RundgangUITests: XCTestCase {
             throw Abbruch(grund: "feste Antwort der Sonde fehlt, nichts gesendet")
         }
         let ladungen = zahl("ld")
+        let gespeichertVorher = zahl("gs") ?? 0
         let eingabe = feld(Name.eingabe)
         try tippe(eingabe, "Eingabefeld", sekunden: 15)
         try warteAufTastatur("Eingabefeld")
@@ -430,6 +431,8 @@ final class RundgangUITests: XCTestCase {
         warte(2.8)
         bild("weg-02-faden-\(id)-ende")
         if let ladungen, let jetzt = zahl("ld"), jetzt != ladungen { notizen.append("Seite lud während des Falls neu") }
+        // Die Sonde speichert die Antwort wie der Server und meldet antwort_gespeichert; scheitert das, speichert die App
+        notizen.append((zahl("gs") ?? 0) > gespeichertVorher ? "Antwort wie vom Server gespeichert" : "Antwort von der App gespeichert")
         let mw = zahl("mw") ?? 0, mz = zahl("mz") ?? 0, pw = zahl("pw") ?? 0, nm = zahl("nm") ?? 0
         let ende = zahl("ue")
         let pfeilAmEnde = zahl("pf") == 1 || web.buttons[Name.zumEnde].exists
