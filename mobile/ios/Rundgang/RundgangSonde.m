@@ -27,7 +27,7 @@ static NSString *const kMessung =
     @"(function(){try{var d=document.documentElement,r={};"
     "r.b=d.dataset.baukasten||'';r.t=d.dataset.theme||'';r.k=d.dataset.kbOpen||'';"
     "r.ko=(getComputedStyle(d).getPropertyValue('--kb-offset-global')||'').trim();"
-    "r.p=location.pathname;r.rs=document.readyState;r.kn=window.__rundgangKalender?1:0;r.no=typeof window.__nativeOeffne==='function'?1:0;"
+    "r.p=location.pathname;r.rs=document.readyState;r.kn=window.__rundgangKalender?1:0;r.no=typeof window.__nativeOeffne==='function'?1:0;r.na=d.dataset.nativeAuswahl==='1'?1:0;"
     "try{var ss=window.sessionStorage;if(!window.__rgGeladen){window.__rgGeladen=1;"
     "ss.setItem('rgLadungen',String((+ss.getItem('rgLadungen')||0)+1))}r.ld=+ss.getItem('rgLadungen')||0;"
     "var h=JSON.parse(ss.getItem('rgPfade')||'[]'),q=r.ld+location.pathname;"

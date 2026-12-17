@@ -358,14 +358,24 @@ final class RundgangUITests: XCTestCase {
         try neuStarten("/chat")
         try tippe(element(Name.plus, beginnt: true, in: web), "Plus im Eingabefeld", sekunden: 15)
         warte(0.8)
+        // Seit dev f0a78f275 (Befund I): unter iOS ohne native Auswahl der Hülle ein Eintrag «Foto oder Datei», der das
+        // iOS-Menü öffnet; «Foto wählen» und «Datei wählen» gibt es dann nicht mehr (lib/mobile/foto-datei-auswahl.ts)
         let einer = element(Name.fotoOderDatei, beginnt: true, in: web)
-        if einer.exists {
+        if einer.waitForExistence(timeout: 2) {
+            let zusaetzlich = [Name.fotoWaehlen, Name.dateiWaehlen].filter { element($0, beginnt: true, in: web).exists }
+            let nativ = (sonde()["na"] as? Int) == 1
+            bild("weg-06-plus-menue-foto-oder-datei")
             try tippe(einer, "Foto oder Datei")
             warte(2.5)
             let art = auswahlArt()
             bild("weg-06-foto-oder-datei")
             auswahlAbbrechen()
-            throw Hinweis(grund: "ein Eintrag «Foto oder Datei», öffnet: \(art)")
+            if !zusaetzlich.isEmpty {
+                throw Abbruch(grund: "«Foto oder Datei» und dazu \(zusaetzlich.map { "«\($0)»" }.joined(separator: ", "))")
+            }
+            if nativ { throw Abbruch(grund: "«Foto oder Datei» bei aktiver nativer Auswahl der Hülle") }
+            if art == "unbekannt" { throw Hinweis(grund: "ein Eintrag «Foto oder Datei», Auswahl nicht erkannt (Bild)") }
+            throw Bestanden(grund: "ein Eintrag «Foto oder Datei» ohne native Auswahl, öffnet: \(art)")
         }
         try tippe(element(Name.fotoWaehlen, beginnt: true, in: web), "Foto wählen")
         warte(2.5)
