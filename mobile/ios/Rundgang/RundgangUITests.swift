@@ -96,7 +96,10 @@ final class RundgangUITests: XCTestCase {
             Blatt(id: "neues-projekt", pfad: "/projekte", knopf: "Neues Projekt", feld: "Name"),
             Blatt(id: "neues-todo", pfad: "/aufgaben", knopf: "Neues To-do", feld: "To-do"),
             Blatt(id: "neue-nachricht", pfad: "/dashboard/chat", knopf: "Neue Nachricht", feld: "Person suchen"),
-            Blatt(id: "runder-knopf", pfad: "/heute", knopf: Name.runderKnopf, feld: "Nachricht an", tab: true),
+            // Die Hülle öffnet mit dem runden Knopf die Karte «Sag es in einem Satz.» (SagenKarte), nicht das Web-Feld
+            // «Nachricht an …» aus rundgang-wege.md: das Feld kommt erst mit «Schreiben» und heisst auch so
+            Blatt(id: "runder-knopf", pfad: "/heute", knopf: Name.runderKnopf, feld: "Schreiben", tab: true,
+                  weiterEndet: "Schreiben"),
             Blatt(id: "chat", pfad: "/chat", knopf: nil, feld: "Nachricht eingeben"),
             Blatt(id: "einstellungen-konto", pfad: "/heute", knopf: Name.einstellungen, feld: "Über mich",
                   weiterEndet: ": Konto öffnen"),
@@ -274,7 +277,8 @@ final class RundgangUITests: XCTestCase {
         warte(2)
         systemDialogeWeg()
         bild("weg-03-runder-knopf")
-        if !textEingaben().contains(where: { $0.isHittable }) && !element("Dem Team sagen").exists {
+        let karte = element("Sag es in einem Satz", beginnt: true, in: web).exists || knoepfe("Schreiben", in: web).firstMatch.exists
+        if !textEingaben().contains(where: { $0.isHittable }) && !karte && !element("Dem Team sagen").exists {
             throw Hinweis(grund: "Blatt des runden Knopfs nicht sicher erkannt (Bild prüfen)")
         }
     }
@@ -552,6 +556,27 @@ final class RundgangUITests: XCTestCase {
         return alle.allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable }) ?? alle.firstMatch
     }
 
+    /// Rollt den Inhalt, bis das Element zwischen Kopf und Tastatur (bzw. Unterkante) steht, `frei` Punkte über der
+    /// Unterkante für eine Fussleiste. Wischt nur im freien Bereich, nie auf Tastatur oder Fussleiste.
+    private func insBild(_ el: XCUIElement, frei: CGFloat) {
+        let fenster = app.windows.firstMatch.frame
+        for _ in 0..<6 {
+            guard el.exists else { return }
+            let tastatur = app.keyboards.firstMatch
+            let unten = (tastatur.exists ? tastatur.frame.minY : fenster.maxY) - 20 - frei
+            let oben = fenster.minY + fenster.height * 0.14
+            let f = el.frame
+            if f.minY >= oben && f.maxY <= unten && el.isHittable { return }
+            guard unten - oben > 140 else { return }
+            if f.maxY > unten {
+                wische(von: unten - 30, bis: oben + 30, schnell: false)   // Inhalt nach oben
+            } else {
+                wische(von: oben + 30, bis: unten - 30, schnell: false)   // Inhalt nach unten
+            }
+            warte(0.6)
+        }
+    }
+
     /// Rollt, bis das Element antippbar ist (höchstens vier Mal).
     private func sichtbarMachen(_ el: XCUIElement) {
         let fenster = app.windows.firstMatch.frame
@@ -562,17 +587,31 @@ final class RundgangUITests: XCTestCase {
         }
     }
 
-    /// Rollt ans Ende des offenen Blatts, tippt das unterste Feld an, prüft Feld und Fussleiste über der Tastatur.
+    /// Tippt das unterste Feld des offenen Blatts an und prüft Feld und Fussleiste über der Tastatur. Steht die Tastatur
+    /// schon (Blatt fokussiert ein Feld beim Öffnen, z. B. «Neuer Termin»), geht sie zuerst über einen Tipp auf den
+    /// Titel zu; dann rollt der Test das Feld ins Bild, wie eine Person es tun würde.
     private func unterstesFeldPruefen(_ blatt: Blatt) throws {
         let fenster = app.windows.firstMatch.frame
-        // ans Ende des Blatts rollen
-        for _ in 0..<2 { wische(von: fenster.height * 0.7, bis: fenster.height * 0.35, schnell: false); warte(0.4) }
-        let kandidaten = textEingaben().filter { $0.exists && $0.frame.height > 0 && $0.frame.maxY <= fenster.maxY }
-        let ziel: XCUIElement?
+        var ziel: XCUIElement?
         if let name = blatt.feld {
-            ziel = kandidaten.first { ($0.label.hasPrefix(name)) || (($0.placeholderValue ?? "").hasPrefix(name)) }
+            let finden = { self.textEingaben().first { $0.frame.height > 0 && ($0.label.hasPrefix(name) || ($0.placeholderValue ?? "").hasPrefix(name)) } }
+            ziel = finden()
+            let tastatur = app.keyboards.firstMatch
+            if let z = ziel, tastatur.exists,
+               !(z.isHittable && z.frame.maxY <= tastatur.frame.minY - 4 && z.frame.minY >= fenster.height * 0.1),
+               let kopf = blattKopf() {
+                // Tastatur steht schon, das Feld liegt darunter: Tipp auf den Titel des Blatts schliesst sie
+                app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+                    .withOffset(CGVector(dx: fenster.midX, dy: kopf.frame.midY)).tap()
+                warte(1)
+                ziel = finden()
+            }
+            if let ziel { insBild(ziel, frei: blatt.fuss.isEmpty ? 0 : 90) }
         } else {
-            ziel = kandidaten.max(by: { $0.frame.minY < $1.frame.minY })
+            // ohne festen Namen: ans Ende rollen, das unterste sichtbare Feld
+            for _ in 0..<2 { wische(von: fenster.height * 0.7, bis: fenster.height * 0.35, schnell: false); warte(0.4) }
+            ziel = textEingaben().filter { $0.exists && $0.frame.height > 0 && $0.frame.maxY <= fenster.maxY }
+                .max(by: { $0.frame.minY < $1.frame.minY })
         }
         guard let unterstes = ziel else {
             bild("weg-10-\(blatt.id)-unterstes-feld")
@@ -668,8 +707,13 @@ final class RundgangUITests: XCTestCase {
     private func neuStarten(_ ziel: String? = nil) throws {
         app.terminate()
         app.launch()
-        guard warteBis(45, { self.sonde()["rs"] as? String == "complete" && !self.pfad().isEmpty }) else {
-            throw Abbruch(grund: "Seite lädt nach dem Start nicht")
+        if !warteBis(45, { self.sonde()["rs"] as? String == "complete" && !self.pfad().isEmpty }) {
+            // Einmal hing der Start über 25 s auf dem Startbild (Lauf 49928596189): noch einmal
+            app.terminate()
+            app.launch()
+            guard warteBis(60, { self.sonde()["rs"] as? String == "complete" && !self.pfad().isEmpty }) else {
+                throw Abbruch(grund: "Seite lädt nach dem Start nicht")
+            }
         }
         systemDialogeWeg()
         if pfad() == "/login" { throw Abbruch(grund: "nach dem Start abgemeldet") }
@@ -895,6 +939,7 @@ final class RundgangUITests: XCTestCase {
         let erwartet = thema == "hell" ? "liquid-glass" : "dark"
         if (sonde()["t"] as? String) == erwartet { return }
         var ok = false
+        for _ in 0..<2 where !ok {
         do {
             try neuStarten("/heute")
             try tippe(knopf(Name.einstellungen), "Profilbild", sekunden: 15)
@@ -914,6 +959,7 @@ final class RundgangUITests: XCTestCase {
                 ok = warteBis(8) { (self.sonde()["t"] as? String) == erwartet }
             }
         } catch {}
+        }
         print("RUNDGANG|--|darstellung|\(thema)|\(ok ? "angepasst" : "nicht-angepasst")|0|")
     }
 
