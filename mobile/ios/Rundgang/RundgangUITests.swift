@@ -204,6 +204,7 @@ final class RundgangUITests: XCTestCase {
             weg("06", "plus-menue-ohne-tastatur") { try self.weg6Menue(mitTastatur: false) }
             weg("06", "plus-menue-mit-tastatur") { try self.weg6Menue(mitTastatur: true) }
             weg("06", "foto-datei") { try self.weg6FotoDatei() }
+            weg("06", "modell-ueber-text") { try self.weg6ModellUeberText() }
             weg("06", "neuer-chat") { try self.weg6NeuerChat() }
         }
         if soll("07") { weg("07", "mehr-blatt") { try self.weg7() } }
@@ -606,6 +607,44 @@ final class RundgangUITests: XCTestCase {
         if haken != 1 { fehler.append("Haken bei \(haken) Einträgen statt einem") }
         if (sonde()["b"] as? String) != "1" { fehler.append("html ohne data-baukasten") }
         if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ")) }
+    }
+
+    /// 6, «Modell» über Text (Zusatz Design 17.12.2026, vor «Neuer Chat», der den Faden danach ablegt): eine längere feste
+    /// Antwort der Sonde (Fall «lang», mehrere Absätze, Knopfzeile darunter) steht am Ende direkt über dem Feld, dann Plus
+    /// und «Modell». Der Titel «Modell» und «Wo die KI rechnet» liegen über dieser Antwort. Bestanden heisst: vom Text
+    /// dahinter ist kein Wort lesbar. Das entscheidet das Auge am Bild aus der Hülle (die Unschärfe fehlt nur im WebKit des
+    /// Servers), darum meldet der Test einen Hinweis statt grün. Gesendet wird nur an die Sonde, nie an ein Modell.
+    private func weg6ModellUeberText() throws {
+        try neuStarten("/chat")
+        guard let vorher = zahl("an") else { throw Abbruch(grund: "feste Antwort der Sonde fehlt, nichts gesendet") }
+        let eingabe = feld(Name.eingabe)
+        try tippe(eingabe, "Eingabefeld", sekunden: 15)
+        try warteAufTastatur("Eingabefeld")
+        warte(0.5)
+        eingabe.typeText("Rundgang Fall lang: modell-ueber-text")
+        warte(0.3)
+        try tippe(element(Name.senden, typ: .button, in: web), "Knopf Senden")
+        guard warteBis(6, { (self.zahl("an") ?? 0) > vorher }) else { throw Abbruch(grund: "feste Antwort der Sonde kam nicht") }
+        guard warteBis(45, { self.zahl("al") == 0 }) else { throw Abbruch(grund: "feste Antwort endete nicht in 45 s") }
+        warte(2.5)
+        if app.keyboards.firstMatch.exists {
+            tastaturZuOhneRollen()
+            warte(0.8)
+        }
+        // Steht der Faden nicht am Ende, dorthin: dann liegt die Antwort mit ihrer Knopfzeile direkt über dem Feld
+        let ende = web.buttons[Name.zumEnde]
+        if ende.exists && ende.isHittable {
+            ende.tap()
+            warte(1.2)
+        }
+        bild("weg-06-modell-ueber-text-vorher")
+        try tippe(element(Name.plus, beginnt: true, in: web), "Plus im Eingabefeld", sekunden: 15)
+        warte(0.8)
+        try tippe(element(Name.modell, beginnt: true, in: web, ausser: Name.plus), "Eintrag Modell")
+        warte(1.0)
+        bild("weg-06-modell-ueber-text")
+        if (zahl("nm") ?? 0) > 0 { throw Abbruch(grund: "Anfrage an einen Weg mit Modell oder bezahltem Dienst ging hinaus") }
+        throw Hinweis(grund: "Bild weg-06-modell-ueber-text: hinter «Modell» und «Wo die KI rechnet» darf kein Wort der Antwort lesbar sein, Prüfung am Bild")
     }
 
     /// 6, «Neuer Chat» (Auftrag 55): der Stift im Kopf bei offener Tastatur. Danach ist die Tastatur zu und bleibt zu,
