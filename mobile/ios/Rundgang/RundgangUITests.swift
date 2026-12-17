@@ -126,6 +126,9 @@ final class RundgangUITests: XCTestCase {
     private var diagnose = false
     private var probleme: [String] = []
     private var inWeg = false
+    /// Der Weg, der gerade läuft. Bricht XCTest den Test mitten in einem Weg ab, schreibt tearDown seine Zeile
+    /// (Lauf 8 und Lauf 50011714057 hell: Test «passed» ohne eine Zeile, record() hatte die Meldung dem Weg zugeschrieben)
+    private var laufenderWeg: (nr: String, name: String, start: Date)?
     /// Die Zugangsdaten stehen gerade im Formular: kein Bild, keine Diagnose, kein Film
     private var zugangSichtbar = false
     /// Adresse und Passwort des Testkontos: in keiner Diagnose lesbar
@@ -415,41 +418,10 @@ final class RundgangUITests: XCTestCase {
         if element(Name.fotoOderDatei, beginnt: true, in: web).exists {
             throw Abbruch(grund: "native Auswahl, trotzdem «Foto oder Datei»")
         }
-
-        // Foto aus der Fotomediathek
-        try tippe(element(Name.fotoWaehlen, beginnt: true, in: web), "Foto wählen")
-        warte(3)
-        bild("weg-06-foto-waehlen-fotomediathek")
-        guard let foto = neuestesFoto() else {
-            auswahlAbbrechen()
-            throw Abbruch(grund: "«Foto wählen»: kein Bild in der Fotomediathek gefunden")
-        }
-        foto.tap()
-        warte(1)
-        tippeFallsDa(["Hinzufügen", "Add"])
-        guard warteBis(20, { !self.anhaenge().isEmpty }) else { throw Abbruch(grund: "Foto kam nicht als Anhang an") }
-        warte(1.5)
-        bild("weg-06-foto-anhang")
-
-        // PDF aus der Dateien-App
-        try tippe(element(Name.plus, beginnt: true, in: web), "Plus im Eingabefeld", sekunden: 10)
-        warte(0.8)
-        try tippe(element(Name.dateiWaehlen, beginnt: true, in: web), "Datei wählen")
-        warte(3)
-        bild("weg-06-datei-waehlen-dateien")
-        guard let datei = belegInDateien() else {
-            bild("weg-06-datei-waehlen-ohne-beleg")
-            auswahlAbbrechen()
-            throw Abbruch(grund: "«Datei wählen»: «\(Name.beleg) (erfunden)» in Dateien nicht gefunden")
-        }
-        datei.tap()
-        warte(1)
-        tippeFallsDa(["Öffnen", "Open"])
-        guard warteBis(20, { self.anhaenge().contains { $0.label.contains(Name.beleg) } }) else {
-            throw Abbruch(grund: "PDF kam nicht als Anhang an")
-        }
-        warte(1.5)
-        bild("weg-06-datei-anhang")
+        // Foto und Datei getrennt: scheitert eins, zeigt das andere trotzdem seinen Beleg
+        var fehler: [String] = []
+        do { try fotoAlsAnhang() } catch let e as Abbruch { fehler.append(e.grund) }
+        do { try dateiAlsAnhang() } catch let e as Abbruch { fehler.append(e.grund) }
         let anzahl = anhaenge().count
 
         // Nichts senden: Anhänge wieder weg
@@ -458,7 +430,62 @@ final class RundgangUITests: XCTestCase {
             entfernen.tap()
             warte(0.6)
         }
+        if !fehler.isEmpty { throw Abbruch(grund: "native Auswahl, drei Einträge da; " + fehler.joined(separator: "; ")) }
         throw Bestanden(grund: "native Auswahl: drei Einträge, Foto aus der Fotomediathek und PDF aus Dateien als Anhang (\(anzahl))")
+    }
+
+    /// «Foto wählen» → Fotomediathek (PHPicker der Hülle) → das erfundene Bild aus testmedien als Anhang.
+    private func fotoAlsAnhang() throws {
+        if !element(Name.fotoWaehlen, beginnt: true, in: web).exists {
+            try tippe(element(Name.plus, beginnt: true, in: web), "Plus im Eingabefeld", sekunden: 10)
+            warte(0.8)
+        }
+        try tippe(element(Name.fotoWaehlen, beginnt: true, in: web), "Foto wählen")
+        // Die Mediathek lädt beim ersten Öffnen lange («Laden …», Lauf 50011714057: nach 10 s noch kein Bild)
+        warte(3)
+        let foto = neuestesFoto(warten: 40)
+        bild("weg-06-foto-waehlen-fotomediathek")
+        guard let foto else {
+            if diagnose { diagnoseAblegen("weg-06-fotomediathek") }
+            auswahlAbbrechen()
+            throw Abbruch(grund: "«Foto wählen»: kein Bild in der Fotomediathek gefunden")
+        }
+        let vorher = anhaenge().count
+        foto.tap()
+        warte(1)
+        tippeFallsDa(["Hinzufügen", "Add", "Fertig", "Done"])
+        guard warteBis(20, { self.anhaenge().count > vorher }) else {
+            if diagnose { diagnoseAblegen("weg-06-foto-ohne-anhang") }
+            auswahlAbbrechen()
+            throw Abbruch(grund: "Foto kam nicht als Anhang an")
+        }
+        warte(1.5)
+        bild("weg-06-foto-anhang")
+    }
+
+    /// «Datei wählen» → Dateien-App (Dokumentauswahl der Hülle) → die erfundene PDF aus testmedien als Anhang.
+    private func dateiAlsAnhang() throws {
+        try tippe(element(Name.plus, beginnt: true, in: web), "Plus im Eingabefeld", sekunden: 10)
+        warte(0.8)
+        try tippe(element(Name.dateiWaehlen, beginnt: true, in: web), "Datei wählen")
+        warte(3)
+        bild("weg-06-datei-waehlen-dateien")
+        guard let datei = belegInDateien() else {
+            bild("weg-06-datei-waehlen-ohne-beleg")
+            if diagnose { diagnoseAblegen("weg-06-dateien") }
+            auswahlAbbrechen()
+            throw Abbruch(grund: "«Datei wählen»: «\(Name.beleg) (erfunden)» in Dateien nicht gefunden")
+        }
+        datei.tap()
+        warte(1)
+        tippeFallsDa(["Öffnen", "Open"])
+        guard warteBis(20, { self.anhaenge().contains { $0.label.contains(Name.beleg) } }) else {
+            if diagnose { diagnoseAblegen("weg-06-datei-ohne-anhang") }
+            auswahlAbbrechen()
+            throw Abbruch(grund: "PDF kam nicht als Anhang an")
+        }
+        warte(1.5)
+        bild("weg-06-datei-anhang")
     }
 
     /// Entfernen-Knöpfe der Anhänge im Eingabefeld («Anhang <Name> entfernen», ChatInput.tsx)
@@ -468,14 +495,19 @@ final class RundgangUITests: XCTestCase {
     }
 
     /// Das zuletzt hinzugefügte Bild in der Fotomediathek (PHPicker): das erfundene aus testmedien. Bevorzugt eins mit
-    /// heutigem Datum im Label, sonst das letzte im Raster (neueste stehen unten rechts).
-    private func neuestesFoto() -> XCUIElement? {
-        let bilder = app.images.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@",
-                                                      "Foto", "Photo", "Bild"))
-        guard bilder.firstMatch.waitForExistence(timeout: 10) else { return nil }
-        let sichtbar = bilder.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
-        let heute = sichtbar.filter { $0.label.contains("Heute") || $0.label.contains("Today") || $0.label.contains("2026") }
-        return (heute.isEmpty ? sichtbar : heute).max {
+    /// heutigem Datum im Label, sonst das letzte im Raster (neueste stehen unten rechts). Ohne Label «Foto …» zählt jedes
+    /// grössere Bild unter der Kopfzeile (iOS 26 benennt die Zellen je nach Sprache anders).
+    private func neuestesFoto(warten: TimeInterval) -> XCUIElement? {
+        let anfaenge = ["foto", "photo", "bild"]
+        var kandidaten: [XCUIElement] = []
+        _ = warteBis(warten) {
+            let alle = self.app.images.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
+            let mitName = alle.filter { el in anfaenge.contains { el.label.lowercased().hasPrefix($0) } }
+            kandidaten = mitName.isEmpty ? alle.filter { $0.frame.width >= 60 && $0.frame.minY > 110 } : mitName
+            return !kandidaten.isEmpty
+        }
+        let heute = kandidaten.filter { $0.label.contains("Heute") || $0.label.contains("Today") || $0.label.contains("2026") }
+        return (heute.isEmpty ? kandidaten : heute).max {
             ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX)
         }
     }
@@ -780,6 +812,7 @@ final class RundgangUITests: XCTestCase {
         let start = Date()
         probleme = []
         inWeg = true
+        laufenderWeg = (nr, name, start)
         var status = "bestanden"
         var grund = ""
         do {
@@ -800,6 +833,7 @@ final class RundgangUITests: XCTestCase {
             status = "gescheitert"; grund = "Bedienung gescheitert (XCTest)"
         }
         inWeg = false
+        laufenderWeg = nil
         if status != "bestanden" {
             bild("weg-\(nr)-\(name)-\(status)")
             if diagnose { diagnoseAblegen("weg-\(nr)-\(name)") }
@@ -809,6 +843,10 @@ final class RundgangUITests: XCTestCase {
             app.terminate()
             filmPause(false)
         }
+        zeileSchreiben(nr, name, status, grund, seit: start)
+    }
+
+    private func zeileSchreiben(_ nr: String, _ name: String, _ status: String, _ grund: String, seit start: Date) {
         let sekunden = Int(Date().timeIntervalSince(start).rounded())
         let zeile: [String: String] = ["nr": nr, "weg": name, "thema": thema, "status": status, "grund": grund, "sekunden": "\(sekunden)"]
         if let daten = try? JSONSerialization.data(withJSONObject: zeile, options: [.sortedKeys]),
@@ -816,6 +854,43 @@ final class RundgangUITests: XCTestCase {
             anhaengen(text + "\n", an: ausgabe.appendingPathComponent("ergebnis-\(thema).jsonl"))
         }
         ausgeben("RUNDGANG|\(nr)|\(name)|\(thema)|\(status)|\(sekunden)|\(grund)")
+    }
+
+    /// Nach dem Test: stand noch ein Weg offen, hat XCTest den Test darin abgebrochen. Zeile «gescheitert» mit einer
+    /// festen Art (nie dem Text von XCTest: der kann eingetippte Werte enthalten), Marke für rundgang.sh, Test als Fehler.
+    nonisolated override func tearDown() {
+        if Thread.isMainThread { MainActor.assumeIsolated { self.unterbrochenMelden() } }
+        super.tearDown()
+    }
+
+    private func unterbrochenMelden() {
+        guard inWeg, let offen = laufenderWeg else { return }
+        inWeg = false
+        laufenderWeg = nil
+        let art = Self.unterbrechungsArt(probleme)
+        if diagnose {
+            let ordner = ausgabe.appendingPathComponent("diagnose")
+            try? FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
+            var text = "Unterbrochen in Weg \(offen.nr) \(offen.name)\nProbleme:\n" + probleme.joined(separator: "\n")
+            for wert in geheim where !wert.isEmpty { text = text.replacingOccurrences(of: wert, with: "***") }
+            try? text.write(to: ordner.appendingPathComponent("weg-\(offen.nr)-\(offen.name)-unterbrochen-\(thema).txt"),
+                            atomically: true, encoding: .utf8)
+        }
+        zeileSchreiben(offen.nr, offen.name, "gescheitert", "Test unterbrochen (XCTest: \(art))", seit: offen.start)
+        FileManager.default.createFile(atPath: ausgabe.appendingPathComponent(".unterbrochen-\(thema)").path, contents: Data())
+        if zugangSichtbar { app?.terminate() }
+        XCTFail("Rundgang in Weg \(offen.nr) \(offen.name) unterbrochen: \(art)")
+    }
+
+    private static func unterbrechungsArt(_ probleme: [String]) -> String {
+        let alles = probleme.joined(separator: " ").lowercased()
+        let arten: [(String, String)] = [("keyboard focus", "Tastatur ohne Fokus"), ("hittable", "nicht antippbar"),
+                                         ("crash", "App abgestürzt"), ("not running", "App läuft nicht"),
+                                         ("no matches", "Element fehlt"), ("multiple matching", "Element mehrdeutig"),
+                                         ("snapshot", "Bildschirmabfrage gescheitert"), ("timed out", "Zeit abgelaufen"),
+                                         ("exception", "Ausnahme")]
+        if probleme.isEmpty { return "ohne Meldung" }
+        return arten.first { alles.contains($0.0) }?.1 ?? "sonstige Meldung"
     }
 
     /// Bedienfehler von XCTest (z. B. Tippen ins Leere) gehören zum laufenden Weg und brechen ihn nicht ab.
@@ -1118,7 +1193,7 @@ final class RundgangUITests: XCTestCase {
     }
 
     private func auswahlAbbrechen() {
-        for label in ["Abbrechen", "Cancel"] {
+        for label in ["Abbrechen", "Cancel", "Schliessen", "Schließen", "Close"] {
             let knopf = app.buttons[label]
             if knopf.exists && knopf.isHittable { knopf.tap(); warte(1); return }
         }

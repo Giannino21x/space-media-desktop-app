@@ -128,6 +128,8 @@ laufen() {
     [ "$thema" = dunkel ] && aussehen=dark
     [ "$thema" = hell ] && [ "${CHAT_SENDEN:-true}" = "true" ] && senden=1
     echo "::group::Rundgang $thema"
+    local versuch notiz=""
+    for versuch in 1 2; do
     xcrun simctl ui "$RUNDGANG_UDID" appearance "$aussehen"
     # frische App: leere Sitzung, Anmeldeseite
     xcrun simctl terminate "$RUNDGANG_UDID" "$BUNDLE" 2>/dev/null || true
@@ -154,7 +156,25 @@ laufen() {
         2>&1 | tee "$RG/test-$thema.log" | grep --line-buffered -E '^RUNDGANG\|' || true
     film_beenden "$film" "$thema"
     echo "Dauer $thema: $(( (SECONDS - start) / 60 )) min $(( (SECONDS - start) % 60 )) s"
-    echo "$thema $(( SECONDS - start ))" >> "$RG/dauer.txt"
+    echo "$thema$([ "$versuch" = 2 ] && echo -wiederholt) $(( SECONDS - start ))" >> "$RG/dauer.txt"
+    # Früh unterbrochen (Lauf 8 und 50011714057 hell: Test endete nach der Anmeldeseite): einmal frisch wiederholen,
+    # nur vor Weg 03, damit kein Weg doppelt zählt; die Chat-Nachricht geht nie zweimal hinaus
+    local wege
+    wege=$(grep -c -E '^RUNDGANG\|[0-9]{2}\|' "$RG/test-$thema.log" || true)
+    if [ "$versuch" = 1 ] && [ "${wege:-0}" -lt 3 ] && { [ -f "$AUS/.unterbrochen-$thema" ] || [ "${wege:-0}" -eq 0 ]; }; then
+      notiz="RUNDGANG|--|wiederholt|$thema|Durchgang nach ${wege:-0} Wegen unterbrochen, einmal frisch wiederholt|0|"
+      echo "$notiz"
+      grep -q -E '^RUNDGANG\|02\|chat\|' "$RG/test-$thema.log" && senden=0
+      mv -f "$RG/test-$thema.log" "$RG/test-$thema-1.log"
+      rm -rf "$RG/ergebnis-$thema-1.xcresult"; mv -f "$RG/ergebnis-$thema.xcresult" "$RG/ergebnis-$thema-1.xcresult" 2>/dev/null || true
+      mv -f "$AUS/ergebnis-$thema.jsonl" "$RG/ergebnis-$thema-1.jsonl" 2>/dev/null || true
+      rm -f "$AUS/.unterbrochen-$thema" "$AUS"/film-"$thema"-*.mp4
+      continue
+    fi
+    break
+    done
+    if [ -n "$notiz" ]; then { echo "$notiz"; cat "$RG/test-$thema.log"; } > "$RG/test-$thema.log.neu"; mv -f "$RG/test-$thema.log.neu" "$RG/test-$thema.log"; fi
+    rm -f "$AUS/.unterbrochen-$thema"
     # Film kleiner rechnen (macOS avconvert, 1080 hoch); scheitert es, bleibt das Original
     for teil in "$AUS"/film-"$thema"-*.mp4; do
       [ -s "$teil" ] || continue
