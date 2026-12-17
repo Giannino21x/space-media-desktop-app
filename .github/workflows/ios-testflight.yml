@@ -23,6 +23,10 @@
 # RUNDGANG_PASSWORT (Staging-Testkonto mit erfundenen Daten). Ablauf: .github/scripts/rundgang.sh,
 # Test: mobile/ios/Rundgang/. Ein gescheiterter Rundgang macht den TestFlight-Build nicht rot.
 #
+# Kein Modell-Lauf über einen API-Schlüssel (Regel 17.12.2026): Der Rundgang sendet standardmässig nichts an ein
+# Modell; die Sonde beantwortet das Senden im Chat fest (Auftrag 51). chat_senden nur mit einem Testkonto auf der
+# KI-Option «abo»; ein Tag-Build sendet nie.
+#
 # Nur den Rundgang, ohne TestFlight-Build (zum Vorrücken der Handy-Vorschau):
 #   gh workflow run ios-testflight.yml --ref <Zweig> -f adresse=https://sme-handy-kandidat.vercel.app
 # Das geht auch, solange diese Datei nicht auf main liegt (Dispatch über die API; nur der Knopf
@@ -42,9 +46,12 @@ on:
         description: 'Adresse, die die Hülle im Simulator lädt (nur https://sme-….vercel.app, nie Produktion)'
         default: 'https://sme-handy-kandidat.vercel.app'
       chat_senden:
-        description: 'Im Rundgang genau eine kurze Nachricht senden (echter Modell-Lauf)'
+        description: 'Modell-Läufe erlauben (echte Nachricht, To-do anlegen). Nur mit einem Testkonto auf KI-Option «abo», nie über einen API-Schlüssel'
         type: boolean
-        default: true
+        default: false
+      wege:
+        description: 'Nur diese Wege, z. B. 02 (leer = alle; 00 und 11 laufen immer)'
+        default: ''
       diagnose:
         description: 'Bedienelemente gescheiterter Wege verschlüsselt ablegen'
         type: boolean
@@ -236,7 +243,9 @@ jobs:
         env:
           RUNDGANG_EMAIL: ${{ secrets.RUNDGANG_EMAIL }}
           RUNDGANG_PASSWORT: ${{ secrets.RUNDGANG_PASSWORT }}
-          CHAT_SENDEN: ${{ github.event_name != 'workflow_dispatch' || inputs.chat_senden }}
+          # Ein Tag-Build sendet nie (Regel 17.12.2026: kein Modell-Lauf über einen API-Schlüssel)
+          CHAT_SENDEN: ${{ github.event_name == 'workflow_dispatch' && inputs.chat_senden }}
+          WEGE: ${{ github.event_name == 'workflow_dispatch' && inputs.wege || '' }}
           DIAGNOSE: ${{ github.event_name == 'workflow_dispatch' && inputs.diagnose }}
           ADRESSE: ${{ inputs.adresse || 'https://sme-handy-kandidat.vercel.app' }}
         run: bash .github/scripts/rundgang.sh laufen
