@@ -791,6 +791,7 @@ final class RundgangUITests: XCTestCase {
     private func oeffne(_ ziel: String) throws {
         guard let url = URL(string: "spacemedia://oeffne?pfad=\(ziel)") else { throw Abbruch(grund: "Link ungültig") }
         let ohneAbfrage = ziel.components(separatedBy: "?")[0]
+        if ohneAbfrage != "/chat" { fadenVerlassen() }
         app.open(url)
         if !warteAufPfad(ohneAbfrage, 8) {
             // Die Seite war beim ersten Link noch nicht bereit: noch einmal
@@ -804,6 +805,19 @@ final class RundgangUITests: XCTestCase {
             }
         }
         warte(1.2)
+    }
+
+    /// Die App startet im Faden des SPACE Bot; dort kommen Links oft nicht an (Befund, Lauf 7 bis 10). Vor einem Link
+    /// geht der Test darum wie eine Person über «Zurück» in die Chat-Liste. Bleibt «Zurück» ohne Wirkung (Lauf 10,
+    /// zweimal), steht das als Beobachtung in der Zusammenfassung.
+    private func fadenVerlassen() {
+        let zurueck = app.buttons[Name.zurueckZuChat]
+        guard zurueck.exists, zurueck.isHittable else { return }
+        for versuch in 1...2 {
+            zurueck.tap()
+            if warteBis(5, { !(zurueck.exists && zurueck.isHittable) }) { warte(1); return }
+            if versuch == 2 { beobachtung("zurueck-im-faden", "«Zurück zu Chat» zweimal ohne Wirkung") }
+        }
     }
 
     /// Nach einem Neustart stand die App im Faden des SPACE Bot (native Kopfleiste «Zurück zu Chat»), und der Link kam
