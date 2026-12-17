@@ -307,7 +307,8 @@ film_schleife() {
       sleep 0.3
     done
     kill -INT "$rec" 2>/dev/null || true
-    for _ in $(seq 1 30); do kill -0 "$rec" 2>/dev/null || break; sleep 0.5; done
+    # Einen langen Teil schreibt recordVideo nach SIGINT erst fertig (Lauf 50049627877: über 15 s); bis 30 s warten
+    for _ in $(seq 1 60); do kill -0 "$rec" 2>/dev/null || break; sleep 0.5; done
     kill -KILL "$rec" 2>/dev/null || true
     wait "$rec" 2>/dev/null || true
     # bricht die Aufnahme sofort ab (Simulator weg), nicht endlos neu beginnen

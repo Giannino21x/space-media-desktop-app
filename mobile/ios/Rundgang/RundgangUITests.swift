@@ -956,7 +956,8 @@ final class RundgangUITests: XCTestCase {
         FileManager.default.createFile(atPath: pause.path, contents: Data())
         guard FileManager.default.fileExists(atPath: ausgabe.appendingPathComponent(".film-los-\(thema)").path) else { return true }
         let steht = ausgabe.appendingPathComponent(".film-steht-\(thema)")
-        return warteBis(15, { FileManager.default.fileExists(atPath: steht.path) })
+        // rundgang.sh schreibt den laufenden Teil erst fertig (bis 30 s), dann steht der Film
+        return warteBis(45, { FileManager.default.fileExists(atPath: steht.path) })
     }
 
     /// Echte Seite geladen: nicht about:blank (Pfad «blank», Höhe 0). In Lauf 49972093454 blieb die App nach dem
