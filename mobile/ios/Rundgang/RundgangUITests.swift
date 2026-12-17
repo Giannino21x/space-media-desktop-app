@@ -22,6 +22,8 @@ import XCTest
 ///                                      Testkonto auf der KI-Option «abo», nie über einen API-Schlüssel (Regel 17.12.2026).
 ///                                      Sonst (Standard) antwortet die Sonde mit einer festen Antwort (-RundgangAntwort).
 ///   RUNDGANG_WEGE                      z. B. «02»: nur diese Wege (00 Anmelden und 11 Aufräumen laufen immer)
+///   RUNDGANG_SCROLL_SPAET              z. B. «2»: die Sonde gibt die scroll-Ereignisse des Fadens so viele Bilder später
+///                                      weiter, wie am iPhone (Auftrag 51); 0 oder leer = aus
 ///   RUNDGANG_DIAGNOSE                  1 = Bedienelemente gescheiterter Wege ablegen
 @MainActor
 final class RundgangUITests: XCTestCase {
@@ -146,6 +148,8 @@ final class RundgangUITests: XCTestCase {
     private var modellErlaubt = false
     /// RUNDGANG_WEGE: nur diese Wege (leer = alle)
     private var nurWege: Set<String> = []
+    /// RUNDGANG_SCROLL_SPAET: scroll-Ereignisse des Fadens so viele Bilder später (0 = aus)
+    private var scrollSpaet = 0
 
     private struct Abbruch: Error { let grund: String }
     private struct Hinweis: Error { let grund: String }
@@ -165,11 +169,13 @@ final class RundgangUITests: XCTestCase {
         modellErlaubt = chatSenden
         nurWege = Set((umgebung["RUNDGANG_WEGE"] ?? "").split(separator: ",")
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+        scrollSpaet = max(0, min(10, Int(umgebung["RUNDGANG_SCROLL_SPAET"] ?? "") ?? 0))
         geheim = [email, passwort]
 
         app = XCUIApplication()
         springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         app.launchEnvironment["RUNDGANG_SONDE"] = "1"
+        if scrollSpaet > 0 { app.launchEnvironment["RUNDGANG_SCROLL_SPAET"] = String(scrollSpaet) }
         app.launchArguments += ["-AppleLanguages", "(de-CH)", "-AppleLocale", "de_CH"]
         // Ohne erlaubte Modell-Läufe geht kein Senden an den Server: die Sonde antwortet fest (in jedem Weg)
         if !chatSenden { app.launchArguments.append(Name.antwortArgument) }
@@ -339,7 +345,7 @@ final class RundgangUITests: XCTestCase {
     // MARK: - Weg 02 ohne Modell: Faden mit fester Antwort (Auftrag 51)
 
     /// Was während einer festen Antwort zusätzlich geschieht
-    private enum Dazu { case nichts, tastaturAuf, tastaturAufUndZu, hintergrund }
+    private enum Dazu { case nichts, tastaturAuf, tastaturAufUndZu, hintergrund, hochrollen }
 
     /// Zeitpunkt des letzten Sendens (Gianninos Ablauf: die zweite Nachricht rund 20 s nach der ersten)
     private var letztesSenden: Date?
@@ -369,6 +375,40 @@ final class RundgangUITests: XCTestCase {
             try self.fadenFall("tastatur-zu-waehrend", wort: "langsam", dazu: .tastaturAufUndZu)
         }
         weg("02", "faden-hintergrund") { try self.fadenFall("hintergrund", wort: "langsam", dazu: .hintergrund) }
+        // Gegenprobe, bleibt grün: wer während der Antwort selbst hochrollt, bleibt dort, und der Pfeil erscheint
+        weg("02", "faden-hochrollen") { try self.fadenFall("hochrollen", wort: "langsam", dazu: .hochrollen) }
+    }
+
+    /// Gegenprobe zu den Faden-Fällen: 2,5 s nach dem Senden rollt der Finger den Faden um gut einen Drittel Bildschirm
+    /// hoch. Grün, wenn der Faden bis zum Ende der Antwort dort bleibt (höchstens 80 px Unterschied) und der Pfeil «nach
+    /// unten» am Ende steht. Der Überstand des Endes ist hier gewollt und zählt nicht.
+    private func hochrollenPruefen(_ id: String, notizen: [String]) throws {
+        warte(1.5)
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.32))
+        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)))
+        warte(1)
+        bild("weg-02-faden-\(id)-hochgerollt")
+        let obenNach = zahl("ft"), abstandNach = zahl("fa") ?? 0
+        guard warteBis(45, { self.zahl("al") == 0 }) else {
+            bild("weg-02-faden-\(id)-ende")
+            throw Abbruch(grund: "feste Antwort endete nicht in 45 s")
+        }
+        warte(2.8)
+        bild("weg-02-faden-\(id)-ende")
+        let obenEnde = zahl("ft"), abstandEnde = zahl("fa") ?? 0
+        let pfeil = zahl("pf") == 1 || web.buttons[Name.zumEnde].exists
+        var alle = notizen
+        if let sp = zahl("sp"), sp > 0 { alle.append("scroll-Ereignisse des Fadens \(sp) Bilder später") }
+        let messung = "nach dem Hochrollen \(abstandNach) px vom Ende, am Schluss \(abstandEnde) px, Lage \(obenNach.map { String($0) } ?? "?") → "
+            + "\(obenEnde.map { String($0) } ?? "?"), Pfeil am Schluss \(pfeil ? "ja" : "nein"); " + alle.joined(separator: ", ")
+        var fehler: [String] = []
+        if abstandNach < 100 { fehler.append("der Finger rollte den Faden nicht hoch") }
+        if let a = obenNach, let b = obenEnde, abs(a - b) > 80 { fehler.append("der Faden lief nach dem Hochrollen von selbst weiter") }
+        if abstandEnde <= 12 { fehler.append("der Faden steht am Schluss wieder am Ende") }
+        if !pfeil { fehler.append("Pfeil «nach unten» fehlt am Schluss") }
+        if (zahl("nm") ?? 0) > 0 { fehler.append("Anfrage an einen Weg mit Modell oder bezahltem Dienst ging hinaus") }
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (" + messung + ")") }
+        throw Bestanden(grund: messung)
     }
 
     /// Eine Nachricht über die echte Tastatur senden; die Sonde antwortet fest (Fall `wort`). Gemessen (Sonde): während
@@ -422,6 +462,8 @@ final class RundgangUITests: XCTestCase {
             app.activate()
             warte(1.5)
             bild("weg-02-faden-\(id)-zurueck")
+        case .hochrollen:
+            try hochrollenPruefen(id, notizen: notizen)
         }
         guard warteBis(45, { self.zahl("al") == 0 }) else {
             bild("weg-02-faden-\(id)-ende")
@@ -431,6 +473,7 @@ final class RundgangUITests: XCTestCase {
         warte(2.8)
         bild("weg-02-faden-\(id)-ende")
         if let ladungen, let jetzt = zahl("ld"), jetzt != ladungen { notizen.append("Seite lud während des Falls neu") }
+        if let sp = zahl("sp"), sp > 0 { notizen.append("scroll-Ereignisse des Fadens \(sp) Bilder später") }
         // Die Sonde speichert die Antwort wie der Server und meldet antwort_gespeichert; scheitert das, speichert die App
         notizen.append((zahl("gs") ?? 0) > gespeichertVorher ? "Antwort wie vom Server gespeichert" : "Antwort von der App gespeichert")
         let mw = zahl("mw") ?? 0, mz = zahl("mz") ?? 0, pw = zahl("pw") ?? 0, nm = zahl("nm") ?? 0

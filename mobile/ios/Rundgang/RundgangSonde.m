@@ -54,6 +54,7 @@ static NSString *const kMessung =
     "r.ue=Math.round(u-z.getBoundingClientRect().top)}"
     "var pb=document.querySelector('.chat-scroll-bottom-btn');r.pf=pb&&pb.getBoundingClientRect().height>0?1:0;"
     "var A=window.__rundgangAntwort;if(A){r.an=A.n;r.al=A.lauf;r.mw=A.mw;r.mz=A.mz;r.pw=A.pw;r.nm=A.nm;r.ab=A.ab;r.um=A.um||0;r.gs=A.gs||0}"
+    "var F=document.querySelector('.chat-messages');if(F){r.fa=Math.round(F.scrollHeight-F.clientHeight-F.scrollTop);r.ft=Math.round(F.scrollTop)}r.sp=window.__rundgangSpaet||0;"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // Die feste Antwort (siehe Kopf). Texte sind erfunden; Fälle: kurz, denken (Denkschritt 3 s), lang (beginnt nach 1,5 s,
@@ -143,9 +144,22 @@ static NSString *const kKalender =
     "provider:'google',name:'Kalender (erfunden)',adresse:'kalender@beispiel.ch'}],getrennt:[]}));"
     "}catch(x){}return echt(e,i)}})()";
 
+// Scroll-Ereignisse des Fadens so viele Bilder später (RUNDGANG_SCROLL_SPAET, Auftrag 51): Am iPhone rollt der Faden im
+// UI-Prozess, seine scroll-Ereignisse erreichen die Seite rund zwei Bilder später als im Simulator, auch die eines Rollens,
+// das die Seite selbst machte. Wie tests/e2e/faden-iphone-unten.spec.ts (`spaet`): das echte Ereignis am Faden wird
+// angehalten und n Bilder später als neues gesendet; nur .chat-messages, sonst nichts.
+static NSString *const kSpaet =
+    @"(function(){if(window.__rundgangSpaet)return;var n0=window.__rundgangSpaet=%ld;"
+    "addEventListener('scroll',function(e){var el=e.target;"
+    "if(!e.isTrusted||!(el instanceof HTMLElement)||!el.classList.contains('chat-messages'))return;"
+    "e.stopImmediatePropagation();var n=n0;"
+    "function bild(){if(--n>0)requestAnimationFrame(bild);else setTimeout(function(){el.dispatchEvent(new Event('scroll'))},2)}"
+    "requestAnimationFrame(bild)},{capture:true})})()";
+
 static IMP echtesInit = NULL;
 static BOOL mitKalender = NO;
 static BOOL mitAntwort = NO;
+static long spaetBilder = 0;
 
 static void skriptAnhaengen(WKWebViewConfiguration *konfiguration, NSString *quelle) {
     WKUserScript *skript = [[WKUserScript alloc] initWithSource:quelle
@@ -159,6 +173,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     if (konfiguration) {
         if (mitKalender) skriptAnhaengen(konfiguration, kKalender);
         if (mitAntwort) skriptAnhaengen(konfiguration, kAntwort);
+        if (spaetBilder > 0) skriptAnhaengen(konfiguration, [NSString stringWithFormat:kSpaet, spaetBilder]);
     }
     return ((id (*)(id, SEL, CGRect, WKWebViewConfiguration *))echtesInit)(selbst, wahl, rahmen, konfiguration);
 }
@@ -169,7 +184,8 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     NSArray *argumente = [[NSProcessInfo processInfo] arguments];
     mitKalender = [argumente containsObject:@"-RundgangKalender"];
     mitAntwort = [argumente containsObject:@"-RundgangAntwort"];
-    if (mitKalender || mitAntwort) {
+    spaetBilder = MAX(0, MIN(10, [umgebung[@"RUNDGANG_SCROLL_SPAET"] integerValue]));
+    if (mitKalender || mitAntwort || spaetBilder > 0) {
         Method m = class_getInstanceMethod([WKWebView class], @selector(initWithFrame:configuration:));
         if (m) echtesInit = method_setImplementation(m, (IMP)rundgangInit);
     }
