@@ -238,6 +238,7 @@ jobs:
           RUNDGANG_PASSWORT: ${{ secrets.RUNDGANG_PASSWORT }}
           CHAT_SENDEN: ${{ github.event_name != 'workflow_dispatch' || inputs.chat_senden }}
           DIAGNOSE: ${{ github.event_name == 'workflow_dispatch' && inputs.diagnose }}
+          ADRESSE: ${{ inputs.adresse || 'https://sme-handy-kandidat.vercel.app' }}
         run: bash .github/scripts/rundgang.sh laufen
 
       - name: Rundgang zusammenfassen

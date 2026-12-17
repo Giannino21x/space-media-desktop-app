@@ -128,6 +128,14 @@ laufen() {
     [ "$thema" = dunkel ] && aussehen=dark
     [ "$thema" = hell ] && [ "${CHAT_SENDEN:-true}" = "true" ] && senden=1
     echo "::group::Rundgang $thema"
+    # Welcher Stand der Web-App geprüft wird: /api/version des Ziels, nur die SHA (Auftrag Chief, 17.12.2026)
+    local stand
+    stand=$(curl -s -m 15 "${ADRESSE%/}/api/version" 2>/dev/null | node -e '
+      let d = ""; process.stdin.on("data", c => d += c).on("end", () => {
+        let s = "?"; try { const v = JSON.parse(d).sha; if (/^[0-9a-f]{7,40}$/.test(v)) s = v } catch {}
+        process.stdout.write(s) })' 2>/dev/null || true)
+    local vorspann="RUNDGANG|--|stand|$thema|/api/version ${stand:-?}|0|"
+    echo "$vorspann"
     local versuch notiz=""
     for versuch in 1 2; do
     xcrun simctl ui "$RUNDGANG_UDID" appearance "$aussehen"
@@ -173,7 +181,8 @@ laufen() {
     fi
     break
     done
-    if [ -n "$notiz" ]; then { echo "$notiz"; cat "$RG/test-$thema.log"; } > "$RG/test-$thema.log.neu"; mv -f "$RG/test-$thema.log.neu" "$RG/test-$thema.log"; fi
+    [ -n "$notiz" ] && vorspann="$vorspann"$'\n'"$notiz"
+    { echo "$vorspann"; cat "$RG/test-$thema.log"; } > "$RG/test-$thema.log.neu"; mv -f "$RG/test-$thema.log.neu" "$RG/test-$thema.log"
     rm -f "$AUS/.unterbrochen-$thema"
     # Film kleiner rechnen (macOS avconvert, 1080 hoch); scheitert es, bleibt das Original
     for teil in "$AUS"/film-"$thema"-*.mp4; do
