@@ -198,27 +198,24 @@ final class RundgangUITests: XCTestCase {
         // Abmelden nur, wenn wirklich eine Sitzung steht (Lauf 49943665919: Pfad war nicht /login, Formular aber da)
         if pfad() != "/login" && !feld(Name.email).waitForExistence(timeout: 4) { try abmelden() }
         guard warteAufPfad("/login", 30) else { throw Abbruch(grund: "Anmeldeseite erscheint nicht") }
-        let emailFeld = feld(Name.email)
-        guard emailFeld.waitForExistence(timeout: 25) else { throw Abbruch(grund: "Feld E-Mail nicht gefunden") }
-        warte(1)
         bild("weg-00-anmeldeseite")
-        zugangSichtbar = true
-        try tippe(emailFeld, "Feld E-Mail", sekunden: 5)
-        try warteAufTastatur("Feld E-Mail")
-        emailFeld.typeText(email + "\n")
-        let passwortFeld = feld(Name.passwort)
-        if !passwortFeld.waitForExistence(timeout: 4) {
-            // Return hat das Formular nicht abgeschickt: «Weiter» antippen
-            try? tippe(element("Weiter", typ: .button, in: web), "Knopf Weiter")
-        }
-        guard passwortFeld.waitForExistence(timeout: 10) else { throw Abbruch(grund: "Feld Passwort erscheint nicht") }
-        try tippe(passwortFeld, "Feld Passwort")
-        passwortFeld.typeText(passwort + "\n")
-        if !warteBis(6, { self.pfad() != "/login" && !self.pfad().isEmpty }) {
-            try? tippe(element("Anmelden", typ: .button, in: web), "Knopf Anmelden")
-        }
-        guard warteBis(40, { self.pfad() != "/login" && !self.pfad().isEmpty }) else {
-            throw Abbruch(grund: "Anmeldung führt nicht weiter")
+        var zweiterVersuch: String?
+        if try !anmeldeFormular(email: email, passwort: passwort) {
+            // Lauf 6, 8, 12, 13: der erste Durchgang auf frischem Simulator blieb auf /login, ohne Fehler und ohne Laden.
+            // Ein zweiter Versuch nach Neustart, als Hinweis gemeldet (nicht als bestanden) und mit Bild
+            bild("weg-00-anmeldung-bleibt")
+            try starten()
+            systemDialogeWeg()
+            if pfad() != "/login" && !feld(Name.email).waitForExistence(timeout: 4) {
+                zweiterVersuch = "Anmeldung blieb 40 s auf /login, nach dem Neustart stand die Sitzung (Weiterleitung fehlte)"
+            } else {
+                guard warteAufPfad("/login", 30) else { throw Abbruch(grund: "Anmeldeseite erscheint nach dem Neustart nicht") }
+                guard try anmeldeFormular(email: email, passwort: passwort) else {
+                    throw Abbruch(grund: "Anmeldung führt nicht weiter (zwei Versuche)")
+                }
+                zweiterVersuch = "Anmeldung blieb beim ersten Versuch 40 s auf /login, der zweite nach Neustart ging"
+            }
+            beobachtung("anmeldung", zweiterVersuch ?? "")
         }
         zugangSichtbar = false
         filmFreigeben()
@@ -236,6 +233,31 @@ final class RundgangUITests: XCTestCase {
         let haken = gewaehlteModelle()
         if haken != 1 { fehler.append("Haken bei \(haken) Einträgen statt einem") }
         if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ")) }
+        if let zweiterVersuch { throw Hinweis(grund: zweiterVersuch) }
+    }
+
+    /// Formular ausfüllen und abschicken; true, sobald die Seite /login verlassen hat (höchstens 46 s).
+    private func anmeldeFormular(email: String, passwort: String) throws -> Bool {
+        let emailFeld = feld(Name.email)
+        guard emailFeld.waitForExistence(timeout: 25) else { throw Abbruch(grund: "Feld E-Mail nicht gefunden") }
+        warte(1)
+        zugangSichtbar = true
+        try tippe(emailFeld, "Feld E-Mail", sekunden: 5)
+        try warteAufTastatur("Feld E-Mail")
+        emailFeld.typeText(email + "\n")
+        let passwortFeld = feld(Name.passwort)
+        if !passwortFeld.waitForExistence(timeout: 4) {
+            // Return hat das Formular nicht abgeschickt: «Weiter» antippen
+            try? tippe(element("Weiter", typ: .button, in: web), "Knopf Weiter")
+        }
+        guard passwortFeld.waitForExistence(timeout: 10) else { throw Abbruch(grund: "Feld Passwort erscheint nicht") }
+        try tippe(passwortFeld, "Feld Passwort")
+        try? warteAufTastatur("Feld Passwort")
+        passwortFeld.typeText(passwort + "\n")
+        if !warteBis(6, { self.pfad() != "/login" && !self.pfad().isEmpty }) {
+            try? tippe(element("Anmelden", typ: .button, in: web), "Knopf Anmelden")
+        }
+        return warteBis(40, { self.pfad() != "/login" && !self.pfad().isEmpty })
     }
 
     /// 1: Heute über die native Leiste.
@@ -451,8 +473,9 @@ final class RundgangUITests: XCTestCase {
             throw Abbruch(grund: "«Foto wählen»: kein Bild in der Fotomediathek gefunden")
         }
         let vorher = anhaenge().count
-        foto.tap()
+        foto.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         warte(1)
+        bild("weg-06-foto-gewaehlt")
         tippeFallsDa(["Hinzufügen", "Add", "Fertig", "Done"])
         guard warteBis(20, { self.anhaenge().count > vorher }) else {
             if diagnose { diagnoseAblegen("weg-06-foto-ohne-anhang") }
@@ -494,20 +517,23 @@ final class RundgangUITests: XCTestCase {
             .allElementsBoundByIndex.filter { $0.exists }
     }
 
-    /// Das zuletzt hinzugefügte Bild in der Fotomediathek (PHPicker): das erfundene aus testmedien. Bevorzugt eins mit
-    /// heutigem Datum im Label, sonst das letzte im Raster (neueste stehen unten rechts). Ohne Label «Foto …» zählt jedes
-    /// grössere Bild unter der Kopfzeile (iOS 26 benennt die Zellen je nach Sprache anders).
+    /// Das zuletzt hinzugefügte Bild in der Fotomediathek (PHPicker): das erfundene aus testmedien. Unter iOS 26 sind die
+    /// Zellen Bilder mit Kennung «PXGGridLayout-Info» und Label «Foto, December 17, 9:40 AM»; sie melden sich nicht als
+    /// antippbar (Lauf 50021441969), deshalb zählt nur, dass sie da sind. Bilder aus diesem Jahr tragen keine Jahreszahl;
+    /// sonst das erste im Raster (das neueste steht oben links).
     private func neuestesFoto(warten: TimeInterval) -> XCUIElement? {
         let anfaenge = ["foto", "photo", "bild"]
         var kandidaten: [XCUIElement] = []
         _ = warteBis(warten) {
-            let alle = self.app.images.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
-            let mitName = alle.filter { el in anfaenge.contains { el.label.lowercased().hasPrefix($0) } }
-            kandidaten = mitName.isEmpty ? alle.filter { $0.frame.width >= 60 && $0.frame.minY > 110 } : mitName
+            let zellen = self.app.images.matching(identifier: "PXGGridLayout-Info").allElementsBoundByIndex.filter { $0.exists }
+            kandidaten = zellen.isEmpty
+                ? self.app.images.allElementsBoundByIndex.filter { el in
+                    el.exists && anfaenge.contains { el.label.lowercased().hasPrefix($0) } }
+                : zellen
             return !kandidaten.isEmpty
         }
-        let heute = kandidaten.filter { $0.label.contains("Heute") || $0.label.contains("Today") || $0.label.contains("2026") }
-        return (heute.isEmpty ? kandidaten : heute).max {
+        let diesesJahr = kandidaten.filter { $0.label.range(of: "[0-9]{4}", options: .regularExpression) == nil }
+        return diesesJahr.first ?? kandidaten.min {
             ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX)
         }
     }
@@ -523,11 +549,16 @@ final class RundgangUITests: XCTestCase {
         return beleg.waitForExistence(timeout: 8) ? beleg : nil
     }
 
+    /// Tippt den ersten vorhandenen Knopf mit einem dieser Labels. Knöpfe der Auswahlfenster (PHPicker) melden sich oft
+    /// nicht als antippbar: dann über die Mitte ihres Rahmens, solange sie eingeschaltet sind.
     private func tippeFallsDa(_ labels: [String]) {
         for label in labels {
-            let treffer = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label))
-                .allElementsBoundByIndex.first { $0.exists && $0.isHittable }
-            if let treffer { treffer.tap(); return }
+            let alle = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label))
+                .allElementsBoundByIndex.filter { $0.exists }
+            if let treffer = alle.first(where: { $0.isHittable }) { treffer.tap(); return }
+            if let treffer = alle.first(where: { $0.isEnabled && !$0.frame.isEmpty }) {
+                treffer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); return
+            }
         }
     }
 
