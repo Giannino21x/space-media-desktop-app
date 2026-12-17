@@ -442,8 +442,8 @@ final class RundgangUITests: XCTestCase {
         }
         // Foto und Datei getrennt: scheitert eins, zeigt das andere trotzdem seinen Beleg
         var fehler: [String] = []
-        do { try fotoAlsAnhang() } catch let e as Abbruch { fehler.append(e.grund) }
-        do { try dateiAlsAnhang() } catch let e as Abbruch { fehler.append(e.grund) }
+        do { try fotoAlsAnhang() } catch let e as Abbruch { festhalten("weg-06-foto-gescheitert"); fehler.append(e.grund) }
+        do { try dateiAlsAnhang() } catch let e as Abbruch { festhalten("weg-06-datei-gescheitert"); fehler.append(e.grund) }
         let anzahl = anhaenge().count
 
         // Nichts senden: Anhänge wieder weg
@@ -478,7 +478,7 @@ final class RundgangUITests: XCTestCase {
         bild("weg-06-foto-gewaehlt")
         tippeFallsDa(["Hinzufügen", "Add", "Fertig", "Done"])
         guard warteBis(20, { self.anhaenge().count > vorher }) else {
-            if diagnose { diagnoseAblegen("weg-06-foto-ohne-anhang") }
+            festhalten("weg-06-foto-ohne-anhang")
             auswahlAbbrechen()
             throw Abbruch(grund: "Foto kam nicht als Anhang an")
         }
@@ -503,7 +503,7 @@ final class RundgangUITests: XCTestCase {
         warte(1)
         tippeFallsDa(["Öffnen", "Open"])
         guard warteBis(20, { self.anhaenge().contains { $0.label.contains(Name.beleg) } }) else {
-            if diagnose { diagnoseAblegen("weg-06-datei-ohne-anhang") }
+            festhalten("weg-06-datei-ohne-anhang")
             auswahlAbbrechen()
             throw Abbruch(grund: "PDF kam nicht als Anhang an")
         }
@@ -672,8 +672,10 @@ final class RundgangUITests: XCTestCase {
                 try tippe(loeschen, "Knopf To-do löschen")
                 warte(2.5)
             }
-            if todoZeile().exists { fehler.append("To-do steht noch") }
+            if todoZeile().exists { festhalten("weg-11-todo-steht-noch"); fehler.append("To-do steht noch") }
         } catch let e as Abbruch {
+            // Bild im Moment des Fehlers: der Weg geht danach mit dem Projekt weiter, sein Schlussbild zeigt nur /projekte
+            festhalten("weg-11-todo-gescheitert")
             fehler.append("To-do: \(e.grund)")
         }
         do {
@@ -695,8 +697,9 @@ final class RundgangUITests: XCTestCase {
                 warte(2.5)
             }
             try neuStarten("/projekte")
-            if projektZeile().waitForExistence(timeout: 4) { fehler.append("Projekt steht noch") }
+            if projektZeile().waitForExistence(timeout: 4) { festhalten("weg-11-projekt-steht-noch"); fehler.append("Projekt steht noch") }
         } catch let e as Abbruch {
+            festhalten("weg-11-projekt-gescheitert")
             fehler.append("Projekt: \(e.grund)")
         }
         if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ")) }
@@ -1380,6 +1383,14 @@ final class RundgangUITests: XCTestCase {
         var text = "Probleme:\n" + probleme.joined(separator: "\n") + "\n\nSonde: \(sonde())\n\n" + app.debugDescription
         for wert in geheim where !wert.isEmpty { text = text.replacingOccurrences(of: wert, with: "***") }
         try? text.write(to: ordner.appendingPathComponent("\(name)-\(thema).txt"), atomically: true, encoding: .utf8)
+    }
+
+    /// Bild (und mit Diagnose der Baum) genau im Moment eines Fehlers, wenn der Weg danach weitergeht. Das Schlussbild
+    /// des Wegs zeigte sonst einen späteren Stand (Lauf 50063016346, Weg 11: fehlendes Blatt «To-do löschen», Bild
+    /// erst auf /projekte; der Beleg kam nur aus dem Film).
+    private func festhalten(_ name: String) {
+        bild(name)
+        if diagnose { diagnoseAblegen(name) }
     }
 
     private func anhaengen(_ text: String, an datei: URL) {
