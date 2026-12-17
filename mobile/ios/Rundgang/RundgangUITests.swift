@@ -893,13 +893,16 @@ final class RundgangUITests: XCTestCase {
     private func oeffne(_ ziel: String) throws {
         guard let url = URL(string: "spacemedia://oeffne?pfad=\(ziel)") else { throw Abbruch(grund: "Link ungültig") }
         let ohneAbfrage = ziel.components(separatedBy: "?")[0]
-        if ohneAbfrage != "/chat" { fadenVerlassen() }
         app.open(url)
         if !warteAufPfad(ohneAbfrage, 8) {
             // Die Seite war beim ersten Link noch nicht bereit: noch einmal
             app.open(url)
-            if !warteAufPfad(ohneAbfrage, 12), !ausDemFaden(url, ohneAbfrage) {
-                // Zweimal hielt der Faden mit frischer Antwort den Link fest (Lauf 49916325468): neu starten
+            if !warteAufPfad(ohneAbfrage, 12) {
+                // Im offenen Faden des SPACE Bot kommt der Link nicht an (Befund, Auftrag 44): nicht umgehen, der Weg scheitert
+                if fadenBelegen(ohneAbfrage) {
+                    throw Abbruch(grund: "Seite \(ohneAbfrage) öffnet nicht: Link kam im offenen Faden nicht an (Auftrag 44)")
+                }
+                // Ohne Faden war die Seite beim Link noch nicht bereit: neu starten, derselbe Link
                 try starten()
                 warte(3)
                 app.open(url)
@@ -909,62 +912,28 @@ final class RundgangUITests: XCTestCase {
         warte(1.2)
     }
 
-    /// Die App startet im Faden des SPACE Bot; dort kommen Links oft nicht an (Befund, Lauf 7 bis 10). Vor einem Link
-    /// geht der Test darum wie eine Person über «Zurück» in die Chat-Liste. Bleibt «Zurück» ohne Wirkung (Lauf 10,
-    /// zweimal), steht das als Beobachtung in der Zusammenfassung.
-    private func fadenVerlassen() {
-        let zurueck = app.buttons[Name.zurueckZuChat]
-        guard zurueck.exists, zurueck.isHittable else { return }
-        for versuch in 1...2 {
-            zurueck.tap()
-            if warteBis(5, { !(zurueck.exists && zurueck.isHittable) }) { warte(1); return }
-            if versuch == 2 { beobachtung("zurueck-im-faden", "«Zurück zu Chat» zweimal ohne Wirkung") }
-        }
-    }
-
-    /// Nach einem Neustart stand die App im Faden des SPACE Bot (native Kopfleiste «Zurück zu Chat»), und der Link kam
-    /// dort nicht an, obwohl window.__nativeOeffne da war: kein neues Laden, der Pfad blieb /chat (Lauf 49951856997,
-    /// 49963053656, 49972093454). Next.js verwirft einen laufenden router.push, sobald die Seite history.replaceState,
-    /// pushState oder back aufruft (app-router-instance.js, ACTION_RESTORE). Wie eine Person: zurück, den Link noch
-    /// einmal, sonst den Bereich in der Liste «Bereiche» oder in der Leiste antippen. Hält den Hergang als Beobachtung
-    /// fest (Ladeart und Pfade aus der Sonde), nicht als Ergebnis des Wegs.
-    private static let bereichFuerPfad = ["/projekte": "Projekte", "/dashboard/chat": "Nachrichten", "/mail": "Mail",
-                                          "/calendar": "Kalender", "/sitzungen": "Sitzungen"]
-    private static let tabFuerPfad = ["/heute": "Heute", "/aufgaben": "To-dos", "/chat": "Chat"]
-
-    private func ausDemFaden(_ url: URL, _ ziel: String) -> Bool {
+    /// Nach einem Neustart steht die App im Faden des SPACE Bot (native Kopfleiste «Zurück zu Chat»), und ein Link kommt
+    /// dort nicht an, obwohl window.__nativeOeffne da ist: kein neues Laden, der Pfad bleibt /chat (Lauf 7 bis 11). Auch
+    /// «Zurück» bleibt dort oft ohne Wirkung. Auftrag 44 behebt das in der App; der Rundgang umgeht es nicht (Chief,
+    /// 17.12.2026): kein zweiter Weg über «Zurück», Leiste oder Bereiche. Er hält nur den Hergang fest (Bild, ein Tipp auf
+    /// «Zurück», Ladeart und Pfade aus der Sonde) und meldet, ob die App im Faden stand.
+    private func fadenBelegen(_ ziel: String) -> Bool {
         let zurueck = app.buttons[Name.zurueckZuChat]
         guard zurueck.exists, zurueck.isHittable else { return false }
         let vorher = sonde()
         let empfaenger = (vorher["no"] as? Int).map { $0 == 1 ? "da" : "fehlt" } ?? "?"
-        bild("link-im-faden\(ziel.replacingOccurrences(of: "/", with: "-"))")
+        let name = ziel.replacingOccurrences(of: "/", with: "-")
+        bild("link-im-faden\(name)")
         zurueck.tap()
-        warte(2)
-        app.open(url)
-        var an = warteAufPfad(ziel, 12)
-        var hergang = an ? "nach «Zurück» angekommen" : "auch nach «Zurück» nicht"
-        if !an {
-            var knopf: XCUIElement?
-            if let tab = Self.tabFuerPfad[ziel] {
-                knopf = tabKnopf(tab)
-            } else if let bereich = Self.bereichFuerPfad[ziel] {
-                knopf = web.descendants(matching: .any)
-                    .matching(NSPredicate(format: "label BEGINSWITH %@", bereich)).firstMatch
-            }
-            if let knopf, knopf.waitForExistence(timeout: 5), knopf.isHittable {
-                knopf.tap()
-                an = warteAufPfad(ziel, 15)
-                hergang += an ? ", über den Bereich angekommen" : ", auch über den Bereich nicht"
-            } else {
-                hergang += ", Bereich nicht gefunden"
-                bild("link-im-faden-zurueck\(ziel.replacingOccurrences(of: "/", with: "-"))")
-            }
-        }
+        let wirkt = warteBis(5, { !(zurueck.exists && zurueck.isHittable) })
+        warte(1)
+        bild("link-im-faden-zurueck\(name)")
         let nachher = sonde()
         let laden = nachher["nt"] as? String ?? "?"
         let pfade = nachher["ph"] as? String ?? "?"
+        let hergang = wirkt ? "«Zurück» wirkte" : "«Zurück» ohne Wirkung"
         beobachtung("link-im-faden", "\(ziel) kam im Faden nicht an (Empfänger \(empfaenger), Laden \(laden), Pfade \(pfade)), \(hergang)")
-        return an
+        return true
     }
 
     /// Link für Ziele, die als Blatt über der Seite aufgehen (Einstellungen): kein Warten auf den Pfad.
