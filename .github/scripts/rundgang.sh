@@ -135,13 +135,9 @@ laufen() {
     xcrun simctl privacy "$RUNDGANG_UDID" grant microphone "$BUNDLE" 2>/dev/null || true
     xcrun simctl privacy "$RUNDGANG_UDID" grant photos "$BUNDLE" 2>/dev/null || true
     # Film erst nach der Anmeldung: beim Anmelden steht die Adresse des Kontos im Feld. Der Test legt
-    # .film-los-<thema> in die Ausgabe, sobald die Anmeldung durch ist (Punktdatei: nie im Artefakt).
-    rm -f "$AUS/.film-los-$thema"
-    (
-      for _ in $(seq 1 1200); do [ -f "$AUS/.film-los-$thema" ] && break; sleep 0.5; done
-      [ -f "$AUS/.film-los-$thema" ] || exit 0
-      exec xcrun simctl io "$RUNDGANG_UDID" recordVideo --codec=h264 --force "$AUS/film-$thema.mp4"
-    ) > "$RG/film-$thema.log" 2>&1 &
+    # .film-los-<thema> in die Ausgabe, sobald die Anmeldung durch ist (Punktdateien: nie im Artefakt).
+    rm -f "$AUS/.film-los-$thema" "$AUS/.film-pause-$thema" "$AUS/.film-steht-$thema"
+    film_schleife "$thema" > "$RG/film-$thema.log" 2>&1 &
     local film=$!
     local start=$SECONDS
     TEST_RUNNER_RUNDGANG_EMAIL="$RUNDGANG_EMAIL" \
@@ -159,13 +155,15 @@ laufen() {
     echo "Dauer $thema: $(( (SECONDS - start) / 60 )) min $(( (SECONDS - start) % 60 )) s"
     echo "$thema $(( SECONDS - start ))" >> "$RG/dauer.txt"
     # Film kleiner rechnen (macOS avconvert, 1080 hoch); scheitert es, bleibt das Original
-    if command -v avconvert > /dev/null && [ -s "$AUS/film-$thema.mp4" ]; then
-      if avconvert --source "$AUS/film-$thema.mp4" --output "$RG/film-$thema-klein.mp4" --preset Preset1920x1080 --replace > /dev/null 2>&1 \
-        && [ -s "$RG/film-$thema-klein.mp4" ]; then
-        echo "Film $thema: $(( $(stat -f%z "$AUS/film-$thema.mp4") / 1048576 )) MB -> $(( $(stat -f%z "$RG/film-$thema-klein.mp4") / 1048576 )) MB"
-        mv -f "$RG/film-$thema-klein.mp4" "$AUS/film-$thema.mp4"
+    for teil in "$AUS"/film-"$thema"-*.mp4; do
+      [ -s "$teil" ] || continue
+      command -v avconvert > /dev/null || break
+      if avconvert --source "$teil" --output "$RG/film-klein.mp4" --preset Preset1920x1080 --replace > /dev/null 2>&1 \
+        && [ -s "$RG/film-klein.mp4" ]; then
+        echo "$(basename "$teil"): $(( $(stat -f%z "$teil") / 1048576 )) MB -> $(( $(stat -f%z "$RG/film-klein.mp4") / 1048576 )) MB"
+        mv -f "$RG/film-klein.mp4" "$teil"
       fi
-    fi
+    done
     # oben liefen nur die festen Zeilen aus dem Test mit; hier das Ende von xcodebuild
     grep -q -E '^RUNDGANG\|' "$RG/test-$thema.log" || echo "Keine Zeilen vom Test."
     grep -E "^\*\* TEST (EXECUTE )?(SUCCEEDED|FAILED) \*\*|Testing failed:|error: .*(launch|install|Runner)" "$RG/test-$thema.log" | sort -u | head -10 || true
@@ -188,20 +186,52 @@ laufen() {
   done
 }
 
-# Aufnahme sauber beenden (SIGINT schliesst die Datei ab). Wartet sie noch auf die Marke, endet sie mit TERM;
-# hängt sie, nach 15 s mit KILL.
+# Film in Teilen (film-<thema>-01.mp4, -02 …): wartet auf .film-los-<thema>, nimmt auf, solange die Marke liegt.
+# Legt der Test .film-pause-<thema> hin (Blatt mit der Adresse des Kontos), schliesst die Schleife den Teil ab
+# (SIGINT) und bestätigt mit .film-steht-<thema>; ohne Pause beginnt der nächste Teil.
+film_schleife() {
+  local thema="$1" teil=0 rec="" fehl=0 beginn
+  for _ in $(seq 1 1200); do [ -f "$AUS/.film-los-$thema" ] && break; sleep 0.5; done
+  [ -f "$AUS/.film-los-$thema" ] || return 0
+  while [ -f "$AUS/.film-los-$thema" ]; do
+    if [ -f "$AUS/.film-pause-$thema" ]; then
+      touch "$AUS/.film-steht-$thema"; sleep 0.3; continue
+    fi
+    rm -f "$AUS/.film-steht-$thema"
+    teil=$((teil + 1)); beginn=$SECONDS
+    xcrun simctl io "$RUNDGANG_UDID" recordVideo --codec=h264 --force "$AUS/film-$thema-$(printf %02d "$teil").mp4" &
+    rec=$!
+    while kill -0 "$rec" 2>/dev/null && [ -f "$AUS/.film-los-$thema" ] && [ ! -f "$AUS/.film-pause-$thema" ]; do
+      sleep 0.3
+    done
+    kill -INT "$rec" 2>/dev/null || true
+    for _ in $(seq 1 30); do kill -0 "$rec" 2>/dev/null || break; sleep 0.5; done
+    kill -KILL "$rec" 2>/dev/null || true
+    wait "$rec" 2>/dev/null || true
+    # bricht die Aufnahme sofort ab (Simulator weg), nicht endlos neu beginnen
+    if [ $((SECONDS - beginn)) -lt 3 ] && [ ! -f "$AUS/.film-pause-$thema" ]; then
+      fehl=$((fehl + 1)); [ "$fehl" -ge 5 ] && { echo "Aufnahme bricht immer wieder ab"; return 0; }; sleep 2
+    fi
+  done
+}
+
+# Film beenden: Marke weg, die Schleife schliesst den laufenden Teil ab (SIGINT); hängt sie, nach 30 s KILL.
 film_beenden() {
   local pid="$1" thema="$2"
   if [ -f "$AUS/.film-los-$thema" ]; then
     sleep 1
-    kill -INT "$pid" 2>/dev/null || true
+    rm -f "$AUS/.film-los-$thema"
   else
+    # der Test kam nie über die Anmeldung: die Schleife wartet noch auf die Marke
     kill -TERM "$pid" 2>/dev/null || true
   fi
-  for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
-  kill -KILL "$pid" 2>/dev/null || true
+  for _ in $(seq 1 60); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+  if kill -0 "$pid" 2>/dev/null; then
+    kill -KILL "$pid" 2>/dev/null || true
+    pkill -INT -f "recordVideo.*/film-$thema-" 2>/dev/null || true
+  fi
   wait "$pid" 2>/dev/null || true
-  rm -f "$AUS/.film-los-$thema"
+  rm -f "$AUS/.film-pause-$thema" "$AUS/.film-steht-$thema"
 }
 
 zusammenfassen() {
@@ -228,10 +258,10 @@ zusammenfassen() {
     echo
     { cat "$RG"/zeilen-*.txt 2>/dev/null || true; } | node -e '
       const zeilen = require("fs").readFileSync(0, "utf8").split("\n").filter(z => z.startsWith("RUNDGANG|"))
-      const wege = new Map()
+      const wege = new Map(), beobachtungen = []
       for (const z of zeilen) {
         const [, nr, weg, thema, status, sek, grund] = z.split("|")
-        if (nr === "--") continue
+        if (nr === "--") { beobachtungen.push(`${weg} (${thema}): ${status}`); continue }
         const k = nr + " " + weg
         if (!wege.has(k)) wege.set(k, {})
         wege.get(k)[thema] = { status, sek, grund }
@@ -247,6 +277,7 @@ zusammenfassen() {
       const alle = [...wege.values()].flatMap(t => Object.values(t))
       const n = s => alle.filter(e => e.status === s).length
       console.log(`\n${n("bestanden")} bestanden, ${n("gescheitert")} gescheitert, ${n("hinweis")} mit Hinweis.`)
+      if (beobachtungen.length) console.log("\nBeobachtungen ausserhalb der Wege: " + [...new Set(beobachtungen)].join(" · "))
       if (alle.length === 0) console.log("Der Test hat keine Wege gemeldet (Bau oder Start gescheitert, siehe Log).")
       require("fs").writeFileSync(process.argv[1], alle.length ? String(n("gescheitert")) : "keine")' "$RG/gescheitert.txt"
     echo

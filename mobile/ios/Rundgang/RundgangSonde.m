@@ -27,7 +27,7 @@ static NSString *const kMessung =
     @"(function(){try{var d=document.documentElement,r={};"
     "r.b=d.dataset.baukasten||'';r.t=d.dataset.theme||'';r.k=d.dataset.kbOpen||'';"
     "r.ko=(getComputedStyle(d).getPropertyValue('--kb-offset-global')||'').trim();"
-    "r.p=location.pathname;r.rs=document.readyState;r.kn=window.__rundgangKalender?1:0;"
+    "r.p=location.pathname;r.rs=document.readyState;r.kn=window.__rundgangKalender?1:0;r.no=typeof window.__nativeOeffne==='function'?1:0;"
     "r.vh=Math.round(window.visualViewport?visualViewport.height:0);r.ih=innerHeight;"
     "var m=document.querySelector('.chat-messages');r.e=-1;"
     "if(m){var s=m;while(s&&s!==document.body){var o=getComputedStyle(s).overflowY;"

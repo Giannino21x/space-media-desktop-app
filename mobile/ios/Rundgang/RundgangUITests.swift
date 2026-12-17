@@ -41,7 +41,8 @@ final class RundgangUITests: XCTestCase {
         static let fotoWaehlen = "Foto wählen"
         static let dateiWaehlen = "Datei wählen"
         static let fotoOderDatei = "Foto oder Datei"
-        static let automatisch = "Automatisch"
+        static let autoWahl = ["Auto", "Automatisch"]
+        static let zurueckZuChat = "Zurück zu Chat"
         static let darstellung = "Darstellung"
         static let einstellungen = "Einstellungen"
         static let abmelden = "Abmelden"
@@ -70,6 +71,8 @@ final class RundgangUITests: XCTestCase {
         var kalender = false
         /// Fehlt der zweite Knopf oder das Feld, ist das ein Hinweis mit diesem Grund statt ein Fehler
         var fehltHinweis: String? = nil
+        /// Das Blatt zeigt die Adresse des Kontos: der Film steht, solange es offen ist (Bilder sind geschwärzt)
+        var ohneFilm = false
     }
 
     /// Erfundene Daten, die der Lauf selbst anlegt und am Ende wieder löscht (Weg 10, Weg 11)
@@ -93,7 +96,7 @@ final class RundgangUITests: XCTestCase {
         // Feld und Fussleiste «Abbrechen / Erstellen» über der Tastatur. Der Kalender ist nachgestellt (Sonde).
         [
             Blatt(id: "neuer-termin", pfad: "/calendar", knopf: "Neuer Termin", feld: "Teilnehmer hinzufügen",
-                  fuss: ["Abbrechen", "Erstellen"], kalender: true),
+                  fuss: ["Abbrechen", "Erstellen"], kalender: true, ohneFilm: true),
             Blatt(id: "neues-projekt", pfad: "/projekte", knopf: "Neues Projekt", feld: "Name"),
             Blatt(id: "neues-todo", pfad: "/aufgaben", knopf: "Neues To-do", feld: "To-do"),
             Blatt(id: "neue-nachricht", pfad: "/dashboard/chat", knopf: "Neue Nachricht", feld: "Person suchen"),
@@ -103,7 +106,7 @@ final class RundgangUITests: XCTestCase {
                   weiterEndet: "Schreiben"),
             Blatt(id: "chat", pfad: "/chat", knopf: nil, feld: "Nachricht eingeben"),
             Blatt(id: "einstellungen-konto", pfad: "/heute", knopf: Name.einstellungen, feld: "Über mich",
-                  weiterEndet: ": Konto öffnen"),
+                  weiterEndet: ": Konto öffnen", ohneFilm: true),
             Blatt(id: "woerterbuch", pfad: "/sitzungen", knopf: "Wörterbuch", feld: "Hinweis"),
             Blatt(id: "steno-einladen", pfad: "/sitzungen", knopf: "Weitere Arten festzuhalten", feld: "Titel (optional)",
                   fuss: ["Abbrechen", "Steno einladen"], weiterEndet: "Steno ins Online-Meeting einladen",
@@ -168,7 +171,7 @@ final class RundgangUITests: XCTestCase {
         weg("08", "anruf") { try self.weg8() }
         weg("09", "einstellungen") { try self.weg9() }
         for blatt in tastaturBlaetter {
-            weg("10", "\(blatt.id)-unterstes-feld") { try self.weg10(blatt) }
+            weg("10", "\(blatt.id)-unterstes-feld", ohneFilm: blatt.ohneFilm) { try self.weg10(blatt) }
         }
         weg("10", "anweisungen-unterstes-feld") { try self.weg10Anweisungen() }
         weg("10", "todo-notiz-unterstes-feld") { try self.weg10TodoNotiz() }
@@ -419,11 +422,23 @@ final class RundgangUITests: XCTestCase {
     /// 9: Einstellungen.
     private func weg9() throws {
         try neuStarten("/heute")
-        try tippe(knopf(Name.einstellungen), "Profilbild (Einstellungen)", sekunden: 15)
-        warte(1.5)
+        // Erkennungszeichen des Blatts ist die Zeile «Darstellung»: der Titel «Einstellungen» heisst wie das
+        // Profilbild und galt in Lauf 49951856997 auch ohne offenes Blatt als gefunden
+        let zeile = web.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", Name.darstellung)).firstMatch
+        for versuch in 1...2 {
+            try tippe(knopf(Name.einstellungen), "Profilbild (Einstellungen)", sekunden: 15)
+            if zeile.waitForExistence(timeout: 6) {
+                if versuch == 2 { beobachtung("profilbild", "Blatt Einstellungen erst beim zweiten Tipp") }
+                break
+            }
+            if versuch == 2 {
+                bild("weg-09-einstellungen")
+                throw Abbruch(grund: "Blatt Einstellungen öffnet nicht")
+            }
+        }
+        warte(1.2)
         bild("weg-09-einstellungen")
-        let titel = app.staticTexts.matching(NSPredicate(format: "label == %@", Name.einstellungen)).firstMatch
-        guard titel.waitForExistence(timeout: 5) else { throw Abbruch(grund: "Blatt Einstellungen öffnet nicht") }
     }
 
     /// 10: Unterstes Feld des Blatts antippen: Feld und Fussleiste stehen über der Tastatur.
@@ -649,13 +664,16 @@ final class RundgangUITests: XCTestCase {
     private struct Bestanden: Error { let grund: String }
 
     /// Führt einen Weg aus; Fehler werden zu einer Zeile, nie zum Abbruch des Laufs.
-    private func weg(_ nr: String, _ name: String, _ block: () throws -> Void) {
+    private func weg(_ nr: String, _ name: String, ohneFilm: Bool = false, _ block: () throws -> Void) {
         let start = Date()
         probleme = []
         inWeg = true
         var status = "bestanden"
         var grund = ""
         do {
+            if ohneFilm && !filmPause(true) {
+                throw Hinweis(grund: "Film liess sich nicht anhalten, Weg ausgelassen (Blatt zeigt die Adresse des Kontos)")
+            }
             try block()
         } catch let e as Bestanden {
             grund = e.grund
@@ -673,6 +691,11 @@ final class RundgangUITests: XCTestCase {
         if status != "bestanden" {
             bild("weg-\(nr)-\(name)-\(status)")
             if diagnose { diagnoseAblegen("weg-\(nr)-\(name)") }
+        }
+        if ohneFilm {
+            // Das Blatt mit der Adresse darf nicht im Film landen: App zu, dann läuft der Film weiter
+            app.terminate()
+            filmPause(false)
         }
         let sekunden = Int(Date().timeIntervalSince(start).rounded())
         let zeile: [String: String] = ["nr": nr, "weg": name, "thema": thema, "status": status, "grund": grund, "sekunden": "\(sekunden)"]
@@ -708,6 +731,18 @@ final class RundgangUITests: XCTestCase {
         }
     }
 
+    /// Film anhalten (rundgang.sh beendet den laufenden Teil und legt .film-steht-<thema> hin) oder weiterlaufen
+    /// lassen (neuer Teil). Läuft kein Film, wartet der Test nicht.
+    @discardableResult
+    private func filmPause(_ an: Bool) -> Bool {
+        let pause = ausgabe.appendingPathComponent(".film-pause-\(thema)")
+        guard an else { try? FileManager.default.removeItem(at: pause); return true }
+        FileManager.default.createFile(atPath: pause.path, contents: Data())
+        guard FileManager.default.fileExists(atPath: ausgabe.appendingPathComponent(".film-los-\(thema)").path) else { return true }
+        let steht = ausgabe.appendingPathComponent(".film-steht-\(thema)")
+        return warteBis(15, { FileManager.default.fileExists(atPath: steht.path) })
+    }
+
     /// Frisch starten (Sitzung bleibt), optional einen Pfad in der Seite öffnen.
     private func neuStarten(_ ziel: String? = nil) throws {
         app.terminate()
@@ -734,7 +769,7 @@ final class RundgangUITests: XCTestCase {
         if !warteAufPfad(ohneAbfrage, 8) {
             // Die Seite war beim ersten Link noch nicht bereit: noch einmal
             app.open(url)
-            if !warteAufPfad(ohneAbfrage, 12) {
+            if !warteAufPfad(ohneAbfrage, 12), !ausDemFaden(url, ohneAbfrage) {
                 // Zweimal hielt der Faden mit frischer Antwort den Link fest (Lauf 49916325468): neu starten
                 app.terminate()
                 app.launch()
@@ -745,6 +780,24 @@ final class RundgangUITests: XCTestCase {
             }
         }
         warte(1.2)
+    }
+
+    /// Nach einem Neustart stand die App im Faden des SPACE Bot (native Kopfleiste «Zurück zu Chat»), und der Link kam
+    /// dort nicht an, auch nicht nach einem weiteren Neustart (Lauf 49951856997, Pfad blieb /chat). Wie eine Person:
+    /// zurück und den Link noch einmal. Hält das Ergebnis als Beobachtung fest, nicht als Ergebnis des Wegs.
+    private func ausDemFaden(_ url: URL, _ ziel: String) -> Bool {
+        let zurueck = app.buttons[Name.zurueckZuChat]
+        guard zurueck.exists, zurueck.isHittable else { return false }
+        let vorher = sonde()
+        let empfaenger = (vorher["no"] as? Int).map { $0 == 1 ? "da" : "fehlt" } ?? "?"
+        bild("link-im-faden\(ziel.replacingOccurrences(of: "/", with: "-"))")
+        zurueck.tap()
+        warte(2)
+        app.open(url)
+        let an = warteAufPfad(ziel, 12)
+        beobachtung("link-im-faden", "\(ziel) kam im Faden nicht an (Pfad \(vorher["p"] as? String ?? "?"), Empfänger \(empfaenger)), "
+            + (an ? "nach «Zurück» angekommen" : "auch nach «Zurück» nicht"))
+        return an
     }
 
     /// Link für Ziele, die als Blatt über der Seite aufgehen (Einstellungen): kein Warten auf den Pfad.
@@ -956,16 +1009,20 @@ final class RundgangUITests: XCTestCase {
                 try tippe(zeile, "Zeile Darstellung")
                 warte(1.5)
             }
-            let auto = web.descendants(matching: .any)
-                .matching(NSPredicate(format: "label == %@", Name.automatisch)).allElementsBoundByIndex
+            // Die Wahl im Segment «Modus» heisst am Handy «Auto» (m2/konto/DarstellungWahl.tsx); die Zeile
+            // «Automatisch» in der Liste führt zu den Aufträgen und zählt nicht
+            let auto = (web.radioButtons.matching(NSPredicate(format: "label IN %@", Name.autoWahl as NSArray))
+                .allElementsBoundByIndex + web.descendants(matching: .any)
+                .matching(NSPredicate(format: "label == %@", Name.autoWahl[0])).allElementsBoundByIndex)
                 .first { $0.exists && $0.isHittable }
             if let auto {
                 auto.tap()
                 ok = warteBis(8) { (self.sonde()["t"] as? String) == erwartet }
             }
+            if !ok { bild("darstellung-nicht-angepasst") }
         } catch {}
         }
-        print("RUNDGANG|--|darstellung|\(thema)|\(ok ? "angepasst" : "nicht-angepasst")|0|")
+        beobachtung("darstellung", ok ? "angepasst" : "nicht angepasst")
     }
 
     private func systemDialogeWeg() {
@@ -994,6 +1051,12 @@ final class RundgangUITests: XCTestCase {
 
     private func pfad() -> String { sonde()["p"] as? String ?? "" }
 
+    /// Zeile ausserhalb der Wege (Zusammenfassung «Beobachtungen»): nur feste Texte des Tests, nie Antworten der App.
+    private func beobachtung(_ name: String, _ text: String) {
+        let sauber = text.replacingOccurrences(of: "|", with: "/").replacingOccurrences(of: "\n", with: " ")
+        print("RUNDGANG|--|\(name)|\(thema)|\(sauber)|0|")
+    }
+
     private func warteAufPfad(_ ziel: String, _ sekunden: TimeInterval) -> Bool {
         warteBis(sekunden) { self.pfad() == ziel || self.pfad().hasPrefix(ziel + "/") }
     }
@@ -1015,12 +1078,10 @@ final class RundgangUITests: XCTestCase {
     /// Label schwarz überdeckt (die Adresse des Kontos kommt nie ins Artefakt); gelingt das nicht, entsteht kein Bild.
     private func bild(_ name: String) {
         let aufnahme = XCUIScreen.main.screenshot()
-        let png: Data?
-        if zugangSichtbar {
-            png = geschwaerzt(aufnahme.image)
-        } else {
-            png = aufnahme.pngRepresentation
-        }
+        // Beim Anmelden alle Eingaben; sonst jede Stelle mit der Adresse des Kontos (z. B. Vorschläge unter
+        // «Teilnehmer hinzufügen» in «Neuer Termin», Lauf 49951856997)
+        let flaechen = zugangSichtbar ? zugangsFlaechen() : adressFlaechen()
+        let png = flaechen.isEmpty ? aufnahme.pngRepresentation : geschwaerzt(aufnahme.image, flaechen)
         guard let png else { return }
         try? png.write(to: ausgabe.appendingPathComponent("\(name)-\(thema).png"))
         let anhang = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
@@ -1029,10 +1090,21 @@ final class RundgangUITests: XCTestCase {
         add(anhang)
     }
 
-    private func geschwaerzt(_ bild: UIImage) -> Data? {
-        var flaechen = textEingaben().map { $0.frame }
-        flaechen += app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "@"))
+    private func zugangsFlaechen() -> [CGRect] {
+        textEingaben().map { $0.frame } + app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "@"))
             .allElementsBoundByIndex.filter { $0.exists }.map { $0.frame }
+    }
+
+    private func adressFlaechen() -> [CGRect] {
+        let adresse = geheim.first ?? ""
+        guard !adresse.isEmpty else { return [] }
+        return app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[c] %@ OR placeholderValue CONTAINS[c] %@", adresse, adresse))
+            .allElementsBoundByIndex.filter { $0.exists }.map { $0.frame }
+    }
+
+    private func geschwaerzt(_ bild: UIImage, _ flaechen: [CGRect]) -> Data? {
         let format = UIGraphicsImageRendererFormat()
         format.scale = bild.scale
         let zeichner = UIGraphicsImageRenderer(size: bild.size, format: format)
