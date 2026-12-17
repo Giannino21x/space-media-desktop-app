@@ -97,6 +97,8 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
     private let dateiNavigation = NativeDateiNavigation()
     /// Anmelde-Fenster für App-Verbindungen (NativeAnmeldung.swift, Item 370)
     private let anmeldung = NativeAnmeldung()
+    /// «Foto wählen» und «Datei wählen» öffnen ihr eigenes Fenster (NativeAuswahl.swift, TestFlight-Fund I)
+    private let auswahl = NativeAuswahl()
     /// Haptik Stufe 2 unter dem Namen «Haptics», ersetzt @capacitor/haptics (HaptikPlugin.swift)
     private let haptik = HaptikPlugin()
     private var kopfInhalt: NativeKopfleiste.Inhalt?
@@ -243,6 +245,7 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         aufnahme.attach(to: webView, insel: liveActivity)
         NativePush.shared.attach(to: webView)
         datei.attach(to: webView, anzeiger: self)
+        auswahl.attach(to: webView, anzeiger: self)
 
         setupChrome()
         applyTheme()
