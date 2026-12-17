@@ -81,6 +81,8 @@ final class RundgangUITests: XCTestCase {
     private enum Testdaten {
         static let projekt = "Rundgang-Projekt (erfunden)"
         static let todo = "Rundgang-To-do (erfunden)"
+        /// Weg 06: getippt, nie gesendet, am Ende des Wegs wieder gelöscht
+        static let entwurf = "Rundgang-Entwurf (erfunden)"
     }
 
     private let plusBlaetter = [
@@ -357,27 +359,97 @@ final class RundgangUITests: XCTestCase {
         if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ")) }
     }
 
-    /// 6a/6b: Menü des Plus samt «Modell», mit geschlossener und mit offener Tastatur.
+    /// 6a/6b: Menü des Plus samt «Modell», ohne Tastatur und aus dem Schreiben heraus.
+    /// «mit Tastatur» (Auftrag 50): Text tippen, Plus öffnen. Erwartet: Die Tastatur geht zu, der Text steht noch im
+    /// Feld, und unter «Modell» sind Auto, Opus, Sonnet, Fable und Haiku ganz zu sehen. Bis Auftrag 50 auf dem Kandidaten
+    /// steht, ist das ein bekannter Befund (Lauf 50095224700: Tastatur blieb offen, nur «Auto» zu sehen).
+    /// Die Bildnamen bleiben «mit-tastatur», damit sie sich mit früheren Läufen vergleichen lassen.
     private func weg6Menue(mitTastatur: Bool) throws {
         try neuStarten("/chat")
         let teil = mitTastatur ? "mit-tastatur" : "ohne-tastatur"
+        let eingabe = feld(Name.eingabe)
         if mitTastatur {
-            try tippe(feld(Name.eingabe), "Eingabefeld", sekunden: 15)
+            try tippe(eingabe, "Eingabefeld", sekunden: 15)
             try warteAufTastatur("Eingabefeld")
             warte(0.6)
+            eingabe.typeText(Testdaten.entwurf)
+            warte(0.4)
         }
+        defer { if mitTastatur { entwurfLoeschen() } }
         try tippe(element(Name.plus, beginnt: true, in: web), "Plus im Eingabefeld", sekunden: 15)
-        warte(0.8)
-        bild("weg-06-plus-menue-\(teil)")
         var fehler: [String] = []
-        if mitTastatur && !app.keyboards.firstMatch.exists { fehler.append("Tastatur geht beim Plus zu") }
+        if mitTastatur {
+            // Die Tastatur schliesst mit einer Bewegung; bis 3 s warten, dann gilt sie als offen geblieben
+            let zu = warteBis(3) { !self.app.keyboards.firstMatch.exists }
+            warte(0.5)
+            bild("weg-06-plus-menue-\(teil)")
+            if !zu { fehler.append("Tastatur bleibt beim Plus offen (Auftrag 50)") }
+            if !entwurfSteht() { fehler.append("getippter Text fehlt nach dem Plus") }
+        } else {
+            warte(0.8)
+            bild("weg-06-plus-menue-\(teil)")
+        }
         try tippe(element(Name.modell, beginnt: true, in: web, ausser: Name.plus), "Eintrag Modell")
         warte(0.8)
         bild("weg-06-modell-\(teil)")
+        let verdeckt = verdeckteModelle()
+        if !verdeckt.isEmpty {
+            fehler.append("unter «Modell» nicht ganz zu sehen: \(verdeckt.joined(separator: ", "))\(mitTastatur ? " (Auftrag 50)" : "")")
+        }
+        if mitTastatur && !fehler.contains(where: { $0.hasPrefix("getippter Text") }) && !entwurfSteht() {
+            fehler.append("getippter Text fehlt im Menü «Modell»")
+        }
         let haken = gewaehlteModelle()
         if haken != 1 { fehler.append("Haken bei \(haken) Einträgen statt einem") }
         if (sonde()["b"] as? String) != "1" { fehler.append("html ohne data-baukasten") }
         if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ")) }
+    }
+
+    /// Steht der getippte Text aus Weg 06 noch im Eingabefeld? Verglichen wird nur mit dem eigenen, festen Text: zuerst
+    /// der Wert des Felds, sonst ein Text der Seite mit genau diesem Inhalt (WebKit meldet ihn je nach Version so).
+    private func entwurfSteht() -> Bool {
+        let eingabe = feld(Name.eingabe)
+        guard eingabe.exists else { return false }
+        if let wert = eingabe.value as? String, wert.contains(Testdaten.entwurf) { return true }
+        return web.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", Testdaten.entwurf)).firstMatch.exists
+    }
+
+    /// Den getippten Text wieder löschen, ohne den Weg scheitern zu lassen: Tipp rechts ins Feld (die Schreibmarke
+    /// steht dann hinter dem kurzen Text, ein offenes Menü geht zu), dann so viele Rückschritte wie Zeichen.
+    /// Der nächste Weg startet die App ohnehin neu.
+    private func entwurfLoeschen() {
+        let eingabe = feld(Name.eingabe)
+        for _ in 0..<2 where entwurfSteht() {
+            let r = eingabe.frame
+            guard !r.isNull, !r.isEmpty, r.maxX.isFinite, r.midY.isFinite else { return }
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: r.maxX - 10, dy: r.midY)).tap()
+            guard app.keyboards.firstMatch.waitForExistence(timeout: 3) else { continue }
+            warte(0.4)
+            eingabe.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: Testdaten.entwurf.count + 2))
+            warte(0.4)
+        }
+    }
+
+    /// Welche Modelle im offenen Menü «Modell» nicht ganz zu sehen sind: nicht da, ausserhalb des Fensters, unter der
+    /// Tastatur oder hinter dem Eingabefeld (Lauf 50095224700, offene Tastatur: nur «Auto», die übrigen hinter dem Feld).
+    private func verdeckteModelle() -> [String] {
+        let typen = [XCUIElement.ElementType.radioButton, .menuItem, .button, .cell].map { NSNumber(value: $0.rawValue) }
+        let fenster = app.windows.firstMatch.frame
+        var unten = fenster.maxY
+        let tastatur = app.keyboards.firstMatch
+        if tastatur.exists { unten = min(unten, tastatur.frame.minY) }
+        let eingabe = feld(Name.eingabe)
+        if eingabe.exists, !eingabe.frame.isEmpty { unten = min(unten, eingabe.frame.minY) }
+        return Name.modelle.filter { name in
+            let el = web.descendants(matching: .any)
+                .matching(NSPredicate(format: "elementType IN %@ AND label BEGINSWITH %@", typen as NSArray, name))
+                .firstMatch
+            guard el.exists else { return true }
+            let r = el.frame
+            guard !r.isNull, !r.isEmpty, r.minY.isFinite, r.maxY.isFinite else { return true }
+            return r.minY < fenster.minY || r.maxY > unten + 1
+        }
     }
 
     /// 6c: «Foto wählen» und «Datei wählen» öffnen Verschiedenes (oder es gibt nur «Foto oder Datei»).
@@ -492,13 +564,16 @@ final class RundgangUITests: XCTestCase {
         warte(0.8)
         try tippe(element(Name.dateiWaehlen, beginnt: true, in: web), "Datei wählen")
         warte(3)
-        bild("weg-06-datei-waehlen-dateien")
+        // Bild erst, wenn der Beleg in der Dateien-App steht: 3 s nach dem Tipp war sie in Lauf 16 und 17 noch nicht
+        // offen, das Bild zeigte eine leere Fläche oder den Chat (der Film zeigte die Dateien-App, Lauf 50095224700)
         guard let datei = belegInDateien() else {
             bild("weg-06-datei-waehlen-ohne-beleg")
             if diagnose { diagnoseAblegen("weg-06-dateien") }
             auswahlAbbrechen()
             throw Abbruch(grund: "«Datei wählen»: «\(Name.beleg) (erfunden)» in Dateien nicht gefunden")
         }
+        warte(0.8)
+        bild("weg-06-datei-waehlen-dateien")
         datei.tap()
         warte(1)
         tippeFallsDa(["Öffnen", "Open"])
