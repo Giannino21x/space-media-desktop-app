@@ -186,7 +186,7 @@ final class RundgangUITests: XCTestCase {
     /// über Einstellungen › Abmelden ab; sonst ist die frisch installierte App schon abgemeldet.
     private func weg0(email: String, passwort: String) throws {
         guard !email.isEmpty, !passwort.isEmpty else { throw Abbruch(grund: "Zugangsdaten fehlen") }
-        guard warteBis(45, { self.sonde()["rs"] as? String == "complete" && !self.pfad().isEmpty }) else {
+        guard warteBis(45, { self.seiteGeladen() }) || ((try? starten()) != nil) else {
             throw Abbruch(grund: "Seite lädt nach dem Start nicht")
         }
         systemDialogeWeg()
@@ -743,18 +743,34 @@ final class RundgangUITests: XCTestCase {
         return warteBis(15, { FileManager.default.fileExists(atPath: steht.path) })
     }
 
-    /// Frisch starten (Sitzung bleibt), optional einen Pfad in der Seite öffnen.
-    private func neuStarten(_ ziel: String? = nil) throws {
-        app.terminate()
-        app.launch()
-        if !warteBis(45, { self.sonde()["rs"] as? String == "complete" && !self.pfad().isEmpty }) {
-            // Einmal hing der Start über 25 s auf dem Startbild (Lauf 49928596189): noch einmal
+    /// Echte Seite geladen: nicht about:blank (Pfad «blank», Höhe 0). In Lauf 49972093454 blieb die App nach dem
+    /// Start fast vier Minuten auf dem Startbild mit leerer WebView; der Test hielt «blank» für einen Pfad.
+    private func seiteGeladen() -> Bool {
+        let s = sonde()
+        let p = s["p"] as? String ?? ""
+        return s["rs"] as? String == "complete" && p.hasPrefix("/") && (s["ih"] as? Int ?? 0) > 0
+    }
+
+    /// App neu starten, bis eine Seite steht: 45 s, dann 60 s, dann 120 s. Dauert es länger als 30 s, steht es als
+    /// Beobachtung in der Zusammenfassung.
+    private func starten() throws {
+        let beginn = Date()
+        var geladen = false
+        for frist in [45.0, 60.0, 120.0] where !geladen {
             app.terminate()
             app.launch()
-            guard warteBis(60, { self.sonde()["rs"] as? String == "complete" && !self.pfad().isEmpty }) else {
-                throw Abbruch(grund: "Seite lädt nach dem Start nicht")
-            }
+            geladen = warteBis(frist, { self.seiteGeladen() })
         }
+        let sekunden = Int(Date().timeIntervalSince(beginn).rounded())
+        if sekunden > 30 {
+            beobachtung("start", geladen ? "Seite stand erst nach \(sekunden) s" : "Seite stand nach \(sekunden) s nicht")
+        }
+        guard geladen else { throw Abbruch(grund: "Seite lädt nach dem Start nicht (leer)") }
+    }
+
+    /// Frisch starten (Sitzung bleibt), optional einen Pfad in der Seite öffnen.
+    private func neuStarten(_ ziel: String? = nil) throws {
+        try starten()
         systemDialogeWeg()
         if pfad() == "/login" { throw Abbruch(grund: "nach dem Start abgemeldet") }
         warte(1)
@@ -771,9 +787,7 @@ final class RundgangUITests: XCTestCase {
             app.open(url)
             if !warteAufPfad(ohneAbfrage, 12), !ausDemFaden(url, ohneAbfrage) {
                 // Zweimal hielt der Faden mit frischer Antwort den Link fest (Lauf 49916325468): neu starten
-                app.terminate()
-                app.launch()
-                _ = warteBis(45) { self.sonde()["rs"] as? String == "complete" && !self.pfad().isEmpty }
+                try starten()
                 warte(3)
                 app.open(url)
                 guard warteAufPfad(ohneAbfrage, 15) else { throw Abbruch(grund: "Seite \(ohneAbfrage) öffnet nicht") }
@@ -783,10 +797,11 @@ final class RundgangUITests: XCTestCase {
     }
 
     /// Nach einem Neustart stand die App im Faden des SPACE Bot (native Kopfleiste «Zurück zu Chat»), und der Link kam
-    /// dort nicht an, auch nicht nach «Zurück» oder einem Neustart; die Seite lud ganz neu und blieb auf /chat (Lauf
-    /// 49951856997 und 49963053656, Film). Wie eine Person: zurück, den Link noch einmal, sonst den Bereich in der
-    /// Liste «Bereiche» oder in der Leiste antippen. Hält den Hergang als Beobachtung fest (Ladeart und Pfade aus der
-    /// Sonde), nicht als Ergebnis des Wegs.
+    /// dort nicht an, obwohl window.__nativeOeffne da war: kein neues Laden, der Pfad blieb /chat (Lauf 49951856997,
+    /// 49963053656, 49972093454). Next.js verwirft einen laufenden router.push, sobald die Seite history.replaceState,
+    /// pushState oder back aufruft (app-router-instance.js, ACTION_RESTORE). Wie eine Person: zurück, den Link noch
+    /// einmal, sonst den Bereich in der Liste «Bereiche» oder in der Leiste antippen. Hält den Hergang als Beobachtung
+    /// fest (Ladeart und Pfade aus der Sonde), nicht als Ergebnis des Wegs.
     private static let bereichFuerPfad = ["/projekte": "Projekte", "/dashboard/chat": "Nachrichten", "/mail": "Mail",
                                           "/calendar": "Kalender", "/sitzungen": "Sitzungen"]
     private static let tabFuerPfad = ["/heute": "Heute", "/aufgaben": "To-dos", "/chat": "Chat"]
@@ -814,6 +829,9 @@ final class RundgangUITests: XCTestCase {
                 knopf.tap()
                 an = warteAufPfad(ziel, 15)
                 hergang += an ? ", über den Bereich angekommen" : ", auch über den Bereich nicht"
+            } else {
+                hergang += ", Bereich nicht gefunden"
+                bild("link-im-faden-zurueck\(ziel.replacingOccurrences(of: "/", with: "-"))")
             }
         }
         let nachher = sonde()
