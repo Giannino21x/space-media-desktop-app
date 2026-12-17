@@ -889,7 +889,11 @@ final class RundgangUITests: XCTestCase {
         do {
             try neuStarten("/aufgaben")
             warte(1)
-            for _ in 0..<4 {
+            // Ohne erlaubte Modell-Läufe legt der Rundgang kein To-do an (Weg 10): zwei erfundene stehen dann vorher
+            // auf Staging, eins je Thema. Hier geht nur eins weg, das zweite bleibt für den nächsten Durchgang.
+            let einzeln = !modellErlaubt
+            let vorher = todoZeilen().count
+            for _ in 0..<(einzeln ? 1 : 4) {
                 let zeile = todoZeile()
                 guard zeile.waitForExistence(timeout: 4) else { break }
                 try tippe(zeile, "To-do in der Liste")
@@ -900,7 +904,9 @@ final class RundgangUITests: XCTestCase {
                 try tippe(loeschen, "Knopf To-do löschen")
                 warte(2.5)
             }
-            if todoZeile().exists { festhalten("weg-11-todo-steht-noch"); fehler.append("To-do steht noch") }
+            if einzeln {
+                if vorher > 0 && todoZeilen().count >= vorher { festhalten("weg-11-todo-steht-noch"); fehler.append("To-do steht noch") }
+            } else if todoZeile().exists { festhalten("weg-11-todo-steht-noch"); fehler.append("To-do steht noch") }
         } catch let e as Abbruch {
             // Bild im Moment des Fehlers: der Weg geht danach mit dem Projekt weiter, sein Schlussbild zeigt nur /projekte
             festhalten("weg-11-todo-gescheitert")
@@ -960,10 +966,11 @@ final class RundgangUITests: XCTestCase {
     }
 
     /// Die Zeile des erfundenen To-dos, nie sein Haken («… erledigt», ««…» erledigen»): der würde es abhaken
-    private func todoZeile() -> XCUIElement {
+    private func todoZeile() -> XCUIElement { todoZeilen().firstMatch }
+
+    private func todoZeilen() -> XCUIElementQuery {
         web.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT (label CONTAINS %@)", Testdaten.todo, "erledig"))
-            .firstMatch
     }
 
     /// Knöpfe nach Label. WebKit meldet Knöpfe mit aria-haspopup («Mehr», Profilbild, Zeilen, die ein Blatt
