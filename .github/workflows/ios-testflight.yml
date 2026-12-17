@@ -261,13 +261,26 @@ jobs:
           if-no-files-found: ignore
 
       # Nur im Modus «rundgang»: rot, wenn ein Weg gescheitert ist (Hinweise zählen nicht)
+      # Rot nur, wenn die Hülle nicht baut oder der Test selbst bricht (Entscheid Chief, 17.12.2026: jeder rote Lauf
+      # schickt eine Mail «Run failed»). Gescheiterte Wege allein sind App-Befunde: grün, mit Hinweis und Zusammenfassung.
       - name: Rundgang Ergebnis
         if: always() && env.TESTFLIGHT == '0' && steps.rg_vor.outcome == 'success'
         shell: bash
+        env:
+          BAU: ${{ steps.rg_bau.outcome }}
+          LAUF: ${{ steps.rg_lauf.outcome }}
         run: |
+          if [ "$BAU" != "success" ]; then echo "Rundgang: Die Hülle baut nicht."; exit 1; fi
+          if [ "$LAUF" != "success" ]; then echo "Rundgang: Der Schritt «Rundgang fahren» ist gescheitert."; exit 1; fi
+          if [ -s "$RUNNER_TEMP/rundgang/gebrochen.txt" ]; then
+            echo "Rundgang: Der Test ist gebrochen:"; cat "$RUNNER_TEMP/rundgang/gebrochen.txt"; exit 1
+          fi
           N=$(cat "$RUNNER_TEMP/rundgang/gescheitert.txt" 2>/dev/null || echo keine)
-          if [ "$N" != "0" ]; then echo "Rundgang: gescheiterte Wege: $N (Übersicht im Job-Summary)."; exit 1; fi
-          echo "Rundgang: alle Wege bestanden oder mit Hinweis."
+          if [ "$N" = "keine" ]; then echo "Rundgang: Der Test hat keine Wege gemeldet."; exit 1; fi
+          if [ "$N" != "0" ]; then
+            echo "::warning title=Rundgang::$N Wege gescheitert, als App-Befund (Bilder im Artefakt, Übersicht im Job-Summary)."
+          fi
+          echo "Rundgang: Der Test lief ganz durch. Gescheiterte Wege: $N."
 
       - name: Apple-Zustand
         if: env.TESTFLIGHT == '1'

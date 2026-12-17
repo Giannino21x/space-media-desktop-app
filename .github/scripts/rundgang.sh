@@ -172,6 +172,7 @@ laufen() {
     if [ "$versuch" = 1 ] && [ "${wege:-0}" -lt 3 ] && { [ -f "$AUS/.unterbrochen-$thema" ] || [ "${wege:-0}" -eq 0 ]; }; then
       notiz="RUNDGANG|--|wiederholt|$thema|Durchgang nach ${wege:-0} Wegen unterbrochen, einmal frisch wiederholt|0|"
       echo "$notiz"
+      echo "$thema: erster Versuch nach ${wege:-0} Wegen unterbrochen (wiederholt)" >> "$RG/gebrochen.txt"
       grep -q -E '^RUNDGANG\|02\|chat\|' "$RG/test-$thema.log" && senden=0
       mv -f "$RG/test-$thema.log" "$RG/test-$thema-1.log"
       rm -rf "$RG/ergebnis-$thema-1.xcresult"; mv -f "$RG/ergebnis-$thema.xcresult" "$RG/ergebnis-$thema-1.xcresult" 2>/dev/null || true
@@ -183,6 +184,15 @@ laufen() {
     done
     [ -n "$notiz" ] && vorspann="$vorspann"$'\n'"$notiz"
     { echo "$vorspann"; cat "$RG/test-$thema.log"; } > "$RG/test-$thema.log.neu"; mv -f "$RG/test-$thema.log.neu" "$RG/test-$thema.log"
+    # Rot nur, wenn der Test selbst bricht (Chief, 17.12.2026): keine Zeilen, unterbrochen oder nicht bis Weg 11.
+    # Gescheiterte Wege allein sind App-Befunde: der Lauf endet grün, die Befunde stehen in der Zusammenfassung
+    if ! grep -q -E '^RUNDGANG\|[0-9]{2}\|' "$RG/test-$thema.log"; then
+      echo "$thema: keine Zeilen vom Test" >> "$RG/gebrochen.txt"
+    elif [ -f "$AUS/.unterbrochen-$thema" ]; then
+      echo "$thema: Test in Weg $(grep -E '^RUNDGANG\|[0-9]{2}\|.*Test unterbrochen' "$RG/test-$thema.log" | tail -1 | cut -d'|' -f2-3 | tr '|' ' ') unterbrochen" >> "$RG/gebrochen.txt"
+    elif ! grep -q -E '^RUNDGANG\|11\|' "$RG/test-$thema.log"; then
+      echo "$thema: Durchgang endete vor Weg 11" >> "$RG/gebrochen.txt"
+    fi
     rm -f "$AUS/.unterbrochen-$thema"
     # Film kleiner rechnen (macOS avconvert, 1080 hoch); scheitert es, bleibt das Original
     for teil in "$AUS"/film-"$thema"-*.mp4; do
@@ -372,6 +382,13 @@ zusammenfassen() {
       if (beobachtungen.length) console.log("\nBeobachtungen ausserhalb der Wege: " + [...new Set(beobachtungen)].join(" · "))
       if (alle.length === 0) console.log("Der Test hat keine Wege gemeldet (Bau oder Start gescheitert, siehe Log).")
       require("fs").writeFileSync(process.argv[1], alle.length ? String(n("gescheitert")) : "keine")' "$RG/gescheitert.txt"
+    if [ -s "$RG/gebrochen.txt" ]; then
+      echo
+      echo "**Lauf rot: der Test ist gebrochen.** $(tr '\n' ';' < "$RG/gebrochen.txt" | sed 's/;$//; s/;/; /g')"
+    elif [ "$(cat "$RG/gescheitert.txt" 2>/dev/null)" != "0" ] && [ "$(cat "$RG/gescheitert.txt" 2>/dev/null)" != "keine" ]; then
+      echo
+      echo "**Lauf grün mit App-Befunden:** Der Test lief in beiden Durchgängen ganz durch. Die gescheiterten Wege oben sind Befunde der App, mit Bild im Artefakt."
+    fi
     echo
     echo "Bilder: $(ls "$AUS"/*.png 2>/dev/null | wc -l | tr -d ' ') · Filme: $(ls "$AUS"/*.mp4 2>/dev/null | wc -l | tr -d ' ') (Artefakt rundgang-$GITHUB_RUN_NUMBER, 7 Tage)"
   } >> "$s"
