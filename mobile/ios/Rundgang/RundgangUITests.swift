@@ -470,8 +470,9 @@ final class RundgangUITests: XCTestCase {
         warte(2.5)
         try storeBild("store-2-freigabe")
         // Nur vergleichen, nie ausgeben
-        let text = web.textViews.firstMatch
-        if text.exists, let wert = text.value as? String, !wert.contains("besprechen wir am besten gleich mit") {
+        // Das erste Textfeld ist das Eingabefeld des Chats (Lauf 50397212630): alle Felder ansehen
+        let felder = web.textViews.allElementsBoundByIndex
+        if !felder.contains(where: { ($0.value as? String)?.contains("besprechen wir am besten gleich mit") == true }) {
             throw Hinweis(grund: "Text der Karte ist nicht der neue Entwurf")
         }
     }
