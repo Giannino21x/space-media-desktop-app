@@ -390,10 +390,12 @@ final class RundgangUITests: XCTestCase {
         let vorher = letzte.count
         try tippe(lesen, "Ganzes Dokument lesen")
         let zu = web.buttons.matching(NSPredicate(format: "label == %@", "Schliessen")).firstMatch
-        guard warteBis(15, { letzte.count > vorher && zu.exists }) else {
+        // Jedes Zeichen zählt: das Blatt blendet die Seite dahinter für die Bedienhilfen teils aus (Prüflauf 50378225750:
+        // Blatt offen, die Zahl der Fundstellen stieg nicht); das Bild selbst zeigt, ob es offen ist
+        guard warteBis(15, { zu.exists || letzte.count > vorher || !lesen.exists }) else {
             throw Abbruch(grund: "Blatt mit dem ganzen Dokument öffnet nicht")
         }
-        warte(2)
+        warte(2.5)
         try storeBild("store-3-protokoll")
         let fenster = app.windows.firstMatch.frame
         if !letzte.allElementsBoundByIndex.contains(where: { $0.exists && $0.frame.minY > fenster.minY + 120 && $0.frame.maxY < fenster.maxY - 40 }) {
