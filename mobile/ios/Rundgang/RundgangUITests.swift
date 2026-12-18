@@ -205,6 +205,11 @@ final class RundgangUITests: XCTestCase {
                 return
             }
         }
+        // 13 (Auftrag 66): Neustart in den Faden des SPACE Bot, dann Link auf To-dos; die Leiste muss stehen. Gleich nach
+        // dem Anmelden wie im Store-Lauf 50397212630, in dem sie fehlte; dreimal, weil der Fehler nicht jedes Mal kam
+        if soll("13") {
+            for n in 1...3 { weg("13", "todos-leiste-\(n)") { try self.weg13TodosLeiste(n) } }
+        }
         if soll("01") { weg("01", "heute") { try self.weg1() } }
         if soll("02") {
             if chatSenden { weg("02", "chat") { try self.weg2(senden: true) } } else { fadenWege() }
@@ -346,6 +351,38 @@ final class RundgangUITests: XCTestCase {
         warte(1.5)
         bild("weg-01-heute")
         if spaet { throw Hinweis(grund: "native Leiste fehlte nach dem Start, nach erneutem Start da") }
+    }
+
+    /// 13 (Auftrag 66): Neustart, die App steht im Faden des SPACE Bot, dann der Link der Hülle auf To-dos (/aufgaben),
+    /// derselbe Ablauf wie Heute im Store-Lauf 50397212630, dort fehlte die Leiste zweimal. Verlangt Apples Leiste mit
+    /// «Heute» auf dem Bildschirm und antippbar, ohne zweiten Neustart und ohne Umweg. Ein Bild nach dem Link in jedem
+    /// Durchgang. Stand die App beim Link nicht im Faden, ist das ein Hinweis: der verlangte Ablauf lief dann nicht.
+    private func weg13TodosLeiste(_ n: Int) throws {
+        try starten()
+        systemDialogeWeg()
+        if pfad() == "/login" { throw Abbruch(grund: "nach dem Start abgemeldet") }
+        // Wie neuStarten höchstens 1 s bis zum Link; dabei festhalten, ob der Kopf des Fadens steht
+        let imFaden = warteBis(1) { self.app.buttons[Name.zurueckZuChat].exists }
+        let vorher = pfad()
+        let beginn = Date()
+        try oeffne("/aufgaben")
+        let leiste = app.tabBars.firstMatch
+        let heute = leiste.buttons[Name.tabHeute]
+        let unten = app.windows.firstMatch.frame.maxY
+        let da = warteBis(12) {
+            leiste.exists && leiste.isHittable && leiste.frame.minY < unten - 20 && heute.exists && heute.isHittable
+        }
+        let sekunden = Date().timeIntervalSince(beginn)
+        let s = sonde()
+        bild("weg-13-todos-leiste-\(n)")
+        let marke = (s["ol"] as? Int).map { $0 == 1 ? "gesetzt" : "weg" } ?? "?"
+        let hergang = "Start \(vorher.isEmpty ? "?" : vorher) \(imFaden ? "im Faden" : "ohne Kopf des Fadens"), "
+            + "Pfad nach dem Link \(pfad()), Marke ohne Leiste \(marke), Ladeart \(s["nt"] as? String ?? "?"), "
+            + "Pfade \(s["ph"] as? String ?? "?")"
+        guard da else { throw Abbruch(grund: "To-dos ohne Leiste, 12 s nach dem Link gewartet (\(hergang))") }
+        let zeit = "Leiste stand \(String(format: "%.1f", sekunden)) s nach dem Link"
+        if !imFaden { throw Hinweis(grund: "\(zeit), aber die App stand beim Link nicht im Faden (\(hergang))") }
+        throw Bestanden(grund: "\(zeit) (\(hergang))")
     }
 
     /// 2: Chat. Mit `senden` genau eine kurze Nachricht (echter Modell-Lauf): Arbeitszeile und Stopp
