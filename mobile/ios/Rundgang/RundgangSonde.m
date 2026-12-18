@@ -37,6 +37,8 @@ static NSString *const kMessung =
     "r.ko=(getComputedStyle(d).getPropertyValue('--kb-offset-global')||'').trim();"
     // ol (Weg 13, Auftrag 66): body[data-m2-ohne-leiste] steht, die Seite schickt Apples Leiste und ihre eigene weg
     "r.ol=document.body&&document.body.dataset.m2OhneLeiste==='1'?1:0;"
+    // to (Weg 14): Zeitpunkt, an dem dieses Dokument begann (ms); ändert er sich, ist die Seite neu geladen
+    "r.to=Math.round(performance.timeOrigin||0);"
     "r.p=location.pathname;r.rs=document.readyState;r.kn=window.__rundgangKalender?1:0;r.no=typeof window.__nativeOeffne==='function'?1:0;r.na=d.dataset.nativeAuswahl==='1'?1:0;"
     "try{var ss=window.sessionStorage;if(!window.__rgGeladen){window.__rgGeladen=1;"
     "ss.setItem('rgLadungen',String((+ss.getItem('rgLadungen')||0)+1))}r.ld=+ss.getItem('rgLadungen')||0;"

@@ -210,6 +210,11 @@ final class RundgangUITests: XCTestCase {
         if soll("13") {
             for n in 1...3 { weg("13", "todos-leiste-\(n)") { try self.weg13TodosLeiste(n) } }
         }
+        // 14 (Auftrag 66, Diagnose): derselbe Ablauf, der Link einmal über den Test und einmal über das System
+        if soll("14") {
+            weg("14", "link-test") { try self.weg14Link(system: false) }
+            weg("14", "link-system") { try self.weg14Link(system: true) }
+        }
         if soll("01") { weg("01", "heute") { try self.weg1() } }
         if soll("02") {
             if chatSenden { weg("02", "chat") { try self.weg2(senden: true) } } else { fadenWege() }
@@ -383,6 +388,76 @@ final class RundgangUITests: XCTestCase {
         let zeit = "Leiste stand \(String(format: "%.1f", sekunden)) s nach dem Link"
         if !imFaden { throw Hinweis(grund: "\(zeit), aber die App stand beim Link nicht im Faden (\(hergang))") }
         throw Bestanden(grund: "\(zeit) (\(hergang))")
+    }
+
+    /// 14 (Auftrag 66, Diagnose): In Lauf 50406840293 endete die App nach jedem Link im Faden und startete kalt neu (Film).
+    /// Derselbe Ablauf wie Weg 13, der Link einmal über XCUIApplication.open (wie oeffne) und einmal über das System
+    /// (XCUIDevice.shared.system.open, wie ein Link aus einer anderen App). Hält fest: Dauer des Aufrufs, Zustände der App
+    /// in 6 s danach, ob Prozess (pid) und Dokument (timeOrigin der Sonde) neu sind, Pfad und Leiste; Bild nach dem Link.
+    /// Ob die App dabei abstürzt, zeigt rundgang.sh mit den Absturzberichten der Hülle.
+    private func weg14Link(system: Bool) throws {
+        try starten()
+        systemDialogeWeg()
+        if pfad() == "/login" { throw Abbruch(grund: "nach dem Start abgemeldet") }
+        let imFaden = warteBis(1) { self.app.buttons[Name.zurueckZuChat].exists }
+        let pidVorher = prozessNummer()
+        let dokVorher = sonde()["to"] as? Int ?? -1
+        guard let url = URL(string: "spacemedia://oeffne?pfad=/aufgaben") else { throw Abbruch(grund: "Link ungültig") }
+        let beginn = Date()
+        if system { XCUIDevice.shared.system.open(url) } else { app.open(url) }
+        let aufruf = Date().timeIntervalSince(beginn)
+        var abfrage = false
+        var zustaende: [String] = []
+        let ende = Date().addingTimeInterval(6)
+        while Date() < ende {
+            let z: String
+            switch app.state {
+            case .runningForeground: z = "vorn"
+            case .runningBackground, .runningBackgroundSuspended: z = "hinten"
+            case .notRunning: z = "beendet"
+            default: z = "unbekannt"
+            }
+            if zustaende.last != z { zustaende.append(z) }
+            // Fragt das System, ob die App den Link öffnen darf: bestätigen und festhalten
+            let dialog = springboard.alerts.firstMatch
+            if dialog.exists {
+                for label in ["Öffnen", "Open"] where dialog.buttons[label].exists {
+                    dialog.buttons[label].tap(); abfrage = true; break
+                }
+            }
+            warte(0.2)
+        }
+        guard warteAufPfad("/aufgaben", 25) else {
+            bild("weg-14-\(system ? "system" : "test")-ohne-aufgaben")
+            throw Abbruch(grund: "Pfad /aufgaben kam nicht (Zustände \(zustaende.joined(separator: " > ")))")
+        }
+        warte(1.2)
+        let leiste = app.tabBars.firstMatch
+        let heute = leiste.buttons[Name.tabHeute]
+        let unten = app.windows.firstMatch.frame.maxY
+        let da = warteBis(12) {
+            leiste.exists && leiste.isHittable && leiste.frame.minY < unten - 20 && heute.exists && heute.isHittable
+        }
+        let sekunden = Date().timeIntervalSince(beginn)
+        let s = sonde()
+        bild("weg-14-link-\(system ? "system" : "test")")
+        let pidNachher = prozessNummer()
+        let dokNachher = s["to"] as? Int ?? -1
+        let prozess = pidVorher < 0 || pidNachher < 0 ? "Prozess ?" : (pidVorher == pidNachher ? "Prozess derselbe" : "Prozess neu")
+        let dokument = dokVorher < 0 || dokNachher < 0 ? "Dokument ?" : (dokVorher == dokNachher ? "Dokument dasselbe" : "Dokument neu")
+        let hergang = "\(system ? "System-Link" : "Test-Link")\(abfrage ? " mit Abfrage" : ""), Aufruf "
+            + "\(String(format: "%.1f", aufruf)) s, Zustände \(zustaende.joined(separator: " > ")), \(prozess), \(dokument), "
+            + "Start \(imFaden ? "im Faden" : "ohne Kopf des Fadens"), Pfade \(s["ph"] as? String ?? "?")"
+        guard da else { throw Abbruch(grund: "To-dos ohne Leiste (\(hergang))") }
+        throw Bestanden(grund: "Leiste stand \(String(format: "%.1f", sekunden)) s nach dem Link (\(hergang))")
+    }
+
+    /// Nummer des Prozesses der App aus der Beschreibung von XCTest (nur die Zahl, die Beschreibung selbst nie ausgeben:
+    /// sie enthält die Labels der Seite)
+    private func prozessNummer() -> Int {
+        let text = app.debugDescription
+        guard let bereich = text.range(of: #"pid: ?\d+"#, options: .regularExpression) else { return -1 }
+        return Int(text[bereich].filter(\.isNumber)) ?? -1
     }
 
     /// 2: Chat. Mit `senden` genau eine kurze Nachricht (echter Modell-Lauf): Arbeitszeile und Stopp

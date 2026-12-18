@@ -125,6 +125,7 @@ bauen() {
 
 laufen() {
   maskieren
+  touch "$RG/.laufbeginn"
   : "${RUNDGANG_UDID:?}"
   local app_pfad
   app_pfad=$(find "$RG/dd/Build/Products" -maxdepth 2 -name App.app -path '*iphonesimulator*' | head -1)
@@ -242,6 +243,29 @@ laufen() {
     grep -E '^RUNDGANG\|' "$RG/test-$thema.log" > "$RG/zeilen-$thema.txt" || true
     echo "::endgroup::"
   done
+  absturzberichte
+}
+
+# Absturzberichte der Hülle (ch.spacemedia.app) seit dem Beginn von «laufen» (Auftrag 66): je Bericht nur Zeit, Art der
+# Ausnahme, Ende und die obersten Symbole des Codes im abgestürzten Faden, nie weitere Felder des Berichts
+absturzberichte() {
+  local liste
+  liste=$(find "$HOME/Library/Logs/DiagnosticReports" -name '*.ips' -newer "$RG/.laufbeginn" 2>/dev/null || true)
+  node -e '
+    const fs = require("fs")
+    let n = 0
+    for (const f of (process.argv[1] || "").split("\n").filter(Boolean)) {
+      let kopf, inhalt
+      try { const t = fs.readFileSync(f, "utf8"), i = t.indexOf("\n"); kopf = JSON.parse(t.slice(0, i)); inhalt = JSON.parse(t.slice(i + 1)) } catch { continue }
+      if (kopf.bundleID !== "ch.spacemedia.app") continue
+      n++
+      const ex = inhalt.exception || {}, ende = inhalt.termination || {}, bilder = inhalt.usedImages || []
+      const faden = (inhalt.threads || [])[inhalt.faultingThread] || {}
+      console.log(`Absturz ${n}: ${kopf.timestamp || "?"}, ${ex.type || "?"} ${ex.signal || ""}, Ende ${ende.namespace || "?"} ${ende.code ?? ""}`)
+      for (const fr of (faden.frames || []).slice(0, 8)) console.log(`    ${fr.symbol || "?"} (${(bilder[fr.imageIndex] || {}).name || "?"})`)
+    }
+    console.log(`Absturzberichte der Hülle seit Beginn: ${n}`)
+  ' "$liste"
 }
 
 # Erfundenes Bild in die Fotomediathek und erfundene PDF nach «Auf meinem iPhone» (Weg 06 mit nativer Auswahl der
