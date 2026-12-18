@@ -53,7 +53,7 @@ static NSString *const kMessung =
     "if(z&&ms.length){var u=-1e9;for(var k=0;k<ms.length;k++){var bb=ms[k].getBoundingClientRect().bottom;if(bb>u)u=bb}"
     "r.ue=Math.round(u-z.getBoundingClientRect().top)}"
     "var pb=document.querySelector('.chat-scroll-bottom-btn');r.pf=pb&&pb.getBoundingClientRect().height>0?1:0;"
-    "var A=window.__rundgangAntwort;if(A){r.an=A.n;r.al=A.lauf;r.mw=A.mw;r.mz=A.mz;r.pw=A.pw;r.nm=A.nm;r.ab=A.ab;r.um=A.um||0;r.gs=A.gs||0;r.sz=(A.sp||[]).join(' ')}"
+    "var A=window.__rundgangAntwort;if(A){r.an=A.n;r.al=A.lauf;r.mw=A.mw;r.mz=A.mz;r.pw=A.pw;r.nm=A.nm;r.ab=A.ab;r.um=A.um||0;r.gs=A.gs||0;r.sz=(A.sp||[]).join(' ');r.st=A.st||0}"
     "var F=document.querySelector('.chat-messages');if(F){r.fa=Math.round(F.scrollHeight-F.clientHeight-F.scrollTop);r.ft=Math.round(F.scrollTop)}r.sp=window.__rundgangSpaet||0;"
     // Leerer Chat (Auftrag 55): lz Zahl der Teile (Frage, Vorschläge), lo Oberkante des obersten, lu Unterkante des
     // untersten minus Oberkante des Eingabefelds (> 0 heisst verdeckt), lf Breite der Figur (0 = weg), lx Datum sichtbar
@@ -68,7 +68,7 @@ static NSString *const kMessung =
 // (Entwurfskarte am Ende).
 static NSString *const kAntwort =
     @"(function(){if(window.__rundgangAntwort)return;"
-    "var A=window.__rundgangAntwort={n:0,lauf:0,mw:0,mz:0,pw:0,nm:0,ab:0,bis:0,wache:0,gs:0,sp:[],t0:0};"
+    "var A=window.__rundgangAntwort={n:0,lauf:0,mw:0,mz:0,pw:0,nm:0,ab:0,bis:0,wache:0,gs:0,sp:[],t0:0,fr:0,bz:0,st:0};"
     "var echt=window.fetch.bind(window),enc=new TextEncoder();"
     "var MODELL=/^\\/api\\/(chat(\\/(?!laufend)|$)|voice\\/(realtime|tts|transcribe)|mail\\/ai|mail\\/termin|agent-sdk|agent|computer|arbeitsplatz|onboarding\\/einlesen|team\\/feedback|meetings\\/[^\\/]+\\/ablauf)/;"
     "var SATZ='Das ist ein erfundener Absatz f\\u00fcr den Rundgang. Er hat genug W\\u00f6rter, damit die Antwort mehrere Zeilen f\\u00fcllt und der Faden mitlaufen muss.';"
@@ -99,9 +99,19 @@ static NSString *const kAntwort =
     "function mark(s){if(A.sp.length<80&&(A.lauf||Date.now()-A.bis<2500))A.sp.push(s+(Date.now()-A.t0))}"
     "document.addEventListener('visibilitychange',function(){var v=document.visibilityState!=='hidden';mark(v?'V':'H');if(v)requestAnimationFrame(function(){mark('R')})});"
     "addEventListener('keyboardWillShow',function(){mark('K+')});addEventListener('keyboardWillHide',function(){mark('K-')});"
-    "var seit=0,pseit=0;function wache(){var t=Date.now(),u=ueber();"
-    "if(u!==null&&u>12){if(!seit)seit=t;var d=t-seit;if(d>=500){if(u>A.mw)A.mw=u;if(d>A.mz)A.mz=d}"
-    "if(A.sp.length<80){var F=document.querySelector('.chat-messages');A.sp.push((t-A.t0)+':u'+u+(F?'/d'+Math.round(F.scrollHeight-F.clientHeight-F.scrollTop):'')+(document.visibilityState==='hidden'?'/h':''))}}else seit=0;"
+    // Nur Zeit, in der die Seite zeichnet (Lauf 3, Entscheid Design 18.12.2026): Solange XCTest den Baum der
+    // Bedienelemente liest (Bild, Abfrage der Sonde), zeichnet die WebView nicht, ihre Timer laufen aber weiter. Ein
+    // Zähler in requestAnimationFrame läuft mit. Eine Probe ohne neues Bild seit der letzten, oder bei verborgener Seite,
+    // ist Pause (/s in der Spur) und verlängert den Überstand nicht; wurde gezeichnet und der Faden steht trotzdem, zählt
+    // die Zeit wie bisher. Nach einer Pause gilt für den Weg zum Ende dieselbe Grenze, in gezeichneter Zeit; Lücken unter
+    // 250 ms (der Simulator zeichnet zeitweise nur alle 150 bis 200 ms) setzen sie nicht zurück, das ist strenger.
+    // st: längste Pause am Stück bei sichtbarer Seite (ms).
+    "function bilder(){A.fr++;if(A.lauf||Date.now()-A.bis<2500)requestAnimationFrame(bilder);else A.bz=0}"
+    "var lang=0,still=0,tAlt=0,frAlt=-1,pseit=0;function wache(){var t=Date.now(),u=ueber(),dt=tAlt?t-tAlt:0;tAlt=t;"
+    "var weg=document.visibilityState==='hidden',steht=A.fr===frAlt||weg;frAlt=A.fr;"
+    "if(steht){still+=dt;if(!weg&&still>A.st)A.st=still}else{if(still>=250)lang=0;still=0}"
+    "if(u!==null&&u>12){if(!steht){lang+=dt;if(lang>=500){if(u>A.mw)A.mw=u;if(lang>A.mz)A.mz=lang}}"
+    "if(A.sp.length<80){var F=document.querySelector('.chat-messages');A.sp.push((t-A.t0)+':u'+u+(F?'/d'+Math.round(F.scrollHeight-F.clientHeight-F.scrollTop):'')+(document.visibilityState==='hidden'?'/h':steht?'/s':''))}}else lang=0;"
     "if(pfeil()){if(!pseit)pseit=t;if(t-pseit>A.pw)A.pw=t-pseit}else pseit=0;"
     "if(A.lauf||t-A.bis<2500)setTimeout(wache,100);else A.wache=0}"
     "function sse(o){return enc.encode('data: '+JSON.stringify(o)+'\\n\\n')}"
@@ -116,8 +126,8 @@ static NSString *const kAntwort =
     "return echt('/api/conversations/'+konv+'/messages',{method:'POST',headers:{'Content-Type':'application/json'},"
     "body:JSON.stringify({role:'assistant',content:t+meta(s)})}).then(function(r){return r.ok?r.json():null})"
     ".then(function(j){if(j&&j.id){A.gs++;c.enqueue(sse({antwort_gespeichert:true,nachricht_id:j.id}))}},function(){}).then(fertig)}"
-    "function strom(f,konv){var s=fall(f),i=0;A.n++;A.lauf=1;A.mw=0;A.mz=0;A.pw=0;A.ab=0;seit=0;pseit=0;A.sp=[];A.t0=Date.now();"
-    "if(!A.wache){A.wache=1;setTimeout(wache,100)}"
+    "function strom(f,konv){var s=fall(f),i=0;A.n++;A.lauf=1;A.mw=0;A.mz=0;A.pw=0;A.ab=0;lang=0;still=0;tAlt=0;frAlt=-1;A.st=0;pseit=0;A.sp=[];A.t0=Date.now();"
+    "if(!A.wache){A.wache=1;setTimeout(wache,100)}if(!A.bz){A.bz=1;requestAnimationFrame(bilder)}"
     "return new ReadableStream({pull:function(c){if(i>=s.length)return schluss(c,s,konv);"
     "var x=s[i++];return new Promise(function(ok){setTimeout(function(){if(x[1].content&&!A.ab){A.ab=1;mark('A')}"
     "c.enqueue(sse(x[1]));ok()},x[0])})},"

@@ -403,7 +403,8 @@ final class RundgangUITests: XCTestCase {
         var alle = notizen
         if let sp = zahl("sp"), sp > 0 { alle.append("scroll-Ereignisse des Fadens \(sp) Bilder später") }
         let messung = "nach dem Hochrollen \(abstandNach) px vom Ende, am Schluss \(abstandEnde) px, Lage \(obenNach.map { String($0) } ?? "?") → "
-            + "\(obenEnde.map { String($0) } ?? "?"), Pfeil am Schluss \(pfeil ? "ja" : "nein"); " + alle.joined(separator: ", ")
+            + "\(obenEnde.map { String($0) } ?? "?"), Pfeil am Schluss \(pfeil ? "ja" : "nein"), längste Pause \(zahl("st") ?? 0) ms; "
+            + alle.joined(separator: ", ")
         var fehler: [String] = []
         if abstandNach < 100 { fehler.append("der Finger rollte den Faden nicht hoch") }
         if let a = obenNach, let b = obenEnde, abs(a - b) > 80 { fehler.append("der Faden lief nach dem Hochrollen von selbst weiter") }
@@ -494,9 +495,13 @@ final class RundgangUITests: XCTestCase {
         }
         if pfeilAmEnde { fehler.append("Pfeil «nach unten» steht am Ende") }
         if nm > 0 { fehler.append("\(nm) Anfrage(n) an einen Weg mit Modell oder bezahltem Dienst gingen hinaus") }
-        let messung = "Ende \(ende.map { String($0) } ?? "?") px zum Feld, schlimmster Überstand \(mw) px über \(mz) ms, "
-            + "Pfeil \(pw) ms; " + notizen.joined(separator: ", ")
-        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (" + messung + ")") }
+        // Längste Pause ohne neues Bild bei sichtbarer Seite (XCTest liest die Bedienelemente): zählt nicht zum Überstand
+        let pause = zahl("st") ?? 0
+        let messung = "Ende \(ende.map { String($0) } ?? "?") px zum Feld, schlimmster Überstand \(mw) px über \(mz) ms "
+            + "(gezeichnete Zeit), längste Pause \(pause) ms, Pfeil \(pw) ms; " + notizen.joined(separator: ", ")
+        // Spur der Sonde (nur Zahlen): wann das Ende unter dem Feld lag, mit Pausen, Sichtbarkeit, Tastatur, Text und Ende
+        let spur = (sonde()["sz"] as? String).map { $0.isEmpty ? "" : "; Spur " + $0 } ?? ""
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (" + messung + spur + ")") }
         throw Bestanden(grund: messung)
     }
 
