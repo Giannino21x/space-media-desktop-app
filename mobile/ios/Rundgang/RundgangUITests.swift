@@ -298,7 +298,17 @@ final class RundgangUITests: XCTestCase {
         warte(1)
         zugangSichtbar = true
         try tippe(emailFeld, "Feld E-Mail", sekunden: 5)
-        try warteAufTastatur("Feld E-Mail")
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 8) {
+            // Lauf 4 (50274802670) und 50296044877, beide hell als erster Durchgang auf frischem Simulator: nach dem Tipp
+            // kam keine Tastatur, im Baum stand kein Textfeld mehr. Einmal das Feld neu suchen und antippen, als Zeile
+            // gemeldet; kommt sie dann nicht, bricht der Weg wie bisher
+            beobachtung("anmeldung", "erste Tastatur kam nicht, Feld E-Mail ein zweites Mal angetippt")
+            warte(1)
+            try tippe(feld(Name.email), "Feld E-Mail", sekunden: 10)
+            guard app.keyboards.firstMatch.waitForExistence(timeout: 12) else {
+                throw Abbruch(grund: "keine Tastatur bei Feld E-Mail (zwei Tipps)")
+            }
+        }
         emailFeld.typeText(email + "\n")
         let passwortFeld = feld(Name.passwort)
         if !passwortFeld.waitForExistence(timeout: 4) {
