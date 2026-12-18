@@ -17,7 +17,20 @@
 # beantwortet die Sonde das Senden im Chat fest (-RundgangAntwort, Auftrag 51). WEGE=02 fährt nur diese Wege
 # (00 und 11 laufen immer). SCROLL_SPAET=2 lässt die Sonde die scroll-Ereignisse des Fadens zwei Bilder später
 # weitergeben, wie sie am iPhone ankommen (Auftrag 51).
+#
+# MODUS=store (Auftrag 64, 18.12.2026): fünf Bilder für den App Store statt des Rundgangs. Nur dunkel, iPhone 6,9"
+# (1320×2868), Zeitzone Zürich, Uhr der Statusleiste 8:41, nur testStoreBilder. Konto: STORE_EMAIL/STORE_PASSWORT
+# (erfundenes Konto auf Staging). Mail und Termin spielt die Sonde vor (-RundgangStore), alles andere liegt echt auf
+# Staging. Kein Modell: Wege mit Modell beantwortet die Sonde fest, der Test prüft, dass keiner gerufen wurde.
 set -euo pipefail
+
+MODUS="${MODUS:-rundgang}"
+case "$MODUS" in rundgang|store|testflight) ;; *) MODUS=rundgang ;; esac
+# Store: nur das Store-Konto, nie ein Rückfall aufs Rundgang-Konto (fehlt es, bricht der Test in Weg 00 ab)
+if [ "$MODUS" = store ]; then
+  RUNDGANG_EMAIL="${STORE_EMAIL:-}"
+  RUNDGANG_PASSWORT="${STORE_PASSWORT:-}"
+fi
 
 RG="${RUNNER_TEMP:?}/rundgang"
 AUS="$RG/aus"
@@ -25,7 +38,7 @@ PROJEKT="mobile/ios/App/App.xcodeproj"
 BUNDLE="ch.spacemedia.app"
 # Merkmale, die nur der Rundgang-Build trägt: Sonde und Nachstellung des Kalenders (RundgangSonde.m).
 # Steht eins davon im TestFlight-Archiv, bricht der Lauf vor dem Hochladen ab.
-MERKMALE='RundgangSonde|rundgang\.sonde|RundgangKalender|__rundgangKalender|RundgangAntwort|__rundgangAntwort'
+MERKMALE='RundgangSonde|rundgang\.sonde|RundgangKalender|__rundgangKalender|RundgangAntwort|__rundgangAntwort|RundgangStore|__rgStore'
 
 # Dateien eines App-Bündels mit einem der Merkmale (relativ zum Bündel), leer wenn keine
 merkmale_in() {
@@ -71,14 +84,24 @@ vorbereiten() {
   fi
   ruby mobile/ios/Rundgang/ziel-einrichten.rb "$PROJEKT" mobile/ios/Rundgang
 
-  # iPhone mit Dynamic Island, neuestes iOS 26.x
+  # Store: Zeitzone Zürich für den Simulator (er übernimmt sie beim Start vom Mac), vor dem Anlegen
+  if [ "$MODUS" = store ]; then
+    sudo systemsetup -settimezone Europe/Zurich > /dev/null 2>&1 \
+      || sudo ln -sf /usr/share/zoneinfo/Europe/Zurich /etc/localtime || true
+    xcrun simctl shutdown all > /dev/null 2>&1 || true
+    killall -9 com.apple.CoreSimulator.CoreSimulatorService 2> /dev/null || true
+    echo "Zeitzone des Mac: $(readlink /etc/localtime | sed 's#.*/zoneinfo/##')"
+  fi
+
+  # iPhone mit Dynamic Island, neuestes iOS 26.x (Store: 6,9" für 1320×2868)
   local wahl
   wahl=$(xcrun simctl list -j runtimes devicetypes | node -e '
     const d = JSON.parse(require("fs").readFileSync(0, "utf8"))
     const rt = d.runtimes.filter(r => r.isAvailable && r.platform === "iOS" && /^26\./.test(r.version))
       .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))[0]
     if (!rt) { console.error("Kein iOS 26 im Simulator"); process.exit(1) }
-    const namen = ["iPhone 17", "iPhone 16", "iPhone 17 Pro", "iPhone 16 Pro"]
+    const namen = process.env.MODUS === "store" ? ["iPhone 17 Pro Max", "iPhone 16 Pro Max"]
+      : ["iPhone 17", "iPhone 16", "iPhone 17 Pro", "iPhone 16 Pro"]
     const typen = rt.supportedDeviceTypes?.length ? rt.supportedDeviceTypes : d.devicetypes
     const typ = namen.map(n => typen.find(t => t.name === n)).find(Boolean)
     if (!typ) { console.error("Kein passendes iPhone"); process.exit(1) }
@@ -91,7 +114,9 @@ vorbereiten() {
   xcrun simctl bootstatus "$UDID" -b > /dev/null
   xcrun simctl spawn "$UDID" defaults write com.apple.Preferences DidShowContinuousPathIntroduction -bool true || true
   xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
-  xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
+  local uhr="9:41"
+  [ "$MODUS" = store ] && uhr="8:41"
+  xcrun simctl status_bar "$UDID" override --time "$uhr" --dataNetwork wifi --wifiMode active --wifiBars 3 \
     --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 || true
   {
     echo "RUNDGANG_UDID=$UDID"
@@ -129,8 +154,13 @@ laufen() {
   [ -n "$app_pfad" ] || { echo "App.app fehlt im Build"; exit 1; }
   local diag=0
   [ "${DIAGNOSE:-false}" = "true" ] && diag=1
-  testmedien || echo "Testmedien: nicht vollständig (Weg 06 meldet es)"
-  for thema in hell dunkel; do
+  local themen="hell dunkel" nur="testRundgang" ende="11"
+  if [ "$MODUS" = store ]; then
+    themen="dunkel" nur="testStoreBilder" ende="13"
+  else
+    testmedien || echo "Testmedien: nicht vollständig (Weg 06 meldet es)"
+  fi
+  for thema in $themen; do
     local aussehen=light senden=0
     [ "$thema" = dunkel ] && aussehen=dark
     [ "$thema" = hell ] && [ "${CHAT_SENDEN:-false}" = "true" ] && senden=1
@@ -172,6 +202,7 @@ laufen() {
     TEST_RUNNER_RUNDGANG_DIAGNOSE="$diag" \
       xcodebuild test-without-building -project "$PROJEKT" -scheme Rundgang \
         -destination "id=$RUNDGANG_UDID" -derivedDataPath "$RG/dd" \
+        -only-testing:"RundgangUITests/RundgangUITests/$nur" \
         -resultBundlePath "$RG/ergebnis-$thema.xcresult" \
         -test-timeouts-enabled YES -default-test-execution-time-allowance 2400 -maximum-test-execution-time-allowance 2400 \
         2>&1 | tee "$RG/test-$thema.log" | grep --line-buffered -E '^RUNDGANG\|' || true
@@ -197,14 +228,15 @@ laufen() {
     done
     [ -n "$notiz" ] && vorspann="$vorspann"$'\n'"$notiz"
     { echo "$vorspann"; cat "$RG/test-$thema.log"; } > "$RG/test-$thema.log.neu"; mv -f "$RG/test-$thema.log.neu" "$RG/test-$thema.log"
-    # Rot nur, wenn der Test selbst bricht (Chief, 17.12.2026): keine Zeilen, unterbrochen oder nicht bis Weg 11.
+    # Rot nur, wenn der Test selbst bricht (Chief, 17.12.2026): keine Zeilen, unterbrochen oder nicht bis Weg 11
+    # (Store: bis Weg 13).
     # Gescheiterte Wege allein sind App-Befunde: der Lauf endet grün, die Befunde stehen in der Zusammenfassung
     if ! grep -q -E '^RUNDGANG\|[0-9]{2}\|' "$RG/test-$thema.log"; then
       echo "$thema: keine Zeilen vom Test" >> "$RG/gebrochen.txt"
     elif [ -f "$AUS/.unterbrochen-$thema" ]; then
       echo "$thema: Test in Weg $(grep -E '^RUNDGANG\|[0-9]{2}\|.*Test unterbrochen' "$RG/test-$thema.log" | tail -1 | cut -d'|' -f2-3 | tr '|' ' ') unterbrochen" >> "$RG/gebrochen.txt"
-    elif ! grep -q -E '^RUNDGANG\|11\|' "$RG/test-$thema.log"; then
-      echo "$thema: Durchgang endete vor Weg 11" >> "$RG/gebrochen.txt"
+    elif ! grep -q -E "^RUNDGANG\\|$ende\\|" "$RG/test-$thema.log"; then
+      echo "$thema: Durchgang endete vor Weg $ende" >> "$RG/gebrochen.txt"
     fi
     rm -f "$AUS/.unterbrochen-$thema"
     # Film kleiner rechnen (macOS avconvert, 1080 hoch); scheitert es, bleibt das Original
@@ -233,7 +265,7 @@ laufen() {
           for (const test of JSON.parse(fs.readFileSync(path.join(ordner, "manifest.json"), "utf8")))
             for (const a of test.attachments || []) {
               const name = (a.suggestedHumanReadableName || "").split("_")[0]
-              if (/^weg-[0-9]{2}-[a-z0-9-]+$/.test(name)) fs.copyFileSync(path.join(ordner, a.exportedFileName), path.join(ziel, name + ".png"))
+              if (/^(weg-[0-9]{2}|store-[0-9])-[a-z0-9-]+$/.test(name)) fs.copyFileSync(path.join(ordner, a.exportedFileName), path.join(ziel, name + ".png"))
             }' "$RG/anhang-$thema" "$AUS"
       fi
     fi

@@ -28,6 +28,12 @@
 # KI-Option «abo»: der Test liest sie nach der Anmeldung (Sonde, /api/connector/status) und bricht vor dem ersten
 # Senden ab, wenn sie es nicht ist (Weg 00 «ki-option-abo»). Ein Tag-Build sendet nie.
 #
+# Store-Bilder (Auftrag 64, 18.12.2026): modus=store fährt statt des Rundgangs testStoreBilder, nur dunkel, iPhone 6,9",
+# Zeitzone Zürich, Uhr 8:41, und legt fünf Bilder als Artefakt store-bilder-<Nr> ab. Konto aus STORE_EMAIL und
+# STORE_PASSWORT (erfundenes Konto auf Staging); fehlen sie, bricht der Test ab, nie ein Rückfall aufs Rundgang-Konto.
+# Kein Modell, kein Hochladen, nichts in App Store Connect.
+#   gh workflow run ios-testflight.yml --ref <Zweig> -f modus=store
+#
 # Nur den Rundgang, ohne TestFlight-Build (zum Vorrücken der Handy-Vorschau):
 #   gh workflow run ios-testflight.yml --ref <Zweig> -f adresse=https://sme-handy-kandidat.vercel.app
 # Das geht auch, solange diese Datei nicht auf main liegt (Dispatch über die API; nur der Knopf
@@ -39,9 +45,9 @@ on:
   workflow_dispatch:
     inputs:
       modus:
-        description: 'rundgang = nur Rundgang im Simulator; testflight = Build zu TestFlight, danach Rundgang'
+        description: 'rundgang = nur Rundgang im Simulator; store = Bilder für den App Store (dunkel, 6,9"); testflight = Build zu TestFlight, danach Rundgang'
         type: choice
-        options: [rundgang, testflight]
+        options: [rundgang, store, testflight]
         default: rundgang
       adresse:
         description: 'Adresse, die die Hülle im Simulator lädt (nur https://sme-….vercel.app, nie Produktion)'
@@ -69,7 +75,7 @@ on:
     tags: ['testflight-*']
 
 concurrency:
-  group: ios-testflight-${{ github.event_name == 'workflow_dispatch' && inputs.modus == 'rundgang' && format('rundgang-{0}', inputs.runner) || 'build' }}
+  group: ios-testflight-${{ github.event_name == 'workflow_dispatch' && inputs.modus != 'testflight' && format('rundgang-{0}', inputs.runner) || 'build' }}
   cancel-in-progress: false
 
 permissions:
@@ -85,6 +91,7 @@ jobs:
       PROJEKT: mobile/ios/App/App.xcodeproj
       SCHEMA: App
       TESTFLIGHT: ${{ (github.event_name != 'workflow_dispatch' || inputs.modus == 'testflight') && '1' || '0' }}
+      MODUS: ${{ github.event_name == 'workflow_dispatch' && inputs.modus || 'testflight' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -227,8 +234,10 @@ jobs:
         continue-on-error: ${{ env.TESTFLIGHT == '1' }}
         shell: bash
         env:
-          RUNDGANG_EMAIL: ${{ secrets.RUNDGANG_EMAIL }}
-          RUNDGANG_PASSWORT: ${{ secrets.RUNDGANG_PASSWORT }}
+          RUNDGANG_EMAIL: ${{ inputs.modus != 'store' && secrets.RUNDGANG_EMAIL || '' }}
+          RUNDGANG_PASSWORT: ${{ inputs.modus != 'store' && secrets.RUNDGANG_PASSWORT || '' }}
+          STORE_EMAIL: ${{ inputs.modus == 'store' && secrets.STORE_EMAIL || '' }}
+          STORE_PASSWORT: ${{ inputs.modus == 'store' && secrets.STORE_PASSWORT || '' }}
           ADRESSE: ${{ inputs.adresse || 'https://sme-handy-kandidat.vercel.app' }}
         run: bash .github/scripts/rundgang.sh vorbereiten
 
@@ -245,8 +254,10 @@ jobs:
         continue-on-error: ${{ env.TESTFLIGHT == '1' }}
         shell: bash
         env:
-          RUNDGANG_EMAIL: ${{ secrets.RUNDGANG_EMAIL }}
-          RUNDGANG_PASSWORT: ${{ secrets.RUNDGANG_PASSWORT }}
+          RUNDGANG_EMAIL: ${{ inputs.modus != 'store' && secrets.RUNDGANG_EMAIL || '' }}
+          RUNDGANG_PASSWORT: ${{ inputs.modus != 'store' && secrets.RUNDGANG_PASSWORT || '' }}
+          STORE_EMAIL: ${{ inputs.modus == 'store' && secrets.STORE_EMAIL || '' }}
+          STORE_PASSWORT: ${{ inputs.modus == 'store' && secrets.STORE_PASSWORT || '' }}
           # Ein Tag-Build sendet nie (Regel 17.12.2026: kein Modell-Lauf über einen API-Schlüssel)
           CHAT_SENDEN: ${{ github.event_name == 'workflow_dispatch' && inputs.chat_senden }}
           WEGE: ${{ github.event_name == 'workflow_dispatch' && inputs.wege || '' }}
@@ -269,7 +280,7 @@ jobs:
         if: always() && steps.rg_vor.outcome != 'skipped'
         uses: actions/upload-artifact@v4
         with:
-          name: rundgang-${{ github.run_number }}
+          name: ${{ inputs.modus == 'store' && 'store-bilder' || 'rundgang' }}-${{ github.run_number }}
           path: ${{ runner.temp }}/rundgang/aus/
           retention-days: 7
           if-no-files-found: ignore

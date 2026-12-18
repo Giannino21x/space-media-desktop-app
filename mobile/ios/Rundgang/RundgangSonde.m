@@ -80,6 +80,8 @@ static NSString *const kMessung =
     "for(var q3=1;q3<ht.length;q3++)ab.push(ht[q3]-ht[q3-1]);ab.sort(function(a,b){return a-b});r.hg=ab[0];r.hm=ab[ab.length>>1];r.hd=ht[ht.length-1]-ht[0]}}"
     // KI-Option des Testkontos (Regel 17.12.2026, nur mit RUNDGANG_KI_PRUEFEN): abo | kein-abo | fehlt (kKi)
     "r.ki=window.__rgKi==='?'?'':(window.__rgKi||((window.__rgKiN||0)>=10?'fehlt':''));"
+    // Store-Bilder (Auftrag 64): nur Zahlen und die Zeitzone, nie Werte der Seite
+    "var ST=window.__rgStore;if(ST){r.snm=ST.nm;r.sdr=ST.dr;r.stz=ST.tz}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -196,6 +198,89 @@ static NSString *const kKalender =
     "provider:'google',name:'Kalender (erfunden)',adresse:'kalender@beispiel.ch'}],getrennt:[]}));"
     "}catch(x){}return echt(e,i)}})()";
 
+// Store-Bilder (Auftrag 64, 18.12.2026): mit dem Startargument -RundgangStore spielt die Seite ein Postfach und einen
+// Kalender vor (Entscheid Design: Mail und Termin aus festen erfundenen Antworten der Sonde, die App zeichnet sie
+// unverändert). /api/connections/list bekommt «gmail» und «calendar» dazu, Liste, Inhalt und Konten der Mail sind fest
+// (dieselben erfundenen Mails wie tests/e2e/fixtures/mail-erfunden.ts der App, an Lea Muster), der Kalender hat einen
+// Termin heute um 09:00. Was in der Datenbank liegt, kommt vom Server: Postinos gespeicherter Entwurf
+// (GET /api/mail/drafts/m-laura), aus dem die Sonde die Liste der vorbereiteten Antworten baut; Speichern desselben
+// Entwurfs (PUT) beantwortet sie, ohne zu schreiben. Jeder Weg mit Modell (Zusammenfassung, Entwurf, Termin aus der
+// Mail, Senden im Chat, Stimme) bekommt eine feste Antwort und zählt (nm, über Neuladen hinweg); nichts davon
+// erreicht den Server. Für die Messung: snm (Zahl), sdr (Entwurf vom Server da), stz (Zeitzone der Seite).
+static NSString *const kStore =
+    @"(function(){if(window.__rgStore)return;\n"
+    "var S=window.__rgStore={nm:0,pf:{},dr:0,tz:''};try{S.nm=+sessionStorage.getItem('rgStoreNm')||0}catch(x){}\n"
+    "function nmPlus(){S.nm++;try{sessionStorage.setItem('rgStoreNm',String(S.nm))}catch(x){}}\n"
+    "try{S.tz=Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(x){}\n"
+    "var echt=window.fetch.bind(window);\n"
+    "function j(o,s){return Promise.resolve(new Response(JSON.stringify(o),{status:s||200,headers:{'Content-Type':'application/json'}}))}\n"
+    "function leer(){return Promise.resolve(new Response(null,{status:204}))}\n"
+    "function tag(d,h,mi){var x=new Date();x.setDate(x.getDate()+d);x.setHours(h,mi||0,0,0);return x}\n"
+    "var LEA={name:'Lea Muster',email:'lea.muster@example.com'},JAN={name:'Jan Moser',email:'jan.moser@example.com'};\n"
+    "function mail(id,from,subject,snippet,date,extra){var m={id:'gmail:'+id,threadId:'t-'+id,from:from,to:'Lea Muster <lea.muster@example.com>',subject:subject,snippet:snippet,date:date.toISOString(),isUnread:true,hasAttachments:false,isFromSpaceBot:false,isStarred:false,isForwarded:false,category:'arbeit',triage:'info',classifying:false,konto:'gmail'};for(var k in extra)m[k]=extra[k];return m}\n"
+    "var LISTE=[\n"
+    "mail('m-laura','Laura Brunner <laura.brunner@example.com>','Fwd: Messestand Bern 2027, Vorschlag f\\u00fcr Fl\\u00e4che und Aufbau','Zur Info f\\u00fcr morgen: Tobias hat mir nach unserem Treffen seinen Vorschlag geschickt.',tag(-1,18,33),{isForwarded:true}),\n"
+    "mail('m-marco','Marco Keller <marco.keller@example.com>','Re: Termin n\\u00e4chste Woche verschieben','K\\u00f6nnen wir das Treffen auf Mittwoch schieben?',tag(-1,17,10),{category:'updates'}),\n"
+    "mail('m-druck','Druckerei Aare <auftrag@druckerei-aare.example.com>','Gut zum Druck: Flyer Fr\\u00fchling','Im Anhang das Gut zum Druck f\\u00fcr die Flyer.',tag(-1,15,2),{hasAttachments:true,isStarred:true}),\n"
+    "mail('m-sandra','Sandra Meier <sandra.meier@example.com>','Danke','Danke dir f\\u00fcr das gute Gespr\\u00e4ch heute.',tag(-1,13,45),{isUnread:false,category:'persoenlich'}),\n"
+    "mail('m-peter','Peter Graf <peter.graf@example.com>','Rechnung 2026-118','Anbei die Rechnung f\\u00fcr November.',tag(-3,10,0),{isUnread:false,category:'finanzen',hasAttachments:true}),\n"
+    "mail('m-projekt','Projektteam Website <web@projektteam.example.com>','Neue Startseite: zweiter Entwurf','Hier der zweite Entwurf der Startseite.',tag(-3,9,5),{isUnread:false})];\n"
+    "var BRAUCHT={'gmail:m-laura':'Wartet auf dich','gmail:m-druck':'Wartet auf dich'};\n"
+    "var LAURA_HTML='<div dir=\"ltr\"><div>Hoi Lea, hoi Jan</div><div><br></div>'+\n"
+    "'<div>Zur Info f\\u00fcr morgen: Tobias hat mir nach unserem Treffen Anfang Dezember seinen Vorschlag f\\u00fcr den Messestand in Bern geschickt. Ich habe ihm versprochen, mich bis Freitag zu melden.</div><div><br></div>'+\n"
+    "'<div>Schaut ihn euch bitte vor der Besprechung morgen um 9 Uhr an, dann k\\u00f6nnen wir dort entscheiden, ob wir die gr\\u00f6ssere Fl\\u00e4che nehmen.</div><div><br></div>'+\n"
+    "'<div>Drei Punkte sind offen: die Fl\\u00e4che (24 oder 36 Quadratmeter), der Strom f\\u00fcr die zwei Bildschirme und wer am Sonntag aufbaut.</div><div><br></div>'+\n"
+    "'<div>Liebe Gr\\u00fcsse<br>Laura</div><br>'+\n"
+    "'<div class=\"gmail_quote\"><div dir=\"ltr\" class=\"gmail_attr\">---------- Forwarded message ---------<br>Von: Tobias Wyss &lt;tobias.wyss@example.com&gt;<br>Date: Mi., 2. Dez. 2026 um 10:50<br>Subject: Messestand Bern 2027<br>To: Laura Brunner &lt;laura.brunner@example.com&gt;<br></div><br>'+\n"
+    "'<div dir=\"ltr\">Hallo Laura, wie besprochen mein Vorschlag f\\u00fcr den Stand. Die gr\\u00f6ssere Fl\\u00e4che liegt direkt beim Eingang und kostet 1800 Franken mehr.</div></div></div>';\n"
+    "var TEXTE={\n"
+    "'m-laura':'Hoi Lea, hoi Jan\\n\\nZur Info f\\u00fcr morgen: Tobias hat mir nach unserem Treffen Anfang Dezember seinen Vorschlag f\\u00fcr den Messestand in Bern geschickt. Ich habe ihm versprochen, mich bis Freitag zu melden.\\n\\nSchaut ihn euch bitte vor der Besprechung morgen um 9 Uhr an, dann k\\u00f6nnen wir dort entscheiden, ob wir die gr\\u00f6ssere Fl\\u00e4che nehmen.',\n"
+    "'m-marco':'Hallo Lea\\n\\nK\\u00f6nnen wir das Treffen von Dienstag auf Mittwoch schieben? Am Dienstag bin ich den ganzen Tag beim Kunden.\\n\\nGruss\\nMarco',\n"
+    "'m-druck':'Guten Tag\\n\\nIm Anhang finden Sie das Gut zum Druck f\\u00fcr die Flyer Fr\\u00fchling. Bitte geben Sie es bis Donnerstag frei, dann liefern wir am Montag.\\n\\nFreundliche Gr\\u00fcsse\\nDruckerei Aare',\n"
+    "'m-sandra':'Hallo Lea\\n\\nDanke dir f\\u00fcr das gute Gespr\\u00e4ch heute. Ich melde mich n\\u00e4chste Woche.\\n\\nSandra'};\n"
+    "function absender(f){var m=f.match(/^(.*?)\\s*<([^>]+)>$/);return m?{name:m[1],email:m[2]}:{name:'',email:f}}\n"
+    "function detail(raw){for(var k=0;k<LISTE.length;k++){var m=LISTE[k];if(m.id!=='gmail:'+raw)continue;\n"
+    "var d={id:raw,threadId:m.threadId,from:absender(m.from),subject:m.subject,snippet:m.snippet,date:m.date,isRead:!m.isUnread,hasAttachments:m.hasAttachments,labels:['INBOX'],to:[LEA],body:TEXTE[raw]||(m.snippet+'\\n\\nFreundliche Gr\\u00fcsse')};\n"
+    "if(raw==='m-laura'){d.to=[LEA,JAN];d.isForwarded=true;d.bodyHtml=LAURA_HTML;d.forwardedInfo={originalFrom:{name:'Tobias Wyss',email:'tobias.wyss@example.com'},originalDate:'2026-12-02T09:50:00.000Z',originalSubject:'Messestand Bern 2027'}}\n"
+    "if(raw==='m-druck')d.attachments=[{id:'a-gzd',filename:'flyer-fruehling-gzd.pdf',mimeType:'application/pdf',size:1240000}];\n"
+    "return d}return null}\n"
+    "// One appointment today: 09:00 (the meeting Laura's mail names), later in the day if 09:00 is already near\n"
+    "function termin(){var n=new Date(),s=tag(0,9,0);if(n.getTime()>s.getTime()-15*60000){s=new Date(n.getTime());s.setMinutes(0,0,0);s.setHours(s.getHours()+2)}\n"
+    "var e=new Date(s.getTime()+3600000);return {id:'ev-messe',provider:'googlecalendar',konto:'googlecalendar',title:'Besprechung Messestand Bern',start:s.toISOString(),end:e.toISOString(),location:'Sitzungszimmer',isAllDay:false,allDay:false,attendees:[{email:'laura.brunner@example.com',name:'Laura Brunner'},{email:'jan.moser@example.com',name:'Jan Moser'}]}}\n"
+    "var MODELL=/^\\/api\\/(chat(\\/(?!laufend)|$)|voice\\/|mail\\/ai|mail\\/termin|agent-sdk|agent\\/|computer|onboarding\\/einlesen|team\\/feedback|meetings\\/[^\\/]+\\/(ablauf|extract|transcribe)|todos\\/vorschlag)/;\n"
+    "window.fetch=function(e,i){try{\n"
+    "var u=typeof e==='string'?e:(e&&e.url)||String(e);\n"
+    "var m=((i&&i.method)||(e&&typeof e==='object'&&e.method)||'GET').toUpperCase();\n"
+    "var url=new URL(u,location.href);if(url.origin!==location.origin)return echt(e,i);var p=url.pathname;\n"
+    "if(p.indexOf('/api/')===0){var key=m+' '+p.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g,':id');S.pf[key]=(S.pf[key]||0)+1}\n"
+    "if(m==='GET'&&p==='/api/connections/list')return echt(e,i).then(function(r){return r.json()}).catch(function(){return {}}).then(function(o){o=o||{};var a=Array.isArray(o.apps)?o.apps:[];\n"
+    "['gmail','calendar'].forEach(function(x){if(a.indexOf(x)<0)a=a.concat(x)});o.apps=a;return new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json'}})});\n"
+    "if(p==='/api/calendar/events')return j({events:[termin()],connected:true});\n"
+    "if(p==='/api/calendar/konten')return j({kalender:[{schluessel:'google',provider:'google',name:'Kalender (erfunden)',adresse:'lea.muster@example.com'}],getrennt:[]});\n"
+    "if(p==='/api/mail/inbox')return j({emails:LISTE,hasMore:false,nextPageToken:null,postino:{braucht:Object.keys(BRAUCHT),abgelegt:[],unsortiert:0,gruende:BRAUCHT,worum:{}}});\n"
+    "if(p.indexOf('/api/mail/messages/')===0){var id=decodeURIComponent(p.slice(19)).replace(/^gmail:/,''),d=detail(id);return d?j(d):j({error:'Diese Mail gibt es nicht.'},404)}\n"
+    "if(p==='/api/mail/sent'||p==='/api/mail/archived')return j({emails:[],hasMore:false,nextPageToken:null});\n"
+    "if(p==='/api/mail/konten')return j({konten:[{schluessel:'gmail',provider:'gmail',adresse:LEA.email,name:null,haupt:true,ungelesen:0,standard:true}]});\n"
+    "if(p.indexOf('/api/mail/sync')===0)return j({success:true,neu:0});\n"
+    "if(p==='/api/mail/postino'||p==='/api/mail/archive'||p==='/api/mail/mark-read'||p==='/api/mail/star')return j({success:true,vorher:null});\n"
+    "// Postino's saved draft comes from the server (email_drafts on Staging); the list of prepared replies is built from it\n"
+    "if(p==='/api/mail/drafts'){if(m!=='GET')return j({prepared:0,failed:0});\n"
+    "return echt('/api/mail/drafts/m-laura',{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.ok?r.json():{}}).catch(function(){return {}}).then(function(o){\n"
+    "var dr=o&&o.draft&&typeof o.draft.draft_text==='string'?o.draft:null;S.dr=dr?1:0;\n"
+    "var em=dr?[Object.assign({},LISTE[0],{preparedDraft:{text:dr.draft_text,generatedAt:dr.generated_at,note:dr.note||null,offen:null}})]:[];\n"
+    "return new Response(JSON.stringify({ownerId:'sonde',emails:em,pending:0}),{status:200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})})}\n"
+    "if(p.indexOf('/api/mail/drafts/')===0&&m!=='GET')return j({success:true});\n"
+    "if(p==='/api/mail/ai/summary'){nmPlus();return j({summary:{inhalt:'Laura leitet den Vorschlag von Tobias f\\u00fcr den Messestand weiter.',aktion:'Vorschlag vor 9 Uhr ansehen',kategorie:'aktion'}})}\n"
+    "if(p.indexOf('/api/mail/ai/')===0){if(p!=='/api/mail/ai/categorize'&&p!=='/api/mail/ai/triage')nmPlus();return j({categories:{},success:true})}\n"
+    "if(p==='/api/mail/termin/vorschlaege')return j({slots:[],dauer:30,vorname:null});\n"
+    "if(p.indexOf('/api/mail/termin/')===0){nmPlus();return j({termin:null,abgleich:null})}\n"
+    "if(p.indexOf('/api/mail/')===0&&p.indexOf('/api/mail/drafts/')!==0)return j({});\n"
+    "if(p==='/api/agent-sdk/vorwaermen')return leer();\n"
+    "if(p==='/api/chat'&&m==='POST'){nmPlus();return Promise.resolve(new Response(new TextEncoder().encode('data: [DONE]\\n\\n'),{status:200,headers:{'Content-Type':'text/event-stream'}}))}\n"
+    "if(p.indexOf('/api/voice/')===0&&p!=='/api/voice/status'){nmPlus();return leer()}\n"
+    "if(MODELL.test(p)&&m!=='GET'){nmPlus();return leer()}\n"
+    "}catch(x){}return echt(e,i)}})();\n";
+
 // Scroll-Ereignisse des Fadens so viele Bilder später (RUNDGANG_SCROLL_SPAET, Auftrag 51): Am iPhone rollt der Faden im
 // UI-Prozess, seine scroll-Ereignisse erreichen die Seite rund zwei Bilder später als im Simulator, auch die eines Rollens,
 // das die Seite selbst machte. Wie tests/e2e/faden-iphone-unten.spec.ts (`spaet`): das echte Ereignis am Faden wird
@@ -236,6 +321,7 @@ static BOOL mitAntwort = NO;
 static BOOL mitAnruf = NO;
 static long spaetBilder = 0;
 static BOOL kiPruefen = NO;
+static BOOL mitStore = NO;
 
 static void skriptAnhaengen(WKWebViewConfiguration *konfiguration, NSString *quelle) {
     WKUserScript *skript = [[WKUserScript alloc] initWithSource:quelle
@@ -250,6 +336,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (mitKalender) skriptAnhaengen(konfiguration, kKalender);
         if (mitAntwort) skriptAnhaengen(konfiguration, kAntwort);
         if (mitAnruf) skriptAnhaengen(konfiguration, kAnruf);
+        if (mitStore) skriptAnhaengen(konfiguration, kStore);
         if (spaetBilder > 0) skriptAnhaengen(konfiguration, [NSString stringWithFormat:kSpaet, spaetBilder]);
     }
     return ((id (*)(id, SEL, CGRect, WKWebViewConfiguration *))echtesInit)(selbst, wahl, rahmen, konfiguration);
@@ -262,9 +349,10 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     mitKalender = [argumente containsObject:@"-RundgangKalender"];
     mitAntwort = [argumente containsObject:@"-RundgangAntwort"];
     mitAnruf = [argumente containsObject:@"-RundgangAnruf"];
+    mitStore = [argumente containsObject:@"-RundgangStore"];
     spaetBilder = MAX(0, MIN(10, [umgebung[@"RUNDGANG_SCROLL_SPAET"] integerValue]));
     kiPruefen = [umgebung[@"RUNDGANG_KI_PRUEFEN"] isEqualToString:@"1"];
-    if (mitKalender || mitAntwort || mitAnruf || spaetBilder > 0) {
+    if (mitKalender || mitAntwort || mitAnruf || mitStore || spaetBilder > 0) {
         Method m = class_getInstanceMethod([WKWebView class], @selector(initWithFrame:configuration:));
         if (m) echtesInit = method_setImplementation(m, (IMP)rundgangInit);
     }

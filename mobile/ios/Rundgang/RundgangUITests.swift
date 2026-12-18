@@ -60,6 +60,8 @@ final class RundgangUITests: XCTestCase {
         static let antwortArgument = "-RundgangAntwort"
         /// Startargument: die Sonde spielt ein Sprachgespräch ohne Sprachdienst und ohne Modell (stilles Mikrofon, Weg 12)
         static let anrufArgument = "-RundgangAnruf"
+        /// Startargument: die Sonde spielt Postfach und Kalender des Store-Kontos vor (Auftrag 64)
+        static let storeArgument = "-RundgangStore"
         static let zumEnde = "Zum Ende der Unterhaltung"
         static let neuerChat = "Neuer Chat"
         static let modelle = ["Auto", "Opus", "Sonnet", "Fable", "Haiku"]
@@ -242,6 +244,181 @@ final class RundgangUITests: XCTestCase {
             weg("12", "anruf-leiste") { try self.weg12AnrufLeiste() }
         }
         weg("11", "aufraeumen") { try self.aufraeumen() }
+    }
+
+    // MARK: - Store-Bilder (Auftrag 64)
+
+    /// Fünf Bilder für den App Store aus der echten Hülle (Auftrag 64, 18.12.2026), nur dunkel, iPhone 6,9" (1320×2868).
+    /// Konto: erfundenes Konto «Lea Muster» aus der echten Anmeldung auf Staging (STORE_EMAIL / STORE_PASSWORT im
+    /// Workflow, hier wie beim Rundgang als RUNDGANG_EMAIL / RUNDGANG_PASSWORT). Sitzung mit Protokoll, Postinos Entwurf und
+    /// die offene Freigabe liegen echt auf Staging; Mail und Termin spielt die Sonde vor (-RundgangStore). Der Test tippt
+    /// nur, wie eine Person es täte, und legt nichts an und löscht nichts. Kein Senden, kein Modell: jeder Weg mit Modell
+    /// bekommt in der Sonde eine feste Antwort; der letzte Weg prüft, dass keiner gerufen wurde.
+    /// Reihenfolge: der leere Chat zuletzt, weil ein Link im offenen Faden nicht ankommt (Auftrag 44).
+    func testStoreBilder() throws {
+        continueAfterFailure = true
+        let umgebung = ProcessInfo.processInfo.environment
+        thema = "dunkel"
+        if let pfad = umgebung["RUNDGANG_AUSGABE"], !pfad.isEmpty { ausgabe = URL(fileURLWithPath: pfad) }
+        try? FileManager.default.createDirectory(at: ausgabe, withIntermediateDirectories: true)
+        diagnose = umgebung["RUNDGANG_DIAGNOSE"] == "1"
+        let email = umgebung["RUNDGANG_EMAIL"] ?? ""
+        let passwort = umgebung["RUNDGANG_PASSWORT"] ?? ""
+        geheim = [email, passwort]
+
+        app = XCUIApplication()
+        springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        app.launchEnvironment["RUNDGANG_SONDE"] = "1"
+        app.launchArguments += ["-AppleLanguages", "(de-CH)", "-AppleLocale", "de_CH", Name.storeArgument]
+        app.launch()
+
+        weg("00", "anmelden-store") { try self.storeAnmelden(email: email, passwort: passwort) }
+        filmFreigeben()
+        themaSicherstellen()
+        weg("13", "heute") { try self.storeHeute() }
+        weg("13", "mail-entwurf") { try self.storeMail() }
+        weg("13", "protokoll") { try self.storeProtokoll() }
+        weg("13", "team") { try self.storeTeam() }
+        weg("13", "leerer-chat") { try self.storeChat() }
+        weg("13", "ohne-modell") { try self.storeOhneModell() }
+    }
+
+    private func storeAnmelden(email: String, passwort: String) throws {
+        guard !email.isEmpty, !passwort.isEmpty else { throw Abbruch(grund: "Zugangsdaten fehlen") }
+        guard warteBis(45, { self.seiteGeladen() }) || ((try? starten()) != nil) else {
+            throw Abbruch(grund: "Seite lädt nach dem Start nicht")
+        }
+        systemDialogeWeg()
+        if pfad() != "/login" && !feld(Name.email).waitForExistence(timeout: 4) { try abmelden() }
+        guard warteAufPfad("/login", 30) else { throw Abbruch(grund: "Anmeldeseite erscheint nicht") }
+        if try !anmeldeFormular(email: email, passwort: passwort) {
+            try starten()
+            systemDialogeWeg()
+            if pfad() == "/login" || feld(Name.email).waitForExistence(timeout: 4) {
+                guard warteAufPfad("/login", 30), try anmeldeFormular(email: email, passwort: passwort) else {
+                    throw Abbruch(grund: "Anmeldung führt nicht weiter (zwei Versuche)")
+                }
+            }
+        }
+        zugangSichtbar = false
+        filmFreigeben()
+        systemDialogeWeg()
+        warte(2)
+        systemDialogeWeg()
+        storeUeberlagerungenZu()
+        let tz = sonde()["stz"] as? String ?? "?"
+        beobachtung("zeitzone", tz == "Europe/Zurich" ? "Europe/Zurich" : "nicht Zürich (\(tz.count > 40 ? "?" : tz))")
+    }
+
+    /// Begrüssung «Später» und eine offene Karte des Rundgangs der App schliessen, falls da (blockieren sonst Tipps)
+    private func storeUeberlagerungenZu() {
+        for _ in 0..<2 {
+            let spaeter = web.buttons.matching(NSPredicate(format: "label == %@", "Später")).firstMatch
+            if spaeter.exists && spaeter.isHittable { spaeter.tap(); warte(1.2) }
+            let zu = web.buttons.matching(NSPredicate(format: "label == %@", "Rundgang beenden")).firstMatch
+            if zu.exists && zu.isHittable { zu.tap(); warte(1.2) }
+        }
+    }
+
+    /// Element in der Seite, dessen Label den Text enthält
+    private func mitText(_ text: String, typ: XCUIElement.ElementType = .any) -> XCUIElement {
+        web.descendants(matching: typ).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    /// Bild für den Store: ohne Schwärzung. Steht die Adresse des Kontos irgendwo im Bild, entsteht keins.
+    private func storeBild(_ name: String) throws {
+        if !adressFlaechen().isEmpty { throw Abbruch(grund: "Adresse des Kontos im Bild, kein Bild") }
+        bild(name)
+    }
+
+    /// 4: Heute über die native Leiste (offene Freigabe, Termin aus der Sonde, Steno-Protokoll)
+    private func storeHeute() throws {
+        try neuStarten("/aufgaben")   // eine Seite mit Leiste; im Faden ist die Leiste weg
+        storeUeberlagerungenZu()
+        if !tabKnopf(Name.tabHeute).waitForExistence(timeout: 12) { try neuStarten("/aufgaben") }
+        try tippe(tabKnopf(Name.tabHeute), "Tab Heute", sekunden: 15)
+        guard warteAufPfad("/heute", 15) else { throw Abbruch(grund: "Heute öffnet nicht") }
+        guard mitText("freigeben").waitForExistence(timeout: 20) else { throw Abbruch(grund: "Freigabe fehlt auf Heute") }
+        guard mitText("Besprechung Messestand").waitForExistence(timeout: 15) else { throw Abbruch(grund: "Termin fehlt auf Heute") }
+        warte(2.5)
+        try storeBild("store-4-heute")
+    }
+
+    /// 2: Mail von Laura Brunner offen, Postinos gespeicherter Entwurf mit «In Antwort übernehmen»
+    private func storeMail() throws {
+        try oeffne("/mail")
+        storeUeberlagerungenZu()
+        let zeile = mitText("Laura Brunner")
+        guard zeile.waitForExistence(timeout: 20) else { throw Abbruch(grund: "Mail von Laura fehlt in der Liste") }
+        warte(1.5)
+        try tippe(zeile, "Zeile Laura Brunner")
+        let bereit = mitText("Antwort liegt bereit", typ: .button)
+        guard bereit.waitForExistence(timeout: 20) else {
+            throw Abbruch(grund: (zahl("sdr") ?? 0) == 1 ? "Hinweis «Antwort liegt bereit» fehlt" : "Entwurf kam nicht vom Server")
+        }
+        warte(1)
+        try tippe(bereit, "Antwort liegt bereit")
+        guard mitText("In Antwort übernehmen").waitForExistence(timeout: 15) else { throw Abbruch(grund: "Entwurf öffnet nicht") }
+        warte(2.5)
+        try storeBild("store-2-mail")
+    }
+
+    /// 3: Stenos Protokoll, so gerollt, dass Beschlüsse und alle drei Pendenzen stehen
+    private func storeProtokoll() throws {
+        try oeffne("/sitzungen")
+        storeUeberlagerungenZu()
+        let zeile = mitText("Teamsitzung Jahresabschluss")
+        guard zeile.waitForExistence(timeout: 20) else { throw Abbruch(grund: "Sitzung fehlt in der Liste") }
+        warte(1)
+        try tippe(zeile, "Zeile Teamsitzung")
+        let titel = mitText("Protokoll Teamsitzung")
+        guard titel.waitForExistence(timeout: 25) else { throw Abbruch(grund: "Protokoll öffnet nicht") }
+        warte(2)
+        // Den Titel des Protokolls unter den Kopf rollen (langsam, ohne Schwung)
+        let fenster = app.windows.firstMatch.frame
+        for _ in 0..<3 {
+            let ziel = fenster.minY + 112
+            let abstand = titel.frame.minY - ziel
+            if abs(abstand) < 24 { break }
+            let von = fenster.height * 0.72
+            wische(von: von, bis: max(fenster.minY + 80, von - abstand), schnell: false)
+            warte(1)
+        }
+        let letzte = mitText("Apéro beim Caterer")
+        let unten = fenster.maxY - 120
+        warte(1.5)
+        try storeBild("store-3-protokoll")
+        if !(letzte.exists && letzte.frame.maxY <= unten) { throw Hinweis(grund: "letzte Pendenz unter der Leiste") }
+    }
+
+    /// 5: das Team, wie das Konto es hat: Liste im Chat mit «Alle 9 zeigen» aufgeklappt
+    private func storeTeam() throws {
+        try oeffne("/team")
+        storeUeberlagerungenZu()
+        let alle = mitText("zeigen", typ: .button)
+        guard alle.waitForExistence(timeout: 20) else { throw Abbruch(grund: "«Alle … zeigen» fehlt") }
+        warte(1)
+        try tippe(alle, "Alle zeigen")
+        guard mitText("Weniger zeigen").waitForExistence(timeout: 10) else { throw Abbruch(grund: "Liste klappt nicht auf") }
+        warte(2)
+        try storeBild("store-5-team")
+    }
+
+    /// 1: der leere Chat des SPACE Bot, wie ihn ein neues Konto sieht (ohne Tastatur)
+    private func storeChat() throws {
+        try oeffne("/chat")
+        storeUeberlagerungenZu()
+        guard warteBis(20, { (self.zahl("lz") ?? 0) >= 1 }) else { throw Abbruch(grund: "leerer Chat steht nicht") }
+        if app.keyboards.firstMatch.exists { tastaturZuOhneRollen() }
+        warte(2.5)
+        try storeBild("store-1-chat")
+        if app.keyboards.firstMatch.exists { throw Hinweis(grund: "Tastatur offen im Bild") }
+    }
+
+    /// Kein Weg mit Modell gerufen (Zähler der Sonde über alle Ladungen)
+    private func storeOhneModell() throws {
+        guard let nm = zahl("snm") else { throw Abbruch(grund: "Sonde ohne Zähler") }
+        if nm != 0 { throw Abbruch(grund: "\(nm) Aufrufe an Wege mit Modell (fest beantwortet, nichts ging hinaus)") }
     }
 
     // MARK: - Wege
