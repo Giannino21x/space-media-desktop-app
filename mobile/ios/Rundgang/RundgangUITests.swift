@@ -58,6 +58,8 @@ final class RundgangUITests: XCTestCase {
         static let kalenderArgument = "-RundgangKalender"
         /// Startargument: die Sonde beantwortet das Senden im Chat mit einer festen Antwort, ohne Modell (Auftrag 51)
         static let antwortArgument = "-RundgangAntwort"
+        /// Startargument: die Sonde spielt ein Sprachgespräch ohne Sprachdienst und ohne Modell (stilles Mikrofon, Weg 12)
+        static let anrufArgument = "-RundgangAnruf"
         static let zumEnde = "Zum Ende der Unterhaltung"
         static let neuerChat = "Neuer Chat"
         static let modelle = ["Auto", "Opus", "Sonnet", "Fable", "Haiku"]
@@ -216,6 +218,10 @@ final class RundgangUITests: XCTestCase {
             }
             weg("10", "anweisungen-unterstes-feld") { try self.weg10Anweisungen() }
             weg("10", "todo-notiz-unterstes-feld") { try self.weg10TodoNotiz() }
+        }
+        if soll("12") {
+            weg("12", "runder-knopf") { try self.weg12RunderKnopf() }
+            weg("12", "anruf-leiste") { try self.weg12AnrufLeiste() }
         }
         weg("11", "aufraeumen") { try self.aufraeumen() }
     }
@@ -539,6 +545,71 @@ final class RundgangUITests: XCTestCase {
         if !textEingaben().contains(where: { $0.isHittable }) && !karte && !element("Dem Team sagen").exists {
             throw Hinweis(grund: "Blatt des runden Knopfs nicht sicher erkannt (Bild prüfen)")
         }
+    }
+
+    /// 12 (Version 0.9, Design 18.12.2026): Blatt des runden Knopfs. Tipp auf die Figur unten rechts (Apples Kreis neben
+    /// der Leiste), Bild mit offenem Blatt; dann «Schreiben», Bild mit offener Tastatur, das Feld über der Tastatur.
+    private func weg12RunderKnopf() throws {
+        try neuStarten("/heute")
+        try tippe(tabKnopf(Name.runderKnopf), "Runder Knopf", sekunden: 12)
+        warte(2)
+        systemDialogeWeg()
+        bild("weg-12-runder-knopf-blatt")
+        let schreiben = web.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH %@", "Schreiben")).firstMatch
+        if schreiben.waitForExistence(timeout: 6) {
+            try tippe(schreiben, "Zeile «Schreiben»", sekunden: 2)
+            warte(1.2)
+        }
+        if !app.keyboards.firstMatch.exists, let feld = textEingaben().first(where: { $0.isHittable }) {
+            try tippe(feld, "Feld im Blatt")
+        }
+        try warteAufTastatur("Feld im Blatt des runden Knopfs")
+        warte(1.2)
+        bild("weg-12-runder-knopf-tastatur")
+        guard let feld = textEingaben().filter({ $0.isHittable }).max(by: { $0.frame.maxY < $1.frame.maxY }) else {
+            throw Abbruch(grund: "kein Feld im Blatt des runden Knopfs")
+        }
+        try ueberTastatur(feld, "Feld im Blatt des runden Knopfs")
+        throw Bestanden(grund: "Feld unten bei \(Int(feld.frame.maxY)) pt, Tastatur ab \(Int(app.keyboards.firstMatch.frame.minY)) pt")
+    }
+
+    /// 12 (Version 0.9): Anrufleiste. Ein Sprachgespräch läuft über einen bezahlten Sprachdienst und ein Modell; darum
+    /// spielt die Sonde es (-RundgangAnruf, kAnruf): stilles Mikrofon, kein Live-Weg, Vorlesen und Token beantwortet sie
+    /// selbst. Geprüft am Bild: die Leiste steht oben unter den Knöpfen der Hülle und verdeckt nichts; dazu ihre Lage aus der
+    /// Sonde und die Kante des Kopfs. Ungeprüft bleibt, wie die Leiste aussieht, während der Bot hört, denkt oder spricht.
+    private func weg12AnrufLeiste() throws {
+        app.launchArguments.append(Name.anrufArgument)
+        defer { app.launchArguments.removeAll { $0 == Name.anrufArgument } }
+        try neuStarten("/chat")
+        warte(1.5)
+        let start = element(Name.anrufStarten, typ: .button, in: web)
+        guard start.waitForExistence(timeout: 15) else {
+            bild("weg-12-anruf-leiste")
+            throw Abbruch(grund: "Knopf «Sprachgespräch starten» fehlt")
+        }
+        try tippe(start, "Sprachgespräch starten")
+        warte(1)
+        systemDialogeWeg()
+        let beenden = element(Name.anrufBeenden, beginnt: true, in: app)
+        let steht = beenden.waitForExistence(timeout: 10)
+        warte(2)
+        bild("weg-12-anruf-leiste")
+        let oben = zahl("lt") ?? -1, unten = zahl("lb") ?? -1, mikro = zahl("au") ?? -1, beantwortet = zahl("dv") ?? -1
+        let kante = (sonde()["kk"] as? String) ?? "?"
+        var fehler: [String] = []
+        if !steht { fehler.append("Knopf «Gespräch beenden» erscheint nicht") }
+        if oben < 0 { fehler.append("Leiste des Gesprächs nicht gefunden") }
+        if mikro < 1 { fehler.append("das stille Mikrofon der Sonde wurde nicht genommen") }
+        if (zahl("nm") ?? 0) > 0 { fehler.append("Anfrage an einen Weg mit Modell oder bezahltem Dienst ging hinaus") }
+        let messung = "Leiste \(oben) bis \(unten) pt, Kante des Kopfs \(kante), stilles Mikrofon \(mikro)×, "
+            + "Vorlesen und Token von der Sonde beantwortet \(beantwortet)×"
+        if steht {
+            try? tippe(beenden, "Gespräch beenden", sekunden: 2)
+            warte(1.2)
+            bild("weg-12-anruf-beendet")
+        }
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (" + messung + ")") }
+        throw Bestanden(grund: messung)
     }
 
     /// 4: Plus-Blatt öffnen, erstes Feld antippen, Tastatur da, Feld über der Tastatur.

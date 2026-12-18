@@ -54,6 +54,10 @@ static NSString *const kMessung =
     "r.ue=Math.round(u-z.getBoundingClientRect().top)}"
     "var pb=document.querySelector('.chat-scroll-bottom-btn');r.pf=pb&&pb.getBoundingClientRect().height>0?1:0;"
     "var A=window.__rundgangAntwort;if(A){r.an=A.n;r.al=A.lauf;r.mw=A.mw;r.mz=A.mz;r.pw=A.pw;r.nm=A.nm;r.ab=A.ab;r.um=A.um||0;r.gs=A.gs||0;r.sz=(A.sp||[]).join(' ');r.st=A.st||0}"
+    // Anrufleiste (Weg 12): lt/lb Ober- und Unterkante der Leiste (CSS-px = pt), kk Kante des Kopfs, au Aufrufe des stillen
+    // Mikrofons, dv beantwortete Anfragen an Vorlesen und Live-Token (beides nur mit -RundgangAnruf)
+    "var SL=document.querySelector('.spm-leiste');r.lt=-1;r.lb=-1;if(SL){var sb=SL.getBoundingClientRect();if(sb.height>0){r.lt=Math.round(sb.top);r.lb=Math.round(sb.bottom)}}"
+    "r.kk=(getComputedStyle(d).getPropertyValue('--chat-kopf-kante')||'').trim();var RA=window.__rundgangAnruf;r.au=RA?RA.um:-1;r.dv=RA?RA.dv:-1;"
     "var F=document.querySelector('.chat-messages');if(F){r.fa=Math.round(F.scrollHeight-F.clientHeight-F.scrollTop);r.ft=Math.round(F.scrollTop)}r.sp=window.__rundgangSpaet||0;"
     // Leerer Chat (Auftrag 55): lz Zahl der Teile (Frage, Vorschläge), lo Oberkante des obersten, lu Unterkante des
     // untersten minus Oberkante des Eingabefelds (> 0 heisst verdeckt), lf Breite der Figur (0 = weg), lx Datum sichtbar
@@ -179,9 +183,31 @@ static NSString *const kSpaet =
     "function bild(){if(--n>0)requestAnimationFrame(bild);else setTimeout(function(){el.dispatchEvent(new Event('scroll'))},2)}"
     "requestAnimationFrame(bild)},{capture:true})})()";
 
+// Anruf ohne Sprachdienst und ohne Modell (-RundgangAnruf, Weg 12, Regel 17.12.2026): ein stilles Mikrofon (Oszillator mit
+// Lautstärke 0, kein Ton geht hinaus), der Status der Sprache ohne Live-Weg (die Abschnitt-Erkennung sendet bei Stille
+// nichts), Vorlesen und Live-Token beantwortet die Sonde selbst mit 204. Das Gespräch steht also mit Leiste, hört aber
+// nichts und spricht nie. Nach kAntwort angehängt: liegt aussen, /api/chat und Vorwärmen beantwortet weiter kAntwort.
+static NSString *const kAnruf =
+    @"(function(){if(window.__rundgangAnruf)return;var R=window.__rundgangAnruf={um:0,dv:0};"
+    "function still(){R.um++;var C=window.AudioContext||window.webkitAudioContext;var c=new C(),o=c.createOscillator(),"
+    "g=c.createGain(),d=c.createMediaStreamDestination();g.gain.value=0;o.connect(g);g.connect(d);o.start();"
+    "return Promise.resolve(d.stream)}"
+    "var md=navigator.mediaDevices;"
+    "if(md){try{Object.defineProperty(md,'getUserMedia',{value:still,configurable:true,writable:true})}catch(x){try{md.getUserMedia=still}catch(y){}}}"
+    "else{try{Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:still},configurable:true})}catch(x){}}"
+    "var echt=window.fetch;"
+    "window.fetch=function(e,i){try{var u=typeof e==='string'?e:(e&&e.url)||String(e);var p=new URL(u,location.href).pathname;"
+    "if(p==='/api/voice/status')return echt.call(window,e,i).then(function(r){return r.json().then(function(j){"
+    "j=j||{};j.realtime=false;j.inselLive=false;"
+    "return new Response(JSON.stringify(j),{status:r.status,headers:{'Content-Type':'application/json'}})})});"
+    "if(p.indexOf('/api/voice/tts')===0||p.indexOf('/api/voice/realtime')===0){R.dv++;"
+    "return Promise.resolve(new Response(null,{status:204}))}"
+    "}catch(x){}return echt.apply(window,arguments)}})()";
+
 static IMP echtesInit = NULL;
 static BOOL mitKalender = NO;
 static BOOL mitAntwort = NO;
+static BOOL mitAnruf = NO;
 static long spaetBilder = 0;
 
 static void skriptAnhaengen(WKWebViewConfiguration *konfiguration, NSString *quelle) {
@@ -196,6 +222,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     if (konfiguration) {
         if (mitKalender) skriptAnhaengen(konfiguration, kKalender);
         if (mitAntwort) skriptAnhaengen(konfiguration, kAntwort);
+        if (mitAnruf) skriptAnhaengen(konfiguration, kAnruf);
         if (spaetBilder > 0) skriptAnhaengen(konfiguration, [NSString stringWithFormat:kSpaet, spaetBilder]);
     }
     return ((id (*)(id, SEL, CGRect, WKWebViewConfiguration *))echtesInit)(selbst, wahl, rahmen, konfiguration);
@@ -207,8 +234,9 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     NSArray *argumente = [[NSProcessInfo processInfo] arguments];
     mitKalender = [argumente containsObject:@"-RundgangKalender"];
     mitAntwort = [argumente containsObject:@"-RundgangAntwort"];
+    mitAnruf = [argumente containsObject:@"-RundgangAnruf"];
     spaetBilder = MAX(0, MIN(10, [umgebung[@"RUNDGANG_SCROLL_SPAET"] integerValue]));
-    if (mitKalender || mitAntwort || spaetBilder > 0) {
+    if (mitKalender || mitAntwort || mitAnruf || spaetBilder > 0) {
         Method m = class_getInstanceMethod([WKWebView class], @selector(initWithFrame:configuration:));
         if (m) echtesInit = method_setImplementation(m, (IMP)rundgangInit);
     }
