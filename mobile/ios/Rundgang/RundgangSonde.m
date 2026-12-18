@@ -261,6 +261,8 @@ static NSString *const kStore =
     "if(m==='GET'&&p==='/api/connections/list')return echt(e,i).then(function(r){return r.json()}).catch(function(){return {}}).then(function(o){o=o||{};var a=Array.isArray(o.apps)?o.apps:[];\n"
     "['gmail','calendar'].forEach(function(x){if(a.indexOf(x)<0)a=a.concat(x)});o.apps=a;return new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json'}})});\n"
     "if(p==='/api/calendar/events')return j({events:[termin()],connected:true});\n"
+    "// Hints come from the server; only the card for a missing mailbox goes, the pictures show a connected mailbox\n"
+    "if(m==='GET'&&p==='/api/hinweise')return echt(e,i).then(function(r){if(!r.ok)return r;return r.clone().json().then(function(o){if(o&&Array.isArray(o.karten))o.karten=o.karten.filter(function(k){return !k||k.id!=='mail-verbinden'});return new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})}).catch(function(){return r})});\n"
     "if(p==='/api/calendar/konten')return j({kalender:[{schluessel:'google',provider:'google',name:'Kalender (erfunden)',adresse:'lea.muster@example.com'}],getrennt:[]});\n"
     "if(p==='/api/mail/inbox')return j({emails:LISTE,hasMore:false,nextPageToken:null,postino:{braucht:Object.keys(BRAUCHT),abgelegt:[],unsortiert:0,gruende:BRAUCHT,worum:{}}});\n"
     "if(p.indexOf('/api/mail/messages/')===0){var id=decodeURIComponent(p.slice(19)).replace(/^gmail:/,''),d=detail(id);return d?j(d):j({error:'Diese Mail gibt es nicht.'},404)}\n"

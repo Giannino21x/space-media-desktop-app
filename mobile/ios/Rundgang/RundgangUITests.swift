@@ -251,10 +251,11 @@ final class RundgangUITests: XCTestCase {
     /// Fünf Bilder für den App Store aus der echten Hülle (Auftrag 64, 18.12.2026), nur dunkel, iPhone 6,9" (1320×2868).
     /// Konto: erfundenes Konto «Lea Muster» aus der echten Anmeldung auf Staging (STORE_EMAIL / STORE_PASSWORT im
     /// Workflow, hier wie beim Rundgang als RUNDGANG_EMAIL / RUNDGANG_PASSWORT). Sitzung mit Protokoll, Postinos Entwurf und
-    /// die offene Freigabe liegen echt auf Staging; Mail und Termin spielt die Sonde vor (-RundgangStore). Der Test tippt
-    /// nur, wie eine Person es täte, und legt nichts an und löscht nichts. Kein Senden, kein Modell: jeder Weg mit Modell
-    /// bekommt in der Sonde eine feste Antwort; der letzte Weg prüft, dass keiner gerufen wurde.
-    /// Reihenfolge: der leere Chat zuletzt, weil ein Link im offenen Faden nicht ankommt (Auftrag 44).
+    /// die beiden offenen Freigaben liegen echt auf Staging; Mail und Termin spielt die Sonde vor (-RundgangStore). Der Test
+    /// tippt nur, wie eine Person es täte, und legt nichts an und löscht nichts. Kein Senden, kein Modell: jeder Weg mit
+    /// Modell bekommt in der Sonde eine feste Antwort; der letzte Weg prüft, dass keiner gerufen wurde.
+    /// Reihenfolge: die Fäden (leerer Chat, dann Postino über die Bot-Wahl) zuletzt, weil ein Link im offenen Faden nicht
+    /// ankommt (Auftrag 44).
     func testStoreBilder() throws {
         continueAfterFailure = true
         let umgebung = ProcessInfo.processInfo.environment
@@ -276,10 +277,10 @@ final class RundgangUITests: XCTestCase {
         filmFreigeben()
         themaSicherstellen()
         weg("13", "heute") { try self.storeHeute() }
-        weg("13", "mail-entwurf") { try self.storeMail() }
         weg("13", "protokoll") { try self.storeProtokoll() }
         weg("13", "team") { try self.storeTeam() }
         weg("13", "leerer-chat") { try self.storeChat() }
+        weg("13", "freigabe") { try self.storeFreigabe() }
         weg("13", "ohne-modell") { try self.storeOhneModell() }
     }
 
@@ -353,25 +354,6 @@ final class RundgangUITests: XCTestCase {
         try storeBild("store-4-heute")
     }
 
-    /// 2: Mail von Laura Brunner offen, Postinos gespeicherter Entwurf mit «In Antwort übernehmen»
-    private func storeMail() throws {
-        try oeffne("/mail")
-        storeUeberlagerungenZu()
-        let zeile = mitText("Laura Brunner")
-        guard zeile.waitForExistence(timeout: 20) else { throw Abbruch(grund: "Mail von Laura fehlt in der Liste") }
-        warte(1.5)
-        try tippe(zeile, "Zeile Laura Brunner")
-        let bereit = mitText("Antwort liegt bereit", typ: .button)
-        guard bereit.waitForExistence(timeout: 20) else {
-            throw Abbruch(grund: (zahl("sdr") ?? 0) == 1 ? "Hinweis «Antwort liegt bereit» fehlt" : "Entwurf kam nicht vom Server")
-        }
-        warte(1)
-        try tippe(bereit, "Antwort liegt bereit")
-        guard mitText("In Antwort übernehmen").waitForExistence(timeout: 15) else { throw Abbruch(grund: "Entwurf öffnet nicht") }
-        warte(2.5)
-        try storeBild("store-2-mail")
-    }
-
     /// 3: Stenos Protokoll ganz: «Ganzes Dokument lesen» öffnet das Papier im hohen Blatt, mit Beschlüssen und allen drei
     /// Pendenzen (auf der Seite selbst ist das Papier gekürzt und blendet nach der zweiten Pendenz aus, Prüflauf 50369942021)
     private func storeProtokoll() throws {
@@ -385,6 +367,7 @@ final class RundgangUITests: XCTestCase {
         guard lesen.waitForExistence(timeout: 25) else { throw Abbruch(grund: "Protokoll öffnet nicht") }
         warte(1.5)
         insBild(lesen, frei: 140)   // unten liegt die Leiste «Ändern · Senden»
+        streifenFrei(lesen)
         // Die letzte Pendenz (fällig 15.1.) steht im gekürzten Papier der Seite und, sobald es offen ist, im Blatt
         let letzte = web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Fehlende Belege bei den Kunden"))
         let vorher = letzte.count
@@ -400,6 +383,43 @@ final class RundgangUITests: XCTestCase {
         let fenster = app.windows.firstMatch.frame
         if !letzte.allElementsBoundByIndex.contains(where: { $0.exists && $0.frame.minY > fenster.minY + 120 && $0.frame.maxY < fenster.maxY - 40 }) {
             throw Hinweis(grund: "letzte Pendenz nicht ganz im Bild")
+        }
+    }
+
+    /// Über dem hohen Blatt bleibt unter der Statusleiste ein Streifen der Seite sichtbar (rund 48 bis 74 pt). Am Ende
+    /// der Seite stehen dort die Reiter «Protokoll · Pendenzen · Diktat», halb abgeschnitten (Design, msg_50d52615799d).
+    /// Die Seite ein Stück zurück, bis der Streifen in die leere Fläche zwischen «In den To-dos ansehen» und den Reitern
+    /// fällt (gut 50 pt ohne Schrift): Züge ohne Schwung, nach jedem Zug die Lage der Reiter gemessen. Gelingt es nicht,
+    /// geht die Seite zurück ans Ende wie bisher (Beobachtung «streifen»).
+    private func streifenFrei(_ lesen: XCUIElement) {
+        let reiter = web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Diktat")).firstMatch
+        let todos = mitText("In den To-dos ansehen")
+        let fenster = app.windows.firstMatch.frame
+        guard reiter.exists else { beobachtung("streifen", "Reiter nicht gefunden, Seite bleibt"); return }
+        let oben: () -> CGFloat = { reiter.frame.minY - fenster.minY }
+        let frei: () -> Bool = {
+            let r = oben()
+            let t = todos.exists ? todos.frame.maxY - fenster.minY : -100
+            return r >= 76 && r <= 97 && t <= 46
+        }
+        let mitte = fenster.height * 0.45
+        for _ in 0..<4 where !frei() {
+            let d = 86 - oben()   // > 0: Inhalt nach unten
+            if abs(d) < 16 {
+                // Kurze Züge werden zum Tipp: erst weiter weg, dann zurück
+                let weg: CGFloat = d > 0 ? -40 : 40
+                wische(von: mitte, bis: mitte + weg, schnell: false); warte(0.6)
+                wische(von: mitte, bis: mitte + d - weg, schnell: false); warte(0.6)
+            } else {
+                wische(von: mitte, bis: mitte + d, schnell: false); warte(0.6)
+            }
+        }
+        let lage = "Reiter bei \(Int(oben())) pt"
+        if frei() && lesen.exists && lesen.isHittable {
+            beobachtung("streifen", "frei (\(lage))")
+        } else {
+            beobachtung("streifen", "nicht frei (\(lage)), Seite zurück ans Ende")
+            insBild(lesen, frei: 140)
         }
     }
 
@@ -425,6 +445,32 @@ final class RundgangUITests: XCTestCase {
         warte(2.5)
         try storeBild("store-1-chat")
         if app.keyboards.firstMatch.exists { throw Hinweis(grund: "Tastatur offen im Bild") }
+    }
+
+    /// 2: Postinos Freigabe der Antwort an Laura. Im Faden von Postino steht seine älteste offene Freigabe als Karte am
+    /// Ende (FreigabeNachtrag): Empfängerin, Betreff, der ganze Text der Mail, «Ändern» und «Freigeben». Gewechselt wird
+    /// über die Bot-Wahl im Kopf des leeren Chats, nicht über einen Link (im offenen Faden kommt keiner an, Auftrag 44).
+    private func storeFreigabe() throws {
+        if app.keyboards.firstMatch.exists { tastaturZuOhneRollen() }
+        let kapsel = web.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Bot wählen")).firstMatch
+        guard kapsel.waitForExistence(timeout: 15) else { throw Abbruch(grund: "Bot-Wahl im Kopf fehlt") }
+        try tippe(kapsel, "Bot wählen")
+        let radio = web.radioButtons.matching(NSPredicate(format: "label CONTAINS %@", "Postino")).firstMatch
+        let zeile = radio.waitForExistence(timeout: 10)
+            ? radio : web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Postino")).firstMatch
+        warte(1)   // das Blatt gleitet noch
+        try tippe(zeile, "Postino in der Bot-Wahl")
+        let freigeben = mitText("Freigeben", typ: .button)
+        guard freigeben.waitForExistence(timeout: 25) else { throw Abbruch(grund: "Freigabe-Karte fehlt im Faden von Postino") }
+        guard mitText("laura.brunner").waitForExistence(timeout: 5) else { throw Abbruch(grund: "Karte zeigt nicht die Antwort an Laura") }
+        if app.keyboards.firstMatch.exists { tastaturZuOhneRollen() }
+        warte(2.5)
+        try storeBild("store-2-freigabe")
+        // Nur vergleichen, nie ausgeben
+        let text = web.textViews.firstMatch
+        if text.exists, let wert = text.value as? String, !wert.contains("besprechen wir am besten gleich mit") {
+            throw Hinweis(grund: "Text der Karte ist nicht der neue Entwurf")
+        }
     }
 
     /// Kein Weg mit Modell gerufen (Zähler der Sonde über alle Ladungen)
