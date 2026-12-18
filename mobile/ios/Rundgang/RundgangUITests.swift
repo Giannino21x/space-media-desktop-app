@@ -393,7 +393,8 @@ final class RundgangUITests: XCTestCase {
     /// geht die Seite zurück ans Ende wie bisher (Beobachtung «streifen»).
     private func streifenFrei(_ lesen: XCUIElement) {
         let reiter = web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Diktat")).firstMatch
-        let todos = mitText("In den To-dos ansehen")
+        // Letzte Schrift über den Reitern: «In den To-dos ansehen», ohne eigene Pendenz «Ansehen und senden»
+        let todos = mitText("In den To-dos ansehen").exists ? mitText("In den To-dos ansehen") : mitText("Ansehen und senden")
         let fenster = app.windows.firstMatch.frame
         guard reiter.exists else { beobachtung("streifen", "Reiter nicht gefunden, Seite bleibt"); return }
         let oben: () -> CGFloat = { reiter.frame.minY - fenster.minY }
