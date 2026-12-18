@@ -86,6 +86,8 @@ vorbereiten() {
   IFS='|' read -r TYP RUNTIME NAME VERSION <<< "$wahl"
   echo "Simulator: $NAME, iOS $VERSION"
   defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+  # Simulator stumm: der Simulator spielt über den Ton des Macs, also diesen stumm schalten (Auftrag 66)
+  osascript -e 'set volume output muted true' > /dev/null 2>&1 || true
   UDID=$(xcrun simctl create Rundgang "$TYP" "$RUNTIME")
   xcrun simctl boot "$UDID"
   xcrun simctl bootstatus "$UDID" -b > /dev/null
