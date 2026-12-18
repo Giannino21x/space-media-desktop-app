@@ -65,7 +65,32 @@ static NSString *const kMessung =
     "gl=G.querySelectorAll('.glf-frage,.glf-vorschlaege>li,.glf-gespraech>.ogs');for(var j=0;j<gl.length;j++){var rr=gl[j].getBoundingClientRect();if(rr.height>0){r.lz++;if(rr.bottom>gu)gu=rr.bottom;if(rr.top<go)go=rr.top}}"
     "r.lu=Math.round(gu-gt);r.lo=Math.round(go);var gf=G.querySelector('.glf-figur');r.lf=gf&&gf.getClientRects().length?Math.round(gf.getBoundingClientRect().width):0;"
     "var gd=G.querySelector('.glf-datum');r.lx=gd&&gd.getClientRects().length?1:0}"
+    // Haptik (Auftrag 53 B): die Sonde umhüllt einmal je Ladung die Methoden von Capacitor.Plugins.Haptics und zählt
+    // jeden Aufruf mit Zeitpunkt und Nummer der festen Antwort. hp: die Hülle kann playPattern (Ticken), hk/hi/hn/hs:
+    // Zahl der Aufrufe playPattern, impact, notification, selection*; ha: Ticken während der neuesten Antwort, hg/hm/hd:
+    // kleinster und mittlerer Abstand zweier Ticken und Spanne vom ersten zum letzten, in ms. Nur Zahlen, nie Werte der Seite.
+    "var HP=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.Haptics;r.hp=HP&&typeof HP.playPattern==='function'?1:0;"
+    "if(HP&&!HP.__rg){HP.__rg=1;var HL=window.__rgHaptik={z:[]};['impact','notification','selectionStart','selectionChanged','selectionEnd','vibrate','playPattern'].forEach(function(mm){"
+    "var o=HP[mm];if(typeof o!=='function')return;HP[mm]=function(){var A=window.__rundgangAntwort;HL.z.push([mm,Math.round(performance.now()),A?A.n:-1]);"
+    "if(HL.z.length>2000)HL.z.shift();return o.apply(this,arguments)}})}"
+    "var HZ=window.__rgHaptik;if(HZ){var hk=0,hi=0,hn=0,hs=0,an=window.__rundgangAntwort?__rundgangAntwort.n:-2,ht=[];"
+    "for(var q2=0;q2<HZ.z.length;q2++){var e2=HZ.z[q2],mm2=e2[0];if(mm2==='playPattern'){hk++;if(e2[2]===an)ht.push(e2[1])}else if(mm2==='impact')hi++;"
+    "else if(mm2==='notification')hn++;else if(mm2.indexOf('selection')===0)hs++}"
+    "r.hk=hk;r.hi=hi;r.hn=hn;r.hs=hs;r.ha=ht.length;r.hg=-1;r.hm=-1;r.hd=0;if(ht.length>1){var ab=[];"
+    "for(var q3=1;q3<ht.length;q3++)ab.push(ht[q3]-ht[q3-1]);ab.sort(function(a,b){return a-b});r.hg=ab[0];r.hm=ab[ab.length>>1];r.hd=ht[ht.length-1]-ht[0]}}"
+    // KI-Option des Testkontos (Regel 17.12.2026, nur mit RUNDGANG_KI_PRUEFEN): abo | kein-abo | fehlt (kKi)
+    "r.ki=window.__rgKi==='?'?'':(window.__rgKi||((window.__rgKiN||0)>=10?'fehlt':''));"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
+
+// KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
+// Test RUNDGANG_KI_PRUEFEN=1 setzt (chat_senden). Liest nach der Anmeldung einmal /api/connector/status, wie die
+// Einstellungen der App, und legt nur ein festes Wort ab: «abo», wenn das Claude-Abo wirkt (claudeAbo auf einer
+// koppelbaren Grundlage, lib/ai/abo-regeln.ts aboKoppelbar), sonst «kein-abo». Nie die Antwort selbst.
+static NSString *const kKi =
+    @"(function(){var w=window;if(location.pathname==='/login'||w.__rgKi||(w.__rgKiN||0)>=10)return;w.__rgKiN=(w.__rgKiN||0)+1;w.__rgKi='?';"
+    "fetch('/api/connector/status',{credentials:'same-origin',cache:'no-store'}).then(function(x){return x.ok?x.json():null})"
+    ".then(function(j){w.__rgKi=j?(j.claudeAbo===true&&(j.aiProvider==='eu'||j.aiProvider==='own')?'abo':'kein-abo'):''},"
+    "function(){w.__rgKi=''})})()";
 
 // Die feste Antwort (siehe Kopf). Texte sind erfunden; Fälle: kurz, denken (Denkschritt 3 s), lang (beginnt nach 1,5 s,
 // fertig nach etwa 6 s, mehrere Absätze), riesig (mehr als ein Bildschirm), langsam (14 s, für den Hintergrund), karte
@@ -210,6 +235,7 @@ static BOOL mitKalender = NO;
 static BOOL mitAntwort = NO;
 static BOOL mitAnruf = NO;
 static long spaetBilder = 0;
+static BOOL kiPruefen = NO;
 
 static void skriptAnhaengen(WKWebViewConfiguration *konfiguration, NSString *quelle) {
     WKUserScript *skript = [[WKUserScript alloc] initWithSource:quelle
@@ -237,6 +263,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     mitAntwort = [argumente containsObject:@"-RundgangAntwort"];
     mitAnruf = [argumente containsObject:@"-RundgangAnruf"];
     spaetBilder = MAX(0, MIN(10, [umgebung[@"RUNDGANG_SCROLL_SPAET"] integerValue]));
+    kiPruefen = [umgebung[@"RUNDGANG_KI_PRUEFEN"] isEqualToString:@"1"];
     if (mitKalender || mitAntwort || mitAnruf || spaetBilder > 0) {
         Method m = class_getInstanceMethod([WKWebView class], @selector(initWithFrame:configuration:));
         if (m) echtesInit = method_setImplementation(m, (IMP)rundgangInit);
@@ -282,6 +309,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     // Ganz hinten (Index 0): die Abfrage des Tests findet sie als Erstes, ohne den Baum der Seite zu durchlaufen
     if (sondenAnsicht.superview != fenster) [fenster insertSubview:sondenAnsicht atIndex:0];
     else if (fenster.subviews.firstObject != sondenAnsicht) [fenster sendSubviewToBack:sondenAnsicht];
+    if (kiPruefen) [web evaluateJavaScript:kKi completionHandler:nil];
     [web evaluateJavaScript:kMessung completionHandler:^(id ergebnis, NSError *fehler) {
         if ([ergebnis isKindOfClass:[NSString class]]) sondenAnsicht.accessibilityValue = ergebnis;
     }];

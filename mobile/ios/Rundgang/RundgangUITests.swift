@@ -182,11 +182,29 @@ final class RundgangUITests: XCTestCase {
         app.launchArguments += ["-AppleLanguages", "(de-CH)", "-AppleLocale", "de_CH"]
         // Ohne erlaubte Modell-Läufe geht kein Senden an den Server: die Sonde antwortet fest (in jedem Weg)
         if !chatSenden { app.launchArguments.append(Name.antwortArgument) }
+        // Vor dem ersten Senden an ein Modell liest die Sonde die KI-Option des Testkontos (Auftrag 53 B)
+        if chatSenden { app.launchEnvironment["RUNDGANG_KI_PRUEFEN"] = "1" }
         app.launch()
 
         weg("00", "anmelden-modell") { try self.weg0(email: email, passwort: passwort) }
         filmFreigeben()
         themaSicherstellen()
+        // Regel 17.12.2026: Modell-Läufe nur über ein Abo. Ohne feste Antwort geht jedes Senden an den Server; steht das
+        // Testkonto nicht auf «abo», bricht der Lauf hier ab (nur noch Aufräumen, das nichts sendet)
+        if chatSenden {
+            var aufAbo = false
+            weg("00", "ki-option-abo") {
+                let ki = self.kiOption()
+                guard ki == "abo" else {
+                    throw Abbruch(grund: "KI-Option des Testkontos ist nicht «abo» (\(ki)): kein Senden, Lauf abgebrochen")
+                }
+                aufAbo = true
+            }
+            if !aufAbo {
+                weg("11", "aufraeumen") { try self.aufraeumen() }
+                return
+            }
+        }
         if soll("01") { weg("01", "heute") { try self.weg1() } }
         if soll("02") {
             if chatSenden { weg("02", "chat") { try self.weg2(senden: true) } } else { fadenWege() }
@@ -498,6 +516,7 @@ final class RundgangUITests: XCTestCase {
         if let sp = zahl("sp"), sp > 0 { notizen.append("scroll-Ereignisse des Fadens \(sp) Bilder später") }
         // Die Sonde speichert die Antwort wie der Server und meldet antwort_gespeichert; scheitert das, speichert die App
         notizen.append((zahl("gs") ?? 0) > gespeichertVorher ? "Antwort wie vom Server gespeichert" : "Antwort von der App gespeichert")
+        if let haptik = haptikNotiz() { notizen.append(haptik) }
         let mw = zahl("mw") ?? 0, mz = zahl("mz") ?? 0, pw = zahl("pw") ?? 0, nm = zahl("nm") ?? 0
         let ende = zahl("ue")
         let pfeilAmEnde = zahl("pf") == 1 || web.buttons[Name.zumEnde].exists
@@ -1776,6 +1795,31 @@ final class RundgangUITests: XCTestCase {
     }
 
     private func pfad() -> String { sonde()["p"] as? String ?? "" }
+
+    /// KI-Option des Testkontos aus der Sonde (kKi in RundgangSonde.m): «abo», «kein-abo», «fehlt» (Abfrage
+    /// scheiterte zehnmal) oder «unbekannt» (nach 30 s keine Antwort). Nur diese festen Wörter, nie die Antwort der App.
+    private func kiOption() -> String {
+        var wert = ""
+        _ = warteBis(30) {
+            wert = self.sonde()["ki"] as? String ?? ""
+            return ["abo", "kein-abo", "fehlt"].contains(wert)
+        }
+        return ["abo", "kein-abo", "fehlt"].contains(wert) ? wert : "unbekannt"
+    }
+
+    /// Haptik während der neuesten festen Antwort (Sonde, Auftrag 53 B), als Teil der Messung: Ticken mit Abständen,
+    /// dazu die Zahl der übrigen Aufrufe seit dem Laden. Leer, wenn die Sonde die Haptik nicht sieht.
+    private func haptikNotiz() -> String? {
+        let s = sonde()
+        guard let ha = s["ha"] as? Int, let hp = s["hp"] as? Int else { return nil }
+        let hg = s["hg"] as? Int ?? -1, hm = s["hm"] as? Int ?? -1, hd = s["hd"] as? Int ?? 0
+        let ticken = hp == 1
+            ? (ha > 1 ? "Ticken \(ha) (Abstand ab \(hg) ms, Mitte \(hm) ms, über \(hd) ms)" : "Ticken \(ha)")
+            : "Hülle ohne playPattern (Ticken still)"
+        let sonst = "seit dem Laden playPattern \(s["hk"] as? Int ?? 0), impact \(s["hi"] as? Int ?? 0), "
+            + "notification \(s["hn"] as? Int ?? 0), selection \(s["hs"] as? Int ?? 0)"
+        return ticken + ", " + sonst
+    }
 
     /// Zeile ausserhalb der Wege (Zusammenfassung «Beobachtungen»): nur feste Texte des Tests, nie Antworten der App.
     private func beobachtung(_ name: String, _ text: String) {
