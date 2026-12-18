@@ -5,11 +5,7 @@ const config: CapacitorConfig = {
   appName: 'SPACE Media Engine',
   webDir: 'www',
   server: {
-    /* Nur Zweig Giannino21x/testflight-tunnel (Version 99.x): Handy-Vorschau auf dem Staging-Deployment
-       von dev bei Vercel (Domain an den Zweig dev gebunden, wandert mit jedem Merge mit; Entscheid Chief
-       16.12.2026). Nur TestFlight, nur interne Tester, nie zur Store-Prüfung.
-       Die Store-Fassung lädt https://app.space-media.ch. */
-    url: 'https://sme-testflight-redesign.vercel.app',
+    url: 'https://app.space-media.ch',
     cleartext: false,
     androidScheme: 'https',
   },

@@ -223,8 +223,10 @@ jobs:
 
       # Wartet, bis Apple den Build verarbeitet hat (höchstens 30 Min., dann gelb), rot bei
       # INVALID/FAILED; Zustand in der Job-Zusammenfassung. Quelle: main, .github/actions/apple-zustand.
+      # Store-Fassung (Zweig Giannino21x/ios-1.0.11, Auftrag 65): kein Rundgang nach dem Hochladen
       - name: Rundgang vorbereiten
         id: rg_vor
+        if: env.TESTFLIGHT == '0'
         continue-on-error: ${{ env.TESTFLIGHT == '1' }}
         shell: bash
         env:
