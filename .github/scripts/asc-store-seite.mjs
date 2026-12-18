@@ -243,6 +243,9 @@ const notiz = inhalt[sprachen[0]]?.texte.reviewNotes
 if (notiz != null) {
   let detail = null
   try { detail = (await asc('GET', `/v1/appStoreVersions/${version.id}/appStoreReviewDetail`)).data } catch (e) { if (e.status !== 404) throw e }
+  // Only yes or no, never the account itself: the log of this public repo is public
+  const a = detail?.attributes ?? {}
+  sag(`Prüf-Anmeldung eingetragen: ${a.demoAccountRequired && a.demoAccountName ? 'ja' : 'nein'}`)
   if (detail && detail.attributes.notes === notiz) sag('Notiz an die Prüfung stimmt schon.')
   else if (!detail) warn('Kein Prüf-Detail an der Version (Testkonto fehlt): Notiz nicht gesetzt. In App Store Connect anlegen.')
   else {
