@@ -38,7 +38,7 @@ PROJEKT="mobile/ios/App/App.xcodeproj"
 BUNDLE="ch.spacemedia.app"
 # Merkmale, die nur der Rundgang-Build trägt: Sonde und Nachstellung des Kalenders (RundgangSonde.m).
 # Steht eins davon im TestFlight-Archiv, bricht der Lauf vor dem Hochladen ab.
-MERKMALE='RundgangSonde|rundgang\.sonde|RundgangKalender|__rundgangKalender|RundgangAntwort|__rundgangAntwort|RundgangStore|__rgStore'
+MERKMALE='RundgangSonde|rundgang\.sonde|RundgangKalender|__rundgangKalender|RundgangAntwort|__rundgangAntwort|RundgangStore|__rgStore|__rgUhr'
 
 # Dateien eines App-Bündels mit einem der Merkmale (relativ zum Bündel), leer wenn keine
 merkmale_in() {

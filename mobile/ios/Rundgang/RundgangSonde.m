@@ -81,7 +81,7 @@ static NSString *const kMessung =
     // KI-Option des Testkontos (Regel 17.12.2026, nur mit RUNDGANG_KI_PRUEFEN): abo | kein-abo | fehlt (kKi)
     "r.ki=window.__rgKi==='?'?'':(window.__rgKi||((window.__rgKiN||0)>=10?'fehlt':''));"
     // Store-Bilder (Auftrag 64): nur Zahlen und die Zeitzone, nie Werte der Seite
-    "var ST=window.__rgStore;if(ST){r.snm=ST.nm;r.sdr=ST.dr;r.stz=ST.tz}"
+    "var ST=window.__rgStore;if(ST){r.snm=ST.nm;r.sdr=ST.dr;r.stz=ST.tz;r.suhr=window.__rgUhr?1:0}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -197,6 +197,11 @@ static NSString *const kKalender =
     "if(m==='GET'&&p==='/api/calendar/konten')return Promise.resolve(antwort({kalender:[{schluessel:'google',"
     "provider:'google',name:'Kalender (erfunden)',adresse:'kalender@beispiel.ch'}],getrennt:[]}));"
     "}catch(x){}return echt(e,i)}})()";
+
+// Uhr der Seite für die Store-Bilder (Auftrag 64, Entscheid Design 18.12.2026): `new Date()` und `Date()` beginnen bei
+// jedem Laden am Montag, 21.12.2026, 08:41 Zürich und laufen von dort weiter, wie Playwright clock. `Date.now()` bleibt
+// echt, damit die Anmeldung ihre Fristen nicht für abgelaufen hält. Was der Server rechnet, folgt der echten Zeit.
+static NSString *const kUhr = @"(function(){if(window.__rgUhr)return;var R=Date,o=R.UTC(2026,11,21,7,41,0)-R.now();function D(){if(!new.target)return new R(R.now()+o).toString();return arguments.length?Reflect.construct(R,arguments,new.target):Reflect.construct(R,[R.now()+o],new.target)}D.prototype=R.prototype;Object.setPrototypeOf(D,R);D.now=R.now;D.parse=R.parse;D.UTC=R.UTC;try{Object.defineProperty(window,'Date',{value:D,writable:true,configurable:true})}catch(x){window.Date=D}window.__rgUhr={versatz:o}})();";
 
 // Store-Bilder (Auftrag 64, 18.12.2026): mit dem Startargument -RundgangStore spielt die Seite ein Postfach und einen
 // Kalender vor (Entscheid Design: Mail und Termin aus festen erfundenen Antworten der Sonde, die App zeichnet sie
@@ -336,7 +341,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (mitKalender) skriptAnhaengen(konfiguration, kKalender);
         if (mitAntwort) skriptAnhaengen(konfiguration, kAntwort);
         if (mitAnruf) skriptAnhaengen(konfiguration, kAnruf);
-        if (mitStore) skriptAnhaengen(konfiguration, kStore);
+        if (mitStore) { skriptAnhaengen(konfiguration, kUhr); skriptAnhaengen(konfiguration, kStore); }
         if (spaetBilder > 0) skriptAnhaengen(konfiguration, [NSString stringWithFormat:kSpaet, spaetBilder]);
     }
     return ((id (*)(id, SEL, CGRect, WKWebViewConfiguration *))echtesInit)(selbst, wahl, rahmen, konfiguration);

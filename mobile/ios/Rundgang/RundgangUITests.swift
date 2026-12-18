@@ -430,6 +430,7 @@ final class RundgangUITests: XCTestCase {
     /// Kein Weg mit Modell gerufen (Zähler der Sonde über alle Ladungen)
     private func storeOhneModell() throws {
         guard let nm = zahl("snm") else { throw Abbruch(grund: "Sonde ohne Zähler") }
+        if zahl("suhr") != 1 { throw Abbruch(grund: "Uhr der Seite nicht gestellt (Montag, 21.12., 08:41)") }
         if nm != 0 { throw Abbruch(grund: "\(nm) Aufrufe an Wege mit Modell (fest beantwortet, nichts ging hinaus)") }
     }
 
