@@ -12,9 +12,11 @@
 # die Übersicht; Diagnose nur verschlüsselt (Schlüssel bei Design, nicht im Repo).
 #
 # Kein Modell-Lauf über einen API-Schlüssel (Regel 17.12.2026): CHAT_SENDEN=true (Modell-Läufe erlaubt: echte Nachricht
-# in Weg 02, To-do anlegen in Weg 10) nur mit einem Testkonto auf der KI-Option «abo». Standard ist false; dann
+# in Weg 02, To-do anlegen in Weg 10) nur mit einem Testkonto auf der KI-Option «abo»; der Test prüft sie nach der
+# Anmeldung und bricht sonst vor dem ersten Senden ab (RUNDGANG_KI_PRUEFEN, Sonde). Standard ist false; dann
 # beantwortet die Sonde das Senden im Chat fest (-RundgangAntwort, Auftrag 51). WEGE=02 fährt nur diese Wege
-# (00 und 11 laufen immer).
+# (00 und 11 laufen immer). SCROLL_SPAET=2 lässt die Sonde die scroll-Ereignisse des Fadens zwei Bilder später
+# weitergeben, wie sie am iPhone ankommen (Auftrag 51).
 set -euo pipefail
 
 RG="${RUNNER_TEMP:?}/rundgang"
@@ -132,6 +134,10 @@ laufen() {
     local aussehen=light senden=0
     [ "$thema" = dunkel ] && aussehen=dark
     [ "$thema" = hell ] && [ "${CHAT_SENDEN:-false}" = "true" ] && senden=1
+    # Nur eine Zahl von 0 bis 10 (Eingabe aus dem Dispatch)
+    local spaet="${SCROLL_SPAET:-0}"
+    case "$spaet" in ''|*[!0-9]*) spaet=0 ;; esac
+    [ "$spaet" -gt 10 ] && spaet=10
     echo "::group::Rundgang $thema"
     # Welcher Stand der Web-App geprüft wird: /api/version des Ziels, nur die SHA (Auftrag Chief, 17.12.2026)
     local stand
@@ -162,6 +168,7 @@ laufen() {
     TEST_RUNNER_RUNDGANG_AUSGABE="$AUS" \
     TEST_RUNNER_RUNDGANG_CHAT_SENDEN="$senden" \
     TEST_RUNNER_RUNDGANG_WEGE="${WEGE:-}" \
+    TEST_RUNNER_RUNDGANG_SCROLL_SPAET="$spaet" \
     TEST_RUNNER_RUNDGANG_DIAGNOSE="$diag" \
       xcodebuild test-without-building -project "$PROJEKT" -scheme Rundgang \
         -destination "id=$RUNDGANG_UDID" -derivedDataPath "$RG/dd" \

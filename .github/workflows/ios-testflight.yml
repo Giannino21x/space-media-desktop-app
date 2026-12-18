@@ -25,7 +25,8 @@
 #
 # Kein Modell-Lauf über einen API-Schlüssel (Regel 17.12.2026): Der Rundgang sendet standardmässig nichts an ein
 # Modell; die Sonde beantwortet das Senden im Chat fest (Auftrag 51). chat_senden nur mit einem Testkonto auf der
-# KI-Option «abo»; ein Tag-Build sendet nie.
+# KI-Option «abo»: der Test liest sie nach der Anmeldung (Sonde, /api/connector/status) und bricht vor dem ersten
+# Senden ab, wenn sie es nicht ist (Weg 00 «ki-option-abo»). Ein Tag-Build sendet nie.
 #
 # Nur den Rundgang, ohne TestFlight-Build (zum Vorrücken der Handy-Vorschau):
 #   gh workflow run ios-testflight.yml --ref <Zweig> -f adresse=https://sme-handy-kandidat.vercel.app
@@ -52,6 +53,9 @@ on:
       wege:
         description: 'Nur diese Wege, z. B. 02 (leer = alle; 00 und 11 laufen immer)'
         default: ''
+      scroll_spaet:
+        description: 'Scroll-Ereignisse des Fadens so viele Bilder später, wie am iPhone (0 = aus, 2 = wie am iPhone)'
+        default: '0'
       diagnose:
         description: 'Bedienelemente gescheiterter Wege verschlüsselt ablegen'
         type: boolean
@@ -251,6 +255,7 @@ jobs:
           # Ein Tag-Build sendet nie (Regel 17.12.2026: kein Modell-Lauf über einen API-Schlüssel)
           CHAT_SENDEN: ${{ github.event_name == 'workflow_dispatch' && inputs.chat_senden }}
           WEGE: ${{ github.event_name == 'workflow_dispatch' && inputs.wege || '' }}
+          SCROLL_SPAET: ${{ github.event_name == 'workflow_dispatch' && inputs.scroll_spaet || '0' }}
           DIAGNOSE: ${{ github.event_name == 'workflow_dispatch' && inputs.diagnose }}
           ADRESSE: ${{ inputs.adresse || 'https://sme-handy-kandidat.vercel.app' }}
         run: bash .github/scripts/rundgang.sh laufen
