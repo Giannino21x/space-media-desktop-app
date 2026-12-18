@@ -363,7 +363,8 @@ final class RundgangUITests: XCTestCase {
         try storeBild("store-2-mail")
     }
 
-    /// 3: Stenos Protokoll, so gerollt, dass Beschlüsse und alle drei Pendenzen stehen
+    /// 3: Stenos Protokoll ganz: «Ganzes Dokument lesen» öffnet das Papier im hohen Blatt, mit Beschlüssen und allen drei
+    /// Pendenzen (auf der Seite selbst ist das Papier gekürzt und blendet nach der zweiten Pendenz aus, Prüflauf 50369942021)
     private func storeProtokoll() throws {
         try oeffne("/sitzungen")
         storeUeberlagerungenZu()
@@ -371,24 +372,24 @@ final class RundgangUITests: XCTestCase {
         guard zeile.waitForExistence(timeout: 20) else { throw Abbruch(grund: "Sitzung fehlt in der Liste") }
         warte(1)
         try tippe(zeile, "Zeile Teamsitzung")
-        let titel = mitText("Protokoll Teamsitzung")
-        guard titel.waitForExistence(timeout: 25) else { throw Abbruch(grund: "Protokoll öffnet nicht") }
-        warte(2)
-        // Den Titel des Protokolls unter den Kopf rollen (langsam, ohne Schwung)
-        let fenster = app.windows.firstMatch.frame
-        for _ in 0..<3 {
-            let ziel = fenster.minY + 112
-            let abstand = titel.frame.minY - ziel
-            if abs(abstand) < 24 { break }
-            let von = fenster.height * 0.72
-            wische(von: von, bis: max(fenster.minY + 80, von - abstand), schnell: false)
-            warte(1)
-        }
-        let letzte = mitText("Apéro beim Caterer")
-        let unten = fenster.maxY - 120
+        let lesen = mitText("Ganzes Dokument lesen", typ: .button)
+        guard lesen.waitForExistence(timeout: 25) else { throw Abbruch(grund: "Protokoll öffnet nicht") }
         warte(1.5)
+        insBild(lesen, frei: 140)   // unten liegt die Leiste «Ändern · Senden»
+        // Die letzte Pendenz (fällig 15.1.) steht im gekürzten Papier der Seite und, sobald es offen ist, im Blatt
+        let letzte = web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Fehlende Belege bei den Kunden"))
+        let vorher = letzte.count
+        try tippe(lesen, "Ganzes Dokument lesen")
+        let zu = web.buttons.matching(NSPredicate(format: "label == %@", "Schliessen")).firstMatch
+        guard warteBis(15, { letzte.count > vorher && zu.exists }) else {
+            throw Abbruch(grund: "Blatt mit dem ganzen Dokument öffnet nicht")
+        }
+        warte(2)
         try storeBild("store-3-protokoll")
-        if !(letzte.exists && letzte.frame.maxY <= unten) { throw Hinweis(grund: "letzte Pendenz unter der Leiste") }
+        let fenster = app.windows.firstMatch.frame
+        if !letzte.allElementsBoundByIndex.contains(where: { $0.exists && $0.frame.minY > fenster.minY + 120 && $0.frame.maxY < fenster.maxY - 40 }) {
+            throw Hinweis(grund: "letzte Pendenz nicht ganz im Bild")
+        }
     }
 
     /// 5: das Team, wie das Konto es hat: Liste im Chat mit «Alle 9 zeigen» aufgeklappt

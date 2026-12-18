@@ -114,10 +114,11 @@ vorbereiten() {
   xcrun simctl bootstatus "$UDID" -b > /dev/null
   xcrun simctl spawn "$UDID" defaults write com.apple.Preferences DidShowContinuousPathIntroduction -bool true || true
   xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
-  local uhr="9:41"
-  [ "$MODUS" = store ] && uhr="8:41"
+  # Store: 8:41 (Termin um 09:00 liegt noch vor einem) und weisse volle Batterie ohne Kabel (charged zeigt sie grün mit Blitz)
+  local uhr="9:41" batterie="charged"
+  [ "$MODUS" = store ] && uhr="8:41" batterie="discharging"
   xcrun simctl status_bar "$UDID" override --time "$uhr" --dataNetwork wifi --wifiMode active --wifiBars 3 \
-    --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 || true
+    --cellularMode active --cellularBars 4 --batteryState "$batterie" --batteryLevel 100 || true
   {
     echo "RUNDGANG_UDID=$UDID"
     echo "RUNDGANG_GERAET=$NAME, iOS $VERSION"
