@@ -107,6 +107,11 @@ jobs:
           npm ci --no-audit --no-fund --ignore-scripts
           npx cap sync ios
 
+      # Auftrag 53 B: «Haptics» kommt aus @capawesome/capacitor-haptics 0.2.0; jeder Aufruf der Web-App muss passen
+      - name: Haptik-Vertrag prüfen
+        shell: bash
+        run: node --test mobile/haptik-vertrag.test.js
+
       - name: API-Schlüssel ablegen
         if: env.TESTFLIGHT == '1'
         shell: bash
