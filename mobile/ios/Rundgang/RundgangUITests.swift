@@ -337,7 +337,16 @@ final class RundgangUITests: XCTestCase {
         storeUeberlagerungenZu()
         if !tabKnopf(Name.tabHeute).waitForExistence(timeout: 12) { try neuStarten("/aufgaben") }
         try tippe(tabKnopf(Name.tabHeute), "Tab Heute", sekunden: 15)
-        guard warteAufPfad("/heute", 15) else { throw Abbruch(grund: "Heute öffnet nicht") }
+        // Nach einem langsamen Start kam der erste Tipp einmal nicht an (Prüflauf 50374879506): noch einmal, dann neu starten
+        if !warteAufPfad("/heute", 15) {
+            try tippe(tabKnopf(Name.tabHeute), "Tab Heute, zweiter Tipp", sekunden: 10)
+            if !warteAufPfad("/heute", 15) {
+                try neuStarten("/aufgaben")
+                storeUeberlagerungenZu()
+                try tippe(tabKnopf(Name.tabHeute), "Tab Heute nach Neustart", sekunden: 15)
+                guard warteAufPfad("/heute", 20) else { throw Abbruch(grund: "Heute öffnet nicht") }
+            }
+        }
         guard mitText("freigeben").waitForExistence(timeout: 20) else { throw Abbruch(grund: "Freigabe fehlt auf Heute") }
         guard mitText("Besprechung Messestand").waitForExistence(timeout: 15) else { throw Abbruch(grund: "Termin fehlt auf Heute") }
         warte(2.5)
