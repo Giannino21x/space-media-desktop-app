@@ -452,13 +452,16 @@ final class RundgangUITests: XCTestCase {
     /// über die Bot-Wahl im Kopf des leeren Chats, nicht über einen Link (im offenen Faden kommt keiner an, Auftrag 44).
     private func storeFreigabe() throws {
         if app.keyboards.firstMatch.exists { tastaturZuOhneRollen() }
-        let kapsel = web.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Bot wählen")).firstMatch
+        // Die Kapsel trägt aria-haspopup: WebKit meldet sie als Other, nicht als Button (Lauf 50392549855)
+        let kapsel = web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Bot wählen")).firstMatch
         guard kapsel.waitForExistence(timeout: 15) else { throw Abbruch(grund: "Bot-Wahl im Kopf fehlt") }
         try tippe(kapsel, "Bot wählen")
-        let radio = web.radioButtons.matching(NSPredicate(format: "label CONTAINS %@", "Postino")).firstMatch
-        let zeile = radio.waitForExistence(timeout: 10)
-            ? radio : web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Postino")).firstMatch
+        let typen = [XCUIElement.ElementType.radioButton, .button, .other, .cell].map { NSNumber(value: $0.rawValue) }
+        let zeilen = web.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@ AND elementType IN %@", "Postino", typen as NSArray))
+        guard zeilen.firstMatch.waitForExistence(timeout: 10) else { throw Abbruch(grund: "Postino fehlt in der Bot-Wahl") }
         warte(1)   // das Blatt gleitet noch
+        let zeile = zeilen.allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable }) ?? zeilen.firstMatch
         try tippe(zeile, "Postino in der Bot-Wahl")
         let freigeben = mitText("Freigeben", typ: .button)
         guard freigeben.waitForExistence(timeout: 25) else { throw Abbruch(grund: "Freigabe-Karte fehlt im Faden von Postino") }
