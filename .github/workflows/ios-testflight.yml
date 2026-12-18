@@ -16,25 +16,71 @@
 #
 # Start: ein Tag `testflight-*`. Das Einreichen zur Review bleibt bei Codemagic
 # (Tag `ios-*`).
+#
+# Rundgang (Auftrag 40, 16.12.2026): Nach dem Hochladen fährt ein XCUITest die festen Wege
+# in der echten Hülle im iOS-26-Simulator ab, hell und dunkel, und legt Bilder und Film als
+# Artefakt ab (7 Tage); Übersicht je Weg im Job-Summary. Geheimnisse RUNDGANG_EMAIL und
+# RUNDGANG_PASSWORT (Staging-Testkonto mit erfundenen Daten). Ablauf: .github/scripts/rundgang.sh,
+# Test: mobile/ios/Rundgang/. Ein gescheiterter Rundgang macht den TestFlight-Build nicht rot.
+#
+# Kein Modell-Lauf über einen API-Schlüssel (Regel 17.12.2026): Der Rundgang sendet standardmässig nichts an ein
+# Modell; die Sonde beantwortet das Senden im Chat fest (Auftrag 51). chat_senden nur mit einem Testkonto auf der
+# KI-Option «abo»; ein Tag-Build sendet nie.
+#
+# Nur den Rundgang, ohne TestFlight-Build (zum Vorrücken der Handy-Vorschau):
+#   gh workflow run ios-testflight.yml --ref <Zweig> -f adresse=https://sme-handy-kandidat.vercel.app
+# Das geht auch, solange diese Datei nicht auf main liegt (Dispatch über die API; nur der Knopf
+# auf github.com fehlt dann). Läufe aus Forks bekommen keine Geheimnisse, ein pull_request-
+# Auslöser gibt es hier bewusst nicht.
 name: iOS TestFlight
 
 on:
   workflow_dispatch:
+    inputs:
+      modus:
+        description: 'rundgang = nur Rundgang im Simulator; testflight = Build zu TestFlight, danach Rundgang'
+        type: choice
+        options: [rundgang, testflight]
+        default: rundgang
+      adresse:
+        description: 'Adresse, die die Hülle im Simulator lädt (nur https://sme-….vercel.app, nie Produktion)'
+        default: 'https://sme-handy-kandidat.vercel.app'
+      chat_senden:
+        description: 'Modell-Läufe erlauben (echte Nachricht, To-do anlegen). Nur mit einem Testkonto auf KI-Option «abo», nie über einen API-Schlüssel'
+        type: boolean
+        default: false
+      wege:
+        description: 'Nur diese Wege, z. B. 02 (leer = alle; 00 und 11 laufen immer)'
+        default: ''
+      diagnose:
+        description: 'Bedienelemente gescheiterter Wege verschlüsselt ablegen'
+        type: boolean
+        default: false
+      runner:
+        description: 'Mac-Runner (macos-26 Standard; bei Warteschlange macos-15 oder macos-26-intel)'
+        type: choice
+        options: [macos-26, macos-15, macos-26-intel]
+        default: macos-26
   push:
     tags: ['testflight-*']
 
 concurrency:
-  group: ios-testflight
+  group: ios-testflight-${{ github.event_name == 'workflow_dispatch' && inputs.modus == 'rundgang' && format('rundgang-{0}', inputs.runner) || 'build' }}
   cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
 
 jobs:
   testflight:
-    runs-on: macos-15
-    timeout-minutes: 90
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 120
     env:
       TEAM_ID: 699K5VAG3G
       PROJEKT: mobile/ios/App/App.xcodeproj
       SCHEMA: App
+      TESTFLIGHT: ${{ (github.event_name != 'workflow_dispatch' || inputs.modus == 'testflight') && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -57,7 +103,13 @@ jobs:
           npm ci --no-audit --no-fund --ignore-scripts
           npx cap sync ios
 
+      # Auftrag 53 B: «Haptics» kommt aus @capawesome/capacitor-haptics 0.2.0; jeder Aufruf der Web-App muss passen
+      - name: Haptik-Vertrag prüfen
+        shell: bash
+        run: node --test mobile/haptik-vertrag.test.js
+
       - name: API-Schlüssel ablegen
+        if: env.TESTFLIGHT == '1'
         shell: bash
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -71,6 +123,7 @@ jobs:
           echo "ASC_KEY_PATH=$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8" >> "$GITHUB_ENV"
 
       - name: Build-Nummer
+        if: env.TESTFLIGHT == '1'
         shell: bash
         run: |
           # Über allem, was Codemagic hochgeladen hat (bis 1.0.6 (24), danach PROJECT_BUILD_NUMBER+100),
@@ -83,6 +136,7 @@ jobs:
           echo "Version: $VERSION"
 
       - name: Signatur einrichten
+        if: env.TESTFLIGHT == '1'
         shell: bash
         env:
           IOS_DIST_P12_BASE64: ${{ secrets.IOS_DIST_P12_BASE64 }}
@@ -110,6 +164,7 @@ jobs:
           node .github/scripts/asc-profile.mjs
 
       - name: Archivieren
+        if: env.TESTFLIGHT == '1'
         shell: bash
         run: |
           set -o pipefail
@@ -121,7 +176,15 @@ jobs:
             archive 2>&1 | tee archive.log | grep -E "error:|warning: .*(sign|profile|entitlement)|ARCHIVE (SUCCEEDED|FAILED)" || true
           grep -q "ARCHIVE SUCCEEDED" archive.log
 
+      # Sonde und Kalender-Nachstellung des Rundgangs gehören nur in den UI-Test-Build (ziel-einrichten.rb läuft
+      # erst nach dem Hochladen). Diese Prüfung hält das am Archiv fest; der Rundgang-Bau macht die Gegenprobe.
+      - name: Archiv ohne Rundgang prüfen
+        if: env.TESTFLIGHT == '1'
+        shell: bash
+        run: bash .github/scripts/rundgang.sh archiv_pruefen "$RUNNER_TEMP/App.xcarchive"
+
       - name: Zu TestFlight hochladen
+        if: env.TESTFLIGHT == '1'
         shell: bash
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -160,7 +223,81 @@ jobs:
 
       # Wartet, bis Apple den Build verarbeitet hat (höchstens 30 Min., dann gelb), rot bei
       # INVALID/FAILED; Zustand in der Job-Zusammenfassung. Quelle: main, .github/actions/apple-zustand.
+      - name: Rundgang vorbereiten
+        id: rg_vor
+        continue-on-error: ${{ env.TESTFLIGHT == '1' }}
+        shell: bash
+        env:
+          RUNDGANG_EMAIL: ${{ secrets.RUNDGANG_EMAIL }}
+          RUNDGANG_PASSWORT: ${{ secrets.RUNDGANG_PASSWORT }}
+          ADRESSE: ${{ inputs.adresse || 'https://sme-handy-kandidat.vercel.app' }}
+        run: bash .github/scripts/rundgang.sh vorbereiten
+
+      - name: Rundgang bauen (Simulator)
+        id: rg_bau
+        if: steps.rg_vor.outcome == 'success'
+        continue-on-error: ${{ env.TESTFLIGHT == '1' }}
+        shell: bash
+        run: bash .github/scripts/rundgang.sh bauen
+
+      - name: Rundgang fahren (hell, dunkel)
+        id: rg_lauf
+        if: steps.rg_bau.outcome == 'success'
+        continue-on-error: ${{ env.TESTFLIGHT == '1' }}
+        shell: bash
+        env:
+          RUNDGANG_EMAIL: ${{ secrets.RUNDGANG_EMAIL }}
+          RUNDGANG_PASSWORT: ${{ secrets.RUNDGANG_PASSWORT }}
+          # Ein Tag-Build sendet nie (Regel 17.12.2026: kein Modell-Lauf über einen API-Schlüssel)
+          CHAT_SENDEN: ${{ github.event_name == 'workflow_dispatch' && inputs.chat_senden }}
+          WEGE: ${{ github.event_name == 'workflow_dispatch' && inputs.wege || '' }}
+          DIAGNOSE: ${{ github.event_name == 'workflow_dispatch' && inputs.diagnose }}
+          ADRESSE: ${{ inputs.adresse || 'https://sme-handy-kandidat.vercel.app' }}
+        run: bash .github/scripts/rundgang.sh laufen
+
+      - name: Rundgang zusammenfassen
+        if: always() && steps.rg_vor.outcome != 'skipped'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ADRESSE: ${{ inputs.adresse || 'https://sme-handy-kandidat.vercel.app' }}
+          DIAGNOSE: ${{ github.event_name == 'workflow_dispatch' && inputs.diagnose }}
+        run: bash .github/scripts/rundgang.sh zusammenfassen
+
+      - name: Rundgang ablegen (Bilder, Filme)
+        if: always() && steps.rg_vor.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rundgang-${{ github.run_number }}
+          path: ${{ runner.temp }}/rundgang/aus/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      # Nur im Modus «rundgang»: rot, wenn ein Weg gescheitert ist (Hinweise zählen nicht)
+      # Rot nur, wenn die Hülle nicht baut oder der Test selbst bricht (Entscheid Chief, 17.12.2026: jeder rote Lauf
+      # schickt eine Mail «Run failed»). Gescheiterte Wege allein sind App-Befunde: grün, mit Hinweis und Zusammenfassung.
+      - name: Rundgang Ergebnis
+        if: always() && env.TESTFLIGHT == '0' && steps.rg_vor.outcome == 'success'
+        shell: bash
+        env:
+          BAU: ${{ steps.rg_bau.outcome }}
+          LAUF: ${{ steps.rg_lauf.outcome }}
+        run: |
+          if [ "$BAU" != "success" ]; then echo "Rundgang: Die Hülle baut nicht."; exit 1; fi
+          if [ "$LAUF" != "success" ]; then echo "Rundgang: Der Schritt «Rundgang fahren» ist gescheitert."; exit 1; fi
+          if [ -s "$RUNNER_TEMP/rundgang/gebrochen.txt" ]; then
+            echo "Rundgang: Der Test ist gebrochen:"; cat "$RUNNER_TEMP/rundgang/gebrochen.txt"; exit 1
+          fi
+          N=$(cat "$RUNNER_TEMP/rundgang/gescheitert.txt" 2>/dev/null || echo keine)
+          if [ "$N" = "keine" ]; then echo "Rundgang: Der Test hat keine Wege gemeldet."; exit 1; fi
+          if [ "$N" != "0" ]; then
+            echo "::warning title=Rundgang::$N Wege gescheitert, als App-Befund (Bilder im Artefakt, Übersicht im Job-Summary)."
+          fi
+          echo "Rundgang: Der Test lief ganz durch. Gescheiterte Wege: $N."
+
       - name: Apple-Zustand
+        if: env.TESTFLIGHT == '1'
         uses: Giannino21x/space-media-desktop-app/.github/actions/apple-zustand@main
         with:
           asc-key-id: ${{ secrets.ASC_KEY_ID }}
@@ -171,7 +308,7 @@ jobs:
           warte-minuten: '30'
 
       - name: Protokolle
-        if: always()
+        if: always() && env.TESTFLIGHT == '1'
         uses: actions/upload-artifact@v4
         with:
           name: testflight-logs

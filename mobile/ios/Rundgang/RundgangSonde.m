@@ -1,0 +1,207 @@
+// Sonde für den Rundgang im Simulator (Auftrag 40, 16.12.2026).
+//
+// Nur im Simulator-Build des Rundgangs: ziel-einrichten.rb hängt diese Datei erst im Lauf
+// (.github/scripts/rundgang.sh) an das Ziel App. Archiv und TestFlight sehen sie nie.
+// Läuft nur, wenn der UI-Test die App mit RUNDGANG_SONDE=1 startet.
+//
+// Kalender nachstellen (Entscheid Chief 16.12.2026): nur mit dem Startargument -RundgangKalender, das der Test
+// allein für «Neuer Termin» setzt. Dann spielt die Seite drei Antworten nach, wie Auftrag 41 im Browser
+// (/api/connections/list mit «calendar», /api/calendar/events leer, /api/calendar/konten mit einem erfundenen
+// Kalender), nur für GET. Nichts auf Staging; der Workflow prüft am TestFlight-Archiv, dass nichts davon drin ist.
+//
+// Feste Antwort ohne Modell (Auftrag 51, Regel «kein Modell-Lauf über den API-Schlüssel», 17.12.2026): mit dem
+// Startargument -RundgangAntwort beantwortet die Seite POST /api/chat selbst, mit einem festen Strom im Format des
+// Servers (Zeilen «data: {…}», ai-sdk-handler.ts), Stück für Stück mit echten Pausen. Welcher Fall, steht im Text der
+// Nachricht des Tests («Rundgang Fall lang …»). GET /api/chat (Wecken) und /api/agent-sdk/vorwaermen (Arbeitsrechner
+// vorwärmen, Rechenzeit einer VM) beantwortet sie leer, /api/voice/transcribe mit einem festen Satz. Nichts davon erreicht den Server; was trotzdem an einen Weg
+// mit Modell oder bezahltem Dienst hinausgeht, zählt die Sonde (nm). Während jeder festen Antwort misst sie alle
+// 100 ms, ob das Ende der neuesten Nachricht unter dem Eingabefeld liegt und ob der Pfeil «nach unten» steht.
+//
+// Liest jede halbe Sekunde feste Merkmale der Seite (Attribute am html, Pfad, Masse) und legt
+// sie als Wert eines unsichtbaren Bedienelements «rundgang.sonde» ab. Nie Inhalte der Seite:
+// keine Texte, keine Antworten, keine Felder.
+@import UIKit;
+@import WebKit;
+#import <objc/runtime.h>
+
+@interface RundgangSonde : NSObject
+@end
+
+@implementation RundgangSonde
+
+static UIView *sondenAnsicht = nil;
+
+static NSString *const kMessung =
+    @"(function(){try{var d=document.documentElement,r={};"
+    "r.b=d.dataset.baukasten||'';r.t=d.dataset.theme||'';r.k=d.dataset.kbOpen||'';"
+    "r.ko=(getComputedStyle(d).getPropertyValue('--kb-offset-global')||'').trim();"
+    "r.p=location.pathname;r.rs=document.readyState;r.kn=window.__rundgangKalender?1:0;r.no=typeof window.__nativeOeffne==='function'?1:0;r.na=d.dataset.nativeAuswahl==='1'?1:0;"
+    "try{var ss=window.sessionStorage;if(!window.__rgGeladen){window.__rgGeladen=1;"
+    "ss.setItem('rgLadungen',String((+ss.getItem('rgLadungen')||0)+1))}r.ld=+ss.getItem('rgLadungen')||0;"
+    "var h=JSON.parse(ss.getItem('rgPfade')||'[]'),q=r.ld+location.pathname;"
+    "if(h[h.length-1]!==q){h.push(q);if(h.length>8)h.shift();ss.setItem('rgPfade',JSON.stringify(h))}"
+    "r.ph=h.join('>');var n=performance.getEntriesByType('navigation')[0];r.nt=n?n.type:''}catch(y){}"
+    "r.vh=Math.round(window.visualViewport?visualViewport.height:0);r.ih=innerHeight;"
+    "var m=document.querySelector('.chat-messages');r.e=-1;"
+    "if(m){var s=m;while(s&&s!==document.body){var o=getComputedStyle(s).overflowY;"
+    "if((o==='auto'||o==='scroll')&&s.scrollHeight>s.clientHeight+2)break;s=s.parentElement}"
+    "if(!s||s===document.body)s=document.scrollingElement;"
+    "r.e=Math.round(s.scrollHeight-s.scrollTop-s.clientHeight)}"
+    // ue: unterer Rand der neuesten Nachricht (samt Knopfzeile und Karte) minus Oberkante des Eingabefelds, in px;
+    // > 0 heisst, das Ende liegt unter dem Feld. pf: der Pfeil «Zum Ende der Unterhaltung» steht.
+    "var z=document.querySelector('.chat-input-area'),ms=document.querySelectorAll('.chat-messages .chat-message');r.ue=null;"
+    "if(z&&ms.length){var u=-1e9;for(var k=0;k<ms.length;k++){var bb=ms[k].getBoundingClientRect().bottom;if(bb>u)u=bb}"
+    "r.ue=Math.round(u-z.getBoundingClientRect().top)}"
+    "var pb=document.querySelector('.chat-scroll-bottom-btn');r.pf=pb&&pb.getBoundingClientRect().height>0?1:0;"
+    "var A=window.__rundgangAntwort;if(A){r.an=A.n;r.al=A.lauf;r.mw=A.mw;r.mz=A.mz;r.pw=A.pw;r.nm=A.nm;r.ab=A.ab;r.um=A.um||0}"
+    "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
+
+// Die feste Antwort (siehe Kopf). Texte sind erfunden; Fälle: kurz, denken (Denkschritt 3 s), lang (beginnt nach 1,5 s,
+// fertig nach etwa 6 s, mehrere Absätze), riesig (mehr als ein Bildschirm), langsam (14 s, für den Hintergrund), karte
+// (Entwurfskarte am Ende).
+static NSString *const kAntwort =
+    @"(function(){if(window.__rundgangAntwort)return;"
+    "var A=window.__rundgangAntwort={n:0,lauf:0,mw:0,mz:0,pw:0,nm:0,ab:0,bis:0,wache:0};"
+    "var echt=window.fetch.bind(window),enc=new TextEncoder();"
+    "var MODELL=/^\\/api\\/(chat(\\/(?!laufend)|$)|voice\\/(realtime|tts|transcribe)|mail\\/ai|mail\\/termin|agent-sdk|agent|computer|arbeitsplatz|onboarding\\/einlesen|team\\/feedback|meetings\\/[^\\/]+\\/ablauf)/;"
+    "var SATZ='Das ist ein erfundener Absatz f\\u00fcr den Rundgang. Er hat genug W\\u00f6rter, damit die Antwort mehrere Zeilen f\\u00fcllt und der Faden mitlaufen muss.';"
+    "function text(n){var a=[];for(var k=1;k<=n;k++)a.push(k%4===0?'- Punkt '+k+': '+SATZ+'\\n- Noch ein Punkt mit kurzem Text.':'Absatz '+k+'. '+SATZ);return a.join('\\n\\n')}"
+    "function teile(t0,n,dauer){var w=text(n).split(' '),o=[],z=Math.ceil(w.length/3),d=Math.max(30,Math.round(dauer/z));"
+    "for(var k=0;k<w.length;k+=3)o.push([k===0?t0:d,{content:w.slice(k,k+3).join(' ')+(k+3<w.length?' ':'')}]);return o}"
+    "function fall(f){"
+    "if(f==='denken'){var s1={satz:'Liest die Unterlagen',ab:0},s2={satz:'Formuliert die Antwort',ab:2};"
+    "return [[300,{tool_status:'Liest die Unterlagen',denkspur:{schritte:[s1]}}],[1700,{tool_status:'Formuliert die Antwort',denkspur:{schritte:[s1,s2]}}]]"
+    ".concat(teile(1000,2,2000),[[150,{denkspur:{schritte:[s1,s2],dauer:3}}]])}"
+    "if(f==='lang')return teile(1500,5,4500);"
+    "if(f==='riesig')return teile(1200,14,10000);"
+    "if(f==='langsam')return teile(1200,10,14000);"
+    "if(f==='karte')return teile(1000,2,2000).concat([[300,{email_draft:{to:'anna.muster@beispiel.ch',subject:'Rundgang (erfunden)',"
+    "body:'Hallo Anna\\n\\nDas ist ein erfundener Entwurf f\\u00fcr den Rundgang.\\n\\nGruss'}}]]);"
+    "return teile(900,1,1500)}"
+    "function ueber(){var z=document.querySelector('.chat-input-area'),ms=document.querySelectorAll('.chat-messages .chat-message');"
+    "if(!z||!ms.length)return null;var u=-1e9;for(var k=0;k<ms.length;k++){var b=ms[k].getBoundingClientRect().bottom;if(b>u)u=b}"
+    "return Math.round(u-z.getBoundingClientRect().top)}"
+    "function pfeil(){var b=document.querySelector('.chat-scroll-bottom-btn');return b&&b.getBoundingClientRect().height>0}"
+    // Schlimmster Stand während der Antwort und 2,5 s danach: Überstand über 12 px, der mindestens 0,5 s hält (mw px,
+    // mz ms), und wie lange der Pfeil am Stück stand (pw ms). Kürzeres ist die Bewegung des Mitlaufens.
+    "var seit=0,pseit=0;function wache(){var t=Date.now(),u=ueber();"
+    "if(u!==null&&u>12){if(!seit)seit=t;var d=t-seit;if(d>=500){if(u>A.mw)A.mw=u;if(d>A.mz)A.mz=d}}else seit=0;"
+    "if(pfeil()){if(!pseit)pseit=t;if(t-pseit>A.pw)A.pw=t-pseit}else pseit=0;"
+    "if(A.lauf||t-A.bis<2500)setTimeout(wache,100);else A.wache=0}"
+    "function strom(f){var s=fall(f),i=0;A.n++;A.lauf=1;A.mw=0;A.mz=0;A.pw=0;A.ab=0;seit=0;pseit=0;"
+    "if(!A.wache){A.wache=1;setTimeout(wache,100)}"
+    "return new ReadableStream({pull:function(c){if(i>=s.length){c.enqueue(enc.encode('data: [DONE]\\n\\n'));c.close();A.lauf=0;A.bis=Date.now();return}"
+    "var x=s[i++];return new Promise(function(ok){setTimeout(function(){if(x[1].content&&!A.ab)A.ab=1;"
+    "c.enqueue(enc.encode('data: '+JSON.stringify(x[1])+'\\n\\n'));ok()},x[0])})},"
+    "cancel:function(){A.lauf=0;A.bis=Date.now()}})}"
+    "function leer(){return Promise.resolve(new Response(null,{status:204}))}"
+    "window.fetch=function(e,i){try{"
+    "var u=typeof e==='string'?e:(e&&e.url)||String(e);"
+    "var m=((i&&i.method)||(e&&typeof e==='object'&&e.method)||'GET').toUpperCase();"
+    "var p=new URL(u,location.href).pathname;"
+    "if(p==='/api/agent-sdk/vorwaermen')return leer();"
+    // Umschrift fest (für Auftrag 52): ein erfundener Satz, den /api/chat danach fest beantwortet
+    "if(p==='/api/voice/transcribe'){A.um=(A.um||0)+1;return Promise.resolve(new Response(JSON.stringify({text:'Rundgang Fall kurz: gesprochener Satz (erfunden).'}),"
+    "{status:200,headers:{'Content-Type':'application/json'}}))}"
+    "if(p==='/api/chat'){if(m!=='POST')return leer();"
+    "var t='';try{var b=JSON.parse((i&&i.body)||'{}'),ms=b.messages||[];t=String((ms[ms.length-1]||{}).content||'')}catch(y){}"
+    "var f=(t.match(/Fall\\s+([a-z\\u00e4\\u00f6\\u00fc]+)/i)||[])[1];"
+    "if(!f)return Promise.resolve(new Response(enc.encode('data: [DONE]\\n\\n'),{status:200,headers:{'Content-Type':'text/event-stream'}}));"
+    "return Promise.resolve(new Response(strom(f.toLowerCase()),{status:200,headers:{'Content-Type':'text/event-stream'}}))}"
+    "if(MODELL.test(p)&&(m!=='GET'||/^\\/api\\/voice\\/realtime/.test(p)))A.nm++;"
+    "if(/^\\/api\\/todos(\\/[^\\/]+)?$/.test(p)&&(m==='POST'||m==='PATCH'))A.nm++;"
+    "}catch(x){}return echt(e,i)}})()";
+
+static NSString *const kKalender =
+    @"(function(){if(window.__rundgangKalender)return;window.__rundgangKalender=true;"
+    "var echt=window.fetch.bind(window);"
+    "function antwort(o){return new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json'}})}"
+    "window.fetch=function(e,i){try{"
+    "var u=typeof e==='string'?e:(e&&e.url)||String(e);"
+    "var m=((i&&i.method)||(e&&typeof e==='object'&&e.method)||'GET').toUpperCase();"
+    "var p=new URL(u,location.href).pathname;"
+    "if(m==='GET'&&p==='/api/connections/list')return echt(e,i).then(function(r){return r.json()})"
+    ".catch(function(){return {}}).then(function(j){j=j||{};var a=Array.isArray(j.apps)?j.apps:[];"
+    "if(a.indexOf('calendar')<0)a=a.concat('calendar');j.apps=a;return antwort(j)});"
+    "if(m==='GET'&&p==='/api/calendar/events')return Promise.resolve(antwort({events:[],connected:true}));"
+    "if(m==='GET'&&p==='/api/calendar/konten')return Promise.resolve(antwort({kalender:[{schluessel:'google',"
+    "provider:'google',name:'Kalender (erfunden)',adresse:'kalender@beispiel.ch'}],getrennt:[]}));"
+    "}catch(x){}return echt(e,i)}})()";
+
+static IMP echtesInit = NULL;
+static BOOL mitKalender = NO;
+static BOOL mitAntwort = NO;
+
+static void skriptAnhaengen(WKWebViewConfiguration *konfiguration, NSString *quelle) {
+    WKUserScript *skript = [[WKUserScript alloc] initWithSource:quelle
+                                                  injectionTime:WKUserScriptInjectionTimeAtDocumentStart
+                                               forMainFrameOnly:YES];
+    [konfiguration.userContentController addUserScript:skript];
+}
+
+/// initWithFrame:configuration: mit den Skripten der Nachstellung, bevor die Seite das erste Mal lädt
+static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguration *konfiguration) {
+    if (konfiguration) {
+        if (mitKalender) skriptAnhaengen(konfiguration, kKalender);
+        if (mitAntwort) skriptAnhaengen(konfiguration, kAntwort);
+    }
+    return ((id (*)(id, SEL, CGRect, WKWebViewConfiguration *))echtesInit)(selbst, wahl, rahmen, konfiguration);
+}
+
++ (void)load {
+    NSDictionary *umgebung = [[NSProcessInfo processInfo] environment];
+    if (![umgebung[@"RUNDGANG_SONDE"] isEqualToString:@"1"]) return;
+    NSArray *argumente = [[NSProcessInfo processInfo] arguments];
+    mitKalender = [argumente containsObject:@"-RundgangKalender"];
+    mitAntwort = [argumente containsObject:@"-RundgangAntwort"];
+    if (mitKalender || mitAntwort) {
+        Method m = class_getInstanceMethod([WKWebView class], @selector(initWithFrame:configuration:));
+        if (m) echtesInit = method_setImplementation(m, (IMP)rundgangInit);
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSTimer *zeitgeber = [NSTimer timerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *t) {
+            [RundgangSonde messen];
+        }];
+        [[NSRunLoop mainRunLoop] addTimer:zeitgeber forMode:NSRunLoopCommonModes];
+    });
+}
+
++ (WKWebView *)webIn:(UIView *)ansicht {
+    if ([ansicht isKindOfClass:[WKWebView class]]) return (WKWebView *)ansicht;
+    for (UIView *kind in ansicht.subviews) {
+        WKWebView *gefunden = [self webIn:kind];
+        if (gefunden) return gefunden;
+    }
+    return nil;
+}
+
++ (void)messen {
+    WKWebView *web = nil;
+    UIWindow *fenster = nil;
+    for (UIScene *szene in UIApplication.sharedApplication.connectedScenes) {
+        if (![szene isKindOfClass:[UIWindowScene class]]) continue;
+        for (UIWindow *w in ((UIWindowScene *)szene).windows) {
+            WKWebView *gefunden = [self webIn:w];
+            if (gefunden) { web = gefunden; fenster = w; break; }
+        }
+        if (web) break;
+    }
+    if (!web || !fenster) return;
+    if (!sondenAnsicht) {
+        sondenAnsicht = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 2, 2)];
+        sondenAnsicht.backgroundColor = [UIColor clearColor];
+        sondenAnsicht.userInteractionEnabled = NO;
+        sondenAnsicht.isAccessibilityElement = YES;
+        sondenAnsicht.accessibilityIdentifier = @"rundgang.sonde";
+        sondenAnsicht.accessibilityLabel = @"rundgang.sonde";
+        sondenAnsicht.accessibilityValue = @"{}";
+    }
+    // Ganz hinten (Index 0): die Abfrage des Tests findet sie als Erstes, ohne den Baum der Seite zu durchlaufen
+    if (sondenAnsicht.superview != fenster) [fenster insertSubview:sondenAnsicht atIndex:0];
+    else if (fenster.subviews.firstObject != sondenAnsicht) [fenster sendSubviewToBack:sondenAnsicht];
+    [web evaluateJavaScript:kMessung completionHandler:^(id ergebnis, NSError *fehler) {
+        if ([ergebnis isKindOfClass:[NSString class]]) sondenAnsicht.accessibilityValue = ergebnis;
+    }];
+}
+
+@end

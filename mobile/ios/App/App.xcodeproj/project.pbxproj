@@ -17,6 +17,7 @@
 		A71CE0000000000000000029 /* NativePush.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71CE0000000000000000030 /* NativePush.swift */; };
 		A71CE0000000000000000032 /* NativeDatei.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71CE0000000000000000033 /* NativeDatei.swift */; };
 		A71CE0000000000000000034 /* NativeAnmeldung.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71CE0000000000000000035 /* NativeAnmeldung.swift */; };
+		A71CE0000000000000000051 /* NativeAuswahl.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71CE0000000000000000052 /* NativeAuswahl.swift */; };
 		A71CE0000000000000000004 /* SpaceLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71CE0000000000000000008 /* SpaceLiveActivity.swift */; };
 		A71CE0000000000000000005 /* SpaceLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A71CE000000000000000000A /* SpaceLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
@@ -69,6 +70,7 @@
 		A71CE0000000000000000030 /* NativePush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePush.swift; sourceTree = "<group>"; };
 		A71CE0000000000000000033 /* NativeDatei.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeDatei.swift; sourceTree = "<group>"; };
 		A71CE0000000000000000035 /* NativeAnmeldung.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeAnmeldung.swift; sourceTree = "<group>"; };
+		A71CE0000000000000000052 /* NativeAuswahl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeAuswahl.swift; sourceTree = "<group>"; };
 		A71CE0000000000000000031 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		A71CE0000000000000000008 /* SpaceLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceLiveActivity.swift; sourceTree = "<group>"; };
 		A71CE0000000000000000009 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -144,6 +146,7 @@
 				A71CE0000000000000000033 /* NativeDatei.swift */,
 				A71CE0000000000000000043 /* GespraechInsel.swift */,
 				A71CE0000000000000000035 /* NativeAnmeldung.swift */,
+				A71CE0000000000000000052 /* NativeAuswahl.swift */,
 				A71CE0000000000000000031 /* App.entitlements */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
@@ -298,6 +301,7 @@
 				A71CE0000000000000000029 /* NativePush.swift in Sources */,
 				A71CE0000000000000000032 /* NativeDatei.swift in Sources */,
 				A71CE0000000000000000034 /* NativeAnmeldung.swift in Sources */,
+				A71CE0000000000000000051 /* NativeAuswahl.swift in Sources */,
 				A71CE0000000000000000001 /* AufnahmeAttributes.swift in Sources */,
 				A71CE0000000000000000041 /* GespraechAttributes.swift in Sources */,
 				A71CE0000000000000000044 /* GespraechInsel.swift in Sources */,
@@ -470,7 +474,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.10;
+				MARKETING_VERSION = 99.0.6;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = ch.spacemedia.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -496,7 +500,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.10;
+				MARKETING_VERSION = 99.0.6;
 				PRODUCT_BUNDLE_IDENTIFIER = ch.spacemedia.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
@@ -520,7 +524,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.10;
+				MARKETING_VERSION = 99.0.6;
 				PRODUCT_BUNDLE_IDENTIFIER = ch.spacemedia.app.LiveActivity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -545,7 +549,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.10;
+				MARKETING_VERSION = 99.0.6;
 				PRODUCT_BUNDLE_IDENTIFIER = ch.spacemedia.app.LiveActivity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "SPACE Media Live Activity App Store";
