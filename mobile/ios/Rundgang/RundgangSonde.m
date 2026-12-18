@@ -53,7 +53,7 @@ static NSString *const kMessung =
     "if(z&&ms.length){var u=-1e9;for(var k=0;k<ms.length;k++){var bb=ms[k].getBoundingClientRect().bottom;if(bb>u)u=bb}"
     "r.ue=Math.round(u-z.getBoundingClientRect().top)}"
     "var pb=document.querySelector('.chat-scroll-bottom-btn');r.pf=pb&&pb.getBoundingClientRect().height>0?1:0;"
-    "var A=window.__rundgangAntwort;if(A){r.an=A.n;r.al=A.lauf;r.mw=A.mw;r.mz=A.mz;r.pw=A.pw;r.nm=A.nm;r.ab=A.ab;r.um=A.um||0;r.gs=A.gs||0}"
+    "var A=window.__rundgangAntwort;if(A){r.an=A.n;r.al=A.lauf;r.mw=A.mw;r.mz=A.mz;r.pw=A.pw;r.nm=A.nm;r.ab=A.ab;r.um=A.um||0;r.gs=A.gs||0;r.sz=(A.sp||[]).join(' ')}"
     "var F=document.querySelector('.chat-messages');if(F){r.fa=Math.round(F.scrollHeight-F.clientHeight-F.scrollTop);r.ft=Math.round(F.scrollTop)}r.sp=window.__rundgangSpaet||0;"
     // Leerer Chat (Auftrag 55): lz Zahl der Teile (Frage, Vorschläge), lo Oberkante des obersten, lu Unterkante des
     // untersten minus Oberkante des Eingabefelds (> 0 heisst verdeckt), lf Breite der Figur (0 = weg), lx Datum sichtbar
@@ -93,7 +93,7 @@ static NSString *const kKi =
 // (Entwurfskarte am Ende).
 static NSString *const kAntwort =
     @"(function(){if(window.__rundgangAntwort)return;"
-    "var A=window.__rundgangAntwort={n:0,lauf:0,mw:0,mz:0,pw:0,nm:0,ab:0,bis:0,wache:0,gs:0};"
+    "var A=window.__rundgangAntwort={n:0,lauf:0,mw:0,mz:0,pw:0,nm:0,ab:0,bis:0,wache:0,gs:0,sp:[],t0:0};"
     "var echt=window.fetch.bind(window),enc=new TextEncoder();"
     "var MODELL=/^\\/api\\/(chat(\\/(?!laufend)|$)|voice\\/(realtime|tts|transcribe)|mail\\/ai|mail\\/termin|agent-sdk|agent|computer|arbeitsplatz|onboarding\\/einlesen|team\\/feedback|meetings\\/[^\\/]+\\/ablauf)/;"
     "var SATZ='Das ist ein erfundener Absatz f\\u00fcr den Rundgang. Er hat genug W\\u00f6rter, damit die Antwort mehrere Zeilen f\\u00fcllt und der Faden mitlaufen muss.';"
@@ -118,8 +118,15 @@ static NSString *const kAntwort =
     "function pfeil(){var b=document.querySelector('.chat-scroll-bottom-btn');return b&&b.getBoundingClientRect().height>0}"
     // Schlimmster Stand während der Antwort und 2,5 s danach: Überstand über 12 px, der mindestens 0,5 s hält (mw px,
     // mz ms), und wie lange der Pfeil am Stück stand (pw ms). Kürzeres ist die Bewegung des Mitlaufens.
+    // Spur (Lauf 3, 18.12.2026): ab dem Senden in ms, jede Probe mit dem Ende über 12 px unter dem Feld (u px, Abstand
+    // des Fadens zu seinem Ende d px, /h wenn die Seite verborgen ist) und die Zeitpunkte von Sichtbarkeit (H, V, erstes
+    // Bild danach R), Tastatur (K+, K-), erstem Text (A) und Ende (F). Nur Zahlen, höchstens 80 Einträge.
+    "function mark(s){if(A.sp.length<80&&(A.lauf||Date.now()-A.bis<2500))A.sp.push(s+(Date.now()-A.t0))}"
+    "document.addEventListener('visibilitychange',function(){var v=document.visibilityState!=='hidden';mark(v?'V':'H');if(v)requestAnimationFrame(function(){mark('R')})});"
+    "addEventListener('keyboardWillShow',function(){mark('K+')});addEventListener('keyboardWillHide',function(){mark('K-')});"
     "var seit=0,pseit=0;function wache(){var t=Date.now(),u=ueber();"
-    "if(u!==null&&u>12){if(!seit)seit=t;var d=t-seit;if(d>=500){if(u>A.mw)A.mw=u;if(d>A.mz)A.mz=d}}else seit=0;"
+    "if(u!==null&&u>12){if(!seit)seit=t;var d=t-seit;if(d>=500){if(u>A.mw)A.mw=u;if(d>A.mz)A.mz=d}"
+    "if(A.sp.length<80){var F=document.querySelector('.chat-messages');A.sp.push((t-A.t0)+':u'+u+(F?'/d'+Math.round(F.scrollHeight-F.clientHeight-F.scrollTop):'')+(document.visibilityState==='hidden'?'/h':''))}}else seit=0;"
     "if(pfeil()){if(!pseit)pseit=t;if(t-pseit>A.pw)A.pw=t-pseit}else pseit=0;"
     "if(A.lauf||t-A.bis<2500)setTimeout(wache,100);else A.wache=0}"
     "function sse(o){return enc.encode('data: '+JSON.stringify(o)+'\\n\\n')}"
@@ -129,15 +136,15 @@ static NSString *const kAntwort =
     // dem Strom speichert) und ihre ID als antwort_gespeichert; scheitert das Speichern, speichert die App wie bisher selbst
     "function schluss(c,s,konv){c.enqueue(sse({antwort_fertig:true}));c.enqueue(sse({antwort_modell:'sonnet'}));"
     "var t='';for(var k=0;k<s.length;k++)if(s[k][1].content)t+=s[k][1].content;"
-    "var fertig=function(){c.enqueue(enc.encode('data: [DONE]\\n\\n'));c.close();A.lauf=0;A.bis=Date.now()};"
+    "var fertig=function(){c.enqueue(enc.encode('data: [DONE]\\n\\n'));c.close();mark('F');A.lauf=0;A.bis=Date.now()};"
     "if(!konv){fertig();return}"
     "return echt('/api/conversations/'+konv+'/messages',{method:'POST',headers:{'Content-Type':'application/json'},"
     "body:JSON.stringify({role:'assistant',content:t+meta(s)})}).then(function(r){return r.ok?r.json():null})"
     ".then(function(j){if(j&&j.id){A.gs++;c.enqueue(sse({antwort_gespeichert:true,nachricht_id:j.id}))}},function(){}).then(fertig)}"
-    "function strom(f,konv){var s=fall(f),i=0;A.n++;A.lauf=1;A.mw=0;A.mz=0;A.pw=0;A.ab=0;seit=0;pseit=0;"
+    "function strom(f,konv){var s=fall(f),i=0;A.n++;A.lauf=1;A.mw=0;A.mz=0;A.pw=0;A.ab=0;seit=0;pseit=0;A.sp=[];A.t0=Date.now();"
     "if(!A.wache){A.wache=1;setTimeout(wache,100)}"
     "return new ReadableStream({pull:function(c){if(i>=s.length)return schluss(c,s,konv);"
-    "var x=s[i++];return new Promise(function(ok){setTimeout(function(){if(x[1].content&&!A.ab)A.ab=1;"
+    "var x=s[i++];return new Promise(function(ok){setTimeout(function(){if(x[1].content&&!A.ab){A.ab=1;mark('A')}"
     "c.enqueue(sse(x[1]));ok()},x[0])})},"
     "cancel:function(){A.lauf=0;A.bis=Date.now()}})}"
     "function leer(){return Promise.resolve(new Response(null,{status:204}))}"
