@@ -428,7 +428,9 @@ final class RundgangUITests: XCTestCase {
         if abstandEnde <= 12 { fehler.append("der Faden steht am Schluss wieder am Ende") }
         if !pfeil { fehler.append("Pfeil «nach unten» fehlt am Schluss") }
         if (zahl("nm") ?? 0) > 0 { fehler.append("Anfrage an einen Weg mit Modell oder bezahltem Dienst ging hinaus") }
-        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (" + messung + ")") }
+        // Spur der Sonde (nur Zahlen): wann das Ende unter dem Feld lag, mit Sichtbarkeit, Tastatur, erstem Text und Ende
+        let spur = (sonde()["sz"] as? String).map { $0.isEmpty ? "" : "; Spur " + $0 } ?? ""
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (" + messung + spur + ")") }
         throw Bestanden(grund: messung)
     }
 
