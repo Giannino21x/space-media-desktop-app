@@ -238,20 +238,45 @@ else {
   }
 }
 
-// ---------- Notiz an die Prüfung ----------
+// ---------- Notiz und Anmeldung für die Prüfung ----------
+// Anmeldung aus APP_REVIEW_EMAIL / APP_REVIEW_PASSWORT (Geheimnisse, im Workflow maskiert). Die Werte erscheinen nie in
+// der Ausgabe: das Log dieses öffentlichen Repos ist öffentlich. Gemeldet wird nur «ja» oder «nein»; ein Fehler von Apple
+// nur mit Status und Code, ohne Apples Text (der könnte einen Wert wiederholen).
 const notiz = inhalt[sprachen[0]]?.texte.reviewNotes
-if (notiz != null) {
+const PRUEF_NAME = (process.env.APP_REVIEW_EMAIL ?? '').trim()
+const PRUEF_WORT = process.env.APP_REVIEW_PASSWORT ?? ''
+const mitKonto = !!(PRUEF_NAME && PRUEF_WORT)
+const eingetragen = (d) => !!(d?.attributes?.demoAccountRequired && d?.attributes?.demoAccountName)
+const nurCodes = (e) => `Status ${e.status ?? '?'}${e.codes?.length ? `, ${e.codes.join(', ')}` : ''}`
+async function stillAsc(methode, pfad, body) {
+  try { return await asc(methode, pfad, body) } catch (e) {
+    const fehler = new Error(`${methode} ${pfad.split('?')[0]} gescheitert`)
+    fehler.status = e.status; fehler.codes = (String(e.message).match(/^\s+- (\S+)/gm) ?? []).map((z) => z.trim().slice(2))
+    throw fehler
+  }
+}
+if (notiz != null || mitKonto) {
   let detail = null
   try { detail = (await asc('GET', `/v1/appStoreVersions/${version.id}/appStoreReviewDetail`)).data } catch (e) { if (e.status !== 404) throw e }
-  // Only yes or no, never the account itself: the log of this public repo is public
-  const a = detail?.attributes ?? {}
-  sag(`Prüf-Anmeldung eingetragen: ${a.demoAccountRequired && a.demoAccountName ? 'ja' : 'nein'}`)
-  if (detail && detail.attributes.notes === notiz) sag('Notiz an die Prüfung stimmt schon.')
-  else if (!detail) warn('Kein Prüf-Detail an der Version (Testkonto fehlt): Notiz nicht gesetzt. In App Store Connect anlegen.')
+  const attribute = {}
+  if (notiz != null && detail?.attributes?.notes !== notiz) attribute.notes = notiz
+  if (mitKonto) Object.assign(attribute, { demoAccountRequired: true, demoAccountName: PRUEF_NAME, demoAccountPassword: PRUEF_WORT })
+  if (!mitKonto) sag('Anmeldung für die Prüfung: keine Geheimnisse APP_REVIEW_EMAIL / APP_REVIEW_PASSWORT, sie bleibt, wie sie ist.')
+  if (Object.keys(attribute).length === 0) sag('Notiz an die Prüfung stimmt schon.')
   else {
-    sag('Notiz an die Prüfung ändern (Testkonto und Kontakt bleiben).')
-    if (!TROCKEN) await asc('PATCH', `/v1/appStoreReviewDetails/${detail.id}`, { data: { type: 'appStoreReviewDetails', id: detail.id, attributes: { notes: notiz } } })
+    sag(`Prüf-Detail ${detail ? 'ändern' : 'anlegen'}: ${[attribute.notes != null && 'Notiz', mitKonto && 'Anmeldung'].filter(Boolean).join(', ')}.`)
+    if (!TROCKEN) {
+      try {
+        detail = detail
+          ? (await stillAsc('PATCH', `/v1/appStoreReviewDetails/${detail.id}`, { data: { type: 'appStoreReviewDetails', id: detail.id, attributes: attribute } })).data
+          : (await stillAsc('POST', '/v1/appStoreReviewDetails', { data: { type: 'appStoreReviewDetails', attributes: attribute, relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } } } } })).data
+      } catch (e) { warn(`Prüf-Detail nicht geschrieben (${nurCodes(e)}).`) }
+    }
   }
+  if (!TROCKEN) {
+    try { detail = (await asc('GET', `/v1/appStoreVersions/${version.id}/appStoreReviewDetail`)).data } catch (e) { if (e.status !== 404) throw e }
+  }
+  sag(`Prüf-Anmeldung eingetragen: ${eingetragen(detail) ? 'ja' : 'nein'}`)
 }
 
 // ---------- Bilder ----------
