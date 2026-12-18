@@ -295,14 +295,14 @@ final class RundgangUITests: XCTestCase {
         let passwortFeld = feld(Name.passwort)
         if !passwortFeld.waitForExistence(timeout: 4) {
             // Return hat das Formular nicht abgeschickt: «Weiter» antippen
-            try? tippe(element("Weiter", typ: .button, in: web), "Knopf Weiter")
+            rueckfallTipp(element("Weiter", typ: .button, in: web), "Knopf Weiter")
         }
         guard passwortFeld.waitForExistence(timeout: 10) else { throw Abbruch(grund: "Feld Passwort erscheint nicht") }
         try tippe(passwortFeld, "Feld Passwort")
         try? warteAufTastatur("Feld Passwort")
         passwortFeld.typeText(passwort + "\n")
         if !warteBis(6, { self.pfad() != "/login" && !self.pfad().isEmpty }) {
-            try? tippe(element("Anmelden", typ: .button, in: web), "Knopf Anmelden")
+            rueckfallTipp(element("Anmelden", typ: .button, in: web), "Knopf Anmelden")
         }
         return warteBis(40, { self.pfad() != "/login" && !self.pfad().isEmpty })
     }
@@ -1310,6 +1310,8 @@ final class RundgangUITests: XCTestCase {
     nonisolated override func record(_ issue: XCTIssue) {
         guard Thread.isMainThread else { super.record(issue); return }
         let erfasst: Bool = MainActor.assumeIsolated {
+            // Rückfall-Tipp, dessen Ziel mit der Seite verschwinden darf: nur sammeln (rueckfallTipp)
+            if self.geduldet != nil { self.geduldet?.append(issue.compactDescription); return true }
             guard self.inWeg else { return false }
             // Laufzeit-Warnungen des Systems (z. B. «UIScene lifecycle») sind keine Bedienfehler
             if issue.compactDescription.contains("UIScene") { return true }
@@ -1320,6 +1322,21 @@ final class RundgangUITests: XCTestCase {
     }
 
     private var web: XCUIElement { app.webViews.firstMatch }
+
+    /// Meldungen von XCTest während eines Rückfall-Tipps (nil = keiner läuft)
+    private var geduldet: [String]?
+
+    /// Tipp als Rückfall auf einen Knopf, der verschwinden darf, weil die Seite gerade weitergeht: «Anmelden» oder
+    /// «Weiter», während die Weiterleitung schon läuft (Lauf 50306123710 hell: «No matches found» für den Knopf, die
+    /// Anmeldung ging durch, der Weg zählte trotzdem rot). Meldungen von XCTest dabei werden eine Zeile «anmeldung»;
+    /// ob die Anmeldung gelang, prüft weiter der Aufrufer (Seite verlässt /login).
+    private func rueckfallTipp(_ el: XCUIElement, _ was: String) {
+        geduldet = []
+        try? tippe(el, was)
+        let gesammelt = geduldet ?? []
+        geduldet = nil
+        if !gesammelt.isEmpty { beobachtung("anmeldung", "\(was) verschwand beim Rückfall-Tipp, die Seite ging weiter") }
+    }
 
     /// Zeichen an rundgang.sh, den Film zu starten: erst nach der Anmeldung, denn beim Anmelden steht die Adresse
     /// des Kontos im Feld. Scheiterte die Anmeldung mit Daten im Formular, geht die App vorher zu.
