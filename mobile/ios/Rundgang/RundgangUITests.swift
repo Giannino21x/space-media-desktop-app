@@ -215,6 +215,20 @@ final class RundgangUITests: XCTestCase {
             weg("14", "link-test") { try self.weg14Link(system: false) }
             weg("14", "link-system") { try self.weg14Link(system: true) }
         }
+        // 15 (Auftrag 67): Heute und darauf jedes Blatt des Baukastens, das man von Heute oder vom Konto aus öffnet
+        if soll("15") {
+            weg("15", "heute") { try self.weg15Heute() }
+            weg("15", "einstellungen") { try self.weg15Konto(nil, id: "einstellungen") }
+            // Konto, Firma und Hilfe können die Adresse des Kontos zeigen: ohne Film (Bilder schwärzt bild())
+            for s in Self.kontoSeiten {
+                weg("15", "konto-\(s.id)", ohneFilm: ["konto", "firma", "hilfe"].contains(s.id)) { try self.weg15Konto(s.zeile, id: s.id) }
+            }
+            weg("15", "mitteilungen") { try self.weg15Mitteilungen() }
+            weg("15", "runder-knopf") { try self.weg15RunderKnopf() }
+            weg("15", "freigaben") { try self.weg15Link("freigabe", id: "freigaben") }
+            weg("15", "neues-todo") { try self.weg15Link("auftrag", id: "neues-todo") }
+            weg("15", "abmelden-frage", ohneFilm: true) { try self.weg15Abmelden() }
+        }
         if soll("01") { weg("01", "heute") { try self.weg1() } }
         if soll("02") {
             if chatSenden { weg("02", "chat") { try self.weg2(senden: true) } } else { fadenWege() }
@@ -450,6 +464,150 @@ final class RundgangUITests: XCTestCase {
             + "Start \(imFaden ? "im Faden" : "ohne Kopf des Fadens"), Pfade \(s["ph"] as? String ?? "?")"
         guard da else { throw Abbruch(grund: "To-dos ohne Leiste (\(hergang))") }
         throw Bestanden(grund: "Leiste stand \(String(format: "%.1f", sekunden)) s nach dem Link (\(hergang))")
+    }
+
+    // MARK: - Weg 15: Blätter über Heute (Auftrag 67)
+
+    /// Seiten des Konto-Blatts (m2/konto/KontoBlatt.tsx) und ihre Zeile auf der ersten Seite: `zeile` ist der Anfang des
+    /// Labels, ein führendes «:» das Ende (die Profilzeile «…: Konto öffnen»); `seite` die Seite für ?konto=, falls die
+    /// Zeile in diesem Konto fehlt
+    private static let kontoSeiten: [(id: String, zeile: String, seite: String)] = [
+        ("konto", ": Konto öffnen", "kontoDaten"), ("abo", "Abo", "abo"), ("datenschutz", "Datenschutz und KI", "datenschutz"),
+        ("darstellung", "Darstellung", "darstellung"), ("mitteilungen", "Mitteilungen", "mitteilungen"),
+        ("verbindungen", "Verbindungen", "verbindungen"), ("bot", "Bot", "bot"), ("firma", "Firma und Team", "firma"),
+        ("hilfe", "Hilfe und Feedback", "hilfe"),
+    ]
+
+    /// Erstes antippbares Element zu einer Bedingung, mit der Oberkante ab `abY` (unter dem Kopf: im Blatt)
+    private func treffbar(_ bedingung: NSPredicate, abY: CGFloat = 0) -> XCUIElement? {
+        for menge in [app.buttons, app.descendants(matching: .any)] {
+            if let el = menge.matching(bedingung).allElementsBoundByIndex
+                .first(where: { $0.exists && $0.isHittable && $0.frame.minY >= abY }) { return el }
+        }
+        return nil
+    }
+
+    private func label(_ format: String, _ wert: String) -> NSPredicate { NSPredicate(format: format, wert) }
+
+    /// Heute ohne offenes Blatt: offene Blätter schliessen; steht die App nicht auf Heute, neu starten
+    private func weg15HeuteBereit() throws {
+        for _ in 0..<3 {
+            guard let zu = treffbar(label("label == %@", "Schliessen")) else { break }
+            zu.tap(); warte(0.8)
+        }
+        if pfad() != "/heute" || treffbar(label("label BEGINSWITH %@", "Zurück zu")) != nil { try neuStarten("/heute") }
+        _ = warteBis(20) { !self.element("Heute wird geladen").exists }
+        warte(1.5)
+    }
+
+    /// Bild, sobald das Blatt steht (Übergänge enden nach 300 ms, Inhalte laden nach)
+    private func blattBild(_ id: String) {
+        warte(1.8)
+        systemDialogeWeg()
+        bild("weg-15-\(id)")
+    }
+
+    /// 15: Heute ohne Blatt, das Bild dahinter
+    private func weg15Heute() throws {
+        try neuStarten("/heute")
+        _ = warteBis(20) { !self.element("Heute wird geladen").exists }
+        warte(2)
+        bild("weg-15-heute")
+    }
+
+    /// 15: Konto-Blatt (Profilbild «Einstellungen»), erste Seite oder eine Seite über ihre Zeile. Fehlt die Zeile in
+    /// diesem Konto, öffnet der Link ?konto=<seite> dieselbe Seite (Hinweis).
+    private func weg15Konto(_ zeile: String?, id: String) throws {
+        try weg15HeuteBereit()
+        guard let profil = treffbar(label("label == %@", "Einstellungen")) else {
+            throw Abbruch(grund: "Knopf «Einstellungen» (Profilbild) fehlt auf Heute")
+        }
+        profil.tap()
+        guard warteBis(12, { self.treffbar(self.label("label BEGINSWITH %@", "Datenschutz und KI"), abY: 140) != nil }) else {
+            throw Abbruch(grund: "Blatt «Einstellungen» öffnet nicht")
+        }
+        guard let zeile else { blattBild(id); throw Bestanden(grund: "Blatt offen, Bild") }
+        let bedingung = zeile.hasPrefix(":")
+            ? label("label ENDSWITH %@", zeile)
+            : (zeile == "Bot" ? NSPredicate(format: "label == %@ OR label BEGINSWITH %@", "Bot", "Bot ") : label("label BEGINSWITH %@", zeile))
+        if let knopf = treffbar(bedingung, abY: 140) {
+            knopf.tap()
+            guard warteBis(10, { self.treffbar(self.label("label BEGINSWITH %@", "Zurück zu")) != nil }) else {
+                throw Abbruch(grund: "Seite \(id) öffnet nicht")
+            }
+            blattBild("konto-\(id)")
+            throw Bestanden(grund: "Seite über ihre Zeile offen, Bild")
+        }
+        guard let seite = Self.kontoSeiten.first(where: { $0.id == id })?.seite else { throw Abbruch(grund: "Seite unbekannt") }
+        try neuStarten("/heute?konto=\(seite)")
+        guard warteBis(12, { self.treffbar(self.label("label BEGINSWITH %@", "Zurück zu")) != nil }) else {
+            throw Abbruch(grund: "Seite \(id) fehlt als Zeile und öffnet auch über ?konto= nicht")
+        }
+        blattBild("konto-\(id)")
+        throw Hinweis(grund: "Zeile fehlt in diesem Konto, Seite über ?konto=\(seite) geöffnet, Bild")
+    }
+
+    /// 15: Mitteilungen über die Glocke im Kopf von Heute
+    private func weg15Mitteilungen() throws {
+        try weg15HeuteBereit()
+        guard let glocke = treffbar(label("label BEGINSWITH %@", "Mitteilungen")) else {
+            throw Abbruch(grund: "Glocke «Mitteilungen» fehlt auf Heute")
+        }
+        glocke.tap()
+        guard warteBis(10, { self.treffbar(self.label("label == %@", "Schliessen")) != nil }) else {
+            throw Abbruch(grund: "Blatt «Mitteilungen» öffnet nicht")
+        }
+        blattBild("mitteilungen")
+        throw Bestanden(grund: "Blatt offen, Bild")
+    }
+
+    /// 15: Blatt des runden Knopfs («Dem Team sagen»), ohne Tastatur
+    private func weg15RunderKnopf() throws {
+        try weg15HeuteBereit()
+        try tippe(tabKnopf(Name.runderKnopf), "Runder Knopf", sekunden: 12)
+        blattBild("runder-knopf")
+        throw Bestanden(grund: "Blatt offen, Bild")
+    }
+
+    /// 15: Blätter des Teams über ihren Link auf Heute (?blatt=freigabe|auftrag, wie aus Mitteilungen und Kurzbefehlen)
+    private func weg15Link(_ blatt: String, id: String) throws {
+        try weg15HeuteBereit()
+        try neuStarten("/heute?blatt=\(blatt)")
+        guard warteBis(12, { self.treffbar(self.label("label == %@", "Schliessen")) != nil }) else {
+            throw Abbruch(grund: "Blatt \(id) öffnet über ?blatt=\(blatt) nicht")
+        }
+        blattBild(id)
+        throw Bestanden(grund: "Blatt über ?blatt=\(blatt) offen, Bild")
+    }
+
+    /// 15: Frage «Abmelden?» aus den Einstellungen (m2/FrageBlatt), dann «Abbrechen»: die Sitzung bleibt. Der Text der
+    /// Frage nennt die Adresse des Kontos; bild() schwärzt sie.
+    private func weg15Abmelden() throws {
+        try weg15HeuteBereit()
+        guard let profil = treffbar(label("label == %@", "Einstellungen")) else {
+            throw Abbruch(grund: "Knopf «Einstellungen» (Profilbild) fehlt auf Heute")
+        }
+        profil.tap()
+        guard warteBis(12, { self.treffbar(self.label("label BEGINSWITH %@", "Datenschutz und KI"), abY: 140) != nil }) else {
+            throw Abbruch(grund: "Blatt «Einstellungen» öffnet nicht")
+        }
+        var gefunden = treffbar(label("label == %@", "Abmelden"), abY: 140)
+        for _ in 0..<4 where gefunden == nil {
+            app.swipeUp(velocity: .slow)
+            warte(0.8)
+            gefunden = treffbar(label("label == %@", "Abmelden"), abY: 140)
+        }
+        guard let zeile = gefunden else { throw Abbruch(grund: "Zeile «Abmelden» nicht gefunden") }
+        zeile.tap()
+        guard warteBis(8, { self.treffbar(self.label("label == %@", "Abbrechen")) != nil }) else {
+            throw Abbruch(grund: "Frage «Abmelden?» öffnet nicht")
+        }
+        blattBild("abmelden-frage")
+        guard let abbrechen = treffbar(label("label == %@", "Abbrechen")) else { throw Abbruch(grund: "«Abbrechen» fehlt") }
+        abbrechen.tap()
+        warte(1.2)
+        guard pfad() != "/login" else { throw Abbruch(grund: "nach «Abbrechen» abgemeldet") }
+        throw Bestanden(grund: "Frage offen, Bild, abgebrochen")
     }
 
     /// Nummer des Prozesses der App aus der Beschreibung von XCTest (nur die Zahl, die Beschreibung selbst nie ausgeben:
