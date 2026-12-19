@@ -230,7 +230,10 @@ final class RundgangUITests: XCTestCase {
             weg("15", "abmelden-frage", ohneFilm: true) { try self.weg15Abmelden() }
         }
         // 16 (Auftrag 67, Lauf 71): nur die Frage «Abmelden?» noch einmal
-        if soll("16") { weg("16", "abmelden-frage", ohneFilm: true) { try self.weg15Abmelden() } }
+        if soll("16") {
+            weg("16", "profilfoto") { try self.weg16Profilfoto() }
+            weg("16", "abmelden-frage", ohneFilm: true) { try self.weg15Abmelden() }
+        }
         if soll("01") { weg("01", "heute") { try self.weg1() } }
         if soll("02") {
             if chatSenden { weg("02", "chat") { try self.weg2(senden: true) } } else { fadenWege() }
@@ -580,6 +583,25 @@ final class RundgangUITests: XCTestCase {
         }
         blattBild(id)
         throw Bestanden(grund: "Blatt über ?blatt=\(blatt) offen, Bild")
+    }
+
+    /// 16: Blatt «Profilfoto» über den Einstellungen (m2/konto/ProfilbildKnopf, Kamera am Profilbild)
+    private func weg16Profilfoto() throws {
+        try weg15HeuteBereit()
+        guard let profil = treffbar(label("label == %@", "Einstellungen")) else {
+            throw Abbruch(grund: "Knopf «Einstellungen» (Profilbild) fehlt auf Heute")
+        }
+        profil.tap()
+        guard warteBis(12, { self.treffbar(self.label("label BEGINSWITH %@", "Datenschutz und KI"), abY: 140) != nil }) else {
+            throw Abbruch(grund: "Blatt «Einstellungen» öffnet nicht")
+        }
+        guard let kamera = treffbar(label("label BEGINSWITH %@", "Profilfoto"), abY: 140) else {
+            throw Abbruch(grund: "Knopf «Profilfoto …» am Profilbild fehlt")
+        }
+        kamera.tap()
+        guard warteBis(10, { self.element("Profilfoto").exists }) else { throw Abbruch(grund: "Blatt «Profilfoto» öffnet nicht") }
+        blattBild("profilfoto")
+        throw Bestanden(grund: "Blatt offen, Bild")
     }
 
     /// 15: Frage «Abmelden?» aus den Einstellungen (m2/FrageBlatt), dann «Abbrechen»: die Sitzung bleibt. Der Text der
