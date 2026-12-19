@@ -1,0 +1,127 @@
+name: Windows-App bauen (signiert, sobald Azure eingerichtet ist)
+
+# Builds the Windows installer from the ref it is started on (a release tag such as v1.0.22, or a branch) and uploads
+# it as a workflow artifact: SPACE-Media-Engine-Setup-<version>.exe, its .blockmap and latest.yml. They belong
+# together, because latest.yml carries the sha512 of exactly this exe. Publishes nothing: no release, no tag. Putting
+# the files on a release stays a step by hand (gh release upload <tag> ... --clobber), as with the installers so far.
+#
+# Signing: Azure Artifact Signing (formerly Trusted Signing) through electron-builder's win.azureSignOptions, set in
+# .github/windows-signatur.cjs from the environment. It signs only when all three secrets (AZURE_TENANT_ID,
+# AZURE_CLIENT_ID, AZURE_CLIENT_SECRET) and all four repository variables (AZURE_SIGNING_ENDPOINT,
+# AZURE_SIGNING_ACCOUNT, AZURE_SIGNING_PROFILE, WINDOWS_PUBLISHER_NAME) are set. With none of them set it builds
+# unsigned and says so in the log and in the summary, without failing. With only some of them set it fails and names
+# the missing ones. A signed build fails unless Get-AuthenticodeSignature reports Valid and electron-updater's own
+# check accepts the installer: the signed app compares every later update against WINDOWS_PUBLISHER_NAME.
+#
+# Start by hand only: gh workflow run windows-release.yml --ref <tag or branch>
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Signatur eingerichtet?
+        id: signatur
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          WINDOWS_PUBLISHER_NAME: ${{ vars.WINDOWS_PUBLISHER_NAME }}
+        run: |
+          $namen = 'AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET', 'AZURE_SIGNING_ENDPOINT', 'AZURE_SIGNING_ACCOUNT', 'AZURE_SIGNING_PROFILE', 'WINDOWS_PUBLISHER_NAME'
+          $fehlt = @($namen | Where-Object { -not [Environment]::GetEnvironmentVariable($_) })
+          if ($fehlt.Count -eq $namen.Count) {
+            Write-Host "::warning title=Unsigniert::Keine Azure-Signatur eingerichtet (Secrets und Variablen fehlen). Dieser Build wird UNSIGNIERT; Windows zeigt dafuer SmartScreen mit Herausgeber 'Unbekannt'."
+            "signieren=nein" >> $env:GITHUB_OUTPUT
+          } elseif ($fehlt.Count -gt 0) {
+            Write-Host "::error title=Signatur halb eingerichtet::Es fehlen: $($fehlt -join ', '). Entweder alle sieben setzen oder keines."
+            exit 1
+          } else {
+            Write-Host "Azure-Signatur eingerichtet: Konto $env:AZURE_SIGNING_ACCOUNT, Profil $env:AZURE_SIGNING_PROFILE, Endpunkt $env:AZURE_SIGNING_ENDPOINT, Herausgeber '$env:WINDOWS_PUBLISHER_NAME'."
+            "signieren=ja" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Build (NSIS x64)
+        env:
+          SIGNIEREN: ${{ steps.signatur.outputs.signieren }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          WINDOWS_PUBLISHER_NAME: ${{ vars.WINDOWS_PUBLISHER_NAME }}
+        run: |
+          if ($env:SIGNIEREN -eq 'ja') {
+            npx electron-builder --win --config .github/windows-signatur.cjs --publish never
+          } else {
+            Write-Host 'Baue UNSIGNIERT (wie bisher, gleicher Befehl wie build.yml).'
+            npx electron-builder --win --publish never
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Signatur pruefen
+        env:
+          SIGNIEREN: ${{ steps.signatur.outputs.signieren }}
+          WINDOWS_PUBLISHER_NAME: ${{ vars.WINDOWS_PUBLISHER_NAME }}
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $installer = "dist/SPACE-Media-Engine-Setup-$version.exe"
+          $app = 'dist/win-unpacked/SPACE Media Engine.exe'
+          foreach ($datei in $installer, $app, 'dist/latest.yml', "$installer.blockmap", 'dist/win-unpacked/resources/app-update.yml') {
+            if (-not (Test-Path -LiteralPath $datei)) { Write-Host "::error::Fehlt nach dem Build: $datei"; exit 1 }
+          }
+          $ergebnis = foreach ($datei in $installer, $app) {
+            $sig = Get-AuthenticodeSignature -LiteralPath $datei
+            [pscustomobject]@{ Datei = $datei; Status = "$($sig.Status)"; Zertifikat = "$($sig.SignerCertificate.Subject)" }
+          }
+          $ergebnis | Format-List | Out-String | Write-Host
+          if ($env:SIGNIEREN -eq 'ja') {
+            $falsch = @($ergebnis | Where-Object { $_.Status -ne 'Valid' })
+            if ($falsch.Count -gt 0) { Write-Host "::error title=Signatur ungueltig::$($falsch.Datei -join ', ') nicht Valid"; exit 1 }
+            node .github/windows-signatur-pruefen.cjs dist/win-unpacked/resources/app-update.yml $installer $app
+            if ($LASTEXITCODE -ne 0) { Write-Host '::error title=Herausgeber passt nicht::electron-updater wuerde dieses Update ablehnen (siehe oben).'; exit 1 }
+            $zeile = "Signiert, Status Valid, Zertifikat: $($ergebnis[0].Zertifikat)"
+          } else {
+            Write-Host '::warning title=Unsigniert::Die Datei ist NICHT signiert (Get-AuthenticodeSignature: NotSigned erwartet).'
+            $zeile = "UNSIGNIERT (keine Azure-Signatur eingerichtet), Status: $($ergebnis[0].Status)"
+          }
+          Get-Content dist/win-unpacked/resources/app-update.yml | Write-Host
+          $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
+          @(
+            "### Windows $version"
+            ''
+            "- $zeile"
+            "- Datei: ``SPACE-Media-Engine-Setup-$version.exe``, SHA256 ``$hash``"
+            '- Nichts veroeffentlicht: die Dateien liegen unten als Artefakt; an ein Release nur von Hand (`gh release upload <tag> ... --clobber`).'
+          ) -join "`n" >> $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer-${{ steps.signatur.outputs.signieren == 'ja' && 'signiert' || 'unsigniert' }}
+          path: |
+            dist/*.exe
+            dist/*.exe.blockmap
+            dist/latest.yml
+          if-no-files-found: error
