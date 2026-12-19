@@ -229,6 +229,8 @@ final class RundgangUITests: XCTestCase {
             weg("15", "neues-todo") { try self.weg15Link("auftrag", id: "neues-todo") }
             weg("15", "abmelden-frage", ohneFilm: true) { try self.weg15Abmelden() }
         }
+        // 16 (Auftrag 67, Lauf 71): nur die Frage «Abmelden?» noch einmal
+        if soll("16") { weg("16", "abmelden-frage", ohneFilm: true) { try self.weg15Abmelden() } }
         if soll("01") { weg("01", "heute") { try self.weg1() } }
         if soll("02") {
             if chatSenden { weg("02", "chat") { try self.weg2(senden: true) } } else { fadenWege() }
@@ -591,16 +593,23 @@ final class RundgangUITests: XCTestCase {
         guard warteBis(12, { self.treffbar(self.label("label BEGINSWITH %@", "Datenschutz und KI"), abY: 140) != nil }) else {
             throw Abbruch(grund: "Blatt «Einstellungen» öffnet nicht")
         }
+        // Die Zeile steht zuunterst: so weit schieben, dass sie nicht am Rand des Blatts klebt (Lauf 71: der Tipp
+        // traf neben die Zeile, das Blatt ging zu, die Frage kam nie)
+        let unten = app.frame.height - 110
         var gefunden = treffbar(label("label == %@", "Abmelden"), abY: 140)
-        for _ in 0..<4 where gefunden == nil {
+        var schuebe = 0
+        while (gefunden == nil || (gefunden?.frame.maxY ?? 0) > unten) && schuebe < 6 {
             app.swipeUp(velocity: .slow)
             warte(0.8)
+            schuebe += 1
             gefunden = treffbar(label("label == %@", "Abmelden"), abY: 140)
         }
-        guard let zeile = gefunden else { throw Abbruch(grund: "Zeile «Abmelden» nicht gefunden") }
-        zeile.tap()
+        guard let zeile = gefunden else { throw Abbruch(grund: "Zeile «Abmelden» nicht gefunden (\(schuebe)× geschoben)") }
+        let lage = "Zeile y \(Int(zeile.frame.minY))–\(Int(zeile.frame.maxY)) von \(Int(app.frame.height)), \(schuebe)× geschoben"
+        zeile.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
         guard warteBis(8, { self.treffbar(self.label("label == %@", "Abbrechen")) != nil }) else {
-            throw Abbruch(grund: "Frage «Abmelden?» öffnet nicht")
+            let offen = treffbar(label("label BEGINSWITH %@", "Datenschutz und KI"), abY: 140) != nil
+            throw Abbruch(grund: "Frage «Abmelden?» öffnet nicht (\(lage); Einstellungen \(offen ? "noch offen" : "zu"))")
         }
         blattBild("abmelden-frage")
         guard let abbrechen = treffbar(label("label == %@", "Abbrechen")) else { throw Abbruch(grund: "«Abbrechen» fehlt") }
