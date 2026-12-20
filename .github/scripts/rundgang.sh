@@ -12,9 +12,11 @@
 # die Übersicht; Diagnose nur verschlüsselt (Schlüssel bei Design, nicht im Repo).
 #
 # Kein Modell-Lauf über einen API-Schlüssel (Regel 17.12.2026): CHAT_SENDEN=true (Modell-Läufe erlaubt: echte Nachricht
-# in Weg 02, To-do anlegen in Weg 10) nur mit einem Testkonto auf der KI-Option «abo». Standard ist false; dann
+# in Weg 02, To-do anlegen in Weg 10) nur mit einem Testkonto auf der KI-Option «abo»; der Test prüft sie nach der
+# Anmeldung und bricht sonst vor dem ersten Senden ab (RUNDGANG_KI_PRUEFEN, Sonde). Standard ist false; dann
 # beantwortet die Sonde das Senden im Chat fest (-RundgangAntwort, Auftrag 51). WEGE=02 fährt nur diese Wege
-# (00 und 11 laufen immer).
+# (00 und 11 laufen immer). SCROLL_SPAET=2 lässt die Sonde die scroll-Ereignisse des Fadens zwei Bilder später
+# weitergeben, wie sie am iPhone ankommen (Auftrag 51).
 set -euo pipefail
 
 RG="${RUNNER_TEMP:?}/rundgang"
@@ -54,8 +56,17 @@ vorbereiten() {
   if [ -z "${RUNDGANG_EMAIL:-}" ] || [ -z "${RUNDGANG_PASSWORT:-}" ]; then
     echo "Geheimnisse RUNDGANG_EMAIL / RUNDGANG_PASSWORT fehlen."; exit 1
   fi
+  if [ "${RUNDGANG_PRODUKTION:-0}" = "1" ]; then
+    # Auftrag 73 (Zweig Giannino21x/huelle-produktion, nie mergen): Hülle 1.0.11 gegen Produktion, nur mit dem
+    # Prüfkonto von Apple und nur lesend (Sperre der Sonde, -RundgangNurLesen); Senden und TestFlight sind hier aus
+    if ! [[ "${ADRESSE:-}" =~ ^https://app\.space-media\.ch/?$ ]]; then
+      echo "Adresse nicht erlaubt: im Lauf gegen Produktion nur https://app.space-media.ch."; exit 1
+    fi
+    if [ "${CHAT_SENDEN:-false}" = "true" ] || [ "${TESTFLIGHT:-0}" = "1" ]; then
+      echo "Gegen Produktion weder Senden noch TestFlight."; exit 1
+    fi
   # Nur Vorschau-Adressen des Teams, nie Produktion (app.space-media.ch, space-media-app.vercel.app)
-  if ! [[ "${ADRESSE:-}" =~ ^https://sme-[a-z0-9-]+\.vercel\.app/?$ ]]; then
+  elif ! [[ "${ADRESSE:-}" =~ ^https://sme-[a-z0-9-]+\.vercel\.app/?$ ]]; then
     echo "Adresse nicht erlaubt: nur https://sme-….vercel.app (Vorschau), nie Produktion."; exit 1
   fi
   echo "Adresse für den Simulator: $ADRESSE"
@@ -84,6 +95,8 @@ vorbereiten() {
   IFS='|' read -r TYP RUNTIME NAME VERSION <<< "$wahl"
   echo "Simulator: $NAME, iOS $VERSION"
   defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+  # Simulator stumm: der Simulator spielt über den Ton des Macs, also diesen stumm schalten (Auftrag 66)
+  osascript -e 'set volume output muted true' > /dev/null 2>&1 || true
   UDID=$(xcrun simctl create Rundgang "$TYP" "$RUNTIME")
   xcrun simctl boot "$UDID"
   xcrun simctl bootstatus "$UDID" -b > /dev/null
@@ -121,6 +134,7 @@ bauen() {
 
 laufen() {
   maskieren
+  touch "$RG/.laufbeginn"
   : "${RUNDGANG_UDID:?}"
   local app_pfad
   app_pfad=$(find "$RG/dd/Build/Products" -maxdepth 2 -name App.app -path '*iphonesimulator*' | head -1)
@@ -132,6 +146,12 @@ laufen() {
     local aussehen=light senden=0
     [ "$thema" = dunkel ] && aussehen=dark
     [ "$thema" = hell ] && [ "${CHAT_SENDEN:-false}" = "true" ] && senden=1
+    # Gegen Produktion nie (Auftrag 73)
+    [ "${RUNDGANG_PRODUKTION:-0}" = "1" ] && senden=0
+    # Nur eine Zahl von 0 bis 10 (Eingabe aus dem Dispatch)
+    local spaet="${SCROLL_SPAET:-0}"
+    case "$spaet" in ''|*[!0-9]*) spaet=0 ;; esac
+    [ "$spaet" -gt 10 ] && spaet=10
     echo "::group::Rundgang $thema"
     # Welcher Stand der Web-App geprüft wird: /api/version des Ziels, nur die SHA (Auftrag Chief, 17.12.2026)
     local stand
@@ -162,7 +182,9 @@ laufen() {
     TEST_RUNNER_RUNDGANG_AUSGABE="$AUS" \
     TEST_RUNNER_RUNDGANG_CHAT_SENDEN="$senden" \
     TEST_RUNNER_RUNDGANG_WEGE="${WEGE:-}" \
+    TEST_RUNNER_RUNDGANG_SCROLL_SPAET="$spaet" \
     TEST_RUNNER_RUNDGANG_DIAGNOSE="$diag" \
+    TEST_RUNNER_RUNDGANG_PRODUKTION="${RUNDGANG_PRODUKTION:-0}" \
       xcodebuild test-without-building -project "$PROJEKT" -scheme Rundgang \
         -destination "id=$RUNDGANG_UDID" -derivedDataPath "$RG/dd" \
         -resultBundlePath "$RG/ergebnis-$thema.xcresult" \
@@ -233,6 +255,29 @@ laufen() {
     grep -E '^RUNDGANG\|' "$RG/test-$thema.log" > "$RG/zeilen-$thema.txt" || true
     echo "::endgroup::"
   done
+  absturzberichte
+}
+
+# Absturzberichte der Hülle (ch.spacemedia.app) seit dem Beginn von «laufen» (Auftrag 66): je Bericht nur Zeit, Art der
+# Ausnahme, Ende und die obersten Symbole des Codes im abgestürzten Faden, nie weitere Felder des Berichts
+absturzberichte() {
+  local liste
+  liste=$(find "$HOME/Library/Logs/DiagnosticReports" -name '*.ips' -newer "$RG/.laufbeginn" 2>/dev/null || true)
+  node -e '
+    const fs = require("fs")
+    let n = 0
+    for (const f of (process.argv[1] || "").split("\n").filter(Boolean)) {
+      let kopf, inhalt
+      try { const t = fs.readFileSync(f, "utf8"), i = t.indexOf("\n"); kopf = JSON.parse(t.slice(0, i)); inhalt = JSON.parse(t.slice(i + 1)) } catch { continue }
+      if (kopf.bundleID !== "ch.spacemedia.app") continue
+      n++
+      const ex = inhalt.exception || {}, ende = inhalt.termination || {}, bilder = inhalt.usedImages || []
+      const faden = (inhalt.threads || [])[inhalt.faultingThread] || {}
+      console.log(`Absturz ${n}: ${kopf.timestamp || "?"}, ${ex.type || "?"} ${ex.signal || ""}, Ende ${ende.namespace || "?"} ${ende.code ?? ""}`)
+      for (const fr of (faden.frames || []).slice(0, 8)) console.log(`    ${fr.symbol || "?"} (${(bilder[fr.imageIndex] || {}).name || "?"})`)
+    }
+    console.log(`Absturzberichte der Hülle seit Beginn: ${n}`)
+  ' "$liste"
 }
 
 # Erfundenes Bild in die Fotomediathek und erfundene PDF nach «Auf meinem iPhone» (Weg 06 mit nativer Auswahl der
