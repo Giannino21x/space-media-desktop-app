@@ -194,14 +194,18 @@ final class RundgangUITests: XCTestCase {
         }
         // Auftrag 77 (Zweig huelle-leiste-a): Leiste A und Tastatur nach «Neuer Chat», hell und dunkel über «auto»
         // «77b»: nur Punkt 2, 5 und 6, die Antwort auf «Neuer Chat» kommt 8 s später (Sonde, -RundgangNeuLangsam)
-        let leisteA = nurWege == ["77"] || nurWege == ["77b"]
+        // «79» (Nachlauf nach Auftrag 79): aktive Farbe der nativen Leiste und Beschriftung von «Zurück»; die Sonde liest
+        // mit, welches glass.activeHex die Seite der Hülle schickt (-RundgangGlasFarbe)
+        let nach79 = nurWege == ["79"]
+        let leisteA = nurWege == ["77"] || nurWege == ["77b"] || nach79
         let kurz = nurWege == ["77b"]
         if leisteA { app.launchArguments.append("-RundgangThemaAuto") }
         if kurz { app.launchArguments.append("-RundgangNeuLangsam") }
+        if nach79 { app.launchArguments.append("-RundgangGlasFarbe") }
         app.launch()
         if leisteA {
             guard !chatSenden else { weg("00", "leiste-a") { throw Abbruch(grund: "chat_senden ist in Auftrag 77 aus") }; return }
-            leisteALauf(email: email, passwort: passwort, kurz: kurz)
+            if nach79 { nach79Lauf(email: email, passwort: passwort) } else { leisteALauf(email: email, passwort: passwort, kurz: kurz) }
             return
         }
         if produktion {
@@ -771,6 +775,139 @@ final class RundgangUITests: XCTestCase {
         weg("77", "6-neuer-chat-gegenprobe") { try self.p77Gegenprobe() }
         // rundgang.sh erwartet Weg 11 als Ende des Durchgangs; hier räumt er nichts weg (die Daten braucht der Bericht)
         weg("11", "aufraeumen") { throw Hinweis(grund: "kein Aufräumen in Auftrag 77: die erfundenen Daten bleiben auf Staging") }
+    }
+
+    /// Nachlauf nach Auftrag 79 (dev 2757144a8): 1 aktiver Tab der nativen Leiste blau wie die Web-Leiste (glass.activeHex),
+    /// 2 «Zurück» auf der To-do-Liste heisst nach seinem Ziel (Wert aus der Accessibility der nativen Kopfzeile)
+    private func nach79Lauf(email: String, passwort: String) {
+        weg("00", "anmelden") { try self.p73Anmelden(email: email, passwort: passwort) }
+        filmFreigeben()
+        weg("79", "thema") { try self.p73Thema() }
+        weg("79", "1-farbe-heute") { try self.p79Farbe("Heute", pfad: "/heute", id: "heute") }
+        weg("79", "1-farbe-chat") { try self.p79Farbe("Chat", pfad: "/team", id: "chat") }
+        weg("79", "1-farbe-dateien") { try self.p79Farbe("Dateien", pfad: "/dateien", id: "dateien") }
+        weg("79", "2-zurueck-aus-chat") { try self.p79Zurueck(ausChat: true) }
+        weg("79", "2-zurueck-aus-heute") { try self.p79Zurueck(ausChat: false) }
+        weg("11", "aufraeumen") { throw Hinweis(grund: "kein Aufräumen im Nachlauf 79: die erfundenen Daten bleiben auf Staging") }
+    }
+
+    private func rahmenText(_ f: CGRect) -> String {
+        String(format: "%.0f,%.0f,%.0f,%.0f", f.minX, f.minY, f.width, f.height)
+    }
+
+    /// 1 (Nachlauf 79): Tab wählen, Bild, gewählter Tab und Rahmen (pt, für die Farbmessung am Bild), dazu aus der Sonde
+    /// das letzte glass.activeHex, das die Seite der Hülle schickte, und die Farbe des aktiven Web-Tabs
+    private func p79Farbe(_ tab: String, pfad ziel: String, id: String) throws {
+        if tab == "Heute" {
+            try p73HeuteBereit()
+        } else {
+            if pfad().isEmpty { try neuStarten("/heute") }
+            p73Wegraeumen()
+            let knopf = tabKnopf(tab)
+            guard knopf.waitForExistence(timeout: 10) else {
+                bild("1-farbe-\(id)-ohne-tab")
+                throw Abbruch(grund: "Tab «\(tab)» fehlt (Leiste: \(leisteLesen().titel.joined(separator: " · ")))")
+            }
+            knopf.tap()
+            guard warteAufPfad(ziel, 15) else { throw Abbruch(grund: "Tab «\(tab)» öffnet \(ziel) nicht (Pfad \(pfad()))") }
+            warte(1.2)
+            p73Wegraeumen()
+        }
+        p73Bild("1-farbe-\(id)")
+        let l = leisteLesen()
+        let leiste = app.tabBars.firstMatch
+        let gewaehlt = leiste.exists ? leiste.buttons.allElementsBoundByIndex.first(where: { $0.exists && $0.isSelected }) : nil
+        let s = sonde()
+        let gesendet = ((s["ga"] as? String) ?? "").lowercased()
+        let zahl = (s["gn"] as? Int) ?? -1
+        let haken = (s["gh"] as? Int) ?? 0
+        let webFarbe = (s["wa"] as? String) ?? ""
+        let soll = thema == "hell" ? "#003274" : "#b5daff"
+        let satz = "gewählt \(l.gewaehlt ?? "nicht lesbar"), activeHex gesendet \(gesendet.isEmpty ? "nicht mitgelesen" : gesendet) "
+            + "(\(zahl) Mal, Haken \(haken)), Web-Tab \(webFarbe.isEmpty ? "nicht gelesen" : webFarbe), soll \(soll), "
+            + "Tab \(gewaehlt.map { rahmenText($0.frame) } ?? "?"), Leiste \(leiste.exists ? rahmenText(leiste.frame) : "?"), Pfad \(pfad())"
+        var fehler: [String] = []
+        if !l.sichtbar { fehler.append("Leiste nicht sichtbar") }
+        if let g = l.gewaehlt, g != tab { fehler.append("gewählt ist «\(g)» statt «\(tab)»") }
+        if !gesendet.isEmpty && gesendet != soll { fehler.append("activeHex \(gesendet) statt \(soll)") }
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (\(satz))") }
+        if gesendet.isEmpty { throw Hinweis(grund: "activeHex nicht mitgelesen, Farbe nur am Bild (\(satz))") }
+        throw Bestanden(grund: satz)
+    }
+
+    /// «Zurück» der nativen Kopfzeile (NativeKopfleiste.swift, UIButton «Zurück zu <Ziel>»): ein Knopf mit «Zurück…»,
+    /// der nicht in der Seite liegt. Die Seite blendet ihren eigenen unter der nativen Kopfzeile aus (visibility: hidden).
+    private func nativesZurueck() -> XCUIElement? {
+        let bedingung = label("label BEGINSWITH %@", "Zurück")
+        let webRahmen = web.exists
+            ? web.descendants(matching: .any).matching(bedingung).allElementsBoundByIndex.filter { $0.exists }.map { $0.frame }
+            : []
+        return app.buttons.matching(bedingung).allElementsBoundByIndex.first { el in
+            el.exists && el.isHittable && !webRahmen.contains(where: { $0.equalTo(el.frame) })
+        }
+    }
+
+    private func webZurueckZahl() -> Int {
+        web.exists ? web.descendants(matching: .any).matching(label("label BEGINSWITH %@", "Zurück")).count : -1
+    }
+
+    /// 2 (Nachlauf 79): Chat-Liste › Bereiche › To-dos soll «Zurück zu Chat» heissen und nach /team führen, Heute ›
+    /// «Alle To-dos» «Zurück zu Heute» und nach /heute. Gelesen wird die Beschriftung des nativen Knopfs, getippt auch er.
+    private func p79Zurueck(ausChat: Bool) throws {
+        let name = ausChat ? "aus-chat" : "aus-heute"
+        let sollLabel = ausChat ? "Zurück zu Chat" : "Zurück zu Heute"
+        let sollPfad = ausChat ? "/team" : "/heute"
+        if ausChat {
+            try neuStarten("/heute")
+            p73Wegraeumen()
+            let chat = tabKnopf("Chat")
+            guard chat.waitForExistence(timeout: 10) else { throw Abbruch(grund: "Tab «Chat» fehlt") }
+            chat.tap()
+            guard warteAufPfad("/team", 12) else { throw Abbruch(grund: "Tab «Chat» öffnet die Chat-Liste nicht (Pfad \(pfad()))") }
+            warte(1.5)
+            p73Wegraeumen()
+            guard let zeile = warteAufElement(10, label("label BEGINSWITH %@", "To-dos")) else {
+                p73Bild("2-chatliste-ohne-todos")
+                throw Abbruch(grund: "Zeile «To-dos» unter «Bereiche» fehlt")
+            }
+            sichtbarMachen(zeile)
+            p73Bild("2-chatliste-bereiche")
+            zeile.tap()
+        } else {
+            try p73HeuteBereit()
+            guard let alle = warteAufElement(15, label("label CONTAINS %@", "Alle To-dos")) else {
+                p73Bild("2-heute-ohne-alle-todos")
+                throw Abbruch(grund: "«Alle To-dos» fehlt auf Heute")
+            }
+            sichtbarMachen(alle)
+            p73Bild("2-heute-alle-todos")
+            alle.tap()
+        }
+        guard warteAufPfad("/aufgaben", 12) else { throw Abbruch(grund: "die Liste öffnet nicht (Pfad \(pfad()))") }
+        warte(1.5)
+        p73Wegraeumen()
+        var nativ: XCUIElement?
+        _ = warteBis(8) { nativ = self.nativesZurueck(); return nativ != nil }
+        let webZahl = webZurueckZahl()
+        let nativLabel = nativ?.label ?? "fehlt"
+        let nativRahmen = nativ.map { rahmenText($0.frame) } ?? "?"
+        p73Bild("2-todos-\(name)")
+        guard let knopf = nativ else {
+            throw Abbruch(grund: "kein «Zurück» in der nativen Kopfzeile (in der Seite: \(webZahl))")
+        }
+        knopf.tap()
+        let angekommen = warteAufPfad(sollPfad, 12)
+        warte(1.2)
+        let danach = pfad()
+        let gewaehlt = leisteLesen().gewaehlt ?? "nicht lesbar"
+        p73Bild("2-zurueck-\(name)")
+        let satz = "native Kopfzeile «\(nativLabel)» (Rahmen \(nativRahmen), «Zurück» in der Seite: \(webZahl)), "
+            + "Tipp führt nach \(danach), gewählt \(gewaehlt)"
+        var fehler: [String] = []
+        if nativLabel != sollLabel { fehler.append("Beschriftung «\(nativLabel)» statt «\(sollLabel)»") }
+        if !angekommen { fehler.append("führt nach \(danach) statt \(sollPfad)") }
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (\(satz))") }
+        throw Bestanden(grund: satz)
     }
 
     /// Leiste A (src/lib/navigation/mobile-tabs.ts GERUEST_TABS): Heute · Chat · Dateien, rechts der runde Knopf «Fragen»

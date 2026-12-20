@@ -93,6 +93,16 @@ static NSString *const kMessung =
     "r.tv=TA?TA.value:null;r.tf=TA&&document.activeElement===TA?1:0;r.nt=d.dataset.nativeTabs||'';"
     // nn Zahl der zurückgehaltenen «Neuer Chat» (kNeuLangsam), nf ms seit die letzte Antwort darauf da ist (-1 = noch nicht)
     "var NW=window.__rgNeu;if(NW){r.nn=NW.n;r.nf=NW.fertig>=0?Math.round(performance.now()-NW.fertig):-1}"
+    // Nachlauf 79 (-RundgangGlasFarbe): ga letztes glass.activeHex an die Hülle, gn Zahl solcher Meldungen, gh 1 = Haken an
+    // nativeChrome sitzt; wa Farbe des aktiven Web-Tabs (--accent-text-strong, wie die Brücke), neu gelesen nur, wenn
+    // Pfad, Thema oder Gerüst wechseln (Probe im DOM). Nur Farben, nie Inhalte der Seite.
+    "var GL=window.__rgGlas;if(GL){r.ga=GL.a;r.gn=GL.n;r.gh=GL.h||0;var gk=location.pathname+'|'+(d.dataset.theme||'')+'|'+(d.dataset.geruest||'');"
+    "var GW=document.querySelector('.m2');if(GW&&GL.wk!==gk){try{var GS=document.createElement('span');GS.setAttribute('aria-hidden','true');"
+    "GS.style.cssText='position:absolute;visibility:hidden;pointer-events:none;color:var(--accent-text-strong, var(--bar-select-ink))';"
+    "GW.appendChild(GS);var gc=getComputedStyle(GS).color;GS.remove();"
+    "var gm=/color\\(\\s*srgb\\s+([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)/i.exec(gc),gv=null;"
+    "if(gm)gv=[gm[1]*255,gm[2]*255,gm[3]*255];else{gm=/rgba?\\(\\s*([\\d.]+)[ ,]+([\\d.]+)[ ,]+([\\d.]+)/i.exec(gc);if(gm)gv=[+gm[1],+gm[2],+gm[3]]}"
+    "GL.w=gv?'#'+gv.map(function(n){return ('0'+Math.round(Math.max(0,Math.min(255,n))).toString(16)).slice(-2)}).join(''):gc;GL.wk=gk}catch(y){}}r.wa=GL.w}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -296,6 +306,15 @@ static NSString *const kNeuLangsam =
     ".then(function(x){N.fertig=performance.now();return x},function(f){N.fertig=performance.now();throw f})}}catch(x){}"
     "return echt(e,i)}})()";
 
+// Nachlauf 79 (-RundgangGlasFarbe): liest mit, welches glass.activeHex die Seite der Hülle schickt (Haken an
+// webkit.messageHandlers.nativeChrome.postMessage, die Meldung geht unverändert weiter). Nur die Farbe, sonst nichts.
+static NSString *const kGlasFarbe =
+    @"(function(){if(window.__rgGlas)return;var G=window.__rgGlas={n:0,a:'',w:'',wk:'',h:0};"
+    "try{var H=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.nativeChrome;"
+    "if(H&&typeof H.postMessage==='function'){var o=H.postMessage;"
+    "H.postMessage=function(m){try{var g=m&&m.glass;if(g&&typeof g==='object'&&('activeHex' in g)){G.n++;G.a=String(g.activeHex||'')}}catch(x){}"
+    "return o.apply(H,arguments)};G.h=H.postMessage!==o?1:0}}catch(x){}})()";
+
 static IMP echtesInit = NULL;
 static BOOL mitKalender = NO;
 static BOOL mitAntwort = NO;
@@ -304,6 +323,7 @@ static BOOL nurLesen = NO;
 static BOOL themaAuto = NO;
 static BOOL mitStimme = NO;
 static BOOL neuLangsam = NO;
+static BOOL glasFarbe = NO;
 static long spaetBilder = 0;
 static BOOL kiPruefen = NO;
 
@@ -322,6 +342,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (themaAuto) skriptAnhaengen(konfiguration, kThemaAuto);
         if (mitStimme) skriptAnhaengen(konfiguration, kStimme);
         if (neuLangsam) skriptAnhaengen(konfiguration, kNeuLangsam);
+        if (glasFarbe) skriptAnhaengen(konfiguration, kGlasFarbe);
         if (mitKalender) skriptAnhaengen(konfiguration, kKalender);
         if (mitAntwort) skriptAnhaengen(konfiguration, kAntwort);
         if (mitAnruf) skriptAnhaengen(konfiguration, kAnruf);
@@ -341,9 +362,10 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     themaAuto = [argumente containsObject:@"-RundgangThemaAuto"];
     mitStimme = [argumente containsObject:@"-RundgangStimme"];
     neuLangsam = [argumente containsObject:@"-RundgangNeuLangsam"];
+    glasFarbe = [argumente containsObject:@"-RundgangGlasFarbe"];
     spaetBilder = MAX(0, MIN(10, [umgebung[@"RUNDGANG_SCROLL_SPAET"] integerValue]));
     kiPruefen = [umgebung[@"RUNDGANG_KI_PRUEFEN"] isEqualToString:@"1"];
-    if (mitKalender || mitAntwort || mitAnruf || nurLesen || themaAuto || mitStimme || neuLangsam || spaetBilder > 0) {
+    if (mitKalender || mitAntwort || mitAnruf || nurLesen || themaAuto || mitStimme || neuLangsam || glasFarbe || spaetBilder > 0) {
         Method m = class_getInstanceMethod([WKWebView class], @selector(initWithFrame:configuration:));
         if (m) echtesInit = method_setImplementation(m, (IMP)rundgangInit);
     }
