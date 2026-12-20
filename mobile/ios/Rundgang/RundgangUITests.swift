@@ -22,6 +22,8 @@ import XCTest
 ///                                      Testkonto auf der KI-Option «abo», nie über einen API-Schlüssel (Regel 17.12.2026).
 ///                                      Sonst (Standard) antwortet die Sonde mit einer festen Antwort (-RundgangAntwort).
 ///   RUNDGANG_WEGE                      z. B. «02»: nur diese Wege (00 Anmelden und 11 Aufräumen laufen immer)
+///   RUNDGANG_SCROLL_SPAET              z. B. «2»: die Sonde gibt die scroll-Ereignisse des Fadens so viele Bilder später
+///                                      weiter, wie am iPhone (Auftrag 51); 0 oder leer = aus
 ///   RUNDGANG_DIAGNOSE                  1 = Bedienelemente gescheiterter Wege ablegen
 @MainActor
 final class RundgangUITests: XCTestCase {
@@ -56,7 +58,10 @@ final class RundgangUITests: XCTestCase {
         static let kalenderArgument = "-RundgangKalender"
         /// Startargument: die Sonde beantwortet das Senden im Chat mit einer festen Antwort, ohne Modell (Auftrag 51)
         static let antwortArgument = "-RundgangAntwort"
+        /// Startargument: die Sonde spielt ein Sprachgespräch ohne Sprachdienst und ohne Modell (stilles Mikrofon, Weg 12)
+        static let anrufArgument = "-RundgangAnruf"
         static let zumEnde = "Zum Ende der Unterhaltung"
+        static let neuerChat = "Neuer Chat"
         static let modelle = ["Auto", "Opus", "Sonnet", "Fable", "Haiku"]
         static let schliessen = ["Schliessen", "Abbrechen", "Zurück"]
         static let fussKnoepfe = ["Erstellen", "Speichern", "Hinzufügen", "Senden", "Fertig", "Anlegen", "Abbrechen"]
@@ -134,6 +139,8 @@ final class RundgangUITests: XCTestCase {
     private var ausgabe = URL(fileURLWithPath: NSTemporaryDirectory())
     private var diagnose = false
     private var probleme: [String] = []
+    /// Prüfkonto auf Produktion (Auftrag 73): die Sonde hält jeden Schreibaufruf der Seite zurück; Systemfragen verneinen
+    private var nurLesen = false
     private var inWeg = false
     /// Der Weg, der gerade läuft. Bricht XCTest den Test mitten in einem Weg ab, schreibt tearDown seine Zeile
     /// (Lauf 8 und Lauf 50011714057 hell: Test «passed» ohne eine Zeile, record() hatte die Meldung dem Weg zugeschrieben)
@@ -146,6 +153,8 @@ final class RundgangUITests: XCTestCase {
     private var modellErlaubt = false
     /// RUNDGANG_WEGE: nur diese Wege (leer = alle)
     private var nurWege: Set<String> = []
+    /// RUNDGANG_SCROLL_SPAET: scroll-Ereignisse des Fadens so viele Bilder später (0 = aus)
+    private var scrollSpaet = 0
 
     private struct Abbruch: Error { let grund: String }
     private struct Hinweis: Error { let grund: String }
@@ -165,19 +174,79 @@ final class RundgangUITests: XCTestCase {
         modellErlaubt = chatSenden
         nurWege = Set((umgebung["RUNDGANG_WEGE"] ?? "").split(separator: ",")
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+        scrollSpaet = max(0, min(10, Int(umgebung["RUNDGANG_SCROLL_SPAET"] ?? "") ?? 0))
         geheim = [email, passwort]
 
         app = XCUIApplication()
         springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         app.launchEnvironment["RUNDGANG_SONDE"] = "1"
+        if scrollSpaet > 0 { app.launchEnvironment["RUNDGANG_SCROLL_SPAET"] = String(scrollSpaet) }
         app.launchArguments += ["-AppleLanguages", "(de-CH)", "-AppleLocale", "de_CH"]
         // Ohne erlaubte Modell-Läufe geht kein Senden an den Server: die Sonde antwortet fest (in jedem Weg)
         if !chatSenden { app.launchArguments.append(Name.antwortArgument) }
+        // Vor dem ersten Senden an ein Modell liest die Sonde die KI-Option des Testkontos (Auftrag 53 B)
+        if chatSenden { app.launchEnvironment["RUNDGANG_KI_PRUEFEN"] = "1" }
+        // Auftrag 73: Prüfkonto von Apple auf Produktion, nur lesen (Sperre, Thema aus dem Simulator, Ersatz-Stimme)
+        let produktion = umgebung["RUNDGANG_PRODUKTION"] == "1"
+        if produktion {
+            nurLesen = true
+            app.launchArguments += ["-RundgangNurLesen", "-RundgangThemaAuto", "-RundgangStimme"]
+        }
         app.launch()
+        if produktion {
+            guard !chatSenden else { weg("00", "produktion") { throw Abbruch(grund: "chat_senden auf Produktion verboten") }; return }
+            produktionsLauf(email: email, passwort: passwort)
+            return
+        }
 
         weg("00", "anmelden-modell") { try self.weg0(email: email, passwort: passwort) }
         filmFreigeben()
         themaSicherstellen()
+        // Regel 17.12.2026: Modell-Läufe nur über ein Abo. Ohne feste Antwort geht jedes Senden an den Server; steht das
+        // Testkonto nicht auf «abo», bricht der Lauf hier ab (nur noch Aufräumen, das nichts sendet)
+        if chatSenden {
+            var aufAbo = false
+            weg("00", "ki-option-abo") {
+                let ki = self.kiOption()
+                guard ki == "abo" else {
+                    throw Abbruch(grund: "KI-Option des Testkontos ist nicht «abo» (\(ki)): kein Senden, Lauf abgebrochen")
+                }
+                aufAbo = true
+            }
+            if !aufAbo {
+                weg("11", "aufraeumen") { try self.aufraeumen() }
+                return
+            }
+        }
+        // 13 (Auftrag 66): Neustart in den Faden des SPACE Bot, dann Link auf To-dos; die Leiste muss stehen. Gleich nach
+        // dem Anmelden wie im Store-Lauf 50397212630, in dem sie fehlte; dreimal, weil der Fehler nicht jedes Mal kam
+        if soll("13") {
+            for n in 1...3 { weg("13", "todos-leiste-\(n)") { try self.weg13TodosLeiste(n) } }
+        }
+        // 14 (Auftrag 66, Diagnose): derselbe Ablauf, der Link einmal über den Test und einmal über das System
+        if soll("14") {
+            weg("14", "link-test") { try self.weg14Link(system: false) }
+            weg("14", "link-system") { try self.weg14Link(system: true) }
+        }
+        // 15 (Auftrag 67): Heute und darauf jedes Blatt des Baukastens, das man von Heute oder vom Konto aus öffnet
+        if soll("15") {
+            weg("15", "heute") { try self.weg15Heute() }
+            weg("15", "einstellungen") { try self.weg15Konto(nil, id: "einstellungen") }
+            // Konto, Firma und Hilfe können die Adresse des Kontos zeigen: ohne Film (Bilder schwärzt bild())
+            for s in Self.kontoSeiten {
+                weg("15", "konto-\(s.id)", ohneFilm: ["konto", "firma", "hilfe"].contains(s.id)) { try self.weg15Konto(s.zeile, id: s.id) }
+            }
+            weg("15", "mitteilungen") { try self.weg15Mitteilungen() }
+            weg("15", "runder-knopf") { try self.weg15RunderKnopf() }
+            weg("15", "freigaben") { try self.weg15Link("freigabe", id: "freigaben") }
+            weg("15", "neues-todo") { try self.weg15Link("auftrag", id: "neues-todo") }
+            weg("15", "abmelden-frage", ohneFilm: true) { try self.weg15Abmelden() }
+        }
+        // 16 (Auftrag 67, Lauf 71): nur die Frage «Abmelden?» noch einmal
+        if soll("16") {
+            weg("16", "profilfoto") { try self.weg16Profilfoto() }
+            weg("16", "abmelden-frage", ohneFilm: true) { try self.weg15Abmelden() }
+        }
         if soll("01") { weg("01", "heute") { try self.weg1() } }
         if soll("02") {
             if chatSenden { weg("02", "chat") { try self.weg2(senden: true) } } else { fadenWege() }
@@ -197,6 +266,8 @@ final class RundgangUITests: XCTestCase {
             weg("06", "plus-menue-ohne-tastatur") { try self.weg6Menue(mitTastatur: false) }
             weg("06", "plus-menue-mit-tastatur") { try self.weg6Menue(mitTastatur: true) }
             weg("06", "foto-datei") { try self.weg6FotoDatei() }
+            weg("06", "modell-ueber-text") { try self.weg6ModellUeberText() }
+            weg("06", "neuer-chat") { try self.weg6NeuerChat() }
         }
         if soll("07") { weg("07", "mehr-blatt") { try self.weg7() } }
         if soll("08") { weg("08", "anruf") { try self.weg8() } }
@@ -207,6 +278,10 @@ final class RundgangUITests: XCTestCase {
             }
             weg("10", "anweisungen-unterstes-feld") { try self.weg10Anweisungen() }
             weg("10", "todo-notiz-unterstes-feld") { try self.weg10TodoNotiz() }
+        }
+        if soll("12") {
+            weg("12", "runder-knopf") { try self.weg12RunderKnopf() }
+            weg("12", "anruf-leiste") { try self.weg12AnrufLeiste() }
         }
         weg("11", "aufraeumen") { try self.aufraeumen() }
     }
@@ -271,19 +346,29 @@ final class RundgangUITests: XCTestCase {
         warte(1)
         zugangSichtbar = true
         try tippe(emailFeld, "Feld E-Mail", sekunden: 5)
-        try warteAufTastatur("Feld E-Mail")
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 8) {
+            // Lauf 4 (50274802670) und 50296044877, beide hell als erster Durchgang auf frischem Simulator: nach dem Tipp
+            // kam keine Tastatur, im Baum stand kein Textfeld mehr. Einmal das Feld neu suchen und antippen, als Zeile
+            // gemeldet; kommt sie dann nicht, bricht der Weg wie bisher
+            beobachtung("anmeldung", "erste Tastatur kam nicht, Feld E-Mail ein zweites Mal angetippt")
+            warte(1)
+            try tippe(feld(Name.email), "Feld E-Mail", sekunden: 10)
+            guard app.keyboards.firstMatch.waitForExistence(timeout: 12) else {
+                throw Abbruch(grund: "keine Tastatur bei Feld E-Mail (zwei Tipps)")
+            }
+        }
         emailFeld.typeText(email + "\n")
         let passwortFeld = feld(Name.passwort)
         if !passwortFeld.waitForExistence(timeout: 4) {
             // Return hat das Formular nicht abgeschickt: «Weiter» antippen
-            try? tippe(element("Weiter", typ: .button, in: web), "Knopf Weiter")
+            rueckfallTipp(element("Weiter", typ: .button, in: web), "Knopf Weiter")
         }
         guard passwortFeld.waitForExistence(timeout: 10) else { throw Abbruch(grund: "Feld Passwort erscheint nicht") }
         try tippe(passwortFeld, "Feld Passwort")
         try? warteAufTastatur("Feld Passwort")
         passwortFeld.typeText(passwort + "\n")
         if !warteBis(6, { self.pfad() != "/login" && !self.pfad().isEmpty }) {
-            try? tippe(element("Anmelden", typ: .button, in: web), "Knopf Anmelden")
+            rueckfallTipp(element("Anmelden", typ: .button, in: web), "Knopf Anmelden")
         }
         return warteBis(40, { self.pfad() != "/login" && !self.pfad().isEmpty })
     }
@@ -303,6 +388,526 @@ final class RundgangUITests: XCTestCase {
         warte(1.5)
         bild("weg-01-heute")
         if spaet { throw Hinweis(grund: "native Leiste fehlte nach dem Start, nach erneutem Start da") }
+    }
+
+    /// 13 (Auftrag 66): Neustart, die App steht im Faden des SPACE Bot, dann der Link der Hülle auf To-dos (/aufgaben),
+    /// derselbe Ablauf wie Heute im Store-Lauf 50397212630, dort fehlte die Leiste zweimal. Verlangt Apples Leiste mit
+    /// «Heute» auf dem Bildschirm und antippbar, ohne zweiten Neustart und ohne Umweg. Ein Bild nach dem Link in jedem
+    /// Durchgang. Stand die App beim Link nicht im Faden, ist das ein Hinweis: der verlangte Ablauf lief dann nicht.
+    private func weg13TodosLeiste(_ n: Int) throws {
+        try starten()
+        systemDialogeWeg()
+        if pfad() == "/login" { throw Abbruch(grund: "nach dem Start abgemeldet") }
+        // Wie neuStarten höchstens 1 s bis zum Link; dabei festhalten, ob der Kopf des Fadens steht
+        let imFaden = warteBis(1) { self.app.buttons[Name.zurueckZuChat].exists }
+        let vorher = pfad()
+        let beginn = Date()
+        try oeffne("/aufgaben")
+        let leiste = app.tabBars.firstMatch
+        let heute = leiste.buttons[Name.tabHeute]
+        let unten = app.windows.firstMatch.frame.maxY
+        let da = warteBis(12) {
+            leiste.exists && leiste.isHittable && leiste.frame.minY < unten - 20 && heute.exists && heute.isHittable
+        }
+        let sekunden = Date().timeIntervalSince(beginn)
+        let s = sonde()
+        bild("weg-13-todos-leiste-\(n)")
+        let marke = (s["ol"] as? Int).map { $0 == 1 ? "gesetzt" : "weg" } ?? "?"
+        let hergang = "Start \(vorher.isEmpty ? "?" : vorher) \(imFaden ? "im Faden" : "ohne Kopf des Fadens"), "
+            + "Pfad nach dem Link \(pfad()), Marke ohne Leiste \(marke), Ladeart \(s["nt"] as? String ?? "?"), "
+            + "Pfade \(s["ph"] as? String ?? "?")"
+        guard da else { throw Abbruch(grund: "To-dos ohne Leiste, 12 s nach dem Link gewartet (\(hergang))") }
+        let zeit = "Leiste stand \(String(format: "%.1f", sekunden)) s nach dem Link"
+        if !imFaden { throw Hinweis(grund: "\(zeit), aber die App stand beim Link nicht im Faden (\(hergang))") }
+        throw Bestanden(grund: "\(zeit) (\(hergang))")
+    }
+
+    /// 14 (Auftrag 66, Diagnose): In Lauf 50406840293 endete die App nach jedem Link im Faden und startete kalt neu (Film).
+    /// Derselbe Ablauf wie Weg 13, der Link einmal über XCUIApplication.open (wie oeffne) und einmal über das System
+    /// (XCUIDevice.shared.system.open, wie ein Link aus einer anderen App). Hält fest: Dauer des Aufrufs, Zustände der App
+    /// in 6 s danach, ob Prozess (pid) und Dokument (timeOrigin der Sonde) neu sind, Pfad und Leiste; Bild nach dem Link.
+    /// Ob die App dabei abstürzt, zeigt rundgang.sh mit den Absturzberichten der Hülle.
+    private func weg14Link(system: Bool) throws {
+        try starten()
+        systemDialogeWeg()
+        if pfad() == "/login" { throw Abbruch(grund: "nach dem Start abgemeldet") }
+        let imFaden = warteBis(1) { self.app.buttons[Name.zurueckZuChat].exists }
+        let pidVorher = prozessNummer()
+        let dokVorher = sonde()["to"] as? Int ?? -1
+        guard let url = URL(string: "spacemedia://oeffne?pfad=/aufgaben") else { throw Abbruch(grund: "Link ungültig") }
+        let beginn = Date()
+        if system { XCUIDevice.shared.system.open(url) } else { app.open(url) }
+        let aufruf = Date().timeIntervalSince(beginn)
+        var abfrage = false
+        var zustaende: [String] = []
+        let ende = Date().addingTimeInterval(6)
+        while Date() < ende {
+            let z: String
+            switch app.state {
+            case .runningForeground: z = "vorn"
+            case .runningBackground, .runningBackgroundSuspended: z = "hinten"
+            case .notRunning: z = "beendet"
+            default: z = "unbekannt"
+            }
+            if zustaende.last != z { zustaende.append(z) }
+            // Fragt das System, ob die App den Link öffnen darf: bestätigen und festhalten
+            let dialog = springboard.alerts.firstMatch
+            if dialog.exists {
+                for label in ["Öffnen", "Open"] where dialog.buttons[label].exists {
+                    dialog.buttons[label].tap(); abfrage = true; break
+                }
+            }
+            warte(0.2)
+        }
+        guard warteAufPfad("/aufgaben", 25) else {
+            bild("weg-14-\(system ? "system" : "test")-ohne-aufgaben")
+            throw Abbruch(grund: "Pfad /aufgaben kam nicht (Zustände \(zustaende.joined(separator: " > ")))")
+        }
+        warte(1.2)
+        let leiste = app.tabBars.firstMatch
+        let heute = leiste.buttons[Name.tabHeute]
+        let unten = app.windows.firstMatch.frame.maxY
+        let da = warteBis(12) {
+            leiste.exists && leiste.isHittable && leiste.frame.minY < unten - 20 && heute.exists && heute.isHittable
+        }
+        let sekunden = Date().timeIntervalSince(beginn)
+        let s = sonde()
+        bild("weg-14-link-\(system ? "system" : "test")")
+        let pidNachher = prozessNummer()
+        let dokNachher = s["to"] as? Int ?? -1
+        let prozess = pidVorher < 0 || pidNachher < 0 ? "Prozess ?" : (pidVorher == pidNachher ? "Prozess derselbe" : "Prozess neu")
+        let dokument = dokVorher < 0 || dokNachher < 0 ? "Dokument ?" : (dokVorher == dokNachher ? "Dokument dasselbe" : "Dokument neu")
+        let hergang = "\(system ? "System-Link" : "Test-Link")\(abfrage ? " mit Abfrage" : ""), Aufruf "
+            + "\(String(format: "%.1f", aufruf)) s, Zustände \(zustaende.joined(separator: " > ")), \(prozess), \(dokument), "
+            + "Start \(imFaden ? "im Faden" : "ohne Kopf des Fadens"), Pfade \(s["ph"] as? String ?? "?")"
+        guard da else { throw Abbruch(grund: "To-dos ohne Leiste (\(hergang))") }
+        throw Bestanden(grund: "Leiste stand \(String(format: "%.1f", sekunden)) s nach dem Link (\(hergang))")
+    }
+
+    // MARK: - Produktion, nur lesen (Auftrag 73)
+
+    /// Prüfkonto von Apple auf https://app.space-media.ch, nur lesen (Entscheid Design 20.12.2026): nichts löschen, kein
+    /// Passwort, keine gespeicherte Einstellung, nichts anlegen, nichts an einen Bot, keine Freigabe. Die Sonde hält jeden
+    /// Schreibaufruf der Seite zurück und zählt ihn (-RundgangNurLesen), hell und dunkel kommen aus dem Aussehen des
+    /// Simulators über «auto» im lokalen Speicher (-RundgangThemaAuto), das Mikrofon ist die Ersatz-Stimme
+    /// (-RundgangStimme). Tippen ja, senden nie; der runde Knopf endet mit «Verwerfen». Am Ende abmelden (nur dieses Gerät).
+    private func produktionsLauf(email: String, passwort: String) {
+        weg("00", "anmelden") { try self.p73Anmelden(email: email, passwort: passwort) }
+        filmFreigeben()
+        weg("73", "thema") { try self.p73Thema() }
+        weg("73", "1-runder-knopf") { try self.p73RunderKnopf() }
+        weg("73", "2-einstellungen") { try self.p73Konto(nil, id: "einstellungen", seite: "start") }
+        weg("73", "2-abo") { try self.p73Konto("Abo", id: "abo", seite: "abo") }
+        weg("73", "2-darstellung") { try self.p73Konto("Darstellung", id: "darstellung", seite: "darstellung") }
+        weg("73", "3-leiste") { try self.p73Leiste() }
+        weg("73", "4-tastatur-chat") { try self.p73Tastatur() }
+        weg("73", "nur-lesen") { try self.p73NurLesen() }
+        weg("73", "abmelden", ohneFilm: true) { try self.p73Abmelden() }
+    }
+
+    private static let probeText = "Probe Huelle, nur getippt, nie gesendet (erfunden)"
+
+    /// Anmelden über das Formular, sonst nichts (kein Menü, keine Wahl)
+    private func p73Anmelden(email: String, passwort: String) throws {
+        guard !email.isEmpty, !passwort.isEmpty else { throw Abbruch(grund: "Zugangsdaten fehlen") }
+        guard warteBis(45, { self.seiteGeladen() }) || ((try? starten()) != nil) else {
+            throw Abbruch(grund: "Seite lädt nach dem Start nicht")
+        }
+        systemDialogeWeg()
+        if pfad() != "/login" && !feld(Name.email).waitForExistence(timeout: 4) { try abmelden() }
+        guard warteAufPfad("/login", 30) else { throw Abbruch(grund: "Anmeldeseite erscheint nicht") }
+        if try !anmeldeFormular(email: email, passwort: passwort) {
+            try starten()
+            systemDialogeWeg()
+            if pfad() == "/login" || feld(Name.email).waitForExistence(timeout: 4) {
+                guard warteAufPfad("/login", 30), try anmeldeFormular(email: email, passwort: passwort) else {
+                    throw Abbruch(grund: "Anmeldung führt nicht weiter (zwei Versuche)")
+                }
+            }
+        }
+        zugangSichtbar = false
+        systemDialogeWeg()
+        warte(2)
+        systemDialogeWeg()
+        throw Bestanden(grund: "angemeldet")
+    }
+
+    /// Willkommen und Karten des Rundgangs der App schliessen (ihr Stand geht über POST /api/rundgang: die Sperre hält
+    /// ihn zurück, das Konto bleibt, wie es war); offene Blätter zu
+    private func p73Wegraeumen() {
+        for _ in 0..<4 {
+            if element("Willkommen").exists, let spaeter = treffbar(label("label == %@", "Später")) {
+                spaeter.tap(); warte(0.8); continue
+            }
+            guard let zu = treffbar(NSPredicate(format: "label IN %@", ["Rundgang beenden", "Schliessen"] as NSArray)) else { return }
+            zu.tap(); warte(0.8)
+        }
+    }
+
+    /// Heute ohne Blatt, nach einem Neustart
+    private func p73HeuteBereit() throws {
+        try neuStarten("/heute")
+        _ = warteBis(20) { !self.element("Heute wird geladen").exists }
+        warte(1.5)
+        p73Wegraeumen()
+        warte(0.8)
+    }
+
+    private func p73Bild(_ name: String) {
+        warte(1.8)
+        systemDialogeWeg()
+        bild(name)
+    }
+
+    /// Hell oder dunkel, wie der Simulator: «auto» im lokalen Speicher, keine Einstellung im Konto
+    private func p73Thema() throws {
+        let erwartet = thema == "hell" ? "liquid-glass" : "dark"
+        _ = warteBis(10) { (self.sonde()["t"] as? String) == erwartet }
+        let t = (sonde()["t"] as? String) ?? "?"
+        guard t == erwartet else { throw Abbruch(grund: "Seite zeigt \(t) statt \(erwartet)") }
+        throw Bestanden(grund: "\(t) aus dem Aussehen des Simulators («auto» im lokalen Speicher, nichts gespeichert)")
+    }
+
+    /// 1: Blatt des runden Knopfs, «Sprechen» mit der Ersatz-Stimme bis «Ich höre zu», dann «Verwerfen». Nie «Senden»:
+    /// das schickte die Aufnahme an /api/voice/transcribe (bezahlter Dienst) und den Satz danach an den Bot.
+    private func p73RunderKnopf() throws {
+        try p73HeuteBereit()
+        try tippe(tabKnopf(Name.runderKnopf), "Runder Knopf", sekunden: 12)
+        warte(1.5)
+        p73Bild("1-runder-knopf-blatt")
+        guard let sprechen = treffbar(label("label == %@", "Sprechen")) else {
+            throw Abbruch(grund: "Knopf «Sprechen» in der Karte fehlt (Bild 1-runder-knopf-blatt)")
+        }
+        sprechen.tap()
+        let hoert = warteBis(10) { self.treffbar(self.label("label BEGINSWITH %@", "Ich höre zu")) != nil }
+        warte(2.5)
+        let zeile = treffbar(label("label BEGINSWITH %@", "Ich höre zu"))?.label ?? "nicht gesehen"
+        bild("1-runder-knopf-hoert-zu")
+        guard let verwerfen = treffbar(label("label == %@", "Verwerfen")) else {
+            throw Abbruch(grund: "«Verwerfen» fehlt (Zeile: \(zeile))")
+        }
+        verwerfen.tap()
+        warte(2)
+        bild("1-runder-knopf-verworfen")
+        let um = zahl("um") ?? -1, nm = zahl("nm") ?? -1, sv = zahl("sv") ?? -1
+        let p = pfad()
+        let messung = "Zeile «\(zeile)», Ersatz-Stimme \(sv)×, /api/voice/transcribe nach «Verwerfen» \(um)×, Modell-Wege hinaus \(nm)×, Pfad danach \(p)"
+        if let zu = treffbar(label("label == %@", "Schliessen")) { zu.tap(); warte(0.8) }
+        var fehler: [String] = []
+        if !hoert { fehler.append("«Ich höre zu» erschien nicht") }
+        if um != 0 { fehler.append("Umwandlung angefragt") }
+        if nm > 0 { fehler.append("Anfrage an einen Modell-Weg ging hinaus") }
+        if p != "/heute" { fehler.append("nach «Verwerfen» nicht mehr auf Heute") }
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (" + messung + ")") }
+        throw Bestanden(grund: messung)
+    }
+
+    /// 2: Einstellungen (Profilbild «Einstellungen» auf Heute), erste Ebene oder eine Seite über ihre Zeile. Fehlt die
+    /// Zeile, öffnet ?konto=<seite> dieselbe Seite (Hinweis). Nichts darin antippen.
+    private func p73Konto(_ zeile: String?, id: String, seite: String) throws {
+        try p73HeuteBereit()
+        guard let profil = treffbar(label("label == %@", "Einstellungen")) else {
+            throw Abbruch(grund: "Knopf «Einstellungen» (Profilbild) fehlt auf Heute")
+        }
+        profil.tap()
+        guard warteBis(12, { self.treffbar(self.label("label BEGINSWITH %@", "Datenschutz und KI"), abY: 140) != nil }) else {
+            throw Abbruch(grund: "Blatt «Einstellungen» öffnet nicht")
+        }
+        guard let zeile else { p73Bild("2-\(id)"); throw Bestanden(grund: "Blatt offen, Bild") }
+        if let knopf = treffbar(label("label BEGINSWITH %@", zeile), abY: 140) {
+            knopf.tap()
+            guard warteBis(10, { self.treffbar(self.label("label BEGINSWITH %@", "Zurück zu")) != nil }) else {
+                throw Abbruch(grund: "Seite «\(zeile)» öffnet nicht")
+            }
+            p73Bild("2-\(id)")
+            throw Bestanden(grund: "Seite über ihre Zeile offen, Bild")
+        }
+        try neuStarten("/heute?konto=\(seite)")
+        guard warteBis(12, { self.treffbar(self.label("label BEGINSWITH %@", "Zurück zu")) != nil }) else {
+            throw Abbruch(grund: "Zeile «\(zeile)» fehlt, ?konto=\(seite) öffnet die Seite auch nicht")
+        }
+        p73Bild("2-\(id)")
+        throw Hinweis(grund: "Zeile «\(zeile)» fehlt in diesem Konto, Seite über ?konto=\(seite), Bild")
+    }
+
+    /// 3: Leiste unten auf Heute und auf To-dos (Tipp auf «To-dos» in der Leiste, nur Wechsel der Seite)
+    private func p73Leiste() throws {
+        try p73HeuteBereit()
+        bild("3-leiste-heute")
+        let teile = ["Heute", "Chat", "To-dos", Name.runderKnopf]
+        let fehlt = teile.filter { !self.tabKnopf($0).exists }
+        let todos = tabKnopf("To-dos")
+        var aufTodos = false
+        if todos.exists && todos.isHittable {
+            todos.tap()
+            aufTodos = warteAufPfad("/aufgaben", 12)
+            warte(2)
+            p73Wegraeumen()
+            bild("3-leiste-todos")
+        }
+        let fehltTodos = teile.filter { !self.tabKnopf($0).exists }
+        if !fehlt.isEmpty || !fehltTodos.isEmpty {
+            throw Abbruch(grund: "Leiste ohne \((fehlt + fehltTodos).joined(separator: ", ")) (Bilder 3-leiste-…)")
+        }
+        throw Bestanden(grund: "Heute, Chat, To-dos und runder Knopf auf Heute und \(aufTodos ? "auf To-dos" : "nach dem Tipp (Pfad \(pfad()))")")
+    }
+
+    /// 4: Chat-Eingabe mit offener Tastatur. Tippen ja, senden nie (kein Zeilenende), danach das Feld leeren.
+    private func p73Tastatur() throws {
+        try neuStarten("/chat")
+        warte(2)
+        p73Wegraeumen()
+        let eingabe = feld(Name.eingabe)
+        guard eingabe.waitForExistence(timeout: 15) else {
+            bild("4-tastatur-chat-ohne-feld")
+            throw Abbruch(grund: "Feld «\(Name.eingabe)» fehlt im Chat")
+        }
+        try tippe(eingabe, "Eingabefeld im Chat")
+        try warteAufTastatur("Eingabefeld im Chat")
+        eingabe.typeText(Self.probeText)
+        warte(1.2)
+        bild("4-tastatur-chat")
+        let feldUnten = Int(eingabe.frame.maxY), tastaturOben = Int(app.keyboards.firstMatch.frame.minY)
+        // Leeren vor jeder Prüfung, die scheitern kann
+        eingabe.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: Self.probeText.count + 4))
+        warte(1)
+        let rest = (eingabe.value as? String) ?? ""
+        let geleert = !rest.contains("Probe")
+        bild("4-tastatur-chat-geleert")
+        let an = zahl("an") ?? -1
+        let messung = "Feld unten bei \(feldUnten) pt, Tastatur ab \(tastaturOben) pt, Feld danach \(geleert ? "leer" : "nicht leer"), gesendet \(an)×"
+        var fehler: [String] = []
+        if feldUnten > tastaturOben + 1 { fehler.append("Feld unter der Tastatur") }
+        if !geleert { fehler.append("Feld nicht geleert") }
+        if an > 0 { fehler.append("Senden ausgelöst (von der Sonde fest beantwortet)") }
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (" + messung + ")") }
+        throw Bestanden(grund: messung)
+    }
+
+    /// Was die Sperre zurückgehalten hat (seit dem Einrichten, über Neustarts): Art und Pfad, keine Inhalte
+    private func p73NurLesen() throws {
+        let nl = zahl("nl") ?? -1
+        let pfade = (sonde()["nlp"] as? String) ?? ""
+        guard nl >= 0 else { throw Abbruch(grund: "Sperre der Sonde nicht aktiv") }
+        let satz = "zurückgehalten \(nl)×\(pfade.isEmpty ? "" : ": " + pfade)"
+        if nl > 0 { throw Hinweis(grund: satz) }
+        throw Bestanden(grund: satz)
+    }
+
+    /// Abmelden über Einstellungen › Abmelden › «Abmelden» (nur dieses Gerät). Die Frage nennt die Adresse: bild()
+    /// schwärzt sie; danach gilt jedes Textfeld als Zugang (die Anmeldeseite kann die Adresse vorschlagen).
+    private func p73Abmelden() throws {
+        try p73HeuteBereit()
+        guard let profil = treffbar(label("label == %@", "Einstellungen")) else {
+            throw Abbruch(grund: "Knopf «Einstellungen» (Profilbild) fehlt auf Heute")
+        }
+        profil.tap()
+        guard warteBis(12, { self.treffbar(self.label("label BEGINSWITH %@", "Datenschutz und KI"), abY: 140) != nil }) else {
+            throw Abbruch(grund: "Blatt «Einstellungen» öffnet nicht")
+        }
+        let unten = app.frame.height - 110
+        var gefunden = treffbar(label("label == %@", "Abmelden"), abY: 140)
+        var schuebe = 0
+        while (gefunden == nil || (gefunden?.frame.maxY ?? 0) > unten) && schuebe < 6 {
+            app.swipeUp(velocity: .slow)
+            warte(0.8)
+            schuebe += 1
+            gefunden = treffbar(label("label == %@", "Abmelden"), abY: 140)
+        }
+        guard let zeile = gefunden else { throw Abbruch(grund: "Zeile «Abmelden» nicht gefunden") }
+        zeile.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+        guard warteBis(8, { self.treffbar(self.label("label == %@", "Abbrechen")) != nil }),
+              let abbrechen = treffbar(label("label == %@", "Abbrechen")) else {
+            throw Abbruch(grund: "Frage «Abmelden?» öffnet nicht")
+        }
+        bild("abmelden-frage")
+        let oben = abbrechen.frame.minY
+        let aktion = app.buttons.matching(label("label == %@", "Abmelden")).allElementsBoundByIndex
+            .filter { $0.exists && $0.isHittable && $0.frame.maxY <= oben + 4 && $0.frame.minY >= oben - 160 }
+            .max { $0.frame.minY < $1.frame.minY }
+        guard let aktion else { throw Abbruch(grund: "Knopf «Abmelden» in der Frage nicht gefunden") }
+        zugangSichtbar = true
+        aktion.tap()
+        guard warteAufPfad("/login", 20) else { throw Abbruch(grund: "nach «Abmelden» nicht auf der Anmeldeseite") }
+        throw Bestanden(grund: "abgemeldet (nur dieses Gerät)")
+    }
+
+    // MARK: - Weg 15: Blätter über Heute (Auftrag 67)
+
+    /// Seiten des Konto-Blatts (m2/konto/KontoBlatt.tsx) und ihre Zeile auf der ersten Seite: `zeile` ist der Anfang des
+    /// Labels, ein führendes «:» das Ende (die Profilzeile «…: Konto öffnen»); `seite` die Seite für ?konto=, falls die
+    /// Zeile in diesem Konto fehlt
+    private static let kontoSeiten: [(id: String, zeile: String, seite: String)] = [
+        ("konto", ": Konto öffnen", "kontoDaten"), ("abo", "Abo", "abo"), ("datenschutz", "Datenschutz und KI", "datenschutz"),
+        ("darstellung", "Darstellung", "darstellung"), ("mitteilungen", "Mitteilungen", "mitteilungen"),
+        ("verbindungen", "Verbindungen", "verbindungen"), ("bot", "Bot", "bot"), ("firma", "Firma und Team", "firma"),
+        ("hilfe", "Hilfe und Feedback", "hilfe"),
+    ]
+
+    /// Erstes antippbares Element zu einer Bedingung, mit der Oberkante ab `abY` (unter dem Kopf: im Blatt)
+    private func treffbar(_ bedingung: NSPredicate, abY: CGFloat = 0) -> XCUIElement? {
+        for menge in [app.buttons, app.descendants(matching: .any)] {
+            if let el = menge.matching(bedingung).allElementsBoundByIndex
+                .first(where: { $0.exists && $0.isHittable && $0.frame.minY >= abY }) { return el }
+        }
+        return nil
+    }
+
+    private func label(_ format: String, _ wert: String) -> NSPredicate { NSPredicate(format: format, wert) }
+
+    /// Heute ohne offenes Blatt: offene Blätter schliessen; steht die App nicht auf Heute, neu starten
+    private func weg15HeuteBereit() throws {
+        for _ in 0..<3 {
+            guard let zu = treffbar(label("label == %@", "Schliessen")) else { break }
+            zu.tap(); warte(0.8)
+        }
+        if pfad() != "/heute" || treffbar(label("label BEGINSWITH %@", "Zurück zu")) != nil { try neuStarten("/heute") }
+        _ = warteBis(20) { !self.element("Heute wird geladen").exists }
+        warte(1.5)
+    }
+
+    /// Bild, sobald das Blatt steht (Übergänge enden nach 300 ms, Inhalte laden nach)
+    private func blattBild(_ id: String) {
+        warte(1.8)
+        systemDialogeWeg()
+        bild("weg-15-\(id)")
+    }
+
+    /// 15: Heute ohne Blatt, das Bild dahinter
+    private func weg15Heute() throws {
+        try neuStarten("/heute")
+        _ = warteBis(20) { !self.element("Heute wird geladen").exists }
+        warte(2)
+        bild("weg-15-heute")
+    }
+
+    /// 15: Konto-Blatt (Profilbild «Einstellungen»), erste Seite oder eine Seite über ihre Zeile. Fehlt die Zeile in
+    /// diesem Konto, öffnet der Link ?konto=<seite> dieselbe Seite (Hinweis).
+    private func weg15Konto(_ zeile: String?, id: String) throws {
+        try weg15HeuteBereit()
+        guard let profil = treffbar(label("label == %@", "Einstellungen")) else {
+            throw Abbruch(grund: "Knopf «Einstellungen» (Profilbild) fehlt auf Heute")
+        }
+        profil.tap()
+        guard warteBis(12, { self.treffbar(self.label("label BEGINSWITH %@", "Datenschutz und KI"), abY: 140) != nil }) else {
+            throw Abbruch(grund: "Blatt «Einstellungen» öffnet nicht")
+        }
+        guard let zeile else { blattBild(id); throw Bestanden(grund: "Blatt offen, Bild") }
+        let bedingung = zeile.hasPrefix(":")
+            ? label("label ENDSWITH %@", zeile)
+            : (zeile == "Bot" ? NSPredicate(format: "label == %@ OR label BEGINSWITH %@", "Bot", "Bot ") : label("label BEGINSWITH %@", zeile))
+        if let knopf = treffbar(bedingung, abY: 140) {
+            knopf.tap()
+            guard warteBis(10, { self.treffbar(self.label("label BEGINSWITH %@", "Zurück zu")) != nil }) else {
+                throw Abbruch(grund: "Seite \(id) öffnet nicht")
+            }
+            blattBild("konto-\(id)")
+            throw Bestanden(grund: "Seite über ihre Zeile offen, Bild")
+        }
+        guard let seite = Self.kontoSeiten.first(where: { $0.id == id })?.seite else { throw Abbruch(grund: "Seite unbekannt") }
+        try neuStarten("/heute?konto=\(seite)")
+        guard warteBis(12, { self.treffbar(self.label("label BEGINSWITH %@", "Zurück zu")) != nil }) else {
+            throw Abbruch(grund: "Seite \(id) fehlt als Zeile und öffnet auch über ?konto= nicht")
+        }
+        blattBild("konto-\(id)")
+        throw Hinweis(grund: "Zeile fehlt in diesem Konto, Seite über ?konto=\(seite) geöffnet, Bild")
+    }
+
+    /// 15: Mitteilungen über die Glocke im Kopf von Heute
+    private func weg15Mitteilungen() throws {
+        try weg15HeuteBereit()
+        guard let glocke = treffbar(label("label BEGINSWITH %@", "Mitteilungen")) else {
+            throw Abbruch(grund: "Glocke «Mitteilungen» fehlt auf Heute")
+        }
+        glocke.tap()
+        guard warteBis(10, { self.treffbar(self.label("label == %@", "Schliessen")) != nil }) else {
+            throw Abbruch(grund: "Blatt «Mitteilungen» öffnet nicht")
+        }
+        blattBild("mitteilungen")
+        throw Bestanden(grund: "Blatt offen, Bild")
+    }
+
+    /// 15: Blatt des runden Knopfs («Dem Team sagen»), ohne Tastatur
+    private func weg15RunderKnopf() throws {
+        try weg15HeuteBereit()
+        try tippe(tabKnopf(Name.runderKnopf), "Runder Knopf", sekunden: 12)
+        blattBild("runder-knopf")
+        throw Bestanden(grund: "Blatt offen, Bild")
+    }
+
+    /// 15: Blätter des Teams über ihren Link auf Heute (?blatt=freigabe|auftrag, wie aus Mitteilungen und Kurzbefehlen)
+    private func weg15Link(_ blatt: String, id: String) throws {
+        try weg15HeuteBereit()
+        try neuStarten("/heute?blatt=\(blatt)")
+        guard warteBis(12, { self.treffbar(self.label("label == %@", "Schliessen")) != nil }) else {
+            throw Abbruch(grund: "Blatt \(id) öffnet über ?blatt=\(blatt) nicht")
+        }
+        blattBild(id)
+        throw Bestanden(grund: "Blatt über ?blatt=\(blatt) offen, Bild")
+    }
+
+    /// 16: Blatt «Profilfoto» über den Einstellungen (m2/konto/ProfilbildKnopf, Kamera am Profilbild)
+    private func weg16Profilfoto() throws {
+        try weg15HeuteBereit()
+        guard let profil = treffbar(label("label == %@", "Einstellungen")) else {
+            throw Abbruch(grund: "Knopf «Einstellungen» (Profilbild) fehlt auf Heute")
+        }
+        profil.tap()
+        guard warteBis(12, { self.treffbar(self.label("label BEGINSWITH %@", "Datenschutz und KI"), abY: 140) != nil }) else {
+            throw Abbruch(grund: "Blatt «Einstellungen» öffnet nicht")
+        }
+        guard let kamera = treffbar(label("label BEGINSWITH %@", "Profilfoto"), abY: 140) else {
+            throw Abbruch(grund: "Knopf «Profilfoto …» am Profilbild fehlt")
+        }
+        kamera.tap()
+        guard warteBis(10, { self.element("Profilfoto").exists }) else { throw Abbruch(grund: "Blatt «Profilfoto» öffnet nicht") }
+        blattBild("profilfoto")
+        throw Bestanden(grund: "Blatt offen, Bild")
+    }
+
+    /// 15: Frage «Abmelden?» aus den Einstellungen (m2/FrageBlatt), dann «Abbrechen»: die Sitzung bleibt. Der Text der
+    /// Frage nennt die Adresse des Kontos; bild() schwärzt sie.
+    private func weg15Abmelden() throws {
+        try weg15HeuteBereit()
+        guard let profil = treffbar(label("label == %@", "Einstellungen")) else {
+            throw Abbruch(grund: "Knopf «Einstellungen» (Profilbild) fehlt auf Heute")
+        }
+        profil.tap()
+        guard warteBis(12, { self.treffbar(self.label("label BEGINSWITH %@", "Datenschutz und KI"), abY: 140) != nil }) else {
+            throw Abbruch(grund: "Blatt «Einstellungen» öffnet nicht")
+        }
+        // Die Zeile steht zuunterst: so weit schieben, dass sie nicht am Rand des Blatts klebt (Lauf 71: der Tipp
+        // traf neben die Zeile, das Blatt ging zu, die Frage kam nie)
+        let unten = app.frame.height - 110
+        var gefunden = treffbar(label("label == %@", "Abmelden"), abY: 140)
+        var schuebe = 0
+        while (gefunden == nil || (gefunden?.frame.maxY ?? 0) > unten) && schuebe < 6 {
+            app.swipeUp(velocity: .slow)
+            warte(0.8)
+            schuebe += 1
+            gefunden = treffbar(label("label == %@", "Abmelden"), abY: 140)
+        }
+        guard let zeile = gefunden else { throw Abbruch(grund: "Zeile «Abmelden» nicht gefunden (\(schuebe)× geschoben)") }
+        let lage = "Zeile y \(Int(zeile.frame.minY))–\(Int(zeile.frame.maxY)) von \(Int(app.frame.height)), \(schuebe)× geschoben"
+        zeile.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+        guard warteBis(8, { self.treffbar(self.label("label == %@", "Abbrechen")) != nil }) else {
+            let offen = treffbar(label("label BEGINSWITH %@", "Datenschutz und KI"), abY: 140) != nil
+            throw Abbruch(grund: "Frage «Abmelden?» öffnet nicht (\(lage); Einstellungen \(offen ? "noch offen" : "zu"))")
+        }
+        blattBild("abmelden-frage")
+        guard let abbrechen = treffbar(label("label == %@", "Abbrechen")) else { throw Abbruch(grund: "«Abbrechen» fehlt") }
+        abbrechen.tap()
+        warte(1.2)
+        guard pfad() != "/login" else { throw Abbruch(grund: "nach «Abbrechen» abgemeldet") }
+        throw Bestanden(grund: "Frage offen, Bild, abgebrochen")
+    }
+
+    /// Nummer des Prozesses der App aus der Beschreibung von XCTest (nur die Zahl, die Beschreibung selbst nie ausgeben:
+    /// sie enthält die Labels der Seite)
+    private func prozessNummer() -> Int {
+        let text = app.debugDescription
+        guard let bereich = text.range(of: #"pid: ?\d+"#, options: .regularExpression) else { return -1 }
+        return Int(text[bereich].filter(\.isNumber)) ?? -1
     }
 
     /// 2: Chat. Mit `senden` genau eine kurze Nachricht (echter Modell-Lauf): Arbeitszeile und Stopp
@@ -339,7 +944,7 @@ final class RundgangUITests: XCTestCase {
     // MARK: - Weg 02 ohne Modell: Faden mit fester Antwort (Auftrag 51)
 
     /// Was während einer festen Antwort zusätzlich geschieht
-    private enum Dazu { case nichts, tastaturAuf, tastaturAufUndZu, hintergrund }
+    private enum Dazu { case nichts, tastaturAuf, tastaturAufUndZu, hintergrund, hochrollen }
 
     /// Zeitpunkt des letzten Sendens (Gianninos Ablauf: die zweite Nachricht rund 20 s nach der ersten)
     private var letztesSenden: Date?
@@ -369,6 +974,43 @@ final class RundgangUITests: XCTestCase {
             try self.fadenFall("tastatur-zu-waehrend", wort: "langsam", dazu: .tastaturAufUndZu)
         }
         weg("02", "faden-hintergrund") { try self.fadenFall("hintergrund", wort: "langsam", dazu: .hintergrund) }
+        // Gegenprobe, bleibt grün: wer während der Antwort selbst hochrollt, bleibt dort, und der Pfeil erscheint
+        weg("02", "faden-hochrollen") { try self.fadenFall("hochrollen", wort: "langsam", dazu: .hochrollen) }
+    }
+
+    /// Gegenprobe zu den Faden-Fällen: 2,5 s nach dem Senden rollt der Finger den Faden um gut einen Drittel Bildschirm
+    /// hoch. Grün, wenn der Faden bis zum Ende der Antwort dort bleibt (höchstens 80 px Unterschied) und der Pfeil «nach
+    /// unten» am Ende steht. Der Überstand des Endes ist hier gewollt und zählt nicht.
+    private func hochrollenPruefen(_ id: String, notizen: [String]) throws {
+        warte(1.5)
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.32))
+        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)))
+        warte(1)
+        bild("weg-02-faden-\(id)-hochgerollt")
+        let obenNach = zahl("ft"), abstandNach = zahl("fa") ?? 0
+        guard warteBis(45, { self.zahl("al") == 0 }) else {
+            bild("weg-02-faden-\(id)-ende")
+            throw Abbruch(grund: "feste Antwort endete nicht in 45 s")
+        }
+        warte(2.8)
+        bild("weg-02-faden-\(id)-ende")
+        let obenEnde = zahl("ft"), abstandEnde = zahl("fa") ?? 0
+        let pfeil = zahl("pf") == 1 || web.buttons[Name.zumEnde].exists
+        var alle = notizen
+        if let sp = zahl("sp"), sp > 0 { alle.append("scroll-Ereignisse des Fadens \(sp) Bilder später") }
+        let messung = "nach dem Hochrollen \(abstandNach) px vom Ende, am Schluss \(abstandEnde) px, Lage \(obenNach.map { String($0) } ?? "?") → "
+            + "\(obenEnde.map { String($0) } ?? "?"), Pfeil am Schluss \(pfeil ? "ja" : "nein"), längste Pause \(zahl("st") ?? 0) ms; "
+            + alle.joined(separator: ", ")
+        var fehler: [String] = []
+        if abstandNach < 100 { fehler.append("der Finger rollte den Faden nicht hoch") }
+        if let a = obenNach, let b = obenEnde, abs(a - b) > 80 { fehler.append("der Faden lief nach dem Hochrollen von selbst weiter") }
+        if abstandEnde <= 12 { fehler.append("der Faden steht am Schluss wieder am Ende") }
+        if !pfeil { fehler.append("Pfeil «nach unten» fehlt am Schluss") }
+        if (zahl("nm") ?? 0) > 0 { fehler.append("Anfrage an einen Weg mit Modell oder bezahltem Dienst ging hinaus") }
+        // Spur der Sonde (nur Zahlen): wann das Ende unter dem Feld lag, mit Sichtbarkeit, Tastatur, erstem Text und Ende
+        let spur = (sonde()["sz"] as? String).map { $0.isEmpty ? "" : "; Spur " + $0 } ?? ""
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (" + messung + spur + ")") }
+        throw Bestanden(grund: messung)
     }
 
     /// Eine Nachricht über die echte Tastatur senden; die Sonde antwortet fest (Fall `wort`). Gemessen (Sonde): während
@@ -381,6 +1023,7 @@ final class RundgangUITests: XCTestCase {
             throw Abbruch(grund: "feste Antwort der Sonde fehlt, nichts gesendet")
         }
         let ladungen = zahl("ld")
+        let gespeichertVorher = zahl("gs") ?? 0
         let eingabe = feld(Name.eingabe)
         try tippe(eingabe, "Eingabefeld", sekunden: 15)
         try warteAufTastatur("Eingabefeld")
@@ -421,6 +1064,8 @@ final class RundgangUITests: XCTestCase {
             app.activate()
             warte(1.5)
             bild("weg-02-faden-\(id)-zurueck")
+        case .hochrollen:
+            try hochrollenPruefen(id, notizen: notizen)
         }
         guard warteBis(45, { self.zahl("al") == 0 }) else {
             bild("weg-02-faden-\(id)-ende")
@@ -430,6 +1075,10 @@ final class RundgangUITests: XCTestCase {
         warte(2.8)
         bild("weg-02-faden-\(id)-ende")
         if let ladungen, let jetzt = zahl("ld"), jetzt != ladungen { notizen.append("Seite lud während des Falls neu") }
+        if let sp = zahl("sp"), sp > 0 { notizen.append("scroll-Ereignisse des Fadens \(sp) Bilder später") }
+        // Die Sonde speichert die Antwort wie der Server und meldet antwort_gespeichert; scheitert das, speichert die App
+        notizen.append((zahl("gs") ?? 0) > gespeichertVorher ? "Antwort wie vom Server gespeichert" : "Antwort von der App gespeichert")
+        if let haptik = haptikNotiz() { notizen.append(haptik) }
         let mw = zahl("mw") ?? 0, mz = zahl("mz") ?? 0, pw = zahl("pw") ?? 0, nm = zahl("nm") ?? 0
         let ende = zahl("ue")
         let pfeilAmEnde = zahl("pf") == 1 || web.buttons[Name.zumEnde].exists
@@ -443,9 +1092,13 @@ final class RundgangUITests: XCTestCase {
         }
         if pfeilAmEnde { fehler.append("Pfeil «nach unten» steht am Ende") }
         if nm > 0 { fehler.append("\(nm) Anfrage(n) an einen Weg mit Modell oder bezahltem Dienst gingen hinaus") }
-        let messung = "Ende \(ende.map { String($0) } ?? "?") px zum Feld, schlimmster Überstand \(mw) px über \(mz) ms, "
-            + "Pfeil \(pw) ms; " + notizen.joined(separator: ", ")
-        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (" + messung + ")") }
+        // Längste Pause ohne neues Bild bei sichtbarer Seite (XCTest liest die Bedienelemente): zählt nicht zum Überstand
+        let pause = zahl("st") ?? 0
+        let messung = "Ende \(ende.map { String($0) } ?? "?") px zum Feld, schlimmster Überstand \(mw) px über \(mz) ms "
+            + "(gezeichnete Zeit), längste Pause \(pause) ms, Pfeil \(pw) ms; " + notizen.joined(separator: ", ")
+        // Spur der Sonde (nur Zahlen): wann das Ende unter dem Feld lag, mit Pausen, Sichtbarkeit, Tastatur, Text und Ende
+        let spur = (sonde()["sz"] as? String).map { $0.isEmpty ? "" : "; Spur " + $0 } ?? ""
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (" + messung + spur + ")") }
         throw Bestanden(grund: messung)
     }
 
@@ -473,6 +1126,72 @@ final class RundgangUITests: XCTestCase {
         if !textEingaben().contains(where: { $0.isHittable }) && !karte && !element("Dem Team sagen").exists {
             throw Hinweis(grund: "Blatt des runden Knopfs nicht sicher erkannt (Bild prüfen)")
         }
+    }
+
+    /// 12 (Version 0.9, Design 18.12.2026): Blatt des runden Knopfs. Tipp auf die Figur unten rechts (Apples Kreis neben
+    /// der Leiste), Bild mit offenem Blatt; dann «Schreiben», Bild mit offener Tastatur, das Feld über der Tastatur.
+    private func weg12RunderKnopf() throws {
+        try neuStarten("/heute")
+        try tippe(tabKnopf(Name.runderKnopf), "Runder Knopf", sekunden: 12)
+        warte(2)
+        systemDialogeWeg()
+        bild("weg-12-runder-knopf-blatt")
+        let schreiben = web.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH %@", "Schreiben")).firstMatch
+        if schreiben.waitForExistence(timeout: 6) {
+            try tippe(schreiben, "Zeile «Schreiben»", sekunden: 2)
+            warte(1.2)
+        }
+        if !app.keyboards.firstMatch.exists, let feld = textEingaben().first(where: { $0.isHittable }) {
+            try tippe(feld, "Feld im Blatt")
+        }
+        try warteAufTastatur("Feld im Blatt des runden Knopfs")
+        warte(1.2)
+        bild("weg-12-runder-knopf-tastatur")
+        guard let feld = textEingaben().filter({ $0.isHittable }).max(by: { $0.frame.maxY < $1.frame.maxY }) else {
+            throw Abbruch(grund: "kein Feld im Blatt des runden Knopfs")
+        }
+        try ueberTastatur(feld, "Feld im Blatt des runden Knopfs")
+        throw Bestanden(grund: "Feld unten bei \(Int(feld.frame.maxY)) pt, Tastatur ab \(Int(app.keyboards.firstMatch.frame.minY)) pt")
+    }
+
+    /// 12 (Version 0.9): Anrufleiste. Ein Sprachgespräch läuft über einen bezahlten Sprachdienst und ein Modell; darum
+    /// spielt die Sonde es (-RundgangAnruf, kAnruf): stilles Mikrofon, kein Live-Weg, Vorlesen und Token beantwortet sie
+    /// selbst. Geprüft am Bild: die Leiste steht oben unter den Knöpfen der Hülle und verdeckt nichts; dazu ihre Lage aus der
+    /// Sonde und die Kante des Kopfs. Ungeprüft bleibt, wie die Leiste aussieht, während der Bot hört, denkt oder spricht.
+    private func weg12AnrufLeiste() throws {
+        app.launchArguments.append(Name.anrufArgument)
+        defer { app.launchArguments.removeAll { $0 == Name.anrufArgument } }
+        try neuStarten("/chat")
+        warte(1.5)
+        let start = element(Name.anrufStarten, typ: .button, in: web)
+        guard start.waitForExistence(timeout: 15) else {
+            bild("weg-12-anruf-leiste")
+            throw Abbruch(grund: "Knopf «Sprachgespräch starten» fehlt")
+        }
+        try tippe(start, "Sprachgespräch starten")
+        warte(1)
+        systemDialogeWeg()
+        let beenden = element(Name.anrufBeenden, beginnt: true, in: app)
+        let steht = beenden.waitForExistence(timeout: 10)
+        warte(2)
+        bild("weg-12-anruf-leiste")
+        let oben = zahl("lt") ?? -1, unten = zahl("lb") ?? -1, mikro = zahl("au") ?? -1, beantwortet = zahl("dv") ?? -1
+        let kante = (sonde()["kk"] as? String) ?? "?"
+        var fehler: [String] = []
+        if !steht { fehler.append("Knopf «Gespräch beenden» erscheint nicht") }
+        if oben < 0 { fehler.append("Leiste des Gesprächs nicht gefunden") }
+        // 0×: the call did not take the microphone through getUserMedia (e.g. the browser's own recognition when
+        // /api/voice/status has no stt); that is no fault of the bar, only a note (run 50324372658)
+        if (zahl("nm") ?? 0) > 0 { fehler.append("Anfrage an einen Weg mit Modell oder bezahltem Dienst ging hinaus") }
+        let messung = "Leiste \(oben) bis \(unten) pt, Kante des Kopfs \(kante), stilles Mikrofon \(mikro)× (0 = ohne getUserMedia), "
+            + "Vorlesen und Token von der Sonde beantwortet \(beantwortet)×"
+        if steht {
+            try? tippe(beenden, "Gespräch beenden", sekunden: 2)
+            warte(1.2)
+            bild("weg-12-anruf-beendet")
+        }
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (" + messung + ")") }
+        throw Bestanden(grund: messung)
     }
 
     /// 4: Plus-Blatt öffnen, erstes Feld antippen, Tastatur da, Feld über der Tastatur.
@@ -558,6 +1277,86 @@ final class RundgangUITests: XCTestCase {
         if haken != 1 { fehler.append("Haken bei \(haken) Einträgen statt einem") }
         if (sonde()["b"] as? String) != "1" { fehler.append("html ohne data-baukasten") }
         if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ")) }
+    }
+
+    /// 6, «Modell» über Text (Zusatz Design 17.12.2026, vor «Neuer Chat», der den Faden danach ablegt): eine längere feste
+    /// Antwort der Sonde (Fall «lang», mehrere Absätze, Knopfzeile darunter) steht am Ende direkt über dem Feld, dann Plus
+    /// und «Modell». Der Titel «Modell» und «Wo die KI rechnet» liegen über dieser Antwort. Bestanden heisst: vom Text
+    /// dahinter ist kein Wort lesbar. Das entscheidet das Auge am Bild aus der Hülle (die Unschärfe fehlt nur im WebKit des
+    /// Servers), darum meldet der Test einen Hinweis statt grün. Gesendet wird nur an die Sonde, nie an ein Modell.
+    private func weg6ModellUeberText() throws {
+        try neuStarten("/chat")
+        guard let vorher = zahl("an") else { throw Abbruch(grund: "feste Antwort der Sonde fehlt, nichts gesendet") }
+        let eingabe = feld(Name.eingabe)
+        try tippe(eingabe, "Eingabefeld", sekunden: 15)
+        try warteAufTastatur("Eingabefeld")
+        warte(0.5)
+        eingabe.typeText("Rundgang Fall lang: modell-ueber-text")
+        warte(0.3)
+        try tippe(element(Name.senden, typ: .button, in: web), "Knopf Senden")
+        guard warteBis(6, { (self.zahl("an") ?? 0) > vorher }) else { throw Abbruch(grund: "feste Antwort der Sonde kam nicht") }
+        guard warteBis(45, { self.zahl("al") == 0 }) else { throw Abbruch(grund: "feste Antwort endete nicht in 45 s") }
+        warte(2.5)
+        if app.keyboards.firstMatch.exists {
+            tastaturZuOhneRollen()
+            warte(0.8)
+        }
+        // Steht der Faden nicht am Ende, dorthin: dann liegt die Antwort mit ihrer Knopfzeile direkt über dem Feld
+        let ende = web.buttons[Name.zumEnde]
+        if ende.exists && ende.isHittable {
+            ende.tap()
+            warte(1.2)
+        }
+        bild("weg-06-modell-ueber-text-vorher")
+        try tippe(element(Name.plus, beginnt: true, in: web), "Plus im Eingabefeld", sekunden: 15)
+        warte(0.8)
+        try tippe(element(Name.modell, beginnt: true, in: web, ausser: Name.plus), "Eintrag Modell")
+        warte(1.0)
+        bild("weg-06-modell-ueber-text")
+        if (zahl("nm") ?? 0) > 0 { throw Abbruch(grund: "Anfrage an einen Weg mit Modell oder bezahltem Dienst ging hinaus") }
+        throw Hinweis(grund: "Bild weg-06-modell-ueber-text: hinter «Modell» und «Wo die KI rechnet» darf kein Wort der Antwort lesbar sein, Prüfung am Bild")
+    }
+
+    /// 6, «Neuer Chat» (Auftrag 55): der Stift im Kopf bei offener Tastatur. Danach ist die Tastatur zu und bleibt zu,
+    /// der leere Chat steht. Ein Tipp ins Feld öffnet sie wieder: dann steht die Frage mit allen Vorschlägen ganz zwischen
+    /// Kopf und Feld, die Figur ist klein (72) oder auf einem kleinen Gerät weg, das Datum weg. Gemessen von der Sonde
+    /// (lz, lo, lu, lf, lx), ohne Text der Seite.
+    private func weg6NeuerChat() throws {
+        try neuStarten("/chat")
+        try tippe(feld(Name.eingabe), "Eingabefeld", sekunden: 15)
+        try warteAufTastatur("Eingabefeld")
+        warte(0.6)
+        let neu = knopf(Name.neuerChat)
+        guard neu.waitForExistence(timeout: 10) else { throw Abbruch(grund: "«Neuer Chat» im Kopf fehlt") }
+        let kopf = neu.frame.maxY
+        neu.tap()
+        var fehler: [String] = []
+        let zu = warteBis(3) { !self.app.keyboards.firstMatch.exists }
+        // Bleibt sie zu? Früher kam der Fokus nach dem Anlegen des leeren Fadens zurück ins Feld
+        warte(1.5)
+        bild("weg-06-neuer-chat")
+        if !zu {
+            fehler.append("Tastatur nach «Neuer Chat» offen")
+        } else if app.keyboards.firstMatch.exists {
+            fehler.append("Tastatur nach «Neuer Chat» wieder offen")
+        }
+        let leer = warteBis(10) { ((self.sonde()["lz"] as? Int) ?? 0) > 0 }
+        if !leer { throw Abbruch(grund: (fehler + ["kein leerer Chat nach «Neuer Chat»"]).joined(separator: "; ")) }
+        try tippe(feld(Name.eingabe), "Eingabefeld im leeren Chat", sekunden: 10)
+        try warteAufTastatur("Eingabefeld im leeren Chat")
+        warte(1.0)
+        bild("weg-06-neuer-chat-tastatur")
+        let s = sonde()
+        let teile = (s["lz"] as? Int) ?? 0, unten = (s["lu"] as? Int) ?? 999, oben = (s["lo"] as? Int) ?? -999
+        let figur = (s["lf"] as? Int) ?? -1, datum = (s["lx"] as? Int) ?? 1
+        let masse = "Teile \(teile), oben \(oben) (Kopf bis \(Int(kopf))), unten \(unten) px zum Feld, Figur \(figur), Datum \(datum == 1 ? "da" : "weg")"
+        if teile < 2 { fehler.append("Frage oder Vorschläge fehlen") }
+        if unten > 0 { fehler.append("Vorschläge \(unten) px unter dem Feld") }
+        if CGFloat(oben) < kopf - 2 { fehler.append("Frage unter dem Kopf") }
+        if datum == 1 { fehler.append("Datum steht noch") }
+        if figur != 72 && figur != 0 { fehler.append("Figur \(figur) statt 72") }
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (\(masse))") }
+        throw Bestanden(grund: masse)
     }
 
     /// Steht der getippte Text aus Weg 06 noch im Eingabefeld? Verglichen wird nur mit dem eigenen, festen Text: zuerst
@@ -889,7 +1688,11 @@ final class RundgangUITests: XCTestCase {
         do {
             try neuStarten("/aufgaben")
             warte(1)
-            for _ in 0..<4 {
+            // Ohne erlaubte Modell-Läufe legt der Rundgang kein To-do an (Weg 10): zwei erfundene stehen dann vorher
+            // auf Staging, eins je Thema. Hier geht nur eins weg, das zweite bleibt für den nächsten Durchgang.
+            let einzeln = !modellErlaubt
+            let vorher = todoZeilen().count
+            for _ in 0..<(einzeln ? 1 : 4) {
                 let zeile = todoZeile()
                 guard zeile.waitForExistence(timeout: 4) else { break }
                 try tippe(zeile, "To-do in der Liste")
@@ -900,7 +1703,9 @@ final class RundgangUITests: XCTestCase {
                 try tippe(loeschen, "Knopf To-do löschen")
                 warte(2.5)
             }
-            if todoZeile().exists { festhalten("weg-11-todo-steht-noch"); fehler.append("To-do steht noch") }
+            if einzeln {
+                if vorher > 0 && todoZeilen().count >= vorher { festhalten("weg-11-todo-steht-noch"); fehler.append("To-do steht noch") }
+            } else if todoZeile().exists { festhalten("weg-11-todo-steht-noch"); fehler.append("To-do steht noch") }
         } catch let e as Abbruch {
             // Bild im Moment des Fehlers: der Weg geht danach mit dem Projekt weiter, sein Schlussbild zeigt nur /projekte
             festhalten("weg-11-todo-gescheitert")
@@ -960,10 +1765,11 @@ final class RundgangUITests: XCTestCase {
     }
 
     /// Die Zeile des erfundenen To-dos, nie sein Haken («… erledigt», ««…» erledigen»): der würde es abhaken
-    private func todoZeile() -> XCUIElement {
+    private func todoZeile() -> XCUIElement { todoZeilen().firstMatch }
+
+    private func todoZeilen() -> XCUIElementQuery {
         web.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT (label CONTAINS %@)", Testdaten.todo, "erledig"))
-            .firstMatch
     }
 
     /// Knöpfe nach Label. WebKit meldet Knöpfe mit aria-haspopup («Mehr», Profilbild, Zeilen, die ein Blatt
@@ -1157,6 +1963,8 @@ final class RundgangUITests: XCTestCase {
     nonisolated override func record(_ issue: XCTIssue) {
         guard Thread.isMainThread else { super.record(issue); return }
         let erfasst: Bool = MainActor.assumeIsolated {
+            // Rückfall-Tipp, dessen Ziel mit der Seite verschwinden darf: nur sammeln (rueckfallTipp)
+            if self.geduldet != nil { self.geduldet?.append(issue.compactDescription); return true }
             guard self.inWeg else { return false }
             // Laufzeit-Warnungen des Systems (z. B. «UIScene lifecycle») sind keine Bedienfehler
             if issue.compactDescription.contains("UIScene") { return true }
@@ -1167,6 +1975,21 @@ final class RundgangUITests: XCTestCase {
     }
 
     private var web: XCUIElement { app.webViews.firstMatch }
+
+    /// Meldungen von XCTest während eines Rückfall-Tipps (nil = keiner läuft)
+    private var geduldet: [String]?
+
+    /// Tipp als Rückfall auf einen Knopf, der verschwinden darf, weil die Seite gerade weitergeht: «Anmelden» oder
+    /// «Weiter», während die Weiterleitung schon läuft (Lauf 50306123710 hell: «No matches found» für den Knopf, die
+    /// Anmeldung ging durch, der Weg zählte trotzdem rot). Meldungen von XCTest dabei werden eine Zeile «anmeldung»;
+    /// ob die Anmeldung gelang, prüft weiter der Aufrufer (Seite verlässt /login).
+    private func rueckfallTipp(_ el: XCUIElement, _ was: String) {
+        geduldet = []
+        try? tippe(el, was)
+        let gesammelt = geduldet ?? []
+        geduldet = nil
+        if !gesammelt.isEmpty { beobachtung("anmeldung", "\(was) verschwand beim Rückfall-Tipp, die Seite ging weiter") }
+    }
 
     /// Zeichen an rundgang.sh, den Film zu starten: erst nach der Anmeldung, denn beim Anmelden steht die Adresse
     /// des Kontos im Feld. Scheiterte die Anmeldung mit Daten im Formular, geht die App vorher zu.
@@ -1510,8 +2333,11 @@ final class RundgangUITests: XCTestCase {
     }
 
     private func systemDialogeWeg() {
-        let knoepfe = ["Erlauben", "Allow", "OK", "Beim Verwenden der App erlauben", "Allow While Using App",
-                       "Nicht jetzt", "Not Now", "Jetzt nicht"]
+        // Nur lesen (Auftrag 73): Mitteilungen und Ähnliches verneinen, damit nichts für das Konto eingerichtet wird
+        let knoepfe = nurLesen
+            ? ["Nicht erlauben", "Don’t Allow", "Don't Allow", "Nicht jetzt", "Not Now", "Jetzt nicht", "OK"]
+            : ["Erlauben", "Allow", "OK", "Beim Verwenden der App erlauben", "Allow While Using App",
+               "Nicht jetzt", "Not Now", "Jetzt nicht"]
         for quelle in [springboard!, app!] {
             let dialog = quelle.alerts.firstMatch
             guard dialog.exists else { continue }
@@ -1534,6 +2360,31 @@ final class RundgangUITests: XCTestCase {
     }
 
     private func pfad() -> String { sonde()["p"] as? String ?? "" }
+
+    /// KI-Option des Testkontos aus der Sonde (kKi in RundgangSonde.m): «abo», «kein-abo», «fehlt» (Abfrage
+    /// scheiterte zehnmal) oder «unbekannt» (nach 30 s keine Antwort). Nur diese festen Wörter, nie die Antwort der App.
+    private func kiOption() -> String {
+        var wert = ""
+        _ = warteBis(30) {
+            wert = self.sonde()["ki"] as? String ?? ""
+            return ["abo", "kein-abo", "fehlt"].contains(wert)
+        }
+        return ["abo", "kein-abo", "fehlt"].contains(wert) ? wert : "unbekannt"
+    }
+
+    /// Haptik während der neuesten festen Antwort (Sonde, Auftrag 53 B), als Teil der Messung: Ticken mit Abständen,
+    /// dazu die Zahl der übrigen Aufrufe seit dem Laden. Leer, wenn die Sonde die Haptik nicht sieht.
+    private func haptikNotiz() -> String? {
+        let s = sonde()
+        guard let ha = s["ha"] as? Int, let hp = s["hp"] as? Int else { return nil }
+        let hg = s["hg"] as? Int ?? -1, hm = s["hm"] as? Int ?? -1, hd = s["hd"] as? Int ?? 0
+        let ticken = hp == 1
+            ? (ha > 1 ? "Ticken \(ha) (Abstand ab \(hg) ms, Mitte \(hm) ms, über \(hd) ms)" : "Ticken \(ha)")
+            : "Hülle ohne playPattern (Ticken still)"
+        let sonst = "seit dem Laden playPattern \(s["hk"] as? Int ?? 0), impact \(s["hi"] as? Int ?? 0), "
+            + "notification \(s["hn"] as? Int ?? 0), selection \(s["hs"] as? Int ?? 0)"
+        return ticken + ", " + sonst
+    }
 
     /// Zeile ausserhalb der Wege (Zusammenfassung «Beobachtungen»): nur feste Texte des Tests, nie Antworten der App.
     private func beobachtung(_ name: String, _ text: String) {

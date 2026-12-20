@@ -43,8 +43,8 @@ on:
         options: [rundgang, testflight]
         default: rundgang
       adresse:
-        description: 'Adresse, die die Hülle im Simulator lädt (nur https://sme-….vercel.app, nie Produktion)'
-        default: 'https://sme-handy-kandidat.vercel.app'
+        description: 'Zweig huelle-produktion (Auftrag 73): nur https://app.space-media.ch, Prüfkonto, nur lesen'
+        default: 'https://app.space-media.ch'
       chat_senden:
         description: 'Modell-Läufe erlauben (echte Nachricht, To-do anlegen). Nur mit einem Testkonto auf KI-Option «abo», nie über einen API-Schlüssel'
         type: boolean
@@ -230,9 +230,12 @@ jobs:
         continue-on-error: ${{ env.TESTFLIGHT == '1' }}
         shell: bash
         env:
-          RUNDGANG_EMAIL: ${{ secrets.RUNDGANG_EMAIL }}
-          RUNDGANG_PASSWORT: ${{ secrets.RUNDGANG_PASSWORT }}
-          ADRESSE: ${{ inputs.adresse || 'https://sme-handy-kandidat.vercel.app' }}
+          # Auftrag 73: Prüfkonto von Apple, nur lesend gegen Produktion (nie mergen)
+          RUNDGANG_EMAIL: ${{ secrets.APP_REVIEW_EMAIL }}
+          RUNDGANG_PASSWORT: ${{ secrets.APP_REVIEW_PASSWORT }}
+          RUNDGANG_PRODUKTION: '1'
+          CHAT_SENDEN: ${{ github.event_name == 'workflow_dispatch' && inputs.chat_senden }}
+          ADRESSE: ${{ inputs.adresse || 'https://app.space-media.ch' }}
         run: bash .github/scripts/rundgang.sh vorbereiten
 
       - name: Rundgang bauen (Simulator)
@@ -248,13 +251,14 @@ jobs:
         continue-on-error: ${{ env.TESTFLIGHT == '1' }}
         shell: bash
         env:
-          RUNDGANG_EMAIL: ${{ secrets.RUNDGANG_EMAIL }}
-          RUNDGANG_PASSWORT: ${{ secrets.RUNDGANG_PASSWORT }}
+          RUNDGANG_EMAIL: ${{ secrets.APP_REVIEW_EMAIL }}
+          RUNDGANG_PASSWORT: ${{ secrets.APP_REVIEW_PASSWORT }}
+          RUNDGANG_PRODUKTION: '1'
           # Ein Tag-Build sendet nie (Regel 17.12.2026: kein Modell-Lauf über einen API-Schlüssel)
           CHAT_SENDEN: ${{ github.event_name == 'workflow_dispatch' && inputs.chat_senden }}
           WEGE: ${{ github.event_name == 'workflow_dispatch' && inputs.wege || '' }}
           DIAGNOSE: ${{ github.event_name == 'workflow_dispatch' && inputs.diagnose }}
-          ADRESSE: ${{ inputs.adresse || 'https://sme-handy-kandidat.vercel.app' }}
+          ADRESSE: ${{ inputs.adresse || 'https://app.space-media.ch' }}
         run: bash .github/scripts/rundgang.sh laufen
 
       - name: Rundgang zusammenfassen
@@ -263,7 +267,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          ADRESSE: ${{ inputs.adresse || 'https://sme-handy-kandidat.vercel.app' }}
+          ADRESSE: ${{ inputs.adresse || 'https://app.space-media.ch' }}
           DIAGNOSE: ${{ github.event_name == 'workflow_dispatch' && inputs.diagnose }}
         run: bash .github/scripts/rundgang.sh zusammenfassen
 

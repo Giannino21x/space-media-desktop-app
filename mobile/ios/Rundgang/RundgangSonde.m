@@ -35,6 +35,10 @@ static NSString *const kMessung =
     @"(function(){try{var d=document.documentElement,r={};"
     "r.b=d.dataset.baukasten||'';r.t=d.dataset.theme||'';r.k=d.dataset.kbOpen||'';"
     "r.ko=(getComputedStyle(d).getPropertyValue('--kb-offset-global')||'').trim();"
+    // ol (Weg 13, Auftrag 66): body[data-m2-ohne-leiste] steht, die Seite schickt Apples Leiste und ihre eigene weg
+    "r.ol=document.body&&document.body.dataset.m2OhneLeiste==='1'?1:0;"
+    // to (Weg 14): Zeitpunkt, an dem dieses Dokument begann (ms); ändert er sich, ist die Seite neu geladen
+    "r.to=Math.round(performance.timeOrigin||0);"
     "r.p=location.pathname;r.rs=document.readyState;r.kn=window.__rundgangKalender?1:0;r.no=typeof window.__nativeOeffne==='function'?1:0;r.na=d.dataset.nativeAuswahl==='1'?1:0;"
     "try{var ss=window.sessionStorage;if(!window.__rgGeladen){window.__rgGeladen=1;"
     "ss.setItem('rgLadungen',String((+ss.getItem('rgLadungen')||0)+1))}r.ld=+ss.getItem('rgLadungen')||0;"
@@ -53,26 +57,67 @@ static NSString *const kMessung =
     "if(z&&ms.length){var u=-1e9;for(var k=0;k<ms.length;k++){var bb=ms[k].getBoundingClientRect().bottom;if(bb>u)u=bb}"
     "r.ue=Math.round(u-z.getBoundingClientRect().top)}"
     "var pb=document.querySelector('.chat-scroll-bottom-btn');r.pf=pb&&pb.getBoundingClientRect().height>0?1:0;"
-    "var A=window.__rundgangAntwort;if(A){r.an=A.n;r.al=A.lauf;r.mw=A.mw;r.mz=A.mz;r.pw=A.pw;r.nm=A.nm;r.ab=A.ab;r.um=A.um||0}"
+    "var A=window.__rundgangAntwort;if(A){r.an=A.n;r.al=A.lauf;r.mw=A.mw;r.mz=A.mz;r.pw=A.pw;r.nm=A.nm;r.ab=A.ab;r.um=A.um||0;r.gs=A.gs||0;r.sz=(A.sp||[]).join(' ');r.st=A.st||0}"
+    // Anrufleiste (Weg 12): lt/lb Ober- und Unterkante der Leiste (CSS-px = pt), kk Kante des Kopfs, au Aufrufe des stillen
+    // Mikrofons, dv beantwortete Anfragen an Vorlesen und Live-Token (beides nur mit -RundgangAnruf)
+    "var SL=document.querySelector('.spm-leiste');r.lt=-1;r.lb=-1;if(SL){var sb=SL.getBoundingClientRect();if(sb.height>0){r.lt=Math.round(sb.top);r.lb=Math.round(sb.bottom)}}"
+    "r.kk=(getComputedStyle(d).getPropertyValue('--chat-kopf-kante')||'').trim();var RA=window.__rundgangAnruf;r.au=RA?RA.um:-1;r.dv=RA?RA.dv:-1;"
+    "var F=document.querySelector('.chat-messages');if(F){r.fa=Math.round(F.scrollHeight-F.clientHeight-F.scrollTop);r.ft=Math.round(F.scrollTop)}r.sp=window.__rundgangSpaet||0;"
+    // Leerer Chat (Auftrag 55): lz Zahl der Teile (Frage, Vorschläge), lo Oberkante des obersten, lu Unterkante des
+    // untersten minus Oberkante des Eingabefelds (> 0 heisst verdeckt), lf Breite der Figur (0 = weg), lx Datum sichtbar
+    "var G=document.querySelector('.glf');r.lz=0;if(G){var gi=document.querySelector('.chat-input-container')||z,gt=gi?gi.getBoundingClientRect().top:innerHeight,gu=-1e9,go=1e9,"
+    "gl=G.querySelectorAll('.glf-frage,.glf-vorschlaege>li,.glf-gespraech>.ogs');for(var j=0;j<gl.length;j++){var rr=gl[j].getBoundingClientRect();if(rr.height>0){r.lz++;if(rr.bottom>gu)gu=rr.bottom;if(rr.top<go)go=rr.top}}"
+    "r.lu=Math.round(gu-gt);r.lo=Math.round(go);var gf=G.querySelector('.glf-figur');r.lf=gf&&gf.getClientRects().length?Math.round(gf.getBoundingClientRect().width):0;"
+    "var gd=G.querySelector('.glf-datum');r.lx=gd&&gd.getClientRects().length?1:0}"
+    // Haptik (Auftrag 53 B): die Sonde umhüllt einmal je Ladung die Methoden von Capacitor.Plugins.Haptics und zählt
+    // jeden Aufruf mit Zeitpunkt und Nummer der festen Antwort. hp: die Hülle kann playPattern (Ticken), hk/hi/hn/hs:
+    // Zahl der Aufrufe playPattern, impact, notification, selection*; ha: Ticken während der neuesten Antwort, hg/hm/hd:
+    // kleinster und mittlerer Abstand zweier Ticken und Spanne vom ersten zum letzten, in ms. Nur Zahlen, nie Werte der Seite.
+    "var HP=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.Haptics;r.hp=HP&&typeof HP.playPattern==='function'?1:0;"
+    "if(HP&&!HP.__rg){HP.__rg=1;var HL=window.__rgHaptik={z:[]};['impact','notification','selectionStart','selectionChanged','selectionEnd','vibrate','playPattern'].forEach(function(mm){"
+    "var o=HP[mm];if(typeof o!=='function')return;HP[mm]=function(){var A=window.__rundgangAntwort;HL.z.push([mm,Math.round(performance.now()),A?A.n:-1]);"
+    "if(HL.z.length>2000)HL.z.shift();return o.apply(this,arguments)}})}"
+    "var HZ=window.__rgHaptik;if(HZ){var hk=0,hi=0,hn=0,hs=0,an=window.__rundgangAntwort?__rundgangAntwort.n:-2,ht=[];"
+    "for(var q2=0;q2<HZ.z.length;q2++){var e2=HZ.z[q2],mm2=e2[0];if(mm2==='playPattern'){hk++;if(e2[2]===an)ht.push(e2[1])}else if(mm2==='impact')hi++;"
+    "else if(mm2==='notification')hn++;else if(mm2.indexOf('selection')===0)hs++}"
+    "r.hk=hk;r.hi=hi;r.hn=hn;r.hs=hs;r.ha=ht.length;r.hg=-1;r.hm=-1;r.hd=0;if(ht.length>1){var ab=[];"
+    "for(var q3=1;q3<ht.length;q3++)ab.push(ht[q3]-ht[q3-1]);ab.sort(function(a,b){return a-b});r.hg=ab[0];r.hm=ab[ab.length>>1];r.hd=ht[ht.length-1]-ht[0]}}"
+    // KI-Option des Testkontos (Regel 17.12.2026, nur mit RUNDGANG_KI_PRUEFEN): abo | kein-abo | fehlt (kKi)
+    "r.ki=window.__rgKi==='?'?'':(window.__rgKi||((window.__rgKiN||0)>=10?'fehlt':''));"
+    // Nur lesen (Auftrag 73, -RundgangNurLesen): nl Zahl der zurückgehaltenen Schreibaufrufe seit dem Einrichten (über
+    // Neustarts, lokaler Speicher), nlp Art und Pfad (ohne IDs, ohne Abfrage); sv Aufrufe der Ersatz-Stimme
+    "var NL=window.__rgNurLesen;if(NL){r.nl=NL.n;r.nlp=NL.p.join(' | ')}var SV=window.__rgStimme;r.sv=SV?SV.n:-1;"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
+
+// KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
+// Test RUNDGANG_KI_PRUEFEN=1 setzt (chat_senden). Liest nach der Anmeldung einmal /api/connector/status, wie die
+// Einstellungen der App, und legt nur ein festes Wort ab: «abo», wenn das Claude-Abo wirkt (claudeAbo auf einer
+// koppelbaren Grundlage, lib/ai/abo-regeln.ts aboKoppelbar), sonst «kein-abo». Nie die Antwort selbst.
+static NSString *const kKi =
+    @"(function(){var w=window;if(location.pathname==='/login'||w.__rgKi||(w.__rgKiN||0)>=10)return;w.__rgKiN=(w.__rgKiN||0)+1;w.__rgKi='?';"
+    "fetch('/api/connector/status',{credentials:'same-origin',cache:'no-store'}).then(function(x){return x.ok?x.json():null})"
+    ".then(function(j){w.__rgKi=j?(j.claudeAbo===true&&(j.aiProvider==='eu'||j.aiProvider==='own')?'abo':'kein-abo'):''},"
+    "function(){w.__rgKi=''})})()";
 
 // Die feste Antwort (siehe Kopf). Texte sind erfunden; Fälle: kurz, denken (Denkschritt 3 s), lang (beginnt nach 1,5 s,
 // fertig nach etwa 6 s, mehrere Absätze), riesig (mehr als ein Bildschirm), langsam (14 s, für den Hintergrund), karte
 // (Entwurfskarte am Ende).
 static NSString *const kAntwort =
     @"(function(){if(window.__rundgangAntwort)return;"
-    "var A=window.__rundgangAntwort={n:0,lauf:0,mw:0,mz:0,pw:0,nm:0,ab:0,bis:0,wache:0};"
+    "var A=window.__rundgangAntwort={n:0,lauf:0,mw:0,mz:0,pw:0,nm:0,ab:0,bis:0,wache:0,gs:0,sp:[],t0:0,fr:0,bz:0,st:0};"
     "var echt=window.fetch.bind(window),enc=new TextEncoder();"
     "var MODELL=/^\\/api\\/(chat(\\/(?!laufend)|$)|voice\\/(realtime|tts|transcribe)|mail\\/ai|mail\\/termin|agent-sdk|agent|computer|arbeitsplatz|onboarding\\/einlesen|team\\/feedback|meetings\\/[^\\/]+\\/ablauf)/;"
     "var SATZ='Das ist ein erfundener Absatz f\\u00fcr den Rundgang. Er hat genug W\\u00f6rter, damit die Antwort mehrere Zeilen f\\u00fcllt und der Faden mitlaufen muss.';"
     "function text(n){var a=[];for(var k=1;k<=n;k++)a.push(k%4===0?'- Punkt '+k+': '+SATZ+'\\n- Noch ein Punkt mit kurzem Text.':'Absatz '+k+'. '+SATZ);return a.join('\\n\\n')}"
     "function teile(t0,n,dauer){var w=text(n).split(' '),o=[],z=Math.ceil(w.length/3),d=Math.max(30,Math.round(dauer/z));"
     "for(var k=0;k<w.length;k+=3)o.push([k===0?t0:d,{content:w.slice(k,k+3).join(' ')+(k+3<w.length?' ':'')}]);return o}"
+    // Ganze Absätze je Stück, wie der Weg über den Arbeitsrechner sie schickt (grosse Sprünge in der Höhe)
+    "function absaetze(t0,n,d){var p=text(n).split('\\n\\n'),o=[];for(var k=0;k<p.length;k++)o.push([k===0?t0:d,{content:p[k]+(k+1<p.length?'\\n\\n':'')}]);return o}"
     "function fall(f){"
     "if(f==='denken'){var s1={satz:'Liest die Unterlagen',ab:0},s2={satz:'Formuliert die Antwort',ab:2};"
     "return [[300,{tool_status:'Liest die Unterlagen',denkspur:{schritte:[s1]}}],[1700,{tool_status:'Formuliert die Antwort',denkspur:{schritte:[s1,s2]}}]]"
     ".concat(teile(1000,2,2000),[[150,{denkspur:{schritte:[s1,s2],dauer:3}}]])}"
-    "if(f==='lang')return teile(1500,5,4500);"
+    "if(f==='lang')return [[500,{tool_status:'Arbeitet \\u2026'}],[1000,{tool_status:null}]].concat(absaetze(0,5,1100));"
     "if(f==='riesig')return teile(1200,14,10000);"
     "if(f==='langsam')return teile(1200,10,14000);"
     "if(f==='karte')return teile(1000,2,2000).concat([[300,{email_draft:{to:'anna.muster@beispiel.ch',subject:'Rundgang (erfunden)',"
@@ -84,15 +129,44 @@ static NSString *const kAntwort =
     "function pfeil(){var b=document.querySelector('.chat-scroll-bottom-btn');return b&&b.getBoundingClientRect().height>0}"
     // Schlimmster Stand während der Antwort und 2,5 s danach: Überstand über 12 px, der mindestens 0,5 s hält (mw px,
     // mz ms), und wie lange der Pfeil am Stück stand (pw ms). Kürzeres ist die Bewegung des Mitlaufens.
-    "var seit=0,pseit=0;function wache(){var t=Date.now(),u=ueber();"
-    "if(u!==null&&u>12){if(!seit)seit=t;var d=t-seit;if(d>=500){if(u>A.mw)A.mw=u;if(d>A.mz)A.mz=d}}else seit=0;"
+    // Spur (Lauf 3, 18.12.2026): ab dem Senden in ms, jede Probe mit dem Ende über 12 px unter dem Feld (u px, Abstand
+    // des Fadens zu seinem Ende d px, /h wenn die Seite verborgen ist) und die Zeitpunkte von Sichtbarkeit (H, V, erstes
+    // Bild danach R), Tastatur (K+, K-), erstem Text (A) und Ende (F). Nur Zahlen, höchstens 80 Einträge.
+    "function mark(s){if(A.sp.length<80&&(A.lauf||Date.now()-A.bis<2500))A.sp.push(s+(Date.now()-A.t0))}"
+    "document.addEventListener('visibilitychange',function(){var v=document.visibilityState!=='hidden';mark(v?'V':'H');if(v)requestAnimationFrame(function(){mark('R')})});"
+    "addEventListener('keyboardWillShow',function(){mark('K+')});addEventListener('keyboardWillHide',function(){mark('K-')});"
+    // Nur Zeit, in der die Seite zeichnet (Lauf 3, Entscheid Design 18.12.2026): Solange XCTest den Baum der
+    // Bedienelemente liest (Bild, Abfrage der Sonde), zeichnet die WebView nicht, ihre Timer laufen aber weiter. Ein
+    // Zähler in requestAnimationFrame läuft mit. Eine Probe ohne neues Bild seit der letzten, oder bei verborgener Seite,
+    // ist Pause (/s in der Spur) und verlängert den Überstand nicht; wurde gezeichnet und der Faden steht trotzdem, zählt
+    // die Zeit wie bisher. Nach einer Pause gilt für den Weg zum Ende dieselbe Grenze, in gezeichneter Zeit; Lücken unter
+    // 250 ms (der Simulator zeichnet zeitweise nur alle 150 bis 200 ms) setzen sie nicht zurück, das ist strenger.
+    // st: längste Pause am Stück bei sichtbarer Seite (ms).
+    "function bilder(){A.fr++;if(A.lauf||Date.now()-A.bis<2500)requestAnimationFrame(bilder);else A.bz=0}"
+    "var lang=0,still=0,tAlt=0,frAlt=-1,pseit=0;function wache(){var t=Date.now(),u=ueber(),dt=tAlt?t-tAlt:0;tAlt=t;"
+    "var weg=document.visibilityState==='hidden',steht=A.fr===frAlt||weg;frAlt=A.fr;"
+    "if(steht){still+=dt;if(!weg&&still>A.st)A.st=still}else{if(still>=250)lang=0;still=0}"
+    "if(u!==null&&u>12){if(!steht){lang+=dt;if(lang>=500){if(u>A.mw)A.mw=u;if(lang>A.mz)A.mz=lang}}"
+    "if(A.sp.length<80){var F=document.querySelector('.chat-messages');A.sp.push((t-A.t0)+':u'+u+(F?'/d'+Math.round(F.scrollHeight-F.clientHeight-F.scrollTop):'')+(document.visibilityState==='hidden'?'/h':steht?'/s':''))}}else lang=0;"
     "if(pfeil()){if(!pseit)pseit=t;if(t-pseit>A.pw)A.pw=t-pseit}else pseit=0;"
     "if(A.lauf||t-A.bis<2500)setTimeout(wache,100);else A.wache=0}"
-    "function strom(f){var s=fall(f),i=0;A.n++;A.lauf=1;A.mw=0;A.mz=0;A.pw=0;A.ab=0;seit=0;pseit=0;"
-    "if(!A.wache){A.wache=1;setTimeout(wache,100)}"
-    "return new ReadableStream({pull:function(c){if(i>=s.length){c.enqueue(enc.encode('data: [DONE]\\n\\n'));c.close();A.lauf=0;A.bis=Date.now();return}"
-    "var x=s[i++];return new Promise(function(ok){setTimeout(function(){if(x[1].content&&!A.ab)A.ab=1;"
-    "c.enqueue(enc.encode('data: '+JSON.stringify(x[1])+'\\n\\n'));ok()},x[0])})},"
+    "function sse(o){return enc.encode('data: '+JSON.stringify(o)+'\\n\\n')}"
+    "function meta(s){var m={};for(var k=0;k<s.length;k++){var e=s[k][1];if(e.denkspur&&e.denkspur.dauer)m.denkspur=e.denkspur;if(e.email_draft)m.emailDraft=e.email_draft}"
+    "return Object.keys(m).length?'\\n\\n<!--msg_meta:'+btoa(unescape(encodeURIComponent(JSON.stringify(m))))+'-->':''}"
+    // Schluss wie beim Server: fertig, Modell, dann die Antwort gespeichert (dieselbe Route, über die sonst die App nach
+    // dem Strom speichert) und ihre ID als antwort_gespeichert; scheitert das Speichern, speichert die App wie bisher selbst
+    "function schluss(c,s,konv){c.enqueue(sse({antwort_fertig:true}));c.enqueue(sse({antwort_modell:'sonnet'}));"
+    "var t='';for(var k=0;k<s.length;k++)if(s[k][1].content)t+=s[k][1].content;"
+    "var fertig=function(){c.enqueue(enc.encode('data: [DONE]\\n\\n'));c.close();mark('F');A.lauf=0;A.bis=Date.now()};"
+    "if(!konv){fertig();return}"
+    "return echt('/api/conversations/'+konv+'/messages',{method:'POST',headers:{'Content-Type':'application/json'},"
+    "body:JSON.stringify({role:'assistant',content:t+meta(s)})}).then(function(r){return r.ok?r.json():null})"
+    ".then(function(j){if(j&&j.id){A.gs++;c.enqueue(sse({antwort_gespeichert:true,nachricht_id:j.id}))}},function(){}).then(fertig)}"
+    "function strom(f,konv){var s=fall(f),i=0;A.n++;A.lauf=1;A.mw=0;A.mz=0;A.pw=0;A.ab=0;lang=0;still=0;tAlt=0;frAlt=-1;A.st=0;pseit=0;A.sp=[];A.t0=Date.now();"
+    "if(!A.wache){A.wache=1;setTimeout(wache,100)}if(!A.bz){A.bz=1;requestAnimationFrame(bilder)}"
+    "return new ReadableStream({pull:function(c){if(i>=s.length)return schluss(c,s,konv);"
+    "var x=s[i++];return new Promise(function(ok){setTimeout(function(){if(x[1].content&&!A.ab){A.ab=1;mark('A')}"
+    "c.enqueue(sse(x[1]));ok()},x[0])})},"
     "cancel:function(){A.lauf=0;A.bis=Date.now()}})}"
     "function leer(){return Promise.resolve(new Response(null,{status:204}))}"
     "window.fetch=function(e,i){try{"
@@ -107,7 +181,8 @@ static NSString *const kAntwort =
     "var t='';try{var b=JSON.parse((i&&i.body)||'{}'),ms=b.messages||[];t=String((ms[ms.length-1]||{}).content||'')}catch(y){}"
     "var f=(t.match(/Fall\\s+([a-z\\u00e4\\u00f6\\u00fc]+)/i)||[])[1];"
     "if(!f)return Promise.resolve(new Response(enc.encode('data: [DONE]\\n\\n'),{status:200,headers:{'Content-Type':'text/event-stream'}}));"
-    "return Promise.resolve(new Response(strom(f.toLowerCase()),{status:200,headers:{'Content-Type':'text/event-stream'}}))}"
+    "var konv=b&&typeof b.conversationId==='string'&&/^[0-9a-f-]{36}$/i.test(b.conversationId)?b.conversationId:null;"
+    "return Promise.resolve(new Response(strom(f.toLowerCase(),konv),{status:200,headers:{'Content-Type':'text/event-stream'}}))}"
     "if(MODELL.test(p)&&(m!=='GET'||/^\\/api\\/voice\\/realtime/.test(p)))A.nm++;"
     "if(/^\\/api\\/todos(\\/[^\\/]+)?$/.test(p)&&(m==='POST'||m==='PATCH'))A.nm++;"
     "}catch(x){}return echt(e,i)}})()";
@@ -128,9 +203,90 @@ static NSString *const kKalender =
     "provider:'google',name:'Kalender (erfunden)',adresse:'kalender@beispiel.ch'}],getrennt:[]}));"
     "}catch(x){}return echt(e,i)}})()";
 
+// Scroll-Ereignisse des Fadens so viele Bilder später (RUNDGANG_SCROLL_SPAET, Auftrag 51): Am iPhone rollt der Faden im
+// UI-Prozess, seine scroll-Ereignisse erreichen die Seite rund zwei Bilder später als im Simulator, auch die eines Rollens,
+// das die Seite selbst machte. Wie tests/e2e/faden-iphone-unten.spec.ts (`spaet`): das echte Ereignis am Faden wird
+// angehalten und n Bilder später als neues gesendet; nur .chat-messages, sonst nichts.
+static NSString *const kSpaet =
+    @"(function(){if(window.__rundgangSpaet)return;var n0=window.__rundgangSpaet=%ld;"
+    "addEventListener('scroll',function(e){var el=e.target;"
+    "if(!e.isTrusted||!(el instanceof HTMLElement)||!el.classList.contains('chat-messages'))return;"
+    "e.stopImmediatePropagation();var n=n0;"
+    "function bild(){if(--n>0)requestAnimationFrame(bild);else setTimeout(function(){el.dispatchEvent(new Event('scroll'))},2)}"
+    "requestAnimationFrame(bild)},{capture:true})})()";
+
+// Anruf ohne Sprachdienst und ohne Modell (-RundgangAnruf, Weg 12, Regel 17.12.2026): ein stilles Mikrofon (Oszillator mit
+// Lautstärke 0, kein Ton geht hinaus), der Status der Sprache ohne Live-Weg (die Abschnitt-Erkennung sendet bei Stille
+// nichts), Vorlesen und Live-Token beantwortet die Sonde selbst mit 204. Das Gespräch steht also mit Leiste, hört aber
+// nichts und spricht nie. Nach kAntwort angehängt: liegt aussen, /api/chat und Vorwärmen beantwortet weiter kAntwort.
+static NSString *const kAnruf =
+    @"(function(){if(window.__rundgangAnruf)return;var R=window.__rundgangAnruf={um:0,dv:0};"
+    "function still(){R.um++;var C=window.AudioContext||window.webkitAudioContext;var c=new C(),o=c.createOscillator(),"
+    "g=c.createGain(),d=c.createMediaStreamDestination();g.gain.value=0;o.connect(g);g.connect(d);o.start();"
+    "return Promise.resolve(d.stream)}"
+    "var md=navigator.mediaDevices,MP=window.MediaDevices&&window.MediaDevices.prototype;"
+    "if(MP){try{Object.defineProperty(MP,'getUserMedia',{value:still,configurable:true,writable:true})}catch(x){}}"
+    "if(md){try{Object.defineProperty(md,'getUserMedia',{value:still,configurable:true,writable:true})}catch(x){try{md.getUserMedia=still}catch(y){}}}"
+    "else{try{Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:still},configurable:true})}catch(x){}}"
+    "var echt=window.fetch;"
+    "window.fetch=function(e,i){try{var u=typeof e==='string'?e:(e&&e.url)||String(e);var p=new URL(u,location.href).pathname;"
+    "if(p==='/api/voice/status')return echt.call(window,e,i).then(function(r){return r.json().then(function(j){"
+    "j=j||{};j.realtime=false;j.inselLive=false;"
+    "return new Response(JSON.stringify(j),{status:r.status,headers:{'Content-Type':'application/json'}})})});"
+    "if(p.indexOf('/api/voice/tts')===0||p.indexOf('/api/voice/realtime')===0){R.dv++;"
+    "return Promise.resolve(new Response(null,{status:204}))}"
+    "}catch(x){}return echt.apply(window,arguments)}})()";
+
+// Nur lesen (Auftrag 73, Prüfkonto von Apple auf Produktion, -RundgangNurLesen): die Seite schreibt nichts. Jede Anfrage
+// ausser GET, HEAD und OPTIONS hält die Sonde zurück (fetch, XMLHttpRequest, sendBeacon) und antwortet 403, ausgenommen
+// das Anmelden und Abmelden bei Supabase (/auth/v1/token, /auth/v1/logout). Zuerst eingehängt, damit auch die feste
+// Antwort (kAntwort) und jede spätere Hülle durch sie gehen. Zählt jede zurückgehaltene Anfrage mit Art und Pfad (IDs
+// ersetzt, keine Abfrage, kein Inhalt) im lokalen Speicher der Seite, damit die Zahl Neustarts übersteht.
+static NSString *const kNurLesen =
+    @"(function(){if(window.__rgNurLesen)return;var K='rgNurLesen',L=null;"
+    "try{L=JSON.parse(localStorage.getItem(K)||'null')}catch(x){}if(!L||typeof L.n!=='number')L={n:0,p:[]};window.__rgNurLesen=L;"
+    "function frei(m,u){m=String(m||'GET').toUpperCase();if(m==='GET'||m==='HEAD'||m==='OPTIONS')return true;"
+    "try{var p=new URL(u,location.href).pathname;if(p.slice(-14)==='/auth/v1/token'||p.slice(-15)==='/auth/v1/logout')return true}catch(x){}return false}"
+    "function merk(m,u){L.n++;var s='?';try{var x=new URL(u,location.href);s=(x.host===location.host?'':x.host)+x.pathname}catch(y){}"
+    "s=String(m).toUpperCase()+' '+s.replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/gi,':id').slice(0,80);"
+    "if(L.p.indexOf(s)<0&&L.p.length<40)L.p.push(s);try{localStorage.setItem(K,JSON.stringify(L))}catch(z){}}"
+    "var echt=window.fetch.bind(window);"
+    "window.fetch=function(e,i){var u=typeof e==='string'?e:(e&&e.url)||String(e);var m=(i&&i.method)||(e&&typeof e==='object'&&e.method)||'GET';"
+    "if(!frei(m,u)){merk(m,u);return Promise.resolve(new Response(JSON.stringify({error:'Rundgang: nur lesen'}),{status:403,headers:{'Content-Type':'application/json'}}))}"
+    "return echt(e,i)};"
+    "var X=XMLHttpRequest.prototype,xo=X.open,xs=X.send;"
+    "X.open=function(m,u){this.__rgA=[m,u];return xo.apply(this,arguments)};"
+    "X.send=function(){var a=this.__rgA||['GET',''];if(!frei(a[0],a[1])){merk(a[0],a[1]);var t=this;setTimeout(function(){try{t.abort()}catch(x){}},0);return}"
+    "return xs.apply(this,arguments)};"
+    "if(navigator.sendBeacon){try{navigator.sendBeacon=function(u){merk('BEACON',u);return true}}catch(x){}}})()";
+
+// Hell und dunkel ohne gespeicherte Einstellung (Auftrag 73, -RundgangThemaAuto): «auto» in den lokalen Speicher der
+// Seite, vor ihrem ersten Skript. Die Seite liest ihn vor der Wahl des Kontos und folgt dann dem Aussehen des Simulators.
+static NSString *const kThemaAuto = @"try{localStorage.setItem('theme','auto')}catch(x){}";
+
+// Ersatz-Stimme (Auftrag 73, -RundgangStimme): getUserMedia liefert einen Strom aus der Seite selbst, ein Ton mit
+// silbenartig schwankender Lautstärke (3 Hz), damit der Stimmring etwas hört. Er geht nur in den Strom, nie an den
+// Lautsprecher, und nie an einen Dienst; der Weg endet mit «Verwerfen».
+static NSString *const kStimme =
+    @"(function(){if(window.__rgStimme)return;var S=window.__rgStimme={n:0};"
+    "function stimme(){S.n++;var C=window.AudioContext||window.webkitAudioContext;var c=new C(),o=c.createOscillator(),l=c.createOscillator(),"
+    "lg=c.createGain(),g=c.createGain(),d=c.createMediaStreamDestination();o.type='sawtooth';o.frequency.value=180;l.frequency.value=3;"
+    "lg.gain.value=0.25;g.gain.value=0.3;l.connect(lg);lg.connect(g.gain);o.connect(g);g.connect(d);o.start();l.start();"
+    "try{c.resume()}catch(x){}return Promise.resolve(d.stream)}"
+    "var md=navigator.mediaDevices,MP=window.MediaDevices&&window.MediaDevices.prototype;"
+    "if(MP){try{Object.defineProperty(MP,'getUserMedia',{value:stimme,configurable:true,writable:true})}catch(x){}}"
+    "if(md){try{Object.defineProperty(md,'getUserMedia',{value:stimme,configurable:true,writable:true})}catch(x){try{md.getUserMedia=stimme}catch(y){}}}"
+    "else{try{Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:stimme},configurable:true})}catch(x){}}})()";
+
 static IMP echtesInit = NULL;
 static BOOL mitKalender = NO;
 static BOOL mitAntwort = NO;
+static BOOL mitAnruf = NO;
+static BOOL nurLesen = NO;
+static BOOL themaAuto = NO;
+static BOOL mitStimme = NO;
+static long spaetBilder = 0;
+static BOOL kiPruefen = NO;
 
 static void skriptAnhaengen(WKWebViewConfiguration *konfiguration, NSString *quelle) {
     WKUserScript *skript = [[WKUserScript alloc] initWithSource:quelle
@@ -142,8 +298,14 @@ static void skriptAnhaengen(WKWebViewConfiguration *konfiguration, NSString *que
 /// initWithFrame:configuration: mit den Skripten der Nachstellung, bevor die Seite das erste Mal lädt
 static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguration *konfiguration) {
     if (konfiguration) {
+        // Zuerst: alles Spätere (auch die feste Antwort) geht durch die Sperre
+        if (nurLesen) skriptAnhaengen(konfiguration, kNurLesen);
+        if (themaAuto) skriptAnhaengen(konfiguration, kThemaAuto);
+        if (mitStimme) skriptAnhaengen(konfiguration, kStimme);
         if (mitKalender) skriptAnhaengen(konfiguration, kKalender);
         if (mitAntwort) skriptAnhaengen(konfiguration, kAntwort);
+        if (mitAnruf) skriptAnhaengen(konfiguration, kAnruf);
+        if (spaetBilder > 0) skriptAnhaengen(konfiguration, [NSString stringWithFormat:kSpaet, spaetBilder]);
     }
     return ((id (*)(id, SEL, CGRect, WKWebViewConfiguration *))echtesInit)(selbst, wahl, rahmen, konfiguration);
 }
@@ -154,7 +316,13 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     NSArray *argumente = [[NSProcessInfo processInfo] arguments];
     mitKalender = [argumente containsObject:@"-RundgangKalender"];
     mitAntwort = [argumente containsObject:@"-RundgangAntwort"];
-    if (mitKalender || mitAntwort) {
+    mitAnruf = [argumente containsObject:@"-RundgangAnruf"];
+    nurLesen = [argumente containsObject:@"-RundgangNurLesen"];
+    themaAuto = [argumente containsObject:@"-RundgangThemaAuto"];
+    mitStimme = [argumente containsObject:@"-RundgangStimme"];
+    spaetBilder = MAX(0, MIN(10, [umgebung[@"RUNDGANG_SCROLL_SPAET"] integerValue]));
+    kiPruefen = [umgebung[@"RUNDGANG_KI_PRUEFEN"] isEqualToString:@"1"];
+    if (mitKalender || mitAntwort || mitAnruf || nurLesen || themaAuto || mitStimme || spaetBilder > 0) {
         Method m = class_getInstanceMethod([WKWebView class], @selector(initWithFrame:configuration:));
         if (m) echtesInit = method_setImplementation(m, (IMP)rundgangInit);
     }
@@ -199,6 +367,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     // Ganz hinten (Index 0): die Abfrage des Tests findet sie als Erstes, ohne den Baum der Seite zu durchlaufen
     if (sondenAnsicht.superview != fenster) [fenster insertSubview:sondenAnsicht atIndex:0];
     else if (fenster.subviews.firstObject != sondenAnsicht) [fenster sendSubviewToBack:sondenAnsicht];
+    if (kiPruefen) [web evaluateJavaScript:kKi completionHandler:nil];
     [web evaluateJavaScript:kMessung completionHandler:^(id ergebnis, NSError *fehler) {
         if ([ergebnis isKindOfClass:[NSString class]]) sondenAnsicht.accessibilityValue = ergebnis;
     }];
