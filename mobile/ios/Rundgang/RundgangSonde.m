@@ -91,6 +91,8 @@ static NSString *const kMessung =
     // html[data-native-tabs] (Apples Leiste angenommen)
     "var TA=document.querySelector('.chat-input-container textarea')||document.querySelector('textarea');"
     "r.tv=TA?TA.value:null;r.tf=TA&&document.activeElement===TA?1:0;r.nt=d.dataset.nativeTabs||'';"
+    // nn Zahl der zurückgehaltenen «Neuer Chat» (kNeuLangsam), nf ms seit die letzte Antwort darauf da ist (-1 = noch nicht)
+    "var NW=window.__rgNeu;if(NW){r.nn=NW.n;r.nf=NW.fertig>=0?Math.round(performance.now()-NW.fertig):-1}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -282,6 +284,18 @@ static NSString *const kStimme =
     "if(md){try{Object.defineProperty(md,'getUserMedia',{value:stimme,configurable:true,writable:true})}catch(x){try{md.getUserMedia=stimme}catch(y){}}}"
     "else{try{Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:stimme},configurable:true})}catch(x){}}})()";
 
+// Langsames Netz für «Neuer Chat» (Auftrag 77, -RundgangNeuLangsam): POST /api/conversations mit «neu» geht erst nach 8 s
+// an den Server. XCUITest braucht nach dem Tipp auf «Neuer Chat» rund 2 s, bis die Tastatur offen ist; ohne Verzögerung
+// stand der neue Chat nach etwa 1 s, also vor dem ersten Zeichen. So kommt er, während der Test tippt (Nachtrag F6).
+static NSString *const kNeuLangsam =
+    @"(function(){if(window.__rgNeu)return;var N=window.__rgNeu={n:0,fertig:-1};var echt=window.fetch.bind(window);"
+    "window.fetch=function(e,i){try{var u=typeof e==='string'?e:(e&&e.url)||'';var m=String((i&&i.method)||(e&&e.method)||'GET').toUpperCase();"
+    "var b=i&&typeof i.body==='string'?i.body:'';"
+    "if(m==='POST'&&new URL(u,location.href).pathname==='/api/conversations'&&b.indexOf('\"neu\":true')>=0){N.n++;N.fertig=-1;"
+    "return new Promise(function(r){setTimeout(r,8000)}).then(function(){return echt(e,i)})"
+    ".then(function(x){N.fertig=performance.now();return x},function(f){N.fertig=performance.now();throw f})}}catch(x){}"
+    "return echt(e,i)}})()";
+
 static IMP echtesInit = NULL;
 static BOOL mitKalender = NO;
 static BOOL mitAntwort = NO;
@@ -289,6 +303,7 @@ static BOOL mitAnruf = NO;
 static BOOL nurLesen = NO;
 static BOOL themaAuto = NO;
 static BOOL mitStimme = NO;
+static BOOL neuLangsam = NO;
 static long spaetBilder = 0;
 static BOOL kiPruefen = NO;
 
@@ -306,6 +321,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (nurLesen) skriptAnhaengen(konfiguration, kNurLesen);
         if (themaAuto) skriptAnhaengen(konfiguration, kThemaAuto);
         if (mitStimme) skriptAnhaengen(konfiguration, kStimme);
+        if (neuLangsam) skriptAnhaengen(konfiguration, kNeuLangsam);
         if (mitKalender) skriptAnhaengen(konfiguration, kKalender);
         if (mitAntwort) skriptAnhaengen(konfiguration, kAntwort);
         if (mitAnruf) skriptAnhaengen(konfiguration, kAnruf);
@@ -324,9 +340,10 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     nurLesen = [argumente containsObject:@"-RundgangNurLesen"];
     themaAuto = [argumente containsObject:@"-RundgangThemaAuto"];
     mitStimme = [argumente containsObject:@"-RundgangStimme"];
+    neuLangsam = [argumente containsObject:@"-RundgangNeuLangsam"];
     spaetBilder = MAX(0, MIN(10, [umgebung[@"RUNDGANG_SCROLL_SPAET"] integerValue]));
     kiPruefen = [umgebung[@"RUNDGANG_KI_PRUEFEN"] isEqualToString:@"1"];
-    if (mitKalender || mitAntwort || mitAnruf || nurLesen || themaAuto || mitStimme || spaetBilder > 0) {
+    if (mitKalender || mitAntwort || mitAnruf || nurLesen || themaAuto || mitStimme || neuLangsam || spaetBilder > 0) {
         Method m = class_getInstanceMethod([WKWebView class], @selector(initWithFrame:configuration:));
         if (m) echtesInit = method_setImplementation(m, (IMP)rundgangInit);
     }

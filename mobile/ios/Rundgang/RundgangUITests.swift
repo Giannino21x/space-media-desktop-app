@@ -193,12 +193,15 @@ final class RundgangUITests: XCTestCase {
             app.launchArguments += ["-RundgangNurLesen", "-RundgangThemaAuto", "-RundgangStimme"]
         }
         // Auftrag 77 (Zweig huelle-leiste-a): Leiste A und Tastatur nach «Neuer Chat», hell und dunkel über «auto»
-        let leisteA = nurWege == ["77"]
+        // «77b»: nur Punkt 2, 5 und 6, die Antwort auf «Neuer Chat» kommt 8 s später (Sonde, -RundgangNeuLangsam)
+        let leisteA = nurWege == ["77"] || nurWege == ["77b"]
+        let kurz = nurWege == ["77b"]
         if leisteA { app.launchArguments.append("-RundgangThemaAuto") }
+        if kurz { app.launchArguments.append("-RundgangNeuLangsam") }
         app.launch()
         if leisteA {
             guard !chatSenden else { weg("00", "leiste-a") { throw Abbruch(grund: "chat_senden ist in Auftrag 77 aus") }; return }
-            leisteALauf(email: email, passwort: passwort)
+            leisteALauf(email: email, passwort: passwort, kurz: kurz)
             return
         }
         if produktion {
@@ -746,10 +749,17 @@ final class RundgangUITests: XCTestCase {
     /// erfundene To-dos (zwei heute fällig, zwei später, eines erledigt) und zwei erfundene Fäden des SPACE Bot (Hauptfaden
     /// und ein früherer). Nichts an einen Bot senden (die Sonde antwortet fest, -RundgangAntwort); tippen ja, senden nie,
     /// das Feld danach leeren. Hell und dunkel über «auto» im lokalen Speicher und das Aussehen des Simulators.
-    private func leisteALauf(email: String, passwort: String) {
+    private func leisteALauf(email: String, passwort: String, kurz: Bool = false) {
         weg("00", "anmelden") { try self.p73Anmelden(email: email, passwort: passwort) }
         filmFreigeben()
         weg("77", "thema") { try self.p73Thema() }
+        if kurz {
+            weg("77", "2-heute-faellig") { try self.p77HeuteFaellig() }
+            weg("77", "5-neuer-chat-tippen") { try self.p77NeuerChatTippen() }
+            weg("77", "6-neuer-chat-gegenprobe") { try self.p77Gegenprobe() }
+            weg("11", "aufraeumen") { throw Hinweis(grund: "kein Aufräumen in Auftrag 77: die erfundenen Daten bleiben auf Staging") }
+            return
+        }
         weg("77", "1-leiste-heute") { try self.p77Leiste("Heute", pfad: "/heute", id: "heute") }
         weg("77", "1-leiste-chat") { try self.p77Leiste("Chat", pfad: "/team", id: "chat") }
         weg("77", "1-leiste-dateien") { try self.p77Leiste("Dateien", pfad: "/dateien", id: "dateien") }
@@ -859,10 +869,10 @@ final class RundgangUITests: XCTestCase {
         p73Bild("2-todos-seite")
         var abgehakt = "keins"
         for titel in Self.heuteFaellig {
-            if let haken = treffbar(label("label == %@", "\(titel) erledigt")) { haken.tap(); abgehakt = titel; break }
+            if let haken = treffbar(label("label == %@", "«\(titel)» erledigen")) { haken.tap(); abgehakt = titel; break }
         }
         warte(2)
-        let wirkt = abgehakt != "keins" && treffbar(label("label == %@", "\(abgehakt) erledigt")) == nil
+        let wirkt = abgehakt != "keins" && treffbar(label("label == %@", "«\(abgehakt)» erledigen")) == nil
         p73Bild("2-todos-abgehakt")
         guard let zurueck = treffbar(label("label BEGINSWITH %@", "Zurück")) else {
             throw Abbruch(grund: "kein «Zurück» auf der Liste (Kopf «\(kopfLabel)»)")
@@ -1021,13 +1031,27 @@ final class RundgangUITests: XCTestCase {
         let ab = Date().timeIntervalSince(beginn)
         var getippt = "", zu: String?
         let tippBeginn = Date()
-        for teil in Self.tippTeile {
-            if Date().timeIntervalSince(tippBeginn) >= 3.0 { break }
+        // Mit -RundgangNeuLangsam (Lauf «77b») kommt der neue Chat erst 8 s nach dem Tipp: weitertippen, bis er da ist und
+        // noch drei Wörter danach (höchstens 18 s); ohne die Verzögerung drei Sekunden wie im ersten Lauf
+        let langsam = ((sonde()["nn"] as? Int) ?? 0) > 0
+        var vorWechsel = -1, nachWechsel = 0, wechselBei = -1.0
+        for teil in Self.tippTeile + Self.tippTeile {
+            let t = Date().timeIntervalSince(tippBeginn)
+            if !langsam && t >= 3.0 { break }
+            if langsam && (nachWechsel >= 3 || Date().timeIntervalSince(beginn) >= 18) { break }
             guard app.keyboards.firstMatch.exists else {
                 zu = String(format: "%.1f s nach «Neuer Chat»", Date().timeIntervalSince(beginn)); break
             }
             eingabe.typeText(teil)
             getippt += teil
+            if langsam {
+                let nf = (sonde()["nf"] as? Int) ?? -1
+                if nf >= 0 && vorWechsel < 0 {
+                    vorWechsel = getippt.count - teil.count
+                    wechselBei = Date().timeIntervalSince(beginn) - Double(nf) / 1000
+                }
+                if vorWechsel >= 0 { nachWechsel += 1 }
+            }
         }
         let dauer = Date().timeIntervalSince(tippBeginn)
         warte(1.5)
@@ -1043,6 +1067,7 @@ final class RundgangUITests: XCTestCase {
         let satz = String(format: "%@; Feld %.1f s nach «Neuer Chat» offen, %.1f s getippt: %ld Zeichen, im Feld %ld, ", faden, ab, dauer, soll.count, ist.count)
             + "\(ist == soll ? "gleich" : "anders («\(ist)»)"), Tastatur \(offen ? "offen" : "zu"), Fokus \(fokus == 1 ? "im Feld" : "weg"), "
             + "\(gewechselt ? "leerer neuer Chat" : "kein Wechsel zu einem leeren Chat")"
+            + (langsam ? (vorWechsel >= 0 ? String(format: "; neuer Chat kam %.1f s nach dem Tipp, nach %ld Zeichen, danach %ld Wörter", wechselBei, vorWechsel, nachWechsel) : "; neuer Chat kam beim Tippen nicht") : "")
         // Leeren, bevor eine Prüfung scheitert
         if !offen { eingabe.tap(); _ = app.keyboards.firstMatch.waitForExistence(timeout: 4) }
         eingabe.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: max(ist.count, soll.count) + 4))
@@ -1053,6 +1078,7 @@ final class RundgangUITests: XCTestCase {
         if let zu { fehler.append("Tastatur ging \(zu) zu") } else if !offen { fehler.append("Tastatur nach dem Tippen zu") }
         if ist != soll { fehler.append("nicht alle Zeichen im Feld") }
         if !rest.isEmpty { fehler.append("Feld nicht geleert") }
+        if langsam && (vorWechsel <= 0 || nachWechsel == 0) { fehler.append("der neue Chat kam nicht mitten ins Tippen") }
         if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (\(satz))") }
         if !gewechselt { throw Hinweis(grund: satz) }
         throw Bestanden(grund: satz)
@@ -1071,10 +1097,16 @@ final class RundgangUITests: XCTestCase {
         neu.tap()
         let zu = warteBis(3) { !self.app.keyboards.firstMatch.exists }
         let nach = Date().timeIntervalSince(beginn)
+        // Lauf «77b»: bis der neue Chat da ist (8 s), dann noch 2 s; erst nach einer Sekunde lesen (die Sonde misst alle 0,5 s,
+        // vorher stünde noch die Antwort aus Weg 5)
+        warte(1)
+        let langsam = ((sonde()["nn"] as? Int) ?? 0) > 0
+        let da = !langsam || warteBis(14, { ((self.sonde()["nf"] as? Int) ?? -1) >= 0 })
         warte(2)
         let wieder = app.keyboards.firstMatch.exists
         p73Bild("6-gegenprobe")
-        let satz = zu ? String(format: "Tastatur zu nach %.1f s, danach %@", nach, wieder ? "wieder offen" : "zu") : "Tastatur blieb offen"
+        let satz = (zu ? String(format: "Tastatur zu nach %.1f s, danach %@", nach, wieder ? "wieder offen" : "zu") : "Tastatur blieb offen")
+            + (langsam ? (da ? String(format: ", geprüft %.1f s nach dem Tipp, nach dem neuen Chat", Date().timeIntervalSince(beginn)) : ", der neue Chat kam nicht") : "")
         if !zu || wieder { throw Abbruch(grund: satz) }
         throw Bestanden(grund: satz)
     }
