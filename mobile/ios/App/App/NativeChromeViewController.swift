@@ -72,7 +72,7 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         var labelSize: CGFloat = 10.5   // nur System-Leiste
         var aktionKreis: CGFloat = 44   // Scheibe bzw. Ring im Kreis neben der Leiste (iOS 26)
         var aktionSymbol: CGFloat = 21  // Mikrofon darin
-        var aktionFigur: CGFloat = 50   // Helm-Kopf von SPACE Bot im Kreis von 62: rundum 6 pt Glas (wie der Web-Knopf m2-botruf)
+        var aktionFigur: CGFloat = 50   // Figur von SPACE Bot im Kreis (Web-Knopf m2-botruf: 50 in 62)
     }
     private var glassConfig = GlassConfig()
 
@@ -339,8 +339,7 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
 
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)
-        coordinator.animate(alongsideTransition: { [weak self] _ in self?.kopfAnpassen() }) { [weak self] _ in
-            self?.kopfAnpassen()
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
             self?.applyChromeVisibility()
             self?.layoutIndicator(animated: false)
             self?.applyAktionsleiste()
@@ -723,10 +722,10 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         }
     }
 
-    /// Tab in der Leiste (ältere iOS, ältere Web-Stände): der Helm-Kopf von SPACE Bot,
+    /// Tab in der Leiste (ältere iOS, ältere Web-Stände): ab 99.0.4 die Figur von SPACE Bot,
     /// bleibt in jedem Zustand gleich. Ohne Asset wie bisher Mikrofon im Kreis in den Farben des Produkts.
     private func aktionsTabBild(_ tab: SystemTab) -> UIImage? {
-        if let kopf = kopfBild(tab, durchmesser: 28) { return kopf }
+        if let figur = figurBild(durchmesser: 28) { return figur }
         let kreisSymbol = tab.symbol.hasSuffix(".circle.fill")
             ? tab.symbol
             : tab.symbol.replacingOccurrences(of: ".fill", with: "") + ".circle.fill"
@@ -766,19 +765,11 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         return UIImage(systemName: tab.symbol)
     }
 
-    /// Licht des Helm-Kopfs: das Blau von SPACE Bot (`--bot-space`, dunkel, m2-tokens.css der Web-App). Es gilt hell wie
-    /// dunkel, weil der Kopf immer auf Schwarz steht. Der einzige Farbwert: Augen und Ring sind weisse Masken.
-    private static let kopfLicht = UIColor(red: 51 / 255, green: 170 / 255, blue: 1, alpha: 1)
-
-    /// Helm-Kopf von SPACE Bot in Ruhe, ein Standbild: Helm ohne Licht, darauf Ring- und Augenlicht additiv in einer
-    /// Farbe (Stärken aus dem Entwurf: Ring 0,74, Augen 0,94), rund beschnitten. Die Farbe kommt aus `farben.fill` des
-    /// Tabs (die Web-App kann sie ohne neuen Build wechseln), sonst `kopfLicht`. nil nur, wenn ein Asset fehlt.
-    private func kopfBild(_ tab: SystemTab, durchmesser d: CGFloat) -> UIImage? {
-        guard let helm = UIImage(named: "SpaceBotHelm"),
-              let ring = UIImage(named: "SpaceBotRing"),
-              let augen = UIImage(named: "SpaceBotAugen") else { return nil }
-        // `fill` ohne `ring` ist die Steno-Scheibe (Gelb), keine Farbe für den Kopf
-        let licht = tab.ring.isEmpty ? Self.kopfLicht : (tab.fill.first ?? Self.kopfLicht)
+    /// Figur von SPACE Bot (Asset «SpaceBotFigur», dasselbe Porträt wie im Web-Knopf m2-botruf),
+    /// rund beschnitten, nie als Vorlage eingefärbt. Ein Bot zeigt seine Figur, nie ein Zeichen
+    /// (Giannino 16.12.2026). nil nur, wenn das Asset fehlt.
+    private func figurBild(durchmesser d: CGFloat) -> UIImage? {
+        guard let figur = UIImage(named: "SpaceBotFigur") else { return nil }
         let groesse = CGSize(width: d, height: d)
         let format = UIGraphicsImageRendererFormat.preferred()
         format.opaque = false
@@ -786,32 +777,17 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
             let rect = CGRect(origin: .zero, size: groesse)
             ctx.cgContext.interpolationQuality = .high
             UIBezierPath(ovalIn: rect).addClip()
-            helm.draw(in: rect)
-            ring.withTintColor(licht, renderingMode: .alwaysOriginal).draw(in: rect, blendMode: .plusLighter, alpha: 0.74)
-            augen.withTintColor(licht, renderingMode: .alwaysOriginal).draw(in: rect, blendMode: .plusLighter, alpha: 0.94)
+            figur.draw(in: rect)
         }
         return bild.withRenderingMode(.alwaysOriginal)
     }
 
-    /// Durchmesser des Kopfs: 50 pt in Apples Kreis von 62, rundum bleibt das Glas als Rand. Quer am iPhone misst der
-    /// Kreis 44 pt; der Kopf schrumpft mit, sonst schnitte ihn der Kreis an
-    private var kopfDurchmesser: CGFloat {
-        traitCollection.verticalSizeClass == .compact ? glassConfig.aktionFigur * 44 / 62 : glassConfig.aktionFigur
-    }
-
-    /// Nach dem Drehen: derselbe Kopf in der Grösse des Kreises
-    private func kopfAnpassen() {
-        guard #available(iOS 26.0, *), let tab = systemTabs.first(where: { $0.action && $0.trailing }),
-              let kreis = systemTabController?.tabs.first(where: { $0 is UISearchTab }) else { return }
-        kreis.image = kreisBild(tab)
-    }
-
-    /// Bild im Kreis neben der Leiste: der Helm-Kopf von SPACE Bot, der Glasrand
-    /// des Kreises bleibt frei wie beim Web-Knopf. Ohne Asset wie bisher: Steno-Scheibe
+    /// Bild im Kreis neben der Leiste: ab 99.0.4 die Figur von SPACE Bot, so gross wie im
+    /// Web-Knopf; Apples Glas-Kreis darum ist der Ring. Ohne Asset wie bisher: Steno-Scheibe
     /// bzw. Ring aus den Bot-Farben ums Symbol. Die Grössen kommen aus der Glas-Konfiguration
     /// der Web-App (nachjustieren ohne App Store).
     private func kreisBild(_ tab: SystemTab) -> UIImage? {
-        if let kopf = kopfBild(tab, durchmesser: kopfDurchmesser) { return kopf }
+        if let figur = figurBild(durchmesser: glassConfig.aktionFigur) { return figur }
         let d = glassConfig.aktionKreis
         let groesse = CGSize(width: d, height: d)
         let ringModus = !tab.ring.isEmpty

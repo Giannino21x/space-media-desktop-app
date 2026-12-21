@@ -818,7 +818,7 @@ final class RundgangUITests: XCTestCase {
         throw Bestanden(grund: "Icon heisst «\(icon.label)», \(rahmenText(icon.frame)); gekürzt oder nicht zeigt das Bild")
     }
 
-    /// a: Apples Leiste auf Heute mit dem Helm-Kopf im runden Knopf
+    /// a: Apples Leiste auf Heute mit dem runden Knopf (Figur wie in 1.0.11)
     private func p81Knopf() throws {
         try p73HeuteBereit()
         p73Bild("a-knopf-heute")
@@ -828,7 +828,7 @@ final class RundgangUITests: XCTestCase {
         throw Bestanden(grund: "Knopf \(rahmenText(knopf.frame)), Bild darin \(bilder.isEmpty ? "nicht lesbar" : bilder), Leiste \(rahmenText(app.tabBars.firstMatch.frame))")
     }
 
-    /// a: quer ist Apples Leiste flacher; der Kopf darf nicht darüber hinausstehen
+    /// a: quer ist Apples Leiste flacher
     private func p81KnopfQuer() throws {
         defer { XCUIDevice.shared.orientation = .portrait; warte(2) }
         XCUIDevice.shared.orientation = .landscapeLeft
