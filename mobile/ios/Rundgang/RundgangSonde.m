@@ -22,6 +22,7 @@
 // keine Texte, keine Antworten, keine Felder.
 @import UIKit;
 @import WebKit;
+#import <AVFoundation/AVFoundation.h>
 #import <objc/runtime.h>
 
 @interface RundgangSonde : NSObject
@@ -492,6 +493,12 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     mitHinaus = [argumente containsObject:@"-RundgangHinaus"];
     stimmeTakt = [argumente containsObject:@"-RundgangStimmeTakt"];
     mitStore = [argumente containsObject:@"-RundgangStore"];
+    // Frage des Systems nach dem Mikrofon (Auftrag 81 e): nur die Frage, keine Aufnahme
+    if ([argumente containsObject:@"-RundgangMikrofonFrage"]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 6 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+            [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL erlaubt) { (void)erlaubt; }];
+        });
+    }
     if ([argumente containsObject:@"-RundgangThemaHell"]) themaFest = @"liquid-glass";
     if ([argumente containsObject:@"-RundgangThemaDunkel"]) themaFest = @"dark";
     spaetBilder = MAX(0, MIN(10, [umgebung[@"RUNDGANG_SCROLL_SPAET"] integerValue]));

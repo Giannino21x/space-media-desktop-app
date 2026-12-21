@@ -200,8 +200,8 @@ final class RundgangUITests: XCTestCase {
         let leisteA = nurWege == ["77"] || nurWege == ["77b"] || nach79
         let kurz = nurWege == ["77b"]
         // «81» (Paket für den nächsten Hüllen-Build): runder Knopf, Kaltstart, Gesprochenes, geöffnete Mail; «81a» nur der
-        // Knopf, «81b» nur der Kaltstart, «81c» nur Gesprochenes, «81d» nur die Mail
-        let paket81 = nurWege.count == 1 && ["81", "81a", "81b", "81c", "81d"].contains(nurWege.first ?? "")
+        // Knopf, «81b» nur der Kaltstart, «81c» nur Gesprochenes, «81d» nur die Mail, «81e» nur der Name
+        let paket81 = nurWege.count == 1 && ["81", "81a", "81b", "81c", "81d", "81e"].contains(nurWege.first ?? "")
         if leisteA { app.launchArguments.append("-RundgangThemaAuto") }
         if kurz { app.launchArguments.append("-RundgangNeuLangsam") }
         if nach79 { app.launchArguments.append("-RundgangGlasFarbe") }
@@ -775,6 +775,7 @@ final class RundgangUITests: XCTestCase {
         }
         if soll("c") { weg("81", "c-gesprochen") { try self.p81Gesprochen() } }
         if soll("d") { weg("81", "d-mail") { try self.p81Mail() } }
+        if soll("e") { weg("81", "e-name") { try self.p81Name() } }
         weg("11", "aufraeumen") { throw Hinweis(grund: "kein Aufräumen in Auftrag 81: die erfundenen Daten bleiben auf Staging") }
     }
 
@@ -784,6 +785,37 @@ final class RundgangUITests: XCTestCase {
         app.launchArguments = vorher.filter { !ohne.contains($0) } + dazu
         defer { app.launchArguments = vorher }
         try block()
+    }
+
+    /// e: Name unter dem Icon auf dem Startbildschirm und in der Frage des Systems nach dem Mikrofon. Die Frage stellt die
+    /// Sonde (-RundgangMikrofonFrage); die App ist dabei vorn, die Antwort lautet «Nicht erlauben»
+    private func p81Name() throws {
+        let name = "SPACE Engine"
+        app.terminate()
+        app.resetAuthorizationStatus(for: .microphone)
+        try mitArgumenten(["-RundgangMikrofonFrage"]) {
+            app.launch()
+            let frage = springboard.alerts.firstMatch
+            guard frage.waitForExistence(timeout: 40) else { throw Abbruch(grund: "Frage nach dem Mikrofon kam nicht") }
+            warte(1.5)
+            bild("e-dialog-mikrofon")
+            let text = frage.label
+            for label in ["Nicht erlauben", "Don’t Allow", "Don't Allow"] where frage.buttons[label].exists {
+                frage.buttons[label].tap(); break
+            }
+            guard text.contains(name) else { throw Abbruch(grund: "Frage nennt den Namen nicht: \(text)") }
+        }
+        warte(1)
+        app.terminate()
+        XCUIDevice.shared.press(.home)
+        warte(1.5)
+        let icon = springboard.icons[name].firstMatch
+        for _ in 0..<5 where !(icon.exists && icon.isHittable) { springboard.swipeLeft(); warte(1) }
+        guard icon.exists, icon.isHittable else { throw Abbruch(grund: "Icon «\(name)» nicht auf dem Startbildschirm") }
+        warte(1)
+        // Ohne bild(): das fragt die App nach Adressen, sie läuft hier nicht
+        try XCUIScreen.main.screenshot().pngRepresentation.write(to: ausgabe.appendingPathComponent("e-startbildschirm-\(thema).png"))
+        throw Bestanden(grund: "Icon heisst «\(icon.label)», \(rahmenText(icon.frame)); gekürzt oder nicht zeigt das Bild")
     }
 
     /// a: Apples Leiste auf Heute mit dem Helm-Kopf im runden Knopf
