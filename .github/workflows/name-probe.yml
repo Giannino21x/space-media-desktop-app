@@ -7,8 +7,7 @@ name: name-probe
 # Started by hand only.
 
 on:
-  push:
-    branches: [Giannino21x/desktop-name-versuch]
+  workflow_dispatch:
 
 permissions:
   contents: read
