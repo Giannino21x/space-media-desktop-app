@@ -91,9 +91,26 @@ function Bild([string]$name) {
   } catch { Write-Host "Bild ${name}: $_" }
 }
 function BilderDerNamen([string]$stand) {
-  Start-Process 'ms-settings:appsfeatures'; Start-Sleep -Seconds 9; Bild "$stand-einstellungen-apps"
+  Start-Process 'ms-settings:appsfeatures'; Start-Sleep -Seconds 9
+  # filters the list to our entry, otherwise the picture shows only the start of the alphabet
+  try {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $feld = [Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Descendants,
+      (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::Edit))) |
+      Where-Object { $_.Current.Name -like '*Search apps*' } | Select-Object -First 1
+    if ($feld) { $feld.SetFocus(); Start-Sleep -Seconds 1; (New-Object -ComObject WScript.Shell).SendKeys('SPACE'); Start-Sleep -Seconds 4 }
+    else { Write-Host 'Bild Einstellungen: Suchfeld nicht gefunden' }
+  } catch { Write-Host "Bild Einstellungen: $_" }
+  Bild "$stand-einstellungen-apps"
   Get-Process SystemSettings -ErrorAction SilentlyContinue | Where-Object SessionId -eq (Get-Process -Id $PID).SessionId | Stop-Process -Force -ErrorAction SilentlyContinue
-  Start-Process appwiz.cpl; Start-Sleep -Seconds 6; Bild "$stand-programme-und-features"
+  Start-Process appwiz.cpl; Start-Sleep -Seconds 6
+  try {
+    foreach ($f in (New-Object -ComObject Shell.Application).Windows()) {
+      foreach ($i in $f.Document.Folder.Items()) { if ($i.Name -like 'SPACE*') { $f.Document.SelectItem($i, 29) } }
+    }
+    Start-Sleep -Seconds 2
+  } catch { Write-Host "Bild Programme: $_" }
+  Bild "$stand-programme-und-features"
   (New-Object -ComObject Shell.Application).Windows() | ForEach-Object { try { $_.Quit() } catch { } }
   (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep -Seconds 2; Bild "$stand-desktop"
   $w = New-Object -ComObject WScript.Shell
