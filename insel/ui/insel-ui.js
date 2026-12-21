@@ -572,7 +572,7 @@
       rolle.textContent = 'nicht angemeldet';
       zeit.textContent = '';
       titel.className = 'titel';
-      titel.textContent = 'Melde dich in SPACE Engine an, dann bin ich hier oben für dich da.';
+      titel.textContent = 'Melde dich in SPACE Engine an, dann helfe ich dir hier.';
       knoepfe.append(knopf('SPACE Engine öffnen', 'haupt', () => api.oeffnen('/'), 'oeffnen'));
       karte.dataset.wash = '';
     } else if (l.termin) {
@@ -655,7 +655,7 @@
       }
     } else {
       const aktionen = !l || !l.angemeldet
-        ? [['SPACE Engine öffnen', '/', 'oeffnen']]
+        ? [['App öffnen', '/', 'oeffnen']]
         : l.steno
           ? [['Aufnehmen', '/sitzungen/new', 'aufnahme'], ['Diktat', '/sitzungen/diktat', 'mikrofon'], ['Chat', '/chat', 'chat'], ['Dokumente', '/sitzungen/dokumente', 'datei']]
           : [['Chat', '/chat', 'chat'], ['Sitzung aufnehmen', '/sitzungen/new', 'aufnahme'], ['Mail', '/mail', 'mail'], ['Aktivität', '/aktivitaet', 'glocke']];
