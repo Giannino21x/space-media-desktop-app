@@ -904,7 +904,9 @@ final class RundgangUITests: XCTestCase {
             neuerFilmTeil()
             let s = sonde()
             let um = zahl("um") ?? -1, an = zahl("an") ?? -1, sv = zahl("sv") ?? -1, hm = zahl("hm") ?? -1, leer = zahl("lz") ?? -1
-            let oben = web.staticTexts.matching(satz).firstMatch.frame.minY, unten = web.staticTexts.matching(antwort).firstMatch.frame.minY
+            // Der Hauptfaden kann Satz und Antwort eines früheren Laufs zeigen: es gilt je das unterste Vorkommen
+            let unterstes = { (p: NSPredicate) in self.web.staticTexts.matching(p).allElementsBoundByIndex.map { $0.frame.minY }.max() ?? 0 }
+            let oben = unterstes(satz), unten = unterstes(antwort)
             let messung = "\(faden); Ersatz-Stimme \(sv)×, Umschrift fest \(um)×, Antwort fest \(an)×, an den Server auf Modell-Wegen \(hm)×, "
                 + "Schreibaufrufe hinaus: \((s["hl"] as? String) ?? "?")"
             var fehler: [String] = []
