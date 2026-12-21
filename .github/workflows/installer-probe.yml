@@ -1,0 +1,55 @@
+name: installer-probe
+
+# Does a first installation crash? The released installer and a build of this branch, many times, silent and with their
+# window as after a double click, on Windows Server and Windows 11. GitHub's machines only, no secrets, publishes nothing.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bau:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npx electron-builder --win --publish never
+      - shell: pwsh
+        run: New-Item -ItemType Directory aus; Copy-Item dist/SPACE-Media-Engine-Setup-*.exe aus/neu.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neu
+          path: aus/neu.exe
+          retention-days: 7
+
+  serie:
+    needs: bau
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022, windows-11-arm]
+        was: [alt, neu]
+        art: [still, fenster]
+        # that machine shows Windows' own set-up page over everything: an installer opened from there needs minutes
+        exclude:
+          - { os: windows-11-arm, art: fenster }
+        include:
+          - { os: windows-latest, was: alt, art: still, mehr: -Voreintrag }
+          - { os: windows-2025, was: alt, art: still, mehr: '-Abbild D:\abbild' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: neu
+      - shell: pwsh
+        run: |
+          if ('${{ matrix.was }}' -eq 'alt') { Invoke-WebRequest https://github.com/Giannino21x/space-media-desktop-app/releases/download/v1.0.21/SPACE-Media-Engine-Setup-1.0.21.exe -OutFile alt.exe }
+          pwsh .github/installer-probe/serie.ps1 ${{ matrix.was }}.exe 56 ${{ matrix.art }} ${{ matrix.mehr }}
