@@ -145,7 +145,7 @@ if (!version) {
     }
     version = offen
   } else {
-    sag(`Version ${VERSION} wird neu angelegt (Freigabe nach der Prüfung).`)
+    sag(`Version ${VERSION} wird neu angelegt (Freigabe von Hand, MANUAL).`)
     if (TROCKEN) {
       sag('Trockenlauf: ohne offene Version lässt sich der Rest nicht vergleichen. Erst mit TROCKEN=0 anlegen.')
       zeigeTexte()
@@ -155,7 +155,7 @@ if (!version) {
     version = (await asc('POST', '/v1/appStoreVersions', {
       data: {
         type: 'appStoreVersions',
-        attributes: { platform: 'IOS', versionString: VERSION, releaseType: 'AFTER_APPROVAL' },
+        attributes: { platform: 'IOS', versionString: VERSION, releaseType: 'MANUAL' },
         relationships: { app: { data: { type: 'apps', id: app.id } } },
       },
     })).data

@@ -6,7 +6,7 @@
 #
 # Ablauf (.github/scripts/asc-einreichen.mjs): App-Store-Version anlegen oder die offene
 # wiederverwenden, Build zuordnen, «Neu in dieser Version» aus release_notes.json des
-# gewählten Stands, Freigabe nach der Prüfung (AFTER_APPROVAL), einreichen.
+# gewählten Stands, Freigabe von Hand (MANUAL, Auftrag 89), einreichen.
 #
 # Standard ist der Trockenlauf: er liest nur und zeigt Versionen, Einreichungen, Builds
 # und was eingereicht würde. Erst dry_run=false ändert etwas in App Store Connect.
