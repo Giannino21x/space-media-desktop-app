@@ -580,7 +580,7 @@ function notizErgebnis(id, fertig) {
   const f = fertig || {};
   if (f.ok && !(f.daten && f.daten.warning)) return { id, text: 'Notiz gespeichert · die Zusagen kommen in deine To-dos', art: 'info' };
   if (f.ok || f.status === 409) return { id, text: 'Notiz gespeichert · der Text kommt etwas später', art: 'info' };
-  return { id, text: 'Notiz gespeichert, aber noch nicht verarbeitet. Bitte in SME unter Sitzungen öffnen.', art: 'fehler' };
+  return { id, text: 'Notiz gespeichert, aber noch nicht verarbeitet. Bitte in SPACE Engine unter Sitzungen öffnen.', art: 'fehler' };
 }
 
 // ---- live text while dictating (Plan docs/plans/2026-11-25-live-text.md, Stufe 1) ----
@@ -675,7 +675,7 @@ function formular(felder) {
 
 /** What a failed transcription tells the person (the app's German message when it has one). */
 function diktatFehler(status, antwort) {
-  if (status === 401) return 'Bitte zuerst in SME anmelden.';
+  if (status === 401) return 'Bitte zuerst in SPACE Engine anmelden.';
   if (status === 429) return 'Kurz warten — zu viele Diktate hintereinander.';
   const meldung = antwort && (antwort.error || antwort.message);
   if (typeof meldung === 'string' && meldung.length < 200) return meldung;

@@ -748,7 +748,7 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
       }),
     }).catch(() => ({ ok: false, status: 0, daten: null }));
     const id = anlegen.ok && anlegen.daten && anlegen.daten.meeting && anlegen.daten.meeting.id;
-    if (!id) throw new Error(anlegen.status === 401 ? 'Bitte zuerst in SME anmelden.' : 'Die Notiz liess sich nicht anlegen.');
+    if (!id) throw new Error(anlegen.status === 401 ? 'Bitte zuerst in SPACE Engine anmelden.' : 'Die Notiz liess sich nicht anlegen.');
     const endung = mime.includes('ogg') ? 'ogg' : mime.includes('mp4') ? 'm4a' : mime.includes('wav') ? 'wav' : 'webm';
     try {
       const { typ, koerper } = formular([
@@ -913,10 +913,10 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
         body: JSON.stringify({ decision: entscheid }),
       });
       lagePlanen(true);
-      if (!r.ok) return { ok: false, meldung: (r.daten && (r.daten.error || r.daten.message)) || 'Das ging nicht. Versuch es in SPACE.' };
+      if (!r.ok) return { ok: false, meldung: (r.daten && (r.daten.error || r.daten.message)) || 'Das ging nicht. Versuch es in SPACE Engine.' };
       return { ok: true };
     } catch {
-      return { ok: false, meldung: 'Keine Verbindung zu SPACE.' };
+      return { ok: false, meldung: 'Keine Verbindung zu SPACE Engine.' };
     }
   });
   kanal('insel:datei-chat', 'insel', (_e, input) => {
@@ -947,7 +947,7 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
   kanal('insel:woerter', 'insel', async () => {
     try {
       const r = await api('/api/meetings/woerter');
-      if (!r.ok) return { ok: false, meldung: r.status === 401 ? 'Bitte zuerst in SME anmelden.' : 'Die Wörter liessen sich nicht laden.' };
+      if (!r.ok) return { ok: false, meldung: r.status === 401 ? 'Bitte zuerst in SPACE Engine anmelden.' : 'Die Wörter liessen sich nicht laden.' };
       const liste = Array.isArray(r.daten && r.daten.woerter) ? r.daten.woerter : [];
       return { ok: true, woerter: liste.map((w) => String(w && w.wort || '')).filter(Boolean).slice(0, 300) };
     } catch {
