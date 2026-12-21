@@ -5,8 +5,7 @@ name: beenden-probe
 # Started by hand only.
 
 on:
-  push:
-    branches: [Giannino21x/desktop-beenden-versuch]
+  workflow_dispatch:
 
 permissions:
   contents: read
