@@ -1,6 +1,6 @@
 // Reicht einen Build, der schon bei Apple liegt (TestFlight), über die App-Store-Connect-API
 // zur App-Review ein: App-Store-Version anlegen oder wiederverwenden, Build zuordnen,
-// «Neu in dieser Version» aus release_notes.json, Freigabe nach der Prüfung, einreichen.
+// «Neu in dieser Version» aus release_notes.json, Freigabe von Hand (automatisch nur mit FREIGABE_ART=automatisch), einreichen.
 //
 // TROCKEN=1 liest nur und zeigt, was eingereicht würde, samt Zustand der App bei Apple.
 // Schlüssel und Token erscheinen nie in der Ausgabe.
@@ -12,6 +12,11 @@ const {
   VERSION, BUILD, NOTIZEN_DATEI, PROJEKT_DATEI,
 } = process.env
 const TROCKEN = process.env.TROCKEN !== '0'
+// Fester Standard (Entscheid Chief 21.12.2026): eine Version geht nie von selbst an die Kunden. Nach Apples Ja gibt ein
+// Mensch frei. Automatisch nur mit dem ausdrücklichen Schalter `freigabe: automatisch` (FREIGABE_ART).
+const FREIGABE_ART = process.env.FREIGABE_ART || 'manuell'
+const FREIGABE = { manuell: 'MANUAL', automatisch: 'AFTER_APPROVAL' }[FREIGABE_ART]
+const FREIGABE_SATZ = FREIGABE === 'MANUAL' ? 'nach Apples Ja gibt ein Mensch frei' : 'nach Apples Ja geht die Version VON SELBST an die Kunden'
 
 // Versionen, die Apple noch bearbeiten lässt (appVersionState bzw. das ältere appStoreState).
 const BEARBEITBAR = new Set([
@@ -39,6 +44,7 @@ Trockenlauf, würde abbrechen: ${text}`)
 }
 
 if (!VERSION) fehler('VERSION fehlt.')
+if (!FREIGABE) fehler(`FREIGABE_ART «${FREIGABE_ART}» unbekannt, erlaubt: manuell, automatisch.`)
 let asc
 try { asc = ascClient() } catch (e) { fehler(e.message) }
 
@@ -46,7 +52,9 @@ const zustand = (v) => v.attributes.appVersionState ?? v.attributes.appStoreStat
 
 // ---------- Lesen ----------
 console.log(`Modus: ${TROCKEN ? 'TROCKENLAUF (nichts wird geändert)' : 'ECHT (wird eingereicht)'}`)
-console.log(`Ziel: Version ${VERSION}${BUILD ? `, Build ${BUILD}` : ', neuester gültiger Build'}\n`)
+console.log(`Ziel: Version ${VERSION}${BUILD ? `, Build ${BUILD}` : ', neuester gültiger Build'}`)
+console.log(`Freigabeart: ${FREIGABE} (Schalter freigabe: ${FREIGABE_ART}), ${FREIGABE_SATZ}\n`)
+if (FREIGABE !== 'MANUAL') console.log('::warning title=Freigabe automatisch::Schalter freigabe: automatisch, die Version geht nach Apples Ja von selbst an die Kunden.')
 
 if (PROJEKT_DATEI) {
   const projekt = readFileSync(PROJEKT_DATEI, 'utf8')
@@ -135,7 +143,7 @@ if (fremdeEinreichung) stopp(`Offene Einreichung ${fremdeEinreichung.id} (${frem
 const wiederEinreichung = offeneEinreichungen.find((e) => ['READY_FOR_REVIEW', 'UNRESOLVED_ISSUES'].includes(e.attributes.state))
 
 console.log('\nPlan:')
-console.log(`  1. ${plan}, Freigabe: nach der Prüfung (AFTER_APPROVAL)`)
+console.log(`  1. ${plan}, Freigabe: ${FREIGABE} (jetzt ${version?.attributes.releaseType ?? 'neu'}), ${FREIGABE_SATZ}`)
 console.log(`  2. Build ${build.attributes.version} zuordnen`)
 console.log(`  3. «Neu in dieser Version» setzen: ${notizen ? notizen.map((n) => n.language).join(', ') : 'nein (keine Datei)'}`)
 console.log(`  4. ${wiederEinreichung ? `Einreichung ${wiederEinreichung.id} (${wiederEinreichung.attributes.state}) wiederverwenden` : 'neue Einreichung anlegen'} und zur Review abschicken`)
@@ -152,17 +160,17 @@ if (!version) {
   const neu = await asc('POST', '/v1/appStoreVersions', {
     data: {
       type: 'appStoreVersions',
-      attributes: { platform: 'IOS', versionString: VERSION, releaseType: 'AFTER_APPROVAL' },
+      attributes: { platform: 'IOS', versionString: VERSION, releaseType: FREIGABE },
       relationships: { app: { data: { type: 'apps', id: app.id } } },
     },
   })
   version = neu.data
   console.log(`\nVersion ${VERSION} angelegt (${version.id}).`)
-} else if (version.attributes.versionString !== VERSION || version.attributes.releaseType !== 'AFTER_APPROVAL') {
+} else if (version.attributes.versionString !== VERSION || version.attributes.releaseType !== FREIGABE) {
   await asc('PATCH', `/v1/appStoreVersions/${version.id}`, {
-    data: { type: 'appStoreVersions', id: version.id, attributes: { versionString: VERSION, releaseType: 'AFTER_APPROVAL' } },
+    data: { type: 'appStoreVersions', id: version.id, attributes: { versionString: VERSION, releaseType: FREIGABE } },
   })
-  console.log(`\nVersion ${version.id} auf ${VERSION}, AFTER_APPROVAL gesetzt.`)
+  console.log(`\nVersion ${version.id} auf ${VERSION}, ${FREIGABE} gesetzt.`)
 }
 
 await asc('PATCH', `/v1/appStoreVersions/${version.id}/relationships/build`, { data: { type: 'builds', id: build.id } })
@@ -191,13 +199,20 @@ if (!schonDrin) {
   })
   console.log(`Version ${VERSION} zur Einreichung hinzugefügt.`)
 }
+// Letzte Sperre vor dem Abschicken: von Apple zurückgelesen, genau dieser Build und die verlangte Freigabeart
+const pruef = await asc('GET', `/v1/appStoreVersions/${version.id}?include=build&fields[appStoreVersions]=versionString,releaseType,build&fields[builds]=version`)
+const pruefBuild = (pruef.included ?? []).find((i) => i.type === 'builds')?.attributes.version
+console.log(`Vor dem Abschicken bei Apple: Version ${pruef.data.attributes.versionString}, Build ${pruefBuild}, Freigabe ${pruef.data.attributes.releaseType}`)
+if (pruef.data.attributes.versionString !== VERSION || pruef.data.attributes.releaseType !== FREIGABE || pruefBuild !== build.attributes.version) {
+  fehler('Version, Build oder Freigabeart stimmen nicht. Nicht abgeschickt.')
+}
 const abgeschickt = await asc('PATCH', `/v1/reviewSubmissions/${einreichung.id}`, {
   data: { type: 'reviewSubmissions', id: einreichung.id, attributes: { submitted: true } },
 })
 console.log(`\nEingereicht: ${abgeschickt.data.attributes.state}, ${abgeschickt.data.attributes.submittedDate ?? ''}`)
 
-const danach = await asc('GET', `/v1/appStoreVersions/${version.id}?fields[appStoreVersions]=versionString,appStoreState,appVersionState`)
-console.log(`Version ${danach.data.attributes.versionString}: ${zustand(danach.data)} (appStoreState=${danach.data.attributes.appStoreState})`)
+const danach = await asc('GET', `/v1/appStoreVersions/${version.id}?fields[appStoreVersions]=versionString,appStoreState,appVersionState,releaseType`)
+console.log(`Version ${danach.data.attributes.versionString}: ${zustand(danach.data)} (appStoreState=${danach.data.attributes.appStoreState}), Freigabe ${danach.data.attributes.releaseType}`)
 
 // «Neu»-Text je Sprache setzen (schreiben=true) bzw. nur zeigen; Bilder je Sprache zählen.
 async function pruefeTexte(versionId, schreiben) {

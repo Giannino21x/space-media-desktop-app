@@ -6,7 +6,10 @@
 #
 # Ablauf (.github/scripts/asc-einreichen.mjs): App-Store-Version anlegen oder die offene
 # wiederverwenden, Build zuordnen, «Neu in dieser Version» aus release_notes.json des
-# gewählten Stands, Freigabe nach der Prüfung (AFTER_APPROVAL), einreichen.
+# gewählten Stands, Freigabe, einreichen.
+#
+# Freigabe: fester Standard ist MANUAL, nach Apples Ja gibt ein Mensch frei (Entscheid Chief
+# 21.12.2026). Nur der Eingang `freigabe: automatisch` setzt AFTER_APPROVAL; das steht im Protokoll.
 #
 # Standard ist der Trockenlauf: er liest nur und zeigt Versionen, Einreichungen, Builds
 # und was eingereicht würde. Erst dry_run=false ändert etwas in App Store Connect.
@@ -36,6 +39,11 @@ on:
       ref:
         description: 'Stand für release_notes.json und die Versionsprüfung (Tag oder Commit)'
         default: 'testflight-1.0.10-preview-1'
+      freigabe:
+        description: 'Nach Apples Ja: manuell = ein Mensch gibt frei; automatisch = geht von selbst an die Kunden (nur auf Wort von Chief)'
+        type: choice
+        options: [manuell, automatisch]
+        default: manuell
 
 concurrency:
   group: ios-store-einreichen
@@ -89,6 +97,7 @@ jobs:
           VERSION: ${{ inputs.version }}
           BUILD: ${{ inputs.build }}
           NOTIZEN_DATEI: quelle/release_notes.json
+          FREIGABE_ART: ${{ inputs.freigabe }}
           PROJEKT_DATEI: quelle/mobile/ios/App/App.xcodeproj/project.pbxproj
         run: node .github/scripts/asc-einreichen.mjs
 
