@@ -66,3 +66,12 @@ test('leere Aufnahme (Mikrofon weg) setzt die Taste zurück, sonst hängt eine N
   const leer = quelle.slice(quelle.indexOf("kanal('pille:leer'"), quelle.indexOf("kanal('pille:nochmals'"));
   assert.ok(leer.includes('taste.zuruecksetzen();'));
 });
+
+test('the island goes with the app window: its windows are not closable, and Electron cancels a quit at the first such window (21.12.2026)', () => {
+  assert.match(quelle, /closable: false/);
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const a = main.indexOf("mainWindow.on('closed'");
+  assert.ok(a > 0);
+  assert.match(main.slice(a, main.indexOf('\n  });', a)), /insel\.shutdown\(\)/);
+  assert.match(main, /app\.on\('window-all-closed'[\s\S]{0,80}app\.quit\(\)/);
+});

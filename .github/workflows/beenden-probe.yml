@@ -1,0 +1,46 @@
+name: beenden-probe
+
+# «Beenden» really ends the app, and a loaded update installs then. GitHub's machines only, no secrets, publishes
+# nothing. Windows: .github/beenden-probe/windows.ps1 (first the cause on the released v1.0.21). Mac: mac.sh.
+# Started by hand only.
+
+on:
+  push:
+    branches: [Giannino21x/desktop-beenden-versuch]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - shell: pwsh
+        run: pwsh .github/beenden-probe/windows.ps1 "$env:RUNNER_TEMP\beenden" "$env:RUNNER_TEMP\bilder"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilder-windows
+          path: ${{ runner.temp }}/bilder
+          retention-days: 14
+
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      # the last line counts, not only the exit code: bash 3.2 of the Mac can leave a broken script with 0
+      - run: |
+          set -o pipefail
+          bash .github/beenden-probe/mac.sh "$RUNNER_TEMP/beenden" 2>&1 | tee "$RUNNER_TEMP/lauf.txt"
+          grep -qx 'BEENDEN MAC BESTANDEN' "$RUNNER_TEMP/lauf.txt"
