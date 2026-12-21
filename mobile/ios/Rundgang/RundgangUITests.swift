@@ -923,7 +923,7 @@ final class RundgangUITests: XCTestCase {
 
     /// d: geöffnete Mail mit erfundenem Postfach der Sonde, ohne und mit dem Blatt des Bots
     private func p81Mail() throws {
-        try mitArgumenten(["-RundgangStore"]) {
+        try mitArgumenten(["-RundgangStore", "-RundgangPostino"]) {
             try neuStarten("/mail")
             warte(2)
             p73Wegraeumen()
@@ -945,6 +945,7 @@ final class RundgangUITests: XCTestCase {
             let hm = zahl("hm") ?? -1
             let messung = "Knopf «\(name)», an den Server auf Modell-Wegen \(hm)×, von der Sonde beantwortet \(zahl("snm") ?? -1)×"
             var fehler: [String] = []
+            if !name.hasPrefix("Postino") { fehler.append("der Knopf gehört nicht Postino") }
             if !offen { fehler.append("das Blatt des Bots öffnet nicht") }
             if hm != 0 { fehler.append("Anfragen an Modell-Wege erreichten den Server") }
             if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (\(messung))") }

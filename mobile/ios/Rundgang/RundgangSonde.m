@@ -326,9 +326,11 @@ static NSString *const kHinaus =
     @"(function(){if(window.__rgHinaus)return;var K='rgHinaus',H=null;try{H=JSON.parse(sessionStorage.getItem(K)||'null')}catch(x){}"
     "H=window.__rgHinaus=H&&H.l?H:{m:0,l:{}};"
     "var MODELL=/^\\/api\\/(chat(\\/(?!laufend)|$)|voice\\/(?!status)|mail\\/ai|mail\\/termin|agent-sdk|agent(\\/|$)|computer|arbeitsplatz|onboarding\\/einlesen|team\\/feedback|meetings\\/[^\\/]+\\/(ablauf|extract|transcribe)|todos\\/vorschlag)/;"
+    // Zwei reine Lesewege aus der Datenbank, ohne Modell: Bewertungen im Chat, Mail-Liste nach Gruppen
+    "var LESEN=/^\\/api\\/(chat\\/reactions|arbeitsplatz\\/prio-inbox)$/;"
     "var echt=window.fetch.bind(window);window.fetch=function(e,i){try{var u=typeof e==='string'?e:(e&&e.url)||String(e);"
     "var m=String((i&&i.method)||(e&&typeof e==='object'&&e.method)||'GET').toUpperCase(),x=new URL(u,location.href);"
-    "if(x.origin===location.origin){var mo=MODELL.test(x.pathname);if(mo)H.m++;"
+    "if(x.origin===location.origin){var mo=MODELL.test(x.pathname)&&!(m==='GET'&&LESEN.test(x.pathname));if(mo)H.m++;"
     "if(mo||(m!=='GET'&&m!=='HEAD')){var s=m+' '+x.pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/gi,':id').slice(0,70);H.l[s]=(H.l[s]||0)+1;"
     "try{sessionStorage.setItem(K,JSON.stringify(H))}catch(z){}}}}catch(y){}return echt(e,i)}})()";
 
@@ -434,6 +436,17 @@ static NSString *const kStore =
     "if(MODELL.test(p)&&m!=='GET'){nmPlus();return leer()}\n"
     "}catch(x){}return echt(e,i)}})();\n";
 
+// Postino im Team (Auftrag 81 d, -RundgangPostino): das Testkonto hat nur den SPACE Bot; die Antwort von GET /api/team
+// bekommt Postino dazu (Felder wie BotSummary, erfundene Kennung). Auf dem Server entsteht nichts
+static NSString *const kPostino =
+    @"(function(){if(window.__rgPostino)return;window.__rgPostino=1;var echt=window.fetch.bind(window);window.fetch=function(e,i){try{"
+    "var u=typeof e==='string'?e:(e&&e.url)||String(e),x=new URL(u,location.href),m=String((i&&i.method)||(e&&typeof e==='object'&&e.method)||'GET').toUpperCase();"
+    "if(m==='GET'&&x.origin===location.origin&&x.pathname==='/api/team')return echt(e,i).then(function(r){if(!r.ok)return r;return r.clone().json().then(function(o){"
+    "var b=o&&o.bots;if(!Array.isArray(b)||!b.length||b.some(function(z){return z.templateId==='postfach'}))return r;"
+    "o.bots=b.concat([Object.assign({},b[0],{id:'81818181-8181-4181-8181-818181818181',handle:'postino',name:'Postino',color:'teal',templateId:'postfach',isDefault:false,leitet:undefined,archivedAt:null,"
+    "roleSummary:'Sichtet das Postfach und schreibt Antworten im eigenen Ton.'})]);"
+    "return new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json'}})}).catch(function(){return r})})}catch(z){}return echt(e,i)}})()";
+
 static IMP echtesInit = NULL;
 static BOOL mitKalender = NO;
 static BOOL mitAntwort = NO;
@@ -446,6 +459,7 @@ static BOOL glasFarbe = NO;
 static BOOL mitHinaus = NO;
 static BOOL stimmeTakt = NO;
 static BOOL mitStore = NO;
+static BOOL mitPostino = NO;
 static NSString *themaFest = nil;
 static long spaetBilder = 0;
 static BOOL kiPruefen = NO;
@@ -473,6 +487,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (mitAntwort) skriptAnhaengen(konfiguration, kAntwort);
         if (mitAnruf) skriptAnhaengen(konfiguration, kAnruf);
         if (mitStore) skriptAnhaengen(konfiguration, kStore);
+        if (mitPostino) skriptAnhaengen(konfiguration, kPostino);
         if (spaetBilder > 0) skriptAnhaengen(konfiguration, [NSString stringWithFormat:kSpaet, spaetBilder]);
     }
     return ((id (*)(id, SEL, CGRect, WKWebViewConfiguration *))echtesInit)(selbst, wahl, rahmen, konfiguration);
@@ -493,6 +508,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     mitHinaus = [argumente containsObject:@"-RundgangHinaus"];
     stimmeTakt = [argumente containsObject:@"-RundgangStimmeTakt"];
     mitStore = [argumente containsObject:@"-RundgangStore"];
+    mitPostino = [argumente containsObject:@"-RundgangPostino"];
     // Frage des Systems nach dem Mikrofon (Auftrag 81 e): nur die Frage, keine Aufnahme
     if ([argumente containsObject:@"-RundgangMikrofonFrage"]) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 6 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
