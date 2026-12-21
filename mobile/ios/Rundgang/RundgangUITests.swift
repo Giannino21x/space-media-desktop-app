@@ -532,7 +532,9 @@ final class RundgangUITests: XCTestCase {
         }
         weg("73", "nur-lesen") { try self.p73NurLesen() }
         weg("73", "abmelden", ohneFilm: true) { try self.p73Abmelden() }
-        weg("11", "aufraeumen") { throw Hinweis(grund: "nichts angelegt, nichts aufzuräumen") }
+        // «Bestanden», nicht «Hinweis»: ein Hinweis macht ein Bild, und nach «abmelden» ist die App schon zu
+        // (Lauf 50808646341 brach daran ab, vor der Schlusszeile)
+        weg("11", "aufraeumen") { throw Bestanden(grund: "nichts angelegt, nichts aufzuräumen") }
     }
 
     /// Chat des SPACE Bot, nur ansehen: nichts tippen
