@@ -246,6 +246,7 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
 
         setupChrome()
         applyTheme()
+        grundFaerben(hell: startHell())
         startBildZeigen()
 
         // Links aus der Insel und dem Browser (spacemedia://oeffne, spacemedia://konto)
@@ -258,6 +259,41 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
             self, selector: #selector(keyboardWillShow), name: UIResponder.keyboardWillShowNotification, object: nil)
         NotificationCenter.default.addObserver(
             self, selector: #selector(keyboardWillHide), name: UIResponder.keyboardWillHideNotification, object: nil)
+    }
+
+    // MARK: - Grund hinter der Seite
+
+    /// Merkt sich das zuletzt gezeigte Aussehen der Web-App: «hell», «dunkel» oder «auto» (die Seite folgt dem iPhone)
+    private static let aussehenSpeicher = "sme-aussehen"
+    /// Farben der Seite je Aussehen (`THEME_COLORS`, lib/theme/provider.tsx); Dunkel = `backgroundColor` in capacitor.config
+    private static let grundHell = UIColor(red: 233 / 255, green: 237 / 255, blue: 246 / 255, alpha: 1)
+    private static let grundDunkel = UIColor(red: 4 / 255, green: 7 / 255, blue: 13 / 255, alpha: 1)
+
+    /// In welchem Aussehen die Seite gleich erscheint: das zuletzt gezeigte; bei «auto» oder beim ersten Start das des iPhones
+    private func startHell() -> Bool {
+        switch UserDefaults.standard.string(forKey: Self.aussehenSpeicher) {
+        case "hell": return true
+        case "dunkel": return false
+        default: return traitCollection.userInterfaceStyle == .light
+        }
+    }
+
+    /// Die Fläche, die zwischen Startbild und erstem Bild der Seite zu sehen ist. Capacitor färbt sie immer dunkel; in Hell
+    /// stand dort etwa eine Sekunde lang eine dunkle Fläche.
+    private func grundFaerben(hell: Bool) {
+        let farbe = hell ? Self.grundHell : Self.grundDunkel
+        webView?.backgroundColor = farbe
+        webView?.scrollView.backgroundColor = farbe
+    }
+
+    /// Aussehen, das die Seite meldet, für den nächsten Kaltstart merken. Steht ihre Wahl auf «auto» (localStorage
+    /// `theme`), gilt beim nächsten Start das iPhone, nicht das Aussehen von heute.
+    private func aussehenMerken(hell: Bool) {
+        grundFaerben(hell: hell)
+        webView?.evaluateJavaScript("localStorage.getItem('theme')") { wahl, _ in
+            let wert = (wahl as? String) == "auto" ? "auto" : (hell ? "hell" : "dunkel")
+            UserDefaults.standard.set(wert, forKey: Self.aussehenSpeicher)
+        }
     }
 
     // MARK: - Startbild
@@ -1047,6 +1083,7 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         }
         if let theme = body["theme"] as? String {
             let light = theme == "light"
+            aussehenMerken(hell: light)
             if light != isLightTheme {
                 isLightTheme = light
                 applyTheme()
