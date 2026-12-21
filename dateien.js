@@ -683,7 +683,7 @@ function createDateienHost(o) {
     },
 
     /**
-     * v3 (Scheibe 4): «Darf SME in diesem Ordner arbeiten?» — asked here, in a dialog of this PC, once per folder. Only a
+     * v3 (Scheibe 4): «Darf SPACE Engine in diesem Ordner arbeiten?» — asked here, in a dialog of this PC, once per folder. Only a
      * folder she picked herself; bound to the signed-in person and firm (from the page) and to the real path. Her
      * «Nur lesen», no answer or no dialog leave the share as it was. Taken back with freigabeAendern({ arbeit: false }),
      * «live» off or removing the share.

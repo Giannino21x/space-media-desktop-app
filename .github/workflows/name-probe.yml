@@ -1,0 +1,63 @@
+name: name-probe
+
+# Proof on GitHub's machines, never on a person's computer: an installed v1.0.21 becomes «SPACE Engine» through its own
+# update and stays one program (one entry, one folder, one shortcut per place, data and autostart kept, next update
+# found). Windows: .github/name-probe/windows.ps1. Mac: .github/name-probe/mac.sh, signed with a certificate made in
+# the run, so the real Developer ID signature is not part of the proof. No secrets, publishes nothing.
+# Started by hand only.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Tests (ohne den Junction-Fall, der auf diesen Rechnern am Aufraeumen scheitert)
+        run: node --test --test-skip-pattern="junctions to" (Get-ChildItem *.test.js, insel/*.test.js | ForEach-Object FullName)
+      - name: 1.0.21 wird «SPACE Engine»
+        run: pwsh .github/name-probe/windows.ps1 "$env:RUNNER_TEMP\name" "$env:RUNNER_TEMP\bilder"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilder-windows
+          path: ${{ runner.temp }}/bilder
+          retention-days: 14
+
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: 1.0.21 wird «SPACE Engine»
+        # the last line counts, not only the exit code: bash 3.2 of the Mac can leave a broken script with 0
+        run: |
+          set -o pipefail
+          bash .github/name-probe/mac.sh "$RUNNER_TEMP/name" "$RUNNER_TEMP/bilder" 2>&1 | tee "$RUNNER_TEMP/lauf.txt"
+          grep -qx 'NAME MAC BESTANDEN' "$RUNNER_TEMP/lauf.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilder-${{ matrix.os }}
+          path: ${{ runner.temp }}/bilder
+          retention-days: 14

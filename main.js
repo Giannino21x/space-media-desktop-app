@@ -24,6 +24,10 @@ if (process.env.SPACE_USER_DATA) app.setPath('userData', process.env.SPACE_USER_
 const einzigeInstanz = !app.isPackaged || app.requestSingleInstanceLock();
 if (!einzigeInstanz) app.quit();
 
+// The name a person reads (window, tray, dialogs), package.json build.productName. The program file, the folders and the
+// app id keep their earlier names on purpose (name.test.js): the update and the person's data hang on them.
+const APP_NAME = 'SPACE Engine';
+
 const APP_URL = 'https://app.space-media.ch';
 // Former production host. Still served by Vercel; keep it navigable so
 // links/redirects that carry the old origin stay inside the window.
@@ -128,7 +132,7 @@ function createWindow() {
     height: 900,
     minWidth: 960,
     minHeight: 640,
-    title: 'SPACE Media Engine',
+    title: APP_NAME,
     icon: path.join(__dirname, 'assets', 'icon.png'),
     backgroundColor: '#04070d',
     show: false,
@@ -222,7 +226,7 @@ function createWindow() {
   // Signed in or out (a full navigation): the island asks the app again.
   mainWindow.webContents.on('did-navigate', () => { if (insel) insel.neuLaden(); });
 
-  // The window (taskbar, Alt+Tab) is always «SPACE Media Engine» — without
+  // The window (taskbar, Alt+Tab) is always «SPACE Engine» — without
   // this Electron takes the page title («SPACE Bot», «Chat · SPACE Bot»).
   mainWindow.on('page-title-updated', (event) => {
     event.preventDefault();
@@ -360,8 +364,8 @@ function hintergrundHinweis() {
   try { fs.writeFileSync(hintergrundDatei(), JSON.stringify({ hinweis: true })); } catch { /* best effort */ }
   if (!Notification.isSupported()) return;
   const n = new Notification({
-    title: 'SPACE läuft im Hintergrund weiter',
-    body: 'Öffnen oder beenden über das SPACE-Symbol unten rechts neben der Uhr.',
+    title: `${APP_NAME} läuft im Hintergrund weiter`,
+    body: 'Öffnen oder beenden über das Symbol unten rechts neben der Uhr.',
     icon: path.join(__dirname, 'assets', 'icon.png'),
     silent: true, // a toast, no sound: the app makes none while it is not in front (ton.js)
   });
@@ -405,7 +409,7 @@ function trayMenue() {
   if (!tray) return;
   const autostart = app.getLoginItemSettings({ args: [IM_HINTERGRUND_ARG] }).openAtLogin;
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'SME öffnen', click: zeigen },
+    { label: `${APP_NAME} öffnen`, click: zeigen },
     { type: 'separator' },
     { label: 'Mit Windows starten', type: 'checkbox', checked: autostart, enabled: app.isPackaged, click: (item) => mitWindowsStarten(item.checked) },
     ...(insel ? [
@@ -425,7 +429,7 @@ function trayAnlegen() {
   if (!hintergrund || tray) return;
   // The SPACE face, drawn crisp for 16–64 px (insel/ui/gesicht.js); amber eyes while an approval waits.
   tray = new Tray(path.join(__dirname, 'assets', 'tray.ico'));
-  tray.setToolTip('SPACE Media Engine');
+  tray.setToolTip(APP_NAME);
   tray.on('click', zeigen);
   trayMenue();
 }
@@ -596,9 +600,9 @@ const aufDiesemPcBestaetigen = async (frage) => {
     const arbeit = frage.art === 'arbeit';
     const { response } = await dialog.showMessageBox({
       type: 'question',
-      title: 'Space Media Engine',
+      title: APP_NAME,
       message: arbeit
-        ? `Darf SME in «${frage.name}» arbeiten?`
+        ? `Darf ${APP_NAME} in «${frage.name}» arbeiten?`
         : (frage.ordner ? 'Ein Bot möchte diesen Ordner auf diesem PC öffnen.' : 'Ein Bot möchte diese Datei auf diesem PC öffnen.'),
       detail: arbeit
         ? [frage.ort, '', 'Der Bot legt Ordner an, verschiebt Dateien und schreibt neue Dateien. Gelöscht wird nichts. Jede Änderung lässt sich zurücknehmen.'].join('\n')
@@ -654,7 +658,7 @@ dateienKanal('dateien:ordner-waehlen', async (event, vorschlag) => {
     const fenster = BrowserWindow.fromWebContents(event.sender);
     const start = typeof vorschlag === 'string' ? dateien.freigaben().find((f) => f.id === vorschlag) : null;
     const optionen = {
-      title: 'Ordner für SME freigeben',
+      title: `Ordner für ${APP_NAME} freigeben`,
       buttonLabel: 'Freigeben',
       message: 'Bots dürfen diesen Ordner lesen. Arbeiten darin nur mit deinem Ja hier auf dem PC.',
       properties: ['openDirectory', 'dontAddToRecent'],
@@ -711,7 +715,7 @@ if (app && app.commandLine) {
   app.commandLine.appendSwitch('disable-features', 'PaintHolding');
 }
 
-// Windows: the app user model ID ties taskbar button, Start menu shortcut and notifications to «SPACE Media Engine»
+// Windows: the app user model ID ties taskbar button, Start menu shortcut and notifications to «SPACE Engine»
 // and its symbol. Dev runs use their own (fenster.js → appModelId).
 if (process.platform === 'win32') {
   app.setAppUserModelId(appModelId(app.isPackaged));
@@ -842,7 +846,7 @@ app.on('ready', () => {
         const zahl = Number(lage.freigabenZahl) || 0;
         const bild = lage.steno ? 'tray-steno.ico' : zahl ? 'tray-wartet.ico' : 'tray.ico';
         if (tray.__bild !== bild) { tray.setImage(path.join(__dirname, 'assets', bild)); tray.__bild = bild; }
-        tray.setToolTip(lage.steno ? 'Steno' : zahl ? `SPACE · ${zahl === 1 ? 'eine Freigabe wartet' : `${zahl} Freigaben warten`}` : 'SPACE Media Engine');
+        tray.setToolTip(lage.steno ? 'Steno' : zahl ? `${APP_NAME} · ${zahl === 1 ? 'eine Freigabe wartet' : `${zahl} Freigaben warten`}` : APP_NAME);
       },
       testText: app.isPackaged ? null : process.env.SPACE_INSEL_TEST_TEXT || null,
       demo: !app.isPackaged && process.env.SPACE_INSEL_DEMO === '1',

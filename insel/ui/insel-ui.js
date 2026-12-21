@@ -572,8 +572,8 @@
       rolle.textContent = 'nicht angemeldet';
       zeit.textContent = '';
       titel.className = 'titel';
-      titel.textContent = 'Melde dich in SME an, dann bin ich hier oben für dich da.';
-      knoepfe.append(knopf('SME öffnen', 'haupt', () => api.oeffnen('/'), 'oeffnen'));
+      titel.textContent = 'Melde dich in SPACE Engine an, dann helfe ich dir hier.';
+      knoepfe.append(knopf('SPACE Engine öffnen', 'haupt', () => api.oeffnen('/'), 'oeffnen'));
       karte.dataset.wash = '';
     } else if (l.termin) {
       // Plan «Treffen vor Ort», Teil 1: ein Termin vor Ort läuft oder beginnt gleich — die ganze Sitzung aufnehmen
@@ -618,7 +618,7 @@
       titel.innerHTML = st.einstellungen.diktat
         ? 'Halte <span class="taste">Strg</span> rechts, sprich, lass los.'
         : 'Frag mich etwas oder leg eine Datei ab.';
-      knoepfe.append(knopf(l.steno ? 'Steno öffnen' : 'SME öffnen', '', () => api.oeffnen(l.steno ? '/sitzungen' : '/chat'), 'oeffnen'));
+      knoepfe.append(knopf(l.steno ? 'Steno öffnen' : 'SPACE Engine öffnen', '', () => api.oeffnen(l.steno ? '/sitzungen' : '/chat'), 'oeffnen'));
       if (api.notiz) knoepfe.append(notizKnopf());
       karte.dataset.wash = '';
     }
@@ -655,7 +655,7 @@
       }
     } else {
       const aktionen = !l || !l.angemeldet
-        ? [['SME öffnen', '/', 'oeffnen']]
+        ? [['App öffnen', '/', 'oeffnen']]
         : l.steno
           ? [['Aufnehmen', '/sitzungen/new', 'aufnahme'], ['Diktat', '/sitzungen/diktat', 'mikrofon'], ['Chat', '/chat', 'chat'], ['Dokumente', '/sitzungen/dokumente', 'datei']]
           : [['Chat', '/chat', 'chat'], ['Sitzung aufnehmen', '/sitzungen/new', 'aufnahme'], ['Mail', '/mail', 'mail'], ['Aktivität', '/aktivitaet', 'glocke']];
@@ -697,7 +697,7 @@
     K.spielen(entscheid === 'approve' ? 'fertig' : 'stups');
     const r = await api.freigabe(a.id, entscheid);
     if (!r || !r.ok) {
-      hinweis('Das ging nicht', (r && r.meldung) || 'Versuch es in SME.', 'rot', [['In SME ansehen', () => api.oeffnen('/aktivitaet')]]);
+      hinweis('Das ging nicht', (r && r.meldung) || 'Versuch es in SPACE Engine.', 'rot', [['In SPACE Engine ansehen', () => api.oeffnen('/aktivitaet')]]);
       return;
     }
     st.lage.freigaben.shift();
@@ -771,7 +771,7 @@
   function diktatDienstText(l, e) {
     if (e && e.lokalDiktat && e.lokalBereit) return 'Zu Text auf diesem PC — nichts geht ins Netz.';
     const d = l && l.diktatDienst;
-    if (!d) return 'Zu Text nach deiner KI-Option in SME.';
+    if (!d) return 'Zu Text nach deiner KI-Option in SPACE Engine.';
     if (!d.server) return 'Kein Transkriptionsdienst hinterlegt — Diktate scheitern.';
     return `Zu Text durch ${d.name} · ${d.ort}.`;
   }
@@ -911,8 +911,8 @@
         { wert: 'gross', inhalt: 'Gross', label: 'Gross' },
       ], groesse, (w) => setzen('inselGroesse', w)), groesse !== 'normal' ? () => setzen('inselGroesse', 'normal') : null));
       const aussehen = e.inselAussehen || 'app';
-      liste.append(zeile('Aussehen', aussehen === 'app' ? 'Hell oder dunkel wie SME' : 'Insel, Pille und Pet', segment('Aussehen', [
-        { wert: 'app', inhalt: 'Wie SME', label: 'Wie SME' },
+      liste.append(zeile('Aussehen', aussehen === 'app' ? 'Hell oder dunkel wie die App' : 'Insel, Pille und Pet', segment('Aussehen', [
+        { wert: 'app', inhalt: 'Wie die App', label: 'Wie die App' },
         { wert: 'hell', inhalt: 'Hell', label: 'Hell' },
         { wert: 'dunkel', inhalt: 'Dunkel', label: 'Dunkel' },
       ], aussehen, (w) => setzen('inselAussehen', w)), aussehen !== 'app' ? () => setzen('inselAussehen', 'app') : null));
@@ -977,12 +977,12 @@
     fuss.className = 'fuss';
     fuss.innerHTML = `<span>${escape(diktatDienstText(st.lage, e))}</span>`;
     const aus = knopf('Insel ausblenden', 'leise', () => api.einstellung('an', false));
-    aus.title = 'Wieder einschalten: SME-Symbol unten rechts oder in SME unter Einstellungen → Bot';
+    aus.title = 'Wieder einschalten: Symbol von SPACE Engine unten rechts oder in der App unter Einstellungen → Bot';
     fuss.append(aus);
     liste.append(fuss);
     if (feld) { const neu = liste.querySelector('.z-feld'); if (neu) { neu.focus({ preventScroll: true }); neu.setSelectionRange(neu.value.length, neu.value.length); } }
   }
-  // ---- the company dictionary at the island (S3): see the first words, add one; deleting stays in SME (whole company)
+  // ---- the company dictionary at the island (S3): see the first words, add one; deleting stays in the app (whole company)
   const woerterSt = { liste: null, meldung: '', entwurf: '', laedt: false };
   async function woerterLaden() {
     if (!api.woerter || woerterSt.laedt) return;
@@ -1027,7 +1027,7 @@
       einstellungenZeichnen();
     });
     const z = zeile('Eigene Wörter', unter, feld, null);
-    z.querySelector('.z-unter').title = l && l.length > 3 ? 'Alle Wörter: in SME unter Sitzungen → Wörterbuch' : '';
+    z.querySelector('.z-unter').title = l && l.length > 3 ? 'Alle Wörter: in SPACE Engine unter Sitzungen → Wörterbuch' : '';
     return z;
   }
   /** Right-click on the island, the pill or «Einstellungen…» on the pet: open straight into the sheet. */
@@ -1239,7 +1239,7 @@
     if (datei.size > MAX_DATEI) {
       gesichtGross.visierOeffnen(0);
       K.spielen('fehler');
-      hinweis('Zu gross', `${datei.name} ist grösser als 10 MB. Leg sie in SME unter «Dateien» ab.`, 'rot', [['Zurück', () => ansichtZeigen('ablage')]]);
+      hinweis('Zu gross', `${datei.name} ist grösser als 10 MB. Leg sie in SPACE Engine unter «Dateien» ab.`, 'rot', [['Zurück', () => ansichtZeigen('ablage')]]);
       return;
     }
     const lesen = datei.arrayBuffer();

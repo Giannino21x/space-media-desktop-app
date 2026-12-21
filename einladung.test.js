@@ -75,7 +75,7 @@ test('the scheme is the package name: production «space-media», test builds th
 });
 
 test('Mac: the scheme is in the build (Info.plist), the test build overrides it', () => {
-  assert.deepEqual(pkg.build.protocols, [{ name: 'SPACE Media Engine', schemes: [SCHEMA] }]);
+  assert.deepEqual(pkg.build.protocols, [{ name: 'SPACE Engine', schemes: [SCHEMA] }]);
   const testbau = fs.readFileSync(path.join(__dirname, '.github', 'laufzeit-probe', 'testbau.cjs'), 'utf8');
   assert.match(testbau, /protocols:\s*\[\{\s*name:\s*'SPACE Engine Test',\s*schemes:\s*\[name\]\s*\}\]/);
 });

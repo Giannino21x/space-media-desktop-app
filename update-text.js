@@ -10,16 +10,16 @@ function updateText(e) {
   const v = e && e.version ? e.version : '';
   switch (e && e.art) {
     case 'aktuell':
-      return { titel: 'SME ist aktuell', text: `Version ${v} ist die neueste.` };
+      return { titel: 'SPACE Engine ist aktuell', text: `Version ${v} ist die neueste.` };
     case 'laedt':
-      return { titel: `Version ${e.neu} wird geladen`, text: 'Sobald sie da ist, installiert sie sich beim nächsten Neustart von SME.' };
+      return { titel: `Version ${e.neu} wird geladen`, text: 'Sobald sie da ist, installiert sie sich beim nächsten Neustart von SPACE Engine.' };
     case 'bereit':
-      return { titel: `Version ${e.neu} ist bereit`, text: 'Hier klicken, um SME neu zu starten und sie zu installieren.' };
+      return { titel: `Version ${e.neu} ist bereit`, text: 'Hier klicken, um SPACE Engine neu zu starten und sie zu installieren.' };
     case 'entwicklung':
       return { titel: 'Entwicklungsversion', text: 'Hier gibt es keine Updates.' };
     default:
       // no error sentence: say what happens next
-      return { titel: 'Update-Prüfung später', text: `Version ${v} läuft weiter. SME sucht von selbst alle 30 Minuten nach einer neuen Version.` };
+      return { titel: 'Update-Prüfung später', text: `Version ${v} läuft weiter. SPACE Engine sucht von selbst alle 30 Minuten nach einer neuen Version.` };
   }
 }
 

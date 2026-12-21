@@ -1,6 +1,6 @@
 // Update server for the installer probe on 127.0.0.1:8765: serves the files of one folder (latest.yml, installer,
 // blockmaps), with byte ranges (also several in one request) for the updater's differential download, and logs every
-// request. The first latest.yml answers after a delay, like a slow network: the app's page loads first, so the banner
+// request. The first latest.yml (Mac: latest-mac.yml) answers after a delay, like a slow network: the app's page loads first, so the banner
 // has a page to appear in.
 // Use: node update-server.cjs <folder> [delay ms]
 const http = require('http');
@@ -43,5 +43,5 @@ http.createServer((req, res) => {
     res.writeHead(200, { 'content-length': groesse });
     fs.createReadStream(datei).pipe(res);
   };
-  if (name === 'latest.yml' && ersteLatest) { ersteLatest = false; setTimeout(antworten, verzoegerung); } else antworten();
+  if (/^latest(-mac)?\.yml$/.test(name) && ersteLatest) { ersteLatest = false; setTimeout(antworten, verzoegerung); } else antworten();
 }).listen(8765, '127.0.0.1', () => console.log('bereit', process.pid));
