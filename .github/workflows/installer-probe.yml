@@ -38,7 +38,7 @@ jobs:
         was: [alt, neu]
         art: [still, fenster]
         include:
-          - { os: windows-2025, was: alt, art: still, mehr: -Voreintrag }
+          - { os: windows-latest, was: alt, art: still, mehr: -Voreintrag }
           - { os: windows-2025, was: alt, art: still, mehr: '-Abbild D:\abbild' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
