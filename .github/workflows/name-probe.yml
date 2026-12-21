@@ -51,7 +51,11 @@ jobs:
           node-version: 22
       - run: npm ci --no-audit --no-fund
       - name: 1.0.21 wird «SPACE Engine»
-        run: bash .github/name-probe/mac.sh "$RUNNER_TEMP/name" "$RUNNER_TEMP/bilder"
+        # the last line counts, not only the exit code: bash 3.2 of the Mac can leave a broken script with 0
+        run: |
+          set -o pipefail
+          bash .github/name-probe/mac.sh "$RUNNER_TEMP/name" "$RUNNER_TEMP/bilder" 2>&1 | tee "$RUNNER_TEMP/lauf.txt"
+          grep -qx 'NAME MAC BESTANDEN' "$RUNNER_TEMP/lauf.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

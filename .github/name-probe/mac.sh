@@ -25,7 +25,7 @@ starten() { open -a "$1" --args --remote-debugging-port=9333 --inspect=9229; }
 bild() { screencapture -x "$bilder/$1.png" 2>/dev/null || echo "Bild $1 ging nicht"; }
 anzeige() { osascript -l JavaScript -e "ObjC.import('Foundation'); \$.NSFileManager.defaultManager.displayNameAtPath('$1').js"; }
 warten_bis() { local ende=$((SECONDS + $2)); while [ $SECONDS -lt $ende ]; do if eval "$1"; then return 0; fi; sleep 1; done; return 1; }
-ende() { bild Z-ende; [ -n "$server" ] && kill "$server" 2>/dev/null || true; pkill -f "/Applications/SPACE.*Engine.app/Contents/MacOS/" || true; }
+ende() { local s=$?; bild Z-ende; [ -n "$server" ] && kill "$server" 2>/dev/null || true; pkill -f "/Applications/SPACE.*Engine.app/Contents/MacOS/" || true; exit "$s"; }
 trap ende EXIT
 
 # one certificate for this run
@@ -149,7 +149,7 @@ starten "$app"; pruefen_app "$naechste"; beenden
 
 echo; echo '===== C. Das Fenster des DMG'
 dmg="$(ls "$arbeit/$neu"/*.dmg)"; hdiutil attach "$dmg" >/dev/null; ls /Volumes; sleep 6; bild C-dmg
-soll "[ -d '/Volumes/SPACE Engine $neu' ]" "das DMG heisst «SPACE Engine $neu»"
+soll "[ -d '/Volumes/SPACE Engine $neu' ]" "das DMG heisst «SPACE Engine ${neu}»"
 hdiutil detach "/Volumes/SPACE Engine $neu" >/dev/null || true
 echt=$fehler; fehler=0
 
