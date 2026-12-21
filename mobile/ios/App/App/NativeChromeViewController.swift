@@ -72,7 +72,7 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         var labelSize: CGFloat = 10.5   // nur System-Leiste
         var aktionKreis: CGFloat = 44   // Scheibe bzw. Ring im Kreis neben der Leiste (iOS 26)
         var aktionSymbol: CGFloat = 21  // Mikrofon darin
-        var aktionFigur: CGFloat = 62   // Helm-Kopf von SPACE Bot, füllt den Kreis (Web-Knopf m2-botruf: 62)
+        var aktionFigur: CGFloat = 50   // Helm-Kopf von SPACE Bot im Kreis von 62: rundum 6 pt Glas (wie der Web-Knopf m2-botruf)
     }
     private var glassConfig = GlassConfig()
 
@@ -793,9 +793,10 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         return bild.withRenderingMode(.alwaysOriginal)
     }
 
-    /// Durchmesser des Kopfs im Kreis: hochkant 62 pt; quer am iPhone ist Apples Kreis 44 pt und schnitte ihn sonst an
+    /// Durchmesser des Kopfs: 50 pt in Apples Kreis von 62, rundum bleibt das Glas als Rand. Quer am iPhone misst der
+    /// Kreis 44 pt; der Kopf schrumpft mit, sonst schnitte ihn der Kreis an
     private var kopfDurchmesser: CGFloat {
-        traitCollection.verticalSizeClass == .compact ? min(glassConfig.aktionFigur, 44) : glassConfig.aktionFigur
+        traitCollection.verticalSizeClass == .compact ? glassConfig.aktionFigur * 44 / 62 : glassConfig.aktionFigur
     }
 
     /// Nach dem Drehen: derselbe Kopf in der Grösse des Kreises
@@ -805,8 +806,8 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         kreis.image = kreisBild(tab)
     }
 
-    /// Bild im Kreis neben der Leiste: der Helm-Kopf von SPACE Bot, so gross wie der
-    /// Kreis (62 pt) und wie der Web-Knopf. Ohne Asset wie bisher: Steno-Scheibe
+    /// Bild im Kreis neben der Leiste: der Helm-Kopf von SPACE Bot, der Glasrand
+    /// des Kreises bleibt frei wie beim Web-Knopf. Ohne Asset wie bisher: Steno-Scheibe
     /// bzw. Ring aus den Bot-Farben ums Symbol. Die Grössen kommen aus der Glas-Konfiguration
     /// der Web-App (nachjustieren ohne App Store).
     private func kreisBild(_ tab: SystemTab) -> UIImage? {
@@ -1517,7 +1518,7 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         if let v = raw["labelSize"] as? Double { config.labelSize = CGFloat(v) }
         if let v = raw["aktionKreis"] as? Double { config.aktionKreis = CGFloat(max(24, min(60, v))) }
         if let v = raw["aktionSymbol"] as? Double { config.aktionSymbol = CGFloat(max(12, min(30, v))) }
-        if let v = raw["aktionFigur"] as? Double { config.aktionFigur = CGFloat(max(24, min(62, v))) }
+        if let v = raw["aktionFigur"] as? Double { config.aktionFigur = CGFloat(max(24, min(60, v))) }
         return config
     }
 
