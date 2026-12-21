@@ -58,5 +58,14 @@ if ($Abbild) {
   $d = Get-ChildItem $Abbild -Filter *.dmp | Select-Object -First 1
   $cdb = @("${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x86\cdb.exe", "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
   Write-Host "Abbild: $($d.FullName), Werkzeug: $cdb"
-  if ($d -and $cdb) { & $cdb -z $d.FullName -c '.ecxr; r; ub @eip L4; u @eip L3; .echo === start of the copy; du @esi-(@edx*0); !address @esi; !address @esi-1000; !heap -x @esi-1; dd @ebp L10; kb 6; q' | Select-Object -Last 130 | Write-Host }
+  if ($d -and $cdb) {
+    function Cdb([string]$c) { & $cdb -z $d.FullName -c "$c; q" | Where-Object { $_ -notmatch 'Building memory map|Mapping |symsrv|DBGHELP' } }
+    $a = Cdb '.exr -1; .ecxr; r; ub @eip L6; u @eip L3; lmv m System'
+    ($a | Select-String 'quit:' -NotMatch | Select-Object -Skip 12) | Write-Host
+    $esi = [Convert]::ToInt64([regex]::Match("$a", 'esi=([0-9a-f]{8})').Groups[1].Value, 16); $ecx = [Convert]::ToInt64([regex]::Match("$a", 'ecx=([0-9a-f]{8})').Groups[1].Value, 16)
+    # the copy goes upwards in 4-byte steps, ecx counts what is left of 2 x NSIS_MAX_STRLEN = 0x4000 bytes
+    $anfang = $esi - (0x4000 - 4 * $ecx)
+    Write-Host ('gelesen bis {0:x8}, übrig {1} Bytes, Anfang wäre {2:x8}' -f $esi, (4 * $ecx), $anfang)
+    Cdb ('du {0:x8}; !address {0:x8}; !address {1:x8}' -f $anfang, $esi) | Select-Object -Last 45 | Write-Host
+  }
 }
