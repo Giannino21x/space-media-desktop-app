@@ -1,9 +1,10 @@
 // Name probe: asks the app's main process over Node's inspector (the app runs with --inspect=<port>), on GitHub
-// machines only. Use: node haupt.cjs <port> saeen|autostart|zustand|kanal|banner|beenden [seconds to wait for the port]
+// machines only. Use: node haupt.cjs <port> saeen|autostart|zustand|kanal|quelle|banner|beenden [seconds to wait for the port]
 //   saeen      leaves marks a person would leave: a cookie and a localStorage value in the app's session
 //   autostart  «Mit Windows starten» as the tray menu switches it on
 //   zustand    name, folders, window title, the marks, autostart, link: one JSON line
 //   kanal      a real update check with the address the installed app carries
+//   quelle     checks for an update on this machine (127.0.0.1:8765) without touching a file of the signed app
 //   banner     waits for the update banner and prints its text
 //   beenden    quits as «Beenden» in the tray does (a loaded update installs on quit)
 const [port, was, frist = '90'] = process.argv.slice(2);
@@ -19,6 +20,7 @@ const TEILE = {
     + " adresse: fenster && fenster.webContents.getURL(), cookie: c[0] ? c[0].value : null, speicher: fenster ? await fenster.webContents.executeJavaScript(\"localStorage.getItem('probe82')\") : null,"
     + " autostart: app.getLoginItemSettings({ args: ['--im-hintergrund'] }).openAtLogin, link: app.isDefaultProtocolClient('space-media', process.execPath, ['--']) };",
   kanal: "const e = await r('electron-updater').autoUpdater.checkForUpdates(); return { gefunden: e.updateInfo.version, eigene: app.getVersion(), neuer: e.isUpdateAvailable };",
+  quelle: "const u = r('electron-updater').autoUpdater; u.setFeedURL({ provider: 'generic', url: 'http://127.0.0.1:8765/' }); const e = await u.checkForUpdates(); return { gefunden: e.updateInfo.version, eigene: app.getVersion() };",
   banner: "return fenster ? await fenster.webContents.executeJavaScript(\"(document.getElementById('space-update-banner') || {}).innerText || ''\") : '';",
   beenden: "setTimeout(() => app.quit(), 300); return 'ok';",
 };

@@ -7,6 +7,7 @@ $ErrorActionPreference = 'Stop'
 $alt = '1.0.21'; $neu = '1.0.22'; $naechste = '1.0.23'
 $inst = Join-Path $env:LOCALAPPDATA 'Programs\space-media'
 $exe = Join-Path $inst 'SPACE Media Engine.exe'
+$titel = (Get-Content package.json -Raw | ConvertFrom-Json).build.productName # window title of this branch's build
 $cache = Join-Path $env:LOCALAPPDATA 'space-media-updater'
 $script:fehler = @(); $script:server = $null
 
@@ -173,13 +174,13 @@ Bild 'B-neu-nach-beenden'
 
 Write-Host "`n===== C. ${neu}: Schliessen im Fenstermenü, dann «Beenden»"
 Starten
-$h = [Maus]::FindWindow('Chrome_WidgetWin_1', 'SPACE Media Engine')
+$h = [Maus]::FindWindow('Chrome_WidgetWin_1', $titel)
 if (-not [Maus]::IsWindowVisible($h)) { Fehler 'das App-Fenster ist nicht zu sehen' }
 [void][Maus]::PostMessage($h, 0x0112, [IntPtr]0xF060, [IntPtr]::Zero) # WM_SYSCOMMAND SC_CLOSE, «Schliessen» in the window menu (Alt+Space), Alt+F4
 Start-Sleep -Seconds 5
 $f = Haupt 'fenster'
 Write-Host "Fenster nach «Schliessen»: $f"
-$app = @(($f | ConvertFrom-Json).fenster | Where-Object titel -eq 'SPACE Media Engine')
+$app = @(($f | ConvertFrom-Json).fenster | Where-Object titel -eq $titel)
 Soll (-not [Maus]::IsWindowVisible($h) -and $app.Count -eq 1 -and -not $app[0].sichtbar -and (Prozesse).Count -gt 0) "«Schliessen» versteckt das Fenster, die App läuft im Infobereich weiter wie gewollt ($((Prozesse).Count) Prozesse)"
 TrayBeenden 'C-neu-menue'
 Ende 'Beenden mit verstecktem Fenster'
