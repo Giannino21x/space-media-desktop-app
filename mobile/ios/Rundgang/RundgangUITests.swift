@@ -813,9 +813,13 @@ final class RundgangUITests: XCTestCase {
         for _ in 0..<5 where !(icon.exists && icon.isHittable) { springboard.swipeLeft(); warte(1) }
         guard icon.exists, icon.isHittable else { throw Abbruch(grund: "Icon «\(name)» nicht auf dem Startbildschirm") }
         warte(1)
+        let rahmen = rahmenText(icon.frame), titel = icon.label
         // Ohne bild(): das fragt die App nach Adressen, sie läuft hier nicht
         try XCUIScreen.main.screenshot().pngRepresentation.write(to: ausgabe.appendingPathComponent("e-startbildschirm-\(thema).png"))
-        throw Bestanden(grund: "Icon heisst «\(icon.label)», \(rahmenText(icon.frame)); gekürzt oder nicht zeigt das Bild")
+        // Die App wieder starten: der letzte Eintrag des Laufs macht ein Bild und fragt sie nach Adressen
+        app.launch()
+        _ = warteBis(45) { self.seiteGeladen() }
+        throw Bestanden(grund: "Icon heisst «\(titel)», \(rahmen); gekürzt oder nicht zeigt das Bild")
     }
 
     /// a: Apples Leiste auf Heute mit dem runden Knopf (Figur wie in 1.0.11)
