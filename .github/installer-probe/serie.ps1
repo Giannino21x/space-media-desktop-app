@@ -60,12 +60,13 @@ if ($Abbild) {
   Write-Host "Abbild: $($d.FullName), Werkzeug: $cdb"
   if ($d -and $cdb) {
     function Cdb([string]$c) { & $cdb -z $d.FullName -c "$c; q" | Where-Object { $_ -notmatch 'Building memory map|Mapping |symsrv|DBGHELP' } }
-    $a = Cdb '.exr -1; .ecxr; r; ub @eip L6; u @eip L3; lmv m System'
-    ($a | Select-String 'quit:' -NotMatch | Select-Object -Skip 12) | Write-Host
-    $esi = [Convert]::ToInt64([regex]::Match("$a", 'esi=([0-9a-f]{8})').Groups[1].Value, 16); $ecx = [Convert]::ToInt64([regex]::Match("$a", 'ecx=([0-9a-f]{8})').Groups[1].Value, 16)
-    # the copy goes upwards in 4-byte steps, ecx counts what is left of 2 x NSIS_MAX_STRLEN = 0x4000 bytes
-    $anfang = $esi - (0x4000 - 4 * $ecx)
-    Write-Host ('gelesen bis {0:x8}, übrig {1} Bytes, Anfang wäre {2:x8}' -f $esi, (4 * $ecx), $anfang)
-    Cdb ('du {0:x8}; !address {0:x8}; !address {1:x8}' -f $anfang, $esi) | Select-Object -Last 45 | Write-Host
+    $a = Cdb '.exr -1; .ecxr; u @eip L4'
+    $a | Where-Object { $_ -match 'Exception(Address|Code)|Attempt to|^e[abi][xps]=|System!|^73|^[0-9a-f]{8} [0-9a-f]+ ' } | Write-Host
+    # System.dll's copymem: mov al,[ecx+edx] / mov [edx],al / inc edx / dec esi, with edi = target. Read address ecx+edx,
+    # start of the text ecx+edi, esi bytes are left of 2 x NSIS_MAX_STRLEN = 0x4000
+    $r = @{}; foreach ($m in [regex]::Matches(($a -join ' ').Substring(($a -join ' ').IndexOf('Attempt to')), '(e[a-d]x|e[sd]i)=([0-9a-f]{8})')) { $r[$m.Groups[1].Value] = [Convert]::ToInt64($m.Groups[2].Value, 16) }
+    $anfang = ($r.ecx + $r.edi) -band 0xffffffffL; $bis = ($r.ecx + $r.edx) -band 0xffffffffL
+    Write-Host ('Text beginnt bei {0:x8}, Zugriff scheitert bei {1:x8} nach {2} Bytes, verlangt waren {3}' -f $anfang, $bis, ($bis - $anfang), ($bis - $anfang + $r.esi))
+    Cdb ('du {0:x8} L60; !vprot {0:x8}; !vprot {1:x8}' -f $anfang, $bis) | Where-Object { $_ -match '^[0-9a-f]{8}  "|BaseAddress|Protect|State|RegionSize' } | Write-Host
   }
 }
