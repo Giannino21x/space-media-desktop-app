@@ -7,7 +7,7 @@
 //   banner     waits for the update banner and prints its text
 //   beenden    quits as «Beenden» in the tray does (a loaded update installs on quit)
 const [port, was, frist = '90'] = process.argv.slice(2);
-const E = "const r = process.mainModule.require; const { app, session, BrowserWindow } = r('electron');"
+const E = "const r = (n) => process.mainModule.require(n); const { app, session, BrowserWindow } = r('electron');"
   + "const ses = session.fromPartition('persist:spaceapp'); const URL0 = 'https://app.space-media.ch';"
   + 'const fenster = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().startsWith(URL0));';
 const TEILE = {

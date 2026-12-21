@@ -59,7 +59,8 @@ signieren() {
 bauen() { # version, folder, [1 = without the fixed file name]
   echo "Bau $2"
   export NAME_BAU_VERSION="$1" NAME_BAU_AUS="$arbeit/$2-app" NAME_OHNE_FEST="${3:-}"
-  npx electron-builder --mac dir "--$arch" --config .github/name-probe/bau.cjs --publish never | tail -4
+  # with zip as target, not dir: only then electron-builder writes app-update.yml, as in the release
+  npx electron-builder --mac zip "--$arch" --config .github/name-probe/bau.cjs --publish never | tail -4
   local a; a="$(ls -d "$arbeit/$2-app"/mac*/*.app)"
   signieren "$a"
   export NAME_BAU_AUS="$arbeit/$2"
