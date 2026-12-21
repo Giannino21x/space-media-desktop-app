@@ -85,7 +85,7 @@ function TrayBeenden([string]$bild) {
     if ($pfeil) { $m = Mitte $pfeil; [Maus]::Links($m[0], $m[1]); Start-Sleep -Seconds 3 }
     Bild "$bild-symbole"
     # the button of the running window in the taskbar carries the same name, it is not the icon next to the clock
-    $symbol = Suche '^SPACE' @('Button') 'TaskList|Chrome_WidgetWin'
+    $symbol = Suche '^\s*SPACE' @('Button') 'TaskList|Chrome_WidgetWin'
   }
   if (-not $symbol) { Zeigen; Fehler 'unser Symbol im Infobereich fehlt' }
   Write-Host "Symbol: $($symbol.Current.Name) / $($symbol.Current.ClassName)"
