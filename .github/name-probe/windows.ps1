@@ -101,8 +101,15 @@ function Bauen([string]$v, [string]$aus, [switch]$OhneFest) {
   if ($LASTEXITCODE -ne 0) { Fehler "Bau $aus" }
 }
 function Installieren([string]$datei) {
-  (Start-Process -PassThru -FilePath $datei -ArgumentList '/S').WaitForExit()
-  if (-not (WartenBis { (Test-Path $exe) -and (Version) } 180)) { Fehler "nach /S fehlt die App: $datei" }
+  $p = Start-Process -PassThru -FilePath $datei -ArgumentList '/S'
+  [void]$p.Handle
+  $p.WaitForExit()
+  if (-not (WartenBis { (Test-Path $exe) -and (Version) } 180)) {
+    Write-Host "Installer Ende $($p.ExitCode), Programmdatei da: $(Test-Path $exe), Version: «$(Version)»"
+    Get-ChildItem "$env:LOCALAPPDATA\Programs", $inst -ErrorAction SilentlyContinue | Out-String | Write-Host
+    Zeigen 'Abbruch'
+    Fehler "nach /S fehlt die App: $datei"
+  }
   Start-Sleep -Seconds 4
 }
 function Quelle([string]$aus, [string]$v, [string]$von) {
