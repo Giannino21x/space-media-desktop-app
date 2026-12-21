@@ -56,35 +56,43 @@ function Starten([string[]]$mehr = @()) {
 }
 # between two parts only, never as proof
 function Aufraeumen { Prozesse | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 3 }
-function Suche([string]$muster, [string[]]$typen) {
+function Suche([string]$muster, [string[]]$typen, [string]$ohne = '^$') {
   $w = [Windows.Automation.AutomationElement]::RootElement
   foreach ($f in $w.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition)) {
     foreach ($t in $typen) {
       $c = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::$t)
       foreach ($e in $f.FindAll([Windows.Automation.TreeScope]::Subtree, $c)) {
-        try { if ($e.Current.Name -match $muster -and -not $e.Current.BoundingRectangle.IsEmpty) { return $e } } catch { }
+        try { if ($e.Current.Name -match $muster -and $e.Current.ClassName -notmatch $ohne -and -not $e.Current.BoundingRectangle.IsEmpty) { return $e } } catch { }
       }
+    }
+  }
+}
+function Zeigen {
+  foreach ($f in [Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition)) {
+    Write-Host "Fenster: $($f.Current.Name) / $($f.Current.ClassName)"
+    if ($f.Current.ClassName -match 'Shell_TrayWnd|Overflow|WidgetWin|32768') {
+      $f.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) | Select-Object -First 60 |
+        ForEach-Object { Write-Host "    $($_.Current.ControlType.ProgrammaticName) «$($_.Current.Name)» $($_.Current.ClassName) $($_.Current.BoundingRectangle)" }
     }
   }
 }
 function Mitte($e) { $r = $e.Current.BoundingRectangle; return @([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) }
 # the person's way: open the hidden icons, right-click on ours, «Beenden»
 function TrayBeenden([string]$bild) {
-  $pfeil = Suche 'Hidden Icons' @('Button')
-  if (-not $pfeil) { Fehler 'der Pfeil zu den ausgeblendeten Symbolen fehlt' }
-  $m = Mitte $pfeil; [Maus]::Links($m[0], $m[1]); Start-Sleep -Seconds 2
-  $symbol = Suche '^SPACE' @('Button')
-  $k = 0
-  while ($symbol -and $symbol.Current.ClassName -notmatch 'SystemTray' -and $k++ -lt 1) {
-    Write-Host "gefunden: $($symbol.Current.Name) / $($symbol.Current.ClassName)"
-    $ueberlauf = [Windows.Automation.AutomationElement]::FromHandle([Maus]::FindWindow('TopLevelWindowForOverflowXamlIsland', $null))
-    $symbol = $ueberlauf.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -match '^SPACE' } | Select-Object -First 1
+  $symbol = $null
+  for ($k = 0; $k -lt 3 -and -not $symbol; $k++) {
+    $pfeil = Suche 'Hidden Icons' @('Button')
+    if ($pfeil) { $m = Mitte $pfeil; [Maus]::Links($m[0], $m[1]); Start-Sleep -Seconds 3 }
+    Bild "$bild-symbole"
+    # the button of the running window in the taskbar carries the same name, it is not the icon next to the clock
+    $symbol = Suche '^SPACE' @('Button') 'TaskList|Chrome_WidgetWin'
   }
-  if (-not $symbol) { Fehler 'unser Symbol im Infobereich fehlt' }
+  if (-not $symbol) { Zeigen; Fehler 'unser Symbol im Infobereich fehlt' }
+  Write-Host "Symbol: $($symbol.Current.Name) / $($symbol.Current.ClassName)"
   $m = Mitte $symbol; [Maus]::Rechts($m[0], $m[1]); Start-Sleep -Seconds 2
   Bild $bild
   $punkt = Suche '^Beenden$' @('MenuItem')
-  if (-not $punkt) { Fehler '«Beenden» fehlt im Menü' }
+  if (-not $punkt) { Zeigen; Fehler '«Beenden» fehlt im Menü' }
   $m = Mitte $punkt
   Write-Host "Infobereich: Klick auf «$($punkt.Current.Name)» bei $($m -join ',')"
   $script:uhr = [Diagnostics.Stopwatch]::StartNew()
