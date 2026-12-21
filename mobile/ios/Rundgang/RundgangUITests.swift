@@ -190,7 +190,7 @@ final class RundgangUITests: XCTestCase {
         let produktion = umgebung["RUNDGANG_PRODUKTION"] == "1"
         if produktion {
             nurLesen = true
-            app.launchArguments += ["-RundgangNurLesen", "-RundgangThemaAuto", "-RundgangStimme"]
+            app.launchArguments += ["-RundgangNurLesen", "-RundgangThemaAuto", "-RundgangStimme", "-RundgangHinaus"]
         }
         // Auftrag 77 (Zweig huelle-leiste-a): Leiste A und Tastatur nach «Neuer Chat», hell und dunkel über «auto»
         // «77b»: nur Punkt 2, 5 und 6, die Antwort auf «Neuer Chat» kommt 8 s später (Sonde, -RundgangNeuLangsam)
@@ -519,14 +519,42 @@ final class RundgangUITests: XCTestCase {
         weg("00", "anmelden") { try self.p73Anmelden(email: email, passwort: passwort) }
         filmFreigeben()
         weg("73", "thema") { try self.p73Thema() }
-        weg("73", "1-runder-knopf") { try self.p73RunderKnopf() }
-        weg("73", "2-einstellungen") { try self.p73Konto(nil, id: "einstellungen", seite: "start") }
-        weg("73", "2-abo") { try self.p73Konto("Abo", id: "abo", seite: "abo") }
-        weg("73", "2-darstellung") { try self.p73Konto("Darstellung", id: "darstellung", seite: "darstellung") }
-        weg("73", "3-leiste") { try self.p73Leiste() }
-        weg("73", "4-tastatur-chat") { try self.p73Tastatur() }
+        // Auftrag 87: nur vier Bilder für 1.0.12 (Heute, Chat, Einstellungen, geöffnete Mail)
+        weg("87", "1-heute") { try self.p73HeuteBereit(); self.p73Bild("1-heute"); throw Bestanden(grund: "Pfad \(self.pfad())") }
+        weg("87", "2-chat") { try self.p87Chat() }
+        weg("87", "3-einstellungen") { try self.p73Konto(nil, id: "einstellungen", seite: "start") }
+        weg("87", "4-postfach", ohneFilm: true) { try self.p87Postfach() }
+        weg("87", "4-mail") { try self.p81Mail() }
+        weg("87", "modell-wege") {
+            let hm = self.zahl("hm") ?? -1
+            guard hm == 0 else { throw Abbruch(grund: "Anfragen an Modell-Wege: \(hm)×") }
+            throw Bestanden(grund: "Anfragen an Modell-Wege 0×")
+        }
         weg("73", "nur-lesen") { try self.p73NurLesen() }
         weg("73", "abmelden", ohneFilm: true) { try self.p73Abmelden() }
+        weg("11", "aufraeumen") { throw Hinweis(grund: "nichts angelegt, nichts aufzuräumen") }
+    }
+
+    /// Chat des SPACE Bot, nur ansehen: nichts tippen
+    private func p87Chat() throws {
+        try neuStarten("/chat")
+        warte(2)
+        p73Wegraeumen()
+        guard feld(Name.eingabe).waitForExistence(timeout: 15) else { throw Abbruch(grund: "Feld «\(Name.eingabe)» fehlt im Chat") }
+        p73Bild("2-chat")
+        throw Bestanden(grund: "Pfad \(pfad()), gesendet \(zahl("an") ?? -1)×")
+    }
+
+    /// Hat das Prüfkonto ein echtes Postfach? Bild nur, wenn keines verbunden ist (nie echte Mails im Artefakt)
+    private func p87Postfach() throws {
+        try neuStarten("/mail")
+        warte(4)
+        p73Wegraeumen()
+        guard warteAufElement(10, NSPredicate(format: "label CONTAINS[c] %@", "verbinden")) != nil else {
+            throw Abbruch(grund: "kein Angebot zum Verbinden gesehen, kein Bild gemacht")
+        }
+        p73Bild("4-mail-ohne-postfach")
+        throw Bestanden(grund: "kein Postfach verbunden, die Seite bietet das Verbinden an")
     }
 
     private static let probeText = "Probe Huelle, nur getippt, nie gesendet (erfunden)"
