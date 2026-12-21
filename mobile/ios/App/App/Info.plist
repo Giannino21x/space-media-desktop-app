@@ -32,7 +32,7 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Das Mikrofon nimmt Diktate und Sitzungen für Steno auf, auch bei gesperrtem iPhone, und nimmt deine Aufträge an das Bot-Team entgegen.</string>
 	<key>CFBundleDisplayName</key>
-        <string>SPACE Media Engine</string>
+        <string>SPACE Engine</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
