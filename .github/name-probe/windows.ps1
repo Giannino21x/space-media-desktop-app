@@ -75,6 +75,12 @@ function Haupt([string]$was, [int]$s = 90) {
   if ($LASTEXITCODE -ne 0) { Fehler "App antwortet nicht auf «$was»" }
   return $a
 }
+# «Beenden» in the tray: does the app really end? Printed for both versions, it says nothing about the name.
+function BeendenMessen([string]$v) {
+  [void](Haupt 'beenden'); Start-Sleep -Seconds 25
+  $n = @(Get-Process | Where-Object { $_.Path -eq $exe }).Count
+  Write-Host "MESSUNG «Beenden» in ${v}: 25 s danach laufen noch $n Prozesse der App"
+}
 function Bild([string]$name) {
   try {
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -210,6 +216,7 @@ try {
   Zeigen "nach der Installation von $alt"
   Bild 'A1-alt-fenster'
   BilderDerNamen 'A1-alt'
+  BeendenMessen $alt
   AppBeenden
   Quelle $neu $neu "$setupAlt.blockmap"
   AppStarten
@@ -231,17 +238,19 @@ try {
   Soll ($k.gefunden -and $k.eigene -eq $neu -and -not $k.neuer) "die neue App liest die echte Quelle auf GitHub (dort $($k.gefunden), hier $($k.eigene))"
   Start-Sleep -Seconds 3; Bild 'A2-neu-fenster'
   BilderDerNamen 'A2-neu'
+  BeendenMessen $neu
   AppBeenden
 
-  Write-Host "`n===== B. Das nächste Update: $neu nach $naechste beim Beenden"
+  Write-Host "`n===== B. Das nächste Update: $neu nach $naechste, gestartet über die neue Verknüpfung"
   Quelle $naechste $naechste (Join-Path $Arbeit "$neu\SPACE-Media-Engine-Setup-$neu.exe.blockmap")
   AppStarten (Join-Path $start "$nameNeu.lnk")
   Write-Host "Banner: $(Haupt 'banner' 240)"
   Bild 'B-banner'
-  [void](Haupt 'beenden')
+  node "$probe/update-klick.cjs" 9333 60
   if (-not (WartenBis { (Version) -eq $naechste -and (Test-Path $exe) } 240)) { Fehler "das nächste Update kam nicht an: $(Version)" }
-  Start-Sleep -Seconds 5
+  Start-Sleep -Seconds 12
   Pruefen $naechste; PruefenPerson
+  AppBeenden
   AppStarten
   PruefenApp $naechste
 

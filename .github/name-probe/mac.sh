@@ -148,7 +148,7 @@ sleep 5; pruefen "$naechste"
 starten "$app"; pruefen_app "$naechste"; beenden
 
 echo; echo '===== C. Das Fenster des DMG'
-dmg="$(ls "$arbeit/$neu"/*.dmg)"; hdiutil attach "$dmg" >/dev/null; ls /Volumes; sleep 6; bild C-dmg
+dmg="$(ls "$arbeit/$neu"/*.dmg)"; hdiutil attach "$dmg" >/dev/null; ls /Volumes; open "/Volumes/SPACE Engine $neu"; sleep 6; bild C-dmg
 soll "[ -d '/Volumes/SPACE Engine $neu' ]" "das DMG heisst «SPACE Engine ${neu}»"
 hdiutil detach "/Volumes/SPACE Engine $neu" >/dev/null || true
 echt=$fehler; fehler=0
