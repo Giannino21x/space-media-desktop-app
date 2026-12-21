@@ -72,7 +72,7 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         var labelSize: CGFloat = 10.5   // nur System-Leiste
         var aktionKreis: CGFloat = 44   // Scheibe bzw. Ring im Kreis neben der Leiste (iOS 26)
         var aktionSymbol: CGFloat = 21  // Mikrofon darin
-        var aktionFigur: CGFloat = 50   // Figur von SPACE Bot im Kreis (Web-Knopf m2-botruf: 50 in 62)
+        var aktionFigur: CGFloat = 62   // Helm-Kopf von SPACE Bot, füllt den Kreis (Web-Knopf m2-botruf: 62)
     }
     private var glassConfig = GlassConfig()
 
@@ -246,6 +246,7 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
 
         setupChrome()
         applyTheme()
+        grundFaerben(hell: startHell())
         startBildZeigen()
 
         // Links aus der Insel und dem Browser (spacemedia://oeffne, spacemedia://konto)
@@ -258,6 +259,41 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
             self, selector: #selector(keyboardWillShow), name: UIResponder.keyboardWillShowNotification, object: nil)
         NotificationCenter.default.addObserver(
             self, selector: #selector(keyboardWillHide), name: UIResponder.keyboardWillHideNotification, object: nil)
+    }
+
+    // MARK: - Grund hinter der Seite
+
+    /// Merkt sich das zuletzt gezeigte Aussehen der Web-App: «hell», «dunkel» oder «auto» (die Seite folgt dem iPhone)
+    private static let aussehenSpeicher = "sme-aussehen"
+    /// Farben der Seite je Aussehen (`THEME_COLORS`, lib/theme/provider.tsx); Dunkel = `backgroundColor` in capacitor.config
+    private static let grundHell = UIColor(red: 233 / 255, green: 237 / 255, blue: 246 / 255, alpha: 1)
+    private static let grundDunkel = UIColor(red: 4 / 255, green: 7 / 255, blue: 13 / 255, alpha: 1)
+
+    /// In welchem Aussehen die Seite gleich erscheint: das zuletzt gezeigte; bei «auto» oder beim ersten Start das des iPhones
+    private func startHell() -> Bool {
+        switch UserDefaults.standard.string(forKey: Self.aussehenSpeicher) {
+        case "hell": return true
+        case "dunkel": return false
+        default: return traitCollection.userInterfaceStyle == .light
+        }
+    }
+
+    /// Die Fläche, die zwischen Startbild und erstem Bild der Seite zu sehen ist. Capacitor färbt sie immer dunkel; in Hell
+    /// stand dort etwa eine Sekunde lang eine dunkle Fläche.
+    private func grundFaerben(hell: Bool) {
+        let farbe = hell ? Self.grundHell : Self.grundDunkel
+        webView?.backgroundColor = farbe
+        webView?.scrollView.backgroundColor = farbe
+    }
+
+    /// Aussehen, das die Seite meldet, für den nächsten Kaltstart merken. Steht ihre Wahl auf «auto» (localStorage
+    /// `theme`), gilt beim nächsten Start das iPhone, nicht das Aussehen von heute.
+    private func aussehenMerken(hell: Bool) {
+        grundFaerben(hell: hell)
+        webView?.evaluateJavaScript("localStorage.getItem('theme')") { wahl, _ in
+            let wert = (wahl as? String) == "auto" ? "auto" : (hell ? "hell" : "dunkel")
+            UserDefaults.standard.set(wert, forKey: Self.aussehenSpeicher)
+        }
     }
 
     // MARK: - Startbild
@@ -686,10 +722,10 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         }
     }
 
-    /// Tab in der Leiste (ältere iOS, ältere Web-Stände): ab 99.0.4 die Figur von SPACE Bot,
+    /// Tab in der Leiste (ältere iOS, ältere Web-Stände): der Helm-Kopf von SPACE Bot,
     /// bleibt in jedem Zustand gleich. Ohne Asset wie bisher Mikrofon im Kreis in den Farben des Produkts.
     private func aktionsTabBild(_ tab: SystemTab) -> UIImage? {
-        if let figur = figurBild(durchmesser: 28) { return figur }
+        if let kopf = kopfBild(tab, durchmesser: 28) { return kopf }
         let kreisSymbol = tab.symbol.hasSuffix(".circle.fill")
             ? tab.symbol
             : tab.symbol.replacingOccurrences(of: ".fill", with: "") + ".circle.fill"
@@ -729,11 +765,19 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         return UIImage(systemName: tab.symbol)
     }
 
-    /// Figur von SPACE Bot (Asset «SpaceBotFigur», dasselbe Porträt wie im Web-Knopf m2-botruf),
-    /// rund beschnitten, nie als Vorlage eingefärbt. Ein Bot zeigt seine Figur, nie ein Zeichen
-    /// (Giannino 16.12.2026). nil nur, wenn das Asset fehlt.
-    private func figurBild(durchmesser d: CGFloat) -> UIImage? {
-        guard let figur = UIImage(named: "SpaceBotFigur") else { return nil }
+    /// Licht des Helm-Kopfs: das Blau von SPACE Bot (`--bot-space`, dunkel, m2-tokens.css der Web-App). Es gilt hell wie
+    /// dunkel, weil der Kopf immer auf Schwarz steht. Der einzige Farbwert: Augen und Ring sind weisse Masken.
+    private static let kopfLicht = UIColor(red: 51 / 255, green: 170 / 255, blue: 1, alpha: 1)
+
+    /// Helm-Kopf von SPACE Bot in Ruhe, ein Standbild: Helm ohne Licht, darauf Ring- und Augenlicht additiv in einer
+    /// Farbe (Stärken aus dem Entwurf: Ring 0,74, Augen 0,94), rund beschnitten. Die Farbe kommt aus `farben.fill` des
+    /// Tabs (die Web-App kann sie ohne neuen Build wechseln), sonst `kopfLicht`. nil nur, wenn ein Asset fehlt.
+    private func kopfBild(_ tab: SystemTab, durchmesser d: CGFloat) -> UIImage? {
+        guard let helm = UIImage(named: "SpaceBotHelm"),
+              let ring = UIImage(named: "SpaceBotRing"),
+              let augen = UIImage(named: "SpaceBotAugen") else { return nil }
+        // `fill` ohne `ring` ist die Steno-Scheibe (Gelb), keine Farbe für den Kopf
+        let licht = tab.ring.isEmpty ? Self.kopfLicht : (tab.fill.first ?? Self.kopfLicht)
         let groesse = CGSize(width: d, height: d)
         let format = UIGraphicsImageRendererFormat.preferred()
         format.opaque = false
@@ -741,17 +785,19 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
             let rect = CGRect(origin: .zero, size: groesse)
             ctx.cgContext.interpolationQuality = .high
             UIBezierPath(ovalIn: rect).addClip()
-            figur.draw(in: rect)
+            helm.draw(in: rect)
+            ring.withTintColor(licht, renderingMode: .alwaysOriginal).draw(in: rect, blendMode: .plusLighter, alpha: 0.74)
+            augen.withTintColor(licht, renderingMode: .alwaysOriginal).draw(in: rect, blendMode: .plusLighter, alpha: 0.94)
         }
         return bild.withRenderingMode(.alwaysOriginal)
     }
 
-    /// Bild im Kreis neben der Leiste: ab 99.0.4 die Figur von SPACE Bot, so gross wie im
-    /// Web-Knopf; Apples Glas-Kreis darum ist der Ring. Ohne Asset wie bisher: Steno-Scheibe
+    /// Bild im Kreis neben der Leiste: der Helm-Kopf von SPACE Bot, so gross wie der
+    /// Kreis (62 pt) und wie der Web-Knopf. Ohne Asset wie bisher: Steno-Scheibe
     /// bzw. Ring aus den Bot-Farben ums Symbol. Die Grössen kommen aus der Glas-Konfiguration
     /// der Web-App (nachjustieren ohne App Store).
     private func kreisBild(_ tab: SystemTab) -> UIImage? {
-        if let figur = figurBild(durchmesser: glassConfig.aktionFigur) { return figur }
+        if let kopf = kopfBild(tab, durchmesser: glassConfig.aktionFigur) { return kopf }
         let d = glassConfig.aktionKreis
         let groesse = CGSize(width: d, height: d)
         let ringModus = !tab.ring.isEmpty
@@ -1047,6 +1093,7 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         }
         if let theme = body["theme"] as? String {
             let light = theme == "light"
+            aussehenMerken(hell: light)
             if light != isLightTheme {
                 isLightTheme = light
                 applyTheme()
@@ -1457,7 +1504,7 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         if let v = raw["labelSize"] as? Double { config.labelSize = CGFloat(v) }
         if let v = raw["aktionKreis"] as? Double { config.aktionKreis = CGFloat(max(24, min(60, v))) }
         if let v = raw["aktionSymbol"] as? Double { config.aktionSymbol = CGFloat(max(12, min(30, v))) }
-        if let v = raw["aktionFigur"] as? Double { config.aktionFigur = CGFloat(max(24, min(60, v))) }
+        if let v = raw["aktionFigur"] as? Double { config.aktionFigur = CGFloat(max(24, min(62, v))) }
         return config
     }
 
