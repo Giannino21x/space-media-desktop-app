@@ -29,11 +29,11 @@ req="$(codesign -d -r- "$altapp" 2>/dev/null | sed -n 's/^designated => //p')"
 [ -n "$req" ] || nein "keine Bedingung in $alt"
 echo "Bedingung von $alt: $req"
 codesign -dvv "$neuapp" 2>&1 | grep -E 'Identifier|Authority|Timestamp'
-codesign --verify --deep --strict -R="=$req" "$neuapp" && ja "$neu erfüllt die Bedingung von $alt" || nein "$neu erfüllt die Bedingung von $alt nicht"
+codesign --verify --deep --strict -R="$req" "$neuapp" && ja "$neu erfüllt die Bedingung von $alt" || nein "$neu erfüllt die Bedingung von $alt nicht"
 spctl --assess --type execute --verbose "$neuapp" 2>&1 && ja 'Gatekeeper lässt die App zu' || nein 'Gatekeeper'
 xcrun stapler validate "$neuapp" >/dev/null && ja 'Beglaubigung von Apple hängt an der App' || nein 'Beglaubigung'
 ditto "$neuapp" "$arbeit/adhoc/x.app"; codesign --force --deep -s - "$arbeit/adhoc/x.app" 2>/dev/null
-if codesign --verify --deep --strict -R="=$req" "$arbeit/adhoc/x.app" 2>/dev/null; then nein 'die Gegenprobe ohne Signierer wurde angenommen, die Prüfung beweist nichts'; else ja 'Gegenprobe: dieselbe App ohne unseren Signierer wird abgelehnt'; fi
+if codesign --verify --deep --strict -R="$req" "$arbeit/adhoc/x.app" 2>/dev/null; then nein 'die Gegenprobe ohne Signierer wurde angenommen, die Prüfung beweist nichts'; else ja 'Gegenprobe: dieselbe App ohne unseren Signierer wird abgelehnt'; fi
 
 echo "===== 2. Das veröffentlichte $alt, unverändert, holt sich $neu"
 rm -rf "$app"; ditto "$altapp" "$app"
@@ -47,7 +47,7 @@ node "$repo/.github/laufzeit-probe/update-klick.cjs" 9333 240 || nein 'kein Bann
 warten_version || { cat "$HOME/Library/Caches/ch.space-media.app.ShipIt/"*.log 2>/dev/null | tail -30; nein "das Update kam nicht an ($(version))"; }
 ja "aus $alt wurde $(version)"
 sleep 10; pgrep -f "$app/Contents/MacOS/" >/dev/null && ja 'die App startet danach von selbst' || nein 'die App startet nicht'
-codesign --verify --deep --strict -R="=$req" "$app" && ja 'die installierte App trägt die echte Signatur'
+codesign --verify --deep --strict -R="$req" "$app" && ja 'die installierte App trägt die echte Signatur'
 [ "$(find /Applications -maxdepth 1 -iname 'space*' | wc -l | tr -d ' ')" = 1 ] && ja 'ein Programm' || nein 'mehr als ein Programm'
 beenden; open "$app" --args --inspect=9229
 n="$(haupt zustand)"; echo "nachher: $n"

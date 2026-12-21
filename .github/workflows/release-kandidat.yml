@@ -7,8 +7,7 @@ name: Release-Kandidat (Mac signiert, veroeffentlicht nichts)
 # Windows: windows-release.yml (artifact only, too).
 
 on:
-  push:
-    branches: [Giannino21x/release-kandidat-versuch]
+  workflow_dispatch:
 
 permissions:
   contents: read
