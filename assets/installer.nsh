@@ -44,3 +44,17 @@
     DeleteRegKey HKCU "Software\Classes\${APP_PACKAGE_NAME}"
   ${endIf}
 !macroend
+
+; A first installation crashed at random before its window showed (0xC0000005 in System.dll, 21 of 56 tries, 21.12.2026).
+; electron-builder's multiUser.nsh asks Windows for the per-user program folder when no earlier location is registered and
+; then copies ${NSIS_MAX_STRLEN} characters out of a text of about 40: the read can run past the end of the memory. The
+; answer is not even used, the folder is always the one below. With the location registered first that step is skipped,
+; as on every update. The installation writes the same value a moment later; an existing one is left as it is.
+!ifndef BUILD_UNINSTALLER
+!macro preInit
+  ReadRegStr $R0 HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
+  ${if} $R0 == ""
+    WriteRegStr HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation "$LocalAppData\Programs\${APP_FILENAME}"
+  ${endIf}
+!macroend
+!endif
