@@ -339,7 +339,8 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
 
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)
-        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+        coordinator.animate(alongsideTransition: { [weak self] _ in self?.kopfAnpassen() }) { [weak self] _ in
+            self?.kopfAnpassen()
             self?.applyChromeVisibility()
             self?.layoutIndicator(animated: false)
             self?.applyAktionsleiste()
@@ -792,12 +793,24 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         return bild.withRenderingMode(.alwaysOriginal)
     }
 
+    /// Durchmesser des Kopfs im Kreis: hochkant 62 pt; quer am iPhone ist Apples Kreis 44 pt und schnitte ihn sonst an
+    private var kopfDurchmesser: CGFloat {
+        traitCollection.verticalSizeClass == .compact ? min(glassConfig.aktionFigur, 44) : glassConfig.aktionFigur
+    }
+
+    /// Nach dem Drehen: derselbe Kopf in der Grösse des Kreises
+    private func kopfAnpassen() {
+        guard #available(iOS 26.0, *), let tab = systemTabs.first(where: { $0.action && $0.trailing }),
+              let kreis = systemTabController?.tabs.first(where: { $0 is UISearchTab }) else { return }
+        kreis.image = kreisBild(tab)
+    }
+
     /// Bild im Kreis neben der Leiste: der Helm-Kopf von SPACE Bot, so gross wie der
     /// Kreis (62 pt) und wie der Web-Knopf. Ohne Asset wie bisher: Steno-Scheibe
     /// bzw. Ring aus den Bot-Farben ums Symbol. Die Grössen kommen aus der Glas-Konfiguration
     /// der Web-App (nachjustieren ohne App Store).
     private func kreisBild(_ tab: SystemTab) -> UIImage? {
-        if let kopf = kopfBild(tab, durchmesser: glassConfig.aktionFigur) { return kopf }
+        if let kopf = kopfBild(tab, durchmesser: kopfDurchmesser) { return kopf }
         let d = glassConfig.aktionKreis
         let groesse = CGSize(width: d, height: d)
         let ringModus = !tab.ring.isEmpty
