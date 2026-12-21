@@ -234,6 +234,10 @@ function createWindow() {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    // The island's windows are not closable: Electron cancels a quit at the first such window, and the app lived on
+    // without its own window («Beenden» did nothing, a loaded update never installed). They go with the app window,
+    // then window-all-closed quits. Not in before-quit: a page that refuses to close (a recording) keeps the island.
+    if (insel) insel.shutdown();
   });
 
   // Windows titlebar overlay: follow the web app's *target* theme immediately.
