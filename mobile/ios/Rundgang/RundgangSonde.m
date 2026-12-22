@@ -455,6 +455,13 @@ static NSString *const kPilleAlt =
     @"(function(){function weg(){var d=document.documentElement;if(d&&d.hasAttribute('data-native-kopf-mitte'))d.removeAttribute('data-native-kopf-mitte')}"
     "new MutationObserver(weg).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['data-native-kopf-mitte']});weg()})()";
 
+// Auftrag 93, -RundgangHellerInhalt: jede zweite Nachricht steht auf hellem oder farbigem Grund, damit der Kopf über
+// hellem und wechselndem Inhalt zu sehen ist (nur fürs Bild)
+static NSString *const kHellerInhalt =
+    @"document.addEventListener('DOMContentLoaded',function(){var s=document.createElement('style');"
+    "s.textContent='.chat-messages .chat-message:nth-child(odd){background:#f5f5f2!important}.chat-messages .chat-message:nth-child(odd) *{color:#111!important}'"
+    "+'.chat-messages .chat-message:nth-child(4n+2){background:#e0a13a!important}';document.head.appendChild(s)})";
+
 // Auftrag 93, -RundgangLangerName: der erste Bot in der Antwort von GET /api/team heisst lang (erfunden); auf dem Server
 // entsteht nichts
 static NSString *const kLangerName =
@@ -479,6 +486,7 @@ static BOOL mitStore = NO;
 static BOOL mitPostino = NO;
 static BOOL pilleAlt = NO;
 static BOOL langerName = NO;
+static BOOL hellerInhalt = NO;
 static NSString *themaFest = nil;
 static long spaetBilder = 0;
 static BOOL kiPruefen = NO;
@@ -507,6 +515,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (mitAnruf) skriptAnhaengen(konfiguration, kAnruf);
         if (mitStore) skriptAnhaengen(konfiguration, kStore);
         if (pilleAlt) skriptAnhaengen(konfiguration, kPilleAlt);
+        if (hellerInhalt) skriptAnhaengen(konfiguration, kHellerInhalt);
         if (langerName) skriptAnhaengen(konfiguration, kLangerName);
         if (mitPostino) skriptAnhaengen(konfiguration, kPostino);
         if (spaetBilder > 0) skriptAnhaengen(konfiguration, [NSString stringWithFormat:kSpaet, spaetBilder]);
@@ -531,6 +540,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     mitStore = [argumente containsObject:@"-RundgangStore"];
     mitPostino = [argumente containsObject:@"-RundgangPostino"];
     pilleAlt = [argumente containsObject:@"-RundgangPilleAlt"];
+    hellerInhalt = [argumente containsObject:@"-RundgangHellerInhalt"];
     langerName = [argumente containsObject:@"-RundgangLangerName"];
     // Frage des Systems nach dem Mikrofon (Auftrag 81 e): nur die Frage, keine Aufnahme
     if ([argumente containsObject:@"-RundgangMikrofonFrage"]) {

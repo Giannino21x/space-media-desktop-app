@@ -805,6 +805,7 @@ final class RundgangUITests: XCTestCase {
             weg("93", "nachher-kurz") { try self.p93Pille("nachher-kurz\(teil)", nativ: true, dazu: []) }
             if teil.isEmpty {
                 weg("93", "arbeitet") { try self.p93Arbeitet() }
+                weg("93", "ueber-inhalt") { try self.p93UeberInhalt() }
                 weg("93", "tipp-und-wechsel") { try self.p93TippWechsel() }
             }
         }
@@ -861,6 +862,21 @@ final class RundgangUITests: XCTestCase {
             throw Abbruch(grund: "Arbeitet \(arbeitet), Antwort zu Ende \(ende), danach Bereit \(bereit) («\(p93Knopf().label)»)")
         }
         throw Bestanden(grund: "«Arbeitet …» während der Antwort, danach «Bereit»; an den Server auf Modell-Wegen \(zahl("hm") ?? -1)×")
+    }
+
+    /// Der Faden rollt unter dem Kopf durch: Nachrichten auf hellem und farbigem Grund
+    private func p93UeberInhalt() throws {
+        try mitArgumenten(["-RundgangHellerInhalt"]) {
+            try neuStarten("/chat")
+            warte(3)
+            p73Wegraeumen()
+            let faden = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+            for n in 1...5 {
+                p73Bild("ueber-inhalt-\(n)")
+                faden.press(forDuration: 0.05, thenDragTo: faden.withOffset(CGVector(dx: 0, dy: 90)))
+            }
+            throw Bestanden(grund: try p93Messung(nativ: true))
+        }
     }
 
     private func p93TippWechsel() throws {
