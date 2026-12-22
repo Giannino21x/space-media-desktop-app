@@ -1,0 +1,56 @@
+# Eine von Apple angenommene iOS-Version (Freigabe von Hand, PENDING_DEVELOPER_RELEASE) im App Store
+# freigeben. Nur auf das Wort von Chief. Ändert sonst nichts in App Store Connect.
+#
+# Ablauf: .github/scripts/asc-freigeben.mjs. Prüft Version und Build, entfernt auf Wunsch die
+# gestaffelte Verteilung an dieser Version (Standard: für alle auf einmal), fordert die Freigabe an.
+# Standard ist der Trockenlauf; erst dry_run=false gibt frei.
+#
+# Geheimnisse wie bei ios-testflight.yml: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8.
+name: iOS App Store freigeben
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Trockenlauf: nur lesen und zeigen, was geschähe'
+        type: boolean
+        default: true
+      version:
+        description: 'App-Store-Version, die freigegeben wird (muss PENDING_DEVELOPER_RELEASE sein)'
+        required: true
+      build:
+        description: 'Build-Nummer, die an der Version hängen muss'
+        required: true
+      staffelung:
+        description: 'Gestaffelte Verteilung: weg = für alle auf einmal; lassen = wie eingestellt'
+        type: choice
+        options: [weg, lassen]
+        default: weg
+
+concurrency:
+  group: ios-store-einreichen
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  freigeben:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Freigeben
+        shell: bash
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          TROCKEN: ${{ inputs.dry_run && '1' || '0' }}
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ inputs.build }}
+          STAFFELUNG: ${{ inputs.staffelung }}
+        run: node .github/scripts/asc-freigeben.mjs
