@@ -570,6 +570,8 @@ final class RundgangUITests: XCTestCase {
         systemDialogeWeg()
         if pfad() != "/login" && !feld(Name.email).waitForExistence(timeout: 4) { try abmelden() }
         guard warteAufPfad("/login", 30) else { throw Abbruch(grund: "Anmeldeseite erscheint nicht") }
+        // Auftrag 92: Bild der leeren Anmeldeseite, bevor etwas getippt ist (bild() schwärzt trotzdem jede Stelle mit der Adresse)
+        if feld(Name.email).waitForExistence(timeout: 20) { warte(2); bild("0-anmeldung") }
         if try !anmeldeFormular(email: email, passwort: passwort) {
             try starten()
             systemDialogeWeg()
