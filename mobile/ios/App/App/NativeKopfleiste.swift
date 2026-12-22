@@ -24,7 +24,7 @@ final class NativeKopfleiste: UIView {
     struct Mitte: Equatable {
         var name: String
         var zustand: String?
-        /// Farbe des Zustands («Arbeitet …»); nil = Apples zweite Schriftfarbe
+        /// Farbe des Zustands («Arbeitet …»); nil = Schriftfarbe von iOS, etwas zurückgenommen
         var zustandFarbe: UIColor?
         /// Porträt als Daten-URL; fehlt es, bleibt sein Platz frei, solange `platz` steht
         var bild: String?
@@ -238,6 +238,8 @@ final class KopfPille: UIVisualEffectView {
     private static let bildGroesse: CGFloat = 30
     /// Ring 1,5 pt breit, 1,5 pt Luft zum Bild (BotRing der Web-App)
     private static let ringBreite: CGFloat = 1.5
+    /// Zustand und Pfeil: `.secondaryLabel` ist auf hellem Glas zu blass (unter 4,5:1)
+    private static let zweiteFarbe = UIColor.label.withAlphaComponent(0.75)
 
     var onTipp: (() -> Void)?
 
@@ -308,7 +310,7 @@ final class KopfPille: UIVisualEffectView {
 
         pfeil.image = UIImage(
             systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold))
-        pfeil.tintColor = .secondaryLabel
+        pfeil.tintColor = Self.zweiteFarbe
         pfeil.contentMode = .center
         pfeil.setContentCompressionResistancePriority(.required, for: .horizontal)
         pfeil.setContentHuggingPriority(.required, for: .horizontal)
@@ -346,7 +348,7 @@ final class KopfPille: UIVisualEffectView {
     func setze(_ m: NativeKopfleiste.Mitte) {
         nameLabel.text = m.name
         zustandLabel.text = m.zustand
-        zustandLabel.textColor = m.zustandFarbe ?? .secondaryLabel
+        zustandLabel.textColor = m.zustandFarbe ?? Self.zweiteFarbe
         zustandLabel.isHidden = m.zustand == nil
         texte.isHidden = m.wartet
         warteBalken.isHidden = !m.wartet
