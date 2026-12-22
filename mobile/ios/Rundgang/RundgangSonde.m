@@ -456,10 +456,10 @@ static NSString *const kPilleAlt =
     "new MutationObserver(weg).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['data-native-kopf-mitte']});weg()})()";
 
 // Auftrag 93, -RundgangHellerInhalt: jede zweite Nachricht steht auf hellem oder farbigem Grund, damit der Kopf über
-// hellem und wechselndem Inhalt zu sehen ist (nur fürs Bild)
+// hellem und wechselndem Inhalt zu sehen ist; der Faden beginnt dafür ganz oben (in der App erst unter dem Kopf)
 static NSString *const kHellerInhalt =
     @"document.addEventListener('DOMContentLoaded',function(){var s=document.createElement('style');"
-    "s.textContent='.chat-messages .chat-message:nth-child(odd){background:#f5f5f2!important}.chat-messages .chat-message:nth-child(odd) *{color:#111!important}'"
+    "s.textContent=':root{--chat-kopf-kante:0px!important}.chat-messages .chat-message:nth-child(odd){background:#f5f5f2!important}.chat-messages .chat-message:nth-child(odd) *{color:#111!important}'"
     "+'.chat-messages .chat-message:nth-child(4n+2){background:#e0a13a!important}';document.head.appendChild(s)})";
 
 // Auftrag 93, -RundgangLangerName: der erste Bot in der Antwort von GET /api/team heisst lang (erfunden); auf dem Server

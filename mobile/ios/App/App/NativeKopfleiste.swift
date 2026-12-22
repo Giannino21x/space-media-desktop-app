@@ -295,7 +295,8 @@ final class KopfPille: UIVisualEffectView {
         zustandLabel.font = .systemFont(ofSize: 13, weight: .medium)
         for label in [nameLabel, zustandLabel] {
             label.lineBreakMode = .byTruncatingTail
-            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            // Der längere Text bestimmt die Breite; nur die Grenzen der Pille (Pflicht) kürzen ihn
+            label.setContentCompressionResistancePriority(UILayoutPriority(999), for: .horizontal)
         }
         texte.axis = .vertical
         texte.alignment = .leading

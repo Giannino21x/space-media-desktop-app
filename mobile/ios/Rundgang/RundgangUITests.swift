@@ -813,23 +813,26 @@ final class RundgangUITests: XCTestCase {
     }
 
     /// Die Pille, nativ oder Web: der Knopf, dessen Beschriftung mit «Bot wählen» endet
-    private func p93Knopf() -> XCUIElement { app.buttons.matching(label("label ENDSWITH %@", "Bot wählen")).firstMatch }
+    private func p93Knopf() -> XCUIElement { p93Pillen().firstMatch }
+    /// Die Web-Pille ist für XCTest kein «button» (aria-haspopup), darum jede Art
+    private func p93Pillen() -> XCUIElementQuery {
+        app.descendants(matching: .any).matching(label("label ENDSWITH %@", "Bot wählen"))
+    }
 
     /// Rahmen und Zahl der Pillen; Fehler, wenn nicht genau eine steht
     private func p93Messung(nativ: Bool) throws -> String {
         guard p93Knopf().waitForExistence(timeout: 20) else { throw Abbruch(grund: "keine Pille im Chat-Kopf (Web-Pille \(zahl("wp") ?? -9))") }
         warte(1)
-        let zahlPillen = app.buttons.matching(label("label ENDSWITH %@", "Bot wählen")).count
-        let webZahl = web.buttons.matching(label("label ENDSWITH %@", "Bot wählen")).count
+        let zahlPillen = p93Pillen().count
         let wp = zahl("wp") ?? -9, wn = zahl("wn") ?? -9
-        let zurueck = nativesZurueck()?.frame ?? .zero
+        let zurueck = (treffbar(label("label BEGINSWITH %@", "Zurück"))?.frame) ?? .zero
         let neu = app.buttons[Name.neuerChat].firstMatch.frame
         let p = p93Knopf().frame
         let satz = "«\(p93Knopf().label)» \(rahmenText(p)), Zurück \(rahmenText(zurueck)), Neuer Chat \(rahmenText(neu)), "
-            + "Luft \(Int(p.minX - zurueck.maxX)) und \(Int(neu.minX - p.maxX)) pt, Pillen \(zahlPillen), davon Web \(webZahl), Web sichtbar \(wp), Kennzeichen \(wn)"
+            + "Luft \(Int(p.minX - zurueck.maxX)) und \(Int(neu.minX - p.maxX)) pt, Pillen \(zahlPillen), Web sichtbar \(wp), Kennzeichen \(wn)"
         var fehler: [String] = []
         if zahlPillen != 1 { fehler.append("nicht genau eine Pille") }
-        if webZahl != (nativ ? 0 : 1) || wp != (nativ ? 0 : 1) { fehler.append("falsche Pille") }
+        if wp != (nativ ? 0 : 1) { fehler.append("falsche Pille") }
         if nativ && abs(p.midY - zurueck.midY) > 0.5 { fehler.append("nicht auf einer Linie") }
         if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (\(satz))") }
         return satz
@@ -887,7 +890,7 @@ final class RundgangUITests: XCTestCase {
         p93Knopf().tap()
         guard warteAufElement(8, label("label == %@", "Mit wem sprechen?")) != nil else { throw Abbruch(grund: "Tipp öffnet die Auswahl nicht") }
         p73Bild("tipp-auswahl")
-        let unterBlatt = app.buttons.matching(label("label ENDSWITH %@", "Bot wählen")).count
+        let unterBlatt = p93Pillen().count
         guard let postino = warteAufTreffer(6, label("label BEGINSWITH %@", "Postino")) else { throw Abbruch(grund: "Postino fehlt in der Auswahl") }
         postino.tap()
         let da = warteBis(8) { self.p93Knopf().exists && self.p93Knopf().label.hasPrefix("Postino") }
