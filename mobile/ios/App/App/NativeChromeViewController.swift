@@ -218,7 +218,9 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         // Reloads), und den Rückkanal registrieren.
         // nativeKopf: Zurück und Kopf-Knöpfe zeichnet die Hülle in Liquid Glass (nur iOS 26)
         var kopfFlag = ""
-        if #available(iOS 26.0, *) { kopfFlag = ";document.documentElement.dataset.nativeKopf = '1'" }
+        if #available(iOS 26.0, *) { kopfFlag = ";document.documentElement.dataset.nativeKopf = '1'"
+            // nativeKopfMitte: auch die Pille in der Mitte des Chat-Kopfs (ab 1.0.13)
+            + ";document.documentElement.dataset.nativeKopfMitte = '1'" }
         let flagScript = WKUserScript(
             // nativeTabs: diese Hülle nimmt Tabs von der Web-App an (ab 1.0.5);
             // nativeKreis: der Aktions-Tab darf als Kreis neben der Leiste sitzen (ab 1.0.6)
@@ -1156,8 +1158,29 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
             else { return nil }
             return NativeKopfleiste.Knopf(id: id, symbol: symbol, label: String(label.prefix(60)), aus: k["aus"] as? Bool ?? false)
         }
-        guard zurueck != nil || !knoepfe.isEmpty else { return nil }
-        return NativeKopfleiste.Inhalt(zurueck: zurueck.map { String($0.prefix(40)) }, knoepfe: Array(knoepfe.prefix(2)))
+        let mitte = parseKopfMitte(raw["mitte"])
+        guard zurueck != nil || !knoepfe.isEmpty || mitte != nil else { return nil }
+        return NativeKopfleiste.Inhalt(
+            zurueck: zurueck.map { String($0.prefix(40)) }, knoepfe: Array(knoepfe.prefix(2)), mitte: mitte)
+    }
+
+    /// Die Pille in der Mitte: Text und Bilddaten der Seite, begrenzt; ohne Beschriftung keine Pille
+    private static func parseKopfMitte(_ roh: Any?) -> NativeKopfleiste.Mitte? {
+        guard let raw = roh as? [String: Any], let label = raw["label"] as? String, !label.isEmpty else { return nil }
+        let symbol = (raw["symbol"] as? String).flatMap { UIImage(systemName: $0) == nil ? nil : $0 }
+        let bild = (raw["bild"] as? String).flatMap { $0.count <= 200_000 ? $0 : nil }
+        return NativeKopfleiste.Mitte(
+            name: String((raw["name"] as? String ?? "").prefix(80)),
+            zustand: (raw["zustand"] as? String).map { String($0.prefix(80)) },
+            zustandFarbe: (raw["zustandFarbe"] as? String).flatMap { color(fromHex: $0) },
+            bild: bild,
+            ring: (raw["ring"] as? String).flatMap { color(fromHex: $0) },
+            platz: raw["platz"] as? Bool ?? false,
+            symbol: symbol,
+            label: String(label.prefix(200)),
+            tippbar: raw["tippbar"] as? Bool ?? false,
+            aus: raw["aus"] as? Bool ?? false,
+            wartet: raw["wartet"] as? Bool ?? false)
     }
 
     /// Kopfleiste zeigen oder weg: nur iOS 26, Handy-Breite, Inhalt gemeldet

@@ -202,11 +202,20 @@ final class RundgangUITests: XCTestCase {
         // «81» (Paket für den nächsten Hüllen-Build): runder Knopf, Kaltstart, Gesprochenes, geöffnete Mail; «81a» nur der
         // Knopf, «81b» nur der Kaltstart, «81c» nur Gesprochenes, «81d» nur die Mail, «81e» nur der Name
         let paket81 = nurWege.count == 1 && ["81", "81a", "81b", "81c", "81d", "81e"].contains(nurWege.first ?? "")
+        // «93»: Pille im Chat-Kopf aus Apples Glas; «93k» dasselbe kurz mit «Transparenz reduzieren» und «Kontrast erhöhen»
+        // (rundgang.sh stellt sie am Simulator ein); «93l» Bilder der übrigen Glas-Flächen der Seite
+        let pille93 = nurWege.count == 1 && ["93", "93k", "93l"].contains(nurWege.first ?? "")
+        if pille93 { app.launchArguments += ["-RundgangThemaAuto", "-RundgangHinaus", "-RundgangPostino"] }
         if leisteA { app.launchArguments.append("-RundgangThemaAuto") }
         if kurz { app.launchArguments.append("-RundgangNeuLangsam") }
         if nach79 { app.launchArguments.append("-RundgangGlasFarbe") }
         if paket81 { app.launchArguments += ["-RundgangThemaAuto", "-RundgangHinaus"] }
         app.launch()
+        if pille93 {
+            guard !chatSenden else { weg("00", "pille-93") { throw Abbruch(grund: "chat_senden ist in Auftrag 93 aus") }; return }
+            pille93Lauf(email: email, passwort: passwort, teil: String((nurWege.first ?? "").dropFirst(2)))
+            return
+        }
         if paket81 {
             guard !chatSenden else { weg("00", "paket-81") { throw Abbruch(grund: "chat_senden ist in Auftrag 81 aus") }; return }
             paket81Lauf(email: email, passwort: passwort, teil: String((nurWege.first ?? "").dropFirst(2)))
@@ -777,6 +786,116 @@ final class RundgangUITests: XCTestCase {
         if soll("d") { weg("81", "d-mail") { try self.p81Mail() } }
         if soll("e") { weg("81", "e-name") { try self.p81Name() } }
         weg("11", "aufraeumen") { throw Hinweis(grund: "kein Aufräumen in Auftrag 81: die erfundenen Daten bleiben auf Staging") }
+    }
+
+    // MARK: - Pille im Chat-Kopf (Auftrag 93)
+
+    private func pille93Lauf(email: String, passwort: String, teil: String) {
+        weg("00", "anmelden") { try self.p73Anmelden(email: email, passwort: passwort) }
+        filmFreigeben()
+        weg("93", "thema") { try self.p73Thema() }
+        if teil == "l" {
+            weg("93", "l-flaechen") { try self.p93Flaechen() }
+        } else {
+            if teil.isEmpty {
+                weg("93", "vorher-kurz") { try self.p93Pille("vorher-kurz", nativ: false, dazu: ["-RundgangPilleAlt"]) }
+                weg("93", "vorher-lang") { try self.p93Pille("vorher-lang", nativ: false, dazu: ["-RundgangPilleAlt", "-RundgangLangerName"]) }
+            }
+            weg("93", "nachher-lang") { try self.p93Pille("nachher-lang\(teil)", nativ: true, dazu: ["-RundgangLangerName"]) }
+            weg("93", "nachher-kurz") { try self.p93Pille("nachher-kurz\(teil)", nativ: true, dazu: []) }
+            if teil.isEmpty {
+                weg("93", "arbeitet") { try self.p93Arbeitet() }
+                weg("93", "tipp-und-wechsel") { try self.p93TippWechsel() }
+            }
+        }
+        weg("11", "aufraeumen") { throw Bestanden(grund: "nichts angelegt ausser Nachrichten mit fester Antwort auf Staging") }
+    }
+
+    /// Die Pille, nativ oder Web: der Knopf, dessen Beschriftung mit «Bot wählen» endet
+    private func p93Knopf() -> XCUIElement { app.buttons.matching(label("label ENDSWITH %@", "Bot wählen")).firstMatch }
+
+    /// Rahmen und Zahl der Pillen; Fehler, wenn nicht genau eine steht
+    private func p93Messung(nativ: Bool) throws -> String {
+        guard p93Knopf().waitForExistence(timeout: 20) else { throw Abbruch(grund: "keine Pille im Chat-Kopf (Web-Pille \(zahl("wp") ?? -9))") }
+        warte(1)
+        let zahlPillen = app.buttons.matching(label("label ENDSWITH %@", "Bot wählen")).count
+        let webZahl = web.buttons.matching(label("label ENDSWITH %@", "Bot wählen")).count
+        let wp = zahl("wp") ?? -9, wn = zahl("wn") ?? -9
+        let zurueck = nativesZurueck()?.frame ?? .zero
+        let neu = app.buttons[Name.neuerChat].firstMatch.frame
+        let p = p93Knopf().frame
+        let satz = "«\(p93Knopf().label)» \(rahmenText(p)), Zurück \(rahmenText(zurueck)), Neuer Chat \(rahmenText(neu)), "
+            + "Luft \(Int(p.minX - zurueck.maxX)) und \(Int(neu.minX - p.maxX)) pt, Pillen \(zahlPillen), davon Web \(webZahl), Web sichtbar \(wp), Kennzeichen \(wn)"
+        var fehler: [String] = []
+        if zahlPillen != 1 { fehler.append("nicht genau eine Pille") }
+        if webZahl != (nativ ? 0 : 1) || wp != (nativ ? 0 : 1) { fehler.append("falsche Pille") }
+        if nativ && abs(p.midY - zurueck.midY) > 0.5 { fehler.append("nicht auf einer Linie") }
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (\(satz))") }
+        return satz
+    }
+
+    private func p93Pille(_ name: String, nativ: Bool, dazu: [String]) throws {
+        try mitArgumenten(dazu) {
+            try neuStarten("/chat")
+            warte(3)
+            p73Wegraeumen()
+            p73Bild(name)
+            throw Bestanden(grund: try p93Messung(nativ: nativ))
+        }
+    }
+
+    /// Feste Antwort der Sonde (14 s): währenddessen steht «Arbeitet …», danach wieder «Bereit»
+    private func p93Arbeitet() throws {
+        let vorher = zahl("an") ?? 0
+        let eingabe = feld(Name.eingabe)
+        try tippe(eingabe, "Eingabefeld", sekunden: 15)
+        try warteAufTastatur("Eingabefeld")
+        eingabe.typeText("Rundgang Fall langsam: Pille")
+        try tippe(element(Name.senden, typ: .button, in: web), "Knopf Senden")
+        guard warteBis(6, { (self.zahl("an") ?? 0) > vorher }) else { throw Abbruch(grund: "feste Antwort kam nicht") }
+        let arbeitet = warteBis(5) { self.p93Knopf().label.contains("Arbeitet") }
+        bild("arbeitet")
+        let ende = warteBis(45) { self.zahl("al") == 0 }
+        let bereit = warteBis(5) { self.p93Knopf().label.contains("Bereit") }
+        guard arbeitet, ende, bereit else {
+            throw Abbruch(grund: "Arbeitet \(arbeitet), Antwort zu Ende \(ende), danach Bereit \(bereit) («\(p93Knopf().label)»)")
+        }
+        throw Bestanden(grund: "«Arbeitet …» während der Antwort, danach «Bereit»; an den Server auf Modell-Wegen \(zahl("hm") ?? -1)×")
+    }
+
+    private func p93TippWechsel() throws {
+        try neuStarten("/chat")
+        warte(3)
+        p73Wegraeumen()
+        let vorher = p93Knopf().label
+        p93Knopf().tap()
+        guard warteAufElement(8, label("label == %@", "Mit wem sprechen?")) != nil else { throw Abbruch(grund: "Tipp öffnet die Auswahl nicht") }
+        p73Bild("tipp-auswahl")
+        let unterBlatt = app.buttons.matching(label("label ENDSWITH %@", "Bot wählen")).count
+        guard let postino = warteAufTreffer(6, label("label BEGINSWITH %@", "Postino")) else { throw Abbruch(grund: "Postino fehlt in der Auswahl") }
+        postino.tap()
+        let da = warteBis(8) { self.p93Knopf().exists && self.p93Knopf().label.hasPrefix("Postino") }
+        p73Bild("wechsel-postino")
+        guard da else { throw Abbruch(grund: "nach dem Wechsel «\(p93Knopf().exists ? p93Knopf().label : "keine Pille")» statt Postino") }
+        throw Bestanden(grund: "«\(vorher)» → Tipp öffnet «Mit wem sprechen?» (Pillen hinter dem Blatt \(unterBlatt)) → «\(p93Knopf().label)»")
+    }
+
+    /// Bilder der Flächen, die die Seite selbst als Glas zeichnet, neben Apples Glas. Nur ansehen
+    private func p93Flaechen() throws {
+        var gesehen: [String] = []
+        for (pfad, name) in [("/heute", "heute"), ("/team", "chatliste"), ("/mail", "mail"), ("/calendar", "kalender"),
+                             ("/sitzungen", "sitzungen"), ("/projekte", "projekte"), ("/aufgaben", "todos")] {
+            do { try oeffne(pfad); warte(2); p73Wegraeumen(); p73Bild("l-\(name)"); gesehen.append(name) } catch { gesehen.append("\(name) fehlt") }
+        }
+        try p73HeuteBereit()
+        try tippe(tabKnopf(Name.runderKnopf), "Runder Knopf", sekunden: 12)
+        p73Bild("l-runder-knopf")
+        try neuStarten("/chat")
+        warte(2)
+        p73Wegraeumen()
+        p73Bild("l-chat")
+        if let plus = warteAufTreffer(8, label("label BEGINSWITH %@", Name.plus)) { plus.tap(); p73Bild("l-chat-plus") }
+        throw Bestanden(grund: gesehen.joined(separator: ", "))
     }
 
     /// Startargument nur für einen Weg

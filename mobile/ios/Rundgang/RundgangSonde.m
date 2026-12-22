@@ -107,6 +107,8 @@ static NSString *const kMessung =
     // Auftrag 81: hm Anfragen an Modell-Wege, die den Server erreichten, hl Schreibaufrufe hinaus, snm von der Sonde
     // beantwortete Modell-Wege der Mail
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
+    // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
+    "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -447,6 +449,21 @@ static NSString *const kPostino =
     "roleSummary:'Sichtet das Postfach und schreibt Antworten im eigenen Ton.'})]);"
     "return new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json'}})}).catch(function(){return r})})}catch(z){}return echt(e,i)}})()";
 
+// Auftrag 93, -RundgangPilleAlt: die Hülle meldet die Pille nicht (data-native-kopf-mitte), wie jeder Build bis 1.0.12;
+// die Seite zeigt dann ihre eigene. Nimmt das Kennzeichen weg, bevor die Seite es liest (Beobachter am html).
+static NSString *const kPilleAlt =
+    @"(function(){function weg(){var d=document.documentElement;if(d&&d.hasAttribute('data-native-kopf-mitte'))d.removeAttribute('data-native-kopf-mitte')}"
+    "new MutationObserver(weg).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['data-native-kopf-mitte']});weg()})()";
+
+// Auftrag 93, -RundgangLangerName: der erste Bot in der Antwort von GET /api/team heisst lang (erfunden); auf dem Server
+// entsteht nichts
+static NSString *const kLangerName =
+    @"(function(){if(window.__rgLang)return;window.__rgLang=1;var echt=window.fetch.bind(window);window.fetch=function(e,i){try{"
+    "var u=typeof e==='string'?e:(e&&e.url)||String(e),x=new URL(u,location.href),m=String((i&&i.method)||(e&&typeof e==='object'&&e.method)||'GET').toUpperCase();"
+    "if(m==='GET'&&x.origin===location.origin&&x.pathname==='/api/team')return echt(e,i).then(function(r){if(!r.ok)return r;return r.clone().json().then(function(o){"
+    "if(!o||!Array.isArray(o.bots)||!o.bots.length)return r;o.bots[0]=Object.assign({},o.bots[0],{name:'Assistenz f\u00fcr Offerten und Baustellen Nordwest',templateId:null});"
+    "return new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json'}})}).catch(function(){return r})})}catch(z){}return echt(e,i)}})()";
+
 static IMP echtesInit = NULL;
 static BOOL mitKalender = NO;
 static BOOL mitAntwort = NO;
@@ -460,6 +477,8 @@ static BOOL mitHinaus = NO;
 static BOOL stimmeTakt = NO;
 static BOOL mitStore = NO;
 static BOOL mitPostino = NO;
+static BOOL pilleAlt = NO;
+static BOOL langerName = NO;
 static NSString *themaFest = nil;
 static long spaetBilder = 0;
 static BOOL kiPruefen = NO;
@@ -487,6 +506,8 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (mitAntwort) skriptAnhaengen(konfiguration, kAntwort);
         if (mitAnruf) skriptAnhaengen(konfiguration, kAnruf);
         if (mitStore) skriptAnhaengen(konfiguration, kStore);
+        if (pilleAlt) skriptAnhaengen(konfiguration, kPilleAlt);
+        if (langerName) skriptAnhaengen(konfiguration, kLangerName);
         if (mitPostino) skriptAnhaengen(konfiguration, kPostino);
         if (spaetBilder > 0) skriptAnhaengen(konfiguration, [NSString stringWithFormat:kSpaet, spaetBilder]);
     }
@@ -509,6 +530,8 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     stimmeTakt = [argumente containsObject:@"-RundgangStimmeTakt"];
     mitStore = [argumente containsObject:@"-RundgangStore"];
     mitPostino = [argumente containsObject:@"-RundgangPostino"];
+    pilleAlt = [argumente containsObject:@"-RundgangPilleAlt"];
+    langerName = [argumente containsObject:@"-RundgangLangerName"];
     // Frage des Systems nach dem Mikrofon (Auftrag 81 e): nur die Frage, keine Aufnahme
     if ([argumente containsObject:@"-RundgangMikrofonFrage"]) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 6 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{

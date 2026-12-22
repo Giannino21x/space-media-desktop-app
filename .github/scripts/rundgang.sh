@@ -164,6 +164,11 @@ laufen() {
     local versuch notiz=""
     for versuch in 1 2; do
     xcrun simctl ui "$RUNDGANG_UDID" appearance "$aussehen"
+    # Auftrag 93: Bedienungshilfen «Kontrast erhöhen» und «Transparenz reduzieren» für diesen Lauf
+    if [ "${WEGE:-}" = "93k" ]; then
+      xcrun simctl ui "$RUNDGANG_UDID" increase_contrast enabled || true
+      xcrun simctl spawn "$RUNDGANG_UDID" defaults write com.apple.Accessibility EnhancedBackgroundContrastEnabled -bool true || true
+    fi
     # frische App: leere Sitzung, Anmeldeseite
     xcrun simctl terminate "$RUNDGANG_UDID" "$BUNDLE" 2>/dev/null || true
     xcrun simctl uninstall "$RUNDGANG_UDID" "$BUNDLE" 2>/dev/null || true
