@@ -109,6 +109,8 @@ function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden,
     aussenKlick() { buehne.ereignis({ art: 'zu' }); },
     /** The turn is off the screen: the island goes back to its place */
     heim() { if (lebt() && fenster().getBounds().x !== rahmen().x) void gleiten(rahmen().x); },
+    /** To another display, at once: a window does not glide across the edge (twice: the scale may change on the way) */
+    umziehen(r) { gleitet++; if (lebt()) { fenster().setBounds(r); fenster().setBounds(r); } },
     /** The island's window is gone while a turn was on: nothing goes on unseen */
     fensterWeg() { gleitet++; if (an()) buehne.ereignis({ art: 'stopp' }); },
     aus() { gleitet++; buehne.aus(); },

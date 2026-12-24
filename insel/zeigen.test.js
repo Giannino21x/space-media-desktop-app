@@ -330,7 +330,7 @@ const Module = require('node:module');
 const schlafen = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function aufbau(o = {}) {
-  const w = { rahmen: [], fenster: [], stimme: [], auftraege: [], log: [], rufe: [], kurz: new Map(), absagen: 0, an: { zeigen: true, sprechen: false }, maus: { x: 100, y: 100 } };
+  const w = { rahmen: [], fenster: [], stimme: [], auftraege: [], schirme: [], log: [], rufe: [], kurz: new Map(), absagen: 0, an: { zeigen: true, sprechen: false }, maus: { x: 100, y: 100 } };
   class Fenster {
     constructor(opt) { this.o = opt; this.da = false; this.weg = false; this.durch = true; w.fenster.push(this); this.webContents = { on() {}, send: (_k, d) => w.rahmen.push(d) }; }
     loadFile() {} setBounds() {} setIgnoreMouseEvents(an) { this.durch = an; } showInactive() { this.da = true; } hide() { this.da = false; }
@@ -340,7 +340,7 @@ function aufbau(o = {}) {
   const electron = {
     BrowserWindow: Fenster,
     globalShortcut: { register: (k, f) => { w.kurz.set(k, f); return true; }, unregister: (k) => w.kurz.delete(k), isRegistered: (k) => w.kurz.has(k) },
-    screen: { getPrimaryDisplay: () => bild, getDisplayNearestPoint: () => bild, getCursorScreenPoint: () => ({ ...w.maus }), dipToScreenPoint: (p) => p, dipToScreenRect: (_f, r) => r, screenToDipRect: (_f, r) => r },
+    screen: { getPrimaryDisplay: () => bild, getDisplayNearestPoint: (p) => (p.x < 1920 ? bild : { id: 2, bounds: { x: 1920, y: 0, width: 1920, height: 1080 } }), getCursorScreenPoint: () => ({ ...w.maus }), dipToScreenPoint: (p) => p, dipToScreenRect: (_f, r) => r, screenToDipRect: (_f, r) => r },
   };
   const alt = Module._load;
   Module._load = function laden(name, ...rest) { return name === 'electron' ? electron : alt.call(this, name, ...rest); };
@@ -364,7 +364,7 @@ function aufbau(o = {}) {
   w.zeigen = createZeigen({
     fensterOptionen: (x) => x, fensterSichern() {}, helferBauen: () => helfer, fenster: () => [], melden: w.melden, stand: w.stand,
     stimme: { frei: () => true, start: () => w.stimme.push('start'), senden: () => w.stimme.push('senden'), weg: () => w.stimme.push('weg') },
-    an: () => w.an, farbe: () => '1,2,3', vor() {}, absage: () => { w.absagen++; }, abschicken: (a) => w.auftraege.push(a), log: (z) => w.log.push(z),
+    an: () => w.an, farbe: () => '1,2,3', vor() {}, schirm: (id) => w.schirme.push(id), absage: () => { w.absagen++; }, abschicken: (a) => w.auftraege.push(a), log: (z) => w.log.push(z),
   });
   w.zeigen.schalten();
   w.maske = () => w.fenster[0];
@@ -578,6 +578,20 @@ test('eine Nachfrage zur offenen Antwort nimmt das Gezeigte genau einmal mit; is
     await schlafen(20);
     assert.equal(w.auftraege.at(-1).gezeigt, null);
     assert.doesNotMatch(JSON.stringify([w.auftraege, w.log, w.stand()]), /GEHEIM/);
+  } finally { w.zeigen.aus(); }
+});
+
+test('zeigt sie auf dem zweiten Bildschirm, erfährt es die Insel, auch wenn der Zeiger erst dorthin wandert', async () => {
+  const w = aufbau();
+  try {
+    w.zeigen.kurzbefehl();
+    assert.deepEqual(w.schirme, [1]);
+    w.maus = { x: 2500, y: 300 };
+    await schlafen(60);
+    assert.deepEqual(w.schirme, [1, 2]);
+    w.zeigen.eingabe('mausRunter'); w.zeigen.eingabe('mausHoch');
+    await text(w, 'Was ist das?');
+    assert.deepEqual(w.schirme, [1, 2]);
   } finally { w.zeigen.aus(); }
 });
 

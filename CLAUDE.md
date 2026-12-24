@@ -37,7 +37,7 @@ insel/             → Die Insel (Desktop, Windows): SPACE oben am Bildschirmran
                      der eigene Satz (`gefragt`) steht über dem Zug, die letzte Antwort 10 Min. in der Übersicht (`antwortMerken`), beides nur im Speicher;
                      zeigen während eines Zugs = Korrektur: der alte wartet in `daneben`, ihr Satz ersetzt ihn, ohne Satz läuft er weiter;
                      solange sie zeigt, steht die Steuerung still (`halten`/`loslassen`), eine Nachfrage nimmt das Gezeigte einmal mit;
-                     der Zug läuft in der Seite des App-Fensters, ohne dass sie wechselt (Brücke `spaceInselApp` v10: `zuege`,
+                     der Zug läuft in der Seite des App-Fensters, ohne dass sie wechselt (Brücke `spaceInselApp` v11: `zuege`,
                      `zugMelden`; Web `lib/insel/zug.ts`), das Gezeigte holt der Connector über seinen IPC-Kanal (`gezeigt`), in der
                      Cloud gibt es abgeben.js auf Anfrage des Servers selbst ab (`POST /api/gesehen`, nur nach dem Satz dazu an der Insel);
                      huelle.js = Wert je Zug: bleibt im Hauptprozess, die Seite bekommt nur den sha256, der Server gibt und nimmt nur mit dem Wert;

@@ -187,6 +187,17 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
   // ---- windows ----
 
   const anzeige = () => screen.getPrimaryDisplay();
+  let zugSchirm = null; // the other display she pointed on: the island is there as long as the turn is on it
+  /** Where the panel is; the strip, the pill and the pet stay on the main display */
+  const inselSchirm = () => (zugSchirm !== null && screen.getAllDisplays().find((d) => d.id === zugSchirm)) || anzeige();
+  function schirmSetzen(id) {
+    const neu = id === anzeige().id ? null : id;
+    if (neu === zugSchirm) return;
+    const vorher = faktor();
+    zugSchirm = neu;
+    if (insel && !insel.isDestroyed() && !eingeklappt) zug.umziehen(panelRahmen());
+    if (faktor() !== vorher) einstellungenSenden();
+  }
 
   function fensterOptionen(extra) {
     return {
@@ -232,11 +243,11 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
   }
 
   /** S7: the island's size factor (the page scales itself with CSS zoom; the strip stays as it is). */
-  function faktor() { return groesseFaktor(einstellungen, anzeige().workArea.width); }
+  function faktor() { return groesseFaktor(einstellungen, inselSchirm().workArea.width); }
   function aussehenJetzt() { return aussehenWirksam(einstellungen, nativeTheme.shouldUseDarkColors); }
   /** The share of the width the island's centre sits at: dragged on this set-up, else the middle (inselAnteilFuer). */
   function anteil() { return inselAnteilFuer(einstellungen.inselLage, inselAufbau(anzeige())); }
-  function panelRahmen() { const f = faktor(); return inselRahmen(anzeige().bounds, Math.round(PANEL.breite * f), Math.round(PANEL.hoehe * f), anteil()); }
+  function panelRahmen() { const f = faktor(); const d = inselSchirm(); return inselRahmen(d.bounds, Math.round(PANEL.breite * f), Math.round(PANEL.hoehe * f), d.id === anzeige().id ? anteil() : 0.5); }
   function streifenRahmen() { return inselRahmen(anzeige().bounds, STREIFEN.breite, STREIFEN.hoehe, anteil()); }
 
   function inselAnlegen() {
@@ -987,6 +998,7 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
     },
     an: () => ({ zeigen: einstellungen.zeigen !== false, sprechen: einstellungen.steuern === true }),
     farbe: () => petFarbe(lageMitApp()),
+    schirm: schirmSetzen,
     vor: () => { if (insel && !insel.isDestroyed()) insel.moveTop(); },
     absage: () => senden(insel, 'insel:absage', null),
     abschicken: (auftrag) => {
@@ -1026,11 +1038,12 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
     if (ansicht === 'versteckt') {
       flaechen = [];
       einklappen(true);
+      schirmSetzen(anzeige().id);
       // The island is switched off and came for the turn only
       if (!einstellungen.an) { const f = insel; insel = null; inselZustandZurueck(); f.destroy(); return; }
     } else {
       einklappen(false);
-      if (vorher === 'zug' && ansicht !== 'zug') zug.heim();
+      if (vorher === 'zug' && ansicht !== 'zug') { if (zugSchirm === null) zug.heim(); else schirmSetzen(anzeige().id); }
     }
     if (ansicht === 'offen' && vorher !== 'offen') lagePlanen(true);
   });

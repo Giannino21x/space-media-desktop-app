@@ -486,7 +486,7 @@ Zeigen in der Cloud sagt ein Satz am Ort des bestehenden Hinweises, dass das Gez
 das Modell geht. Der Zähl-Test der Wege kommt zuerst. Diff an Chief vor jedem Push, der modell-proxy.ts, europa/proxy.ts,
 schweiz-agent.ts, deckel.ts oder die neue Route berührt.
 
-SICHTBARE BRÜCHE (24.12.2026; 1, 2, 3, 5 und 8 sind gebaut, Bilder in `docs/abnahme/insel-nahtlos/`)
+SICHTBARE BRÜCHE (24.12.2026; 1 bis 9 sind gebaut, 10 nicht; Bilder in `docs/abnahme/insel-nahtlos/`)
 Beurteilt nach dem Code und den Bildern vom unsichtbaren Desktop, nicht nach echtem Gebrauch. Nach Gewicht geordnet.
 1. Während der Bot arbeitet, kann man ihn nicht korrigieren. Wer zeigt, spricht oder tippt, sieht das Gesicht nur kurz hüpfen, ohne
    Wort. Vorschlag: «Nein, das andere» hält den laufenden Zug an und geht im selben Gespräch als nächster Satz weiter.
@@ -502,12 +502,18 @@ Beurteilt nach dem Code und den Bildern vom unsichtbaren Desktop, nicht nach ech
    erste Einschalten zweimal verschieden aus: Fenster der Hülle von der App her, Zeile an der Insel im Zug. Vorschlag: an beiden Orten
    dieselbe Gruppe «Bot am Computer» mit beiden Schaltern und der Geste; das erste Ja immer an der Insel. Die Frage bleibt in
    der Hülle, keine Seite kann sie beantworten.
+   Gebaut: dritte Gruppe im Blatt und eigene Gruppe in der App (Brücke v11: `zeigen`, `steuernFragt`). Das Windows-Fenster für das erste
+   Einschalten ist weg, die Insel fragt (55 s, Esc oder «Nicht jetzt» ist ein Nein). Läuft gerade ein Zug, kommt die Frage nicht.
 5. Falscher Satz im Reiter «Fragen»: «die Antwort kommt im Chat». Nimmt die Seite Züge an, kommt sie an der Insel. Vorschlag: der Satz
    richtet sich danach. Klein, ohne Risiko.
 6. Ist die App-Seite nicht geladen, springt das Chat-Fenster nach vorn; lädt sie mitten im Zug neu, heisst es «Die Antwort steht im
    Chat». Vorschlag: die Insel wartet einige Sekunden auf die Seite und schickt dann, erst danach öffnet sie den Chat.
+   Gebaut: höchstens 8 s, nur wenn die Seite lädt, eben geladen hat oder in dieser Sitzung schon Züge nahm. Lädt sie mitten im Zug neu,
+   steht «Die Antwort steht im Chat» mit dem Knopf «Im Chat öffnen» da. Die Antwort selbst kommt dann nicht mehr an die Insel.
 7. Braucht die Antwort eine Karte, einen Entwurf oder ein Dokument, geht es im Chat weiter, und Listen und Fettes werden an der Insel zu
    blankem Text. Vorschlag: einfache Gliederung an der Insel zeigen; Karten bleiben im Chat, der Knopf öffnet genau diese Stelle.
+   Gebaut (`ui/gliederung.js`): Absätze, Titel, Listen, Fettes, Code; Tabellen als Zeilen; immer als Text gesetzt, nie als HTML. Der Knopf
+   nennt die Nachricht (`&nachricht=`, gibt es im Web schon für Mitteilungen).
 8. Der erste Rahmen beim Zeigen brauchte spürbar lang, wenn der Helfer schlief. Mein Vorschlag war falsch: er startet schon beim
    Drücken. Gemessen ab der Taste: kalt 0,5 bis 0,6 s, warm 0,28 bis 0,30 s, und das ist die Haltezeit selbst (Kurzbefehl: kalt 0,5 s, warm
    0,15 s). Kalt gehen rund 0,16 s an den Start des Prozesses und 0,17 s an das erste Lesen. Gebaut: er bleibt nach dem Zeigen zehn
@@ -515,6 +521,8 @@ Beurteilt nach dem Code und den Bildern vom unsichtbaren Desktop, nicht nach ech
    mit einem Helfer, der immer läuft.
 9. Auf dem zweiten Bildschirm stehen Rahmen und Marken am richtigen Ort, die Insel mit Schritt, Rückfrage und Antwort bleibt aber auf dem
    Hauptbildschirm. Vorschlag: für die Dauer des Zugs kommt sie auf den Bildschirm, auf dem gezeigt wurde.
+   Gebaut, geprüft nur mit einem erfundenen zweiten Bildschirm: zwei echte mit verschiedener Skalierung stehen noch aus. Pet und Pille
+   bleiben auf dem Hauptbildschirm.
 10. Wer fragt, bekommt die Antwort nur als Text. Vorschlag: vorlesen als Schalter, ab Werk aus. Neue Fähigkeit, kein Fehler; zuletzt.
 Bleibt, wie es ist: beim Halten der Tasten bricht nur der Rechtsklick ab (Umschalt + Strg + Esc gehört Windows), sonst Rechtsklick oder
 Esc. Die Insel schreibt jeweils an, was gilt.

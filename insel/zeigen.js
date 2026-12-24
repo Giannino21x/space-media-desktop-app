@@ -78,10 +78,11 @@ function createAblage({ warten = setTimeout, weg = clearTimeout } = {}) {
  * @param {() => { zeigen: boolean, sprechen: boolean }} o.an   may she point, may she speak to the bot with the key
  * @param {() => string|null} o.farbe                     the bot's colour, «r,g,b»
  * @param {() => void} o.vor                              the island back on top: its Stopp stays reachable
+ * @param {(id: number) => void} [o.schirm]              she points on this display now
  * @param {() => void} o.absage                           a turn from the chat window steers: nothing of the island replaces it
  * @param {(auftrag: { zug, text, gezeigt: string|null, geschuetzt: boolean, weiter: boolean, bot?: string }) => void} o.abschicken
  */
-function createZeigen({ fensterOptionen, fensterSichern, helferBauen, fenster, melden, stand, stimme, an, farbe, vor, absage, abschicken, log = () => {} }) {
+function createZeigen({ fensterOptionen, fensterSichern, helferBauen, fenster, melden, stand, stimme, an, farbe, vor, schirm = () => {}, absage, abschicken, log = () => {} }) {
   const geste = createGeste();
   const ablage = createAblage();
   let maske = null;
@@ -145,6 +146,7 @@ function createZeigen({ fensterOptionen, fensterSichern, helferBauen, fenster, m
     gemalt = '';
     malen(null);
     maske.setBounds(d.bounds);
+    schirm(d.id);
   }
 
   function maskeAn() {
