@@ -49,7 +49,7 @@ function aufbau(o = {}) {
     beenden() {},
   };
   // The island: its states are the real ones, its window is `w.da`
-  const buehne = createBuehne({ zeichnen() {}, wirkung: (e) => { if (e.art === 'stoppen') w.host.stopp(); if (e.art === 'weiter') w.host.weiter(); } });
+  const buehne = createBuehne({ zeichnen() {}, wirkung: (e) => { if (e.art === 'stoppen') w.host.stopp(e); if (e.art === 'weiter') w.host.weiter(); } });
   const anzeige = { melden: buehne.ereignis, auftreten: async () => {}, sichtbar: () => w.da, ueber: () => w.zeiger, ausweichen: async (p) => { w.rufe.push('ausweichen'); w.weg = p; } };
   w.host = createSteuernHost({ anzeige, gezeigtes: (k) => (w.gezeigt && w.gezeigt[k]) || null, an: (wolke) => w.an && (!wolke || w.wolke === true), einschalten: (wolke) => { w.an = true; if (wolke) w.wolke = true; }, helferBauen: (a) => { w.helferAngaben = a; return helfer; }, log: (z) => w.log.push(z) });
   w.hook = hook;
@@ -62,6 +62,24 @@ function aufbau(o = {}) {
 }
 const klick = [{ art: 'klicken', nummer: 1 }];
 const nachSchonfrist = () => new Promise((r) => setTimeout(r, 420));
+
+test('her next sentence takes the turn\'s place: the old one is stopped, the new one stays on the island', async () => {
+  const w = aufbau();
+  try {
+    w.buehne.ereignis({ art: 'frage', text: 'Schreib Anna' });
+    await w.host.aufruf('a', {});
+    const lauf = w.host.aufruf('a', { schritte: klick });
+    await w.warteAuf('fragt');
+    for (const e of [{ art: 'zeigen', hoert: true }, { art: 'gewaehlt', ziel: true }, { art: 'satz', text: 'Nein, das andere' }]) w.buehne.ereignis(e);
+    assert.match((await lauf).text, /gestoppt|Nein gesagt/);
+    assert.equal(w.rufe.includes('druecken'), false);
+    assert.deepEqual([w.lage().zustand, w.lage().zug, w.lage().gefragt], ['denkt', 2, 'Nein, das andere']);
+    assert.match((await w.host.aufruf('a', {})).text, /gestoppt/);
+    assert.equal(w.lage().zustand, 'denkt');
+    assert.equal((await w.host.aufruf('b', {})).ok, true);
+    assert.deepEqual([w.lage().zustand, w.lage().zug], ['handelt', 2]);
+  } finally { w.zu(); }
+});
 
 test('the question: a click counts not in the first moment, and only the question that stands there', async () => {
   const w = aufbau();

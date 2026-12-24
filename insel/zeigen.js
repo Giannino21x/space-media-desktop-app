@@ -9,7 +9,7 @@ const path = require('path');
 const { BrowserWindow, globalShortcut, screen } = require('electron');
 const { createZeiger } = require('../steuern/zeiger');
 const { GESTE, createGeste, createRahmenwahl } = require('./geste');
-const { zugLaeuft } = require('./zustand');
+const { frei, laeuftNoch, zugLaeuft } = require('./zustand');
 const { programmName } = require('./ui/fragen');
 
 const TAKT_MS = 16;
@@ -78,7 +78,7 @@ function createAblage({ warten = setTimeout, weg = clearTimeout } = {}) {
  * @param {() => { zeigen: boolean, sprechen: boolean }} o.an   may she point, may she speak to the bot with the key
  * @param {() => string|null} o.farbe                     the bot's colour, «r,g,b»
  * @param {() => void} o.vor                              the island back on top: its Stopp stays reachable
- * @param {() => void} o.absage                           a turn is on, no second one starts
+ * @param {() => void} o.absage                           a turn from the chat window steers: nothing of the island replaces it
  * @param {(auftrag: { zug, text, gezeigt: string|null, geschuetzt: boolean, weiter: boolean, bot?: string }) => void} o.abschicken
  */
 function createZeigen({ fensterOptionen, fensterSichern, helferBauen, fenster, melden, stand, stimme, an, farbe, vor, absage, abschicken, log = () => {} }) {
@@ -99,6 +99,7 @@ function createZeigen({ fensterOptionen, fensterSichern, helferBauen, fenster, m
   let schild = null;
   let wahl = null;        // the promise of what was chosen
   let unterwegs = null;   // { zug, id, geholt } what went with the turn
+  let nochmal = null;     // what she showed for the turn on the island now: a correction without pointing takes it along, once
 
   const lebt = (f) => !!f && !f.isDestroyed();
   const nummer = (f) => f.getNativeWindowHandle().readBigInt64LE().toString();
@@ -244,7 +245,8 @@ function createZeigen({ fensterOptionen, fensterSichern, helferBauen, fenster, m
         break;
       case 'zeigen':
         wahl = null;
-        ablage.leeren();
+        // A turn beside may not have fetched its own yet
+        if (!zugLaeuft(stand())) ablage.leeren();
         melden({ art: 'zeigen', hoert: a.weg === 'halten' });
         maskeAn();
         break;
@@ -278,7 +280,7 @@ function createZeigen({ fensterOptionen, fensterSichern, helferBauen, fenster, m
       if (!geste.ruht) return true;
       const { zeigen, sprechen } = an();
       if (!zeigen && !sprechen) return false;
-      if (zugLaeuft(stand())) { absage(); return true; }
+      if (!frei(stand())) { absage(); return true; }
       if (!stimme.frei()) return true;
       geste.nurSprechen = !zeigen || stand().zustand === 'tippt';
       anfangen();
@@ -289,7 +291,7 @@ function createZeigen({ fensterOptionen, fensterSichern, helferBauen, fenster, m
     kurzbefehl() {
       if (!an().zeigen) return;
       if (geste.ruht) {
-        if (zugLaeuft(stand())) { absage(); return; }
+        if (!frei(stand())) { absage(); return; }
         geste.nurSprechen = false;
         anfangen();
       }
@@ -312,16 +314,19 @@ function createZeigen({ fensterOptionen, fensterSichern, helferBauen, fenster, m
         maskeAus();
         stimme.weg();
         wahl = null;
-        ablage.leeren();
+        if (!w.nurNeues) ablage.leeren();
       } else if (w.art === 'stoppen') {
         unterwegs = null;
         ablage.leeren();
+        if (!w.ersetzt) nochmal = null;
       } else if (w.art === 'senden') {
-        const w1 = w.mitGezeigtem ? wahl : null;
+        const w1 = w.mitGezeigtem ? wahl : w.nochmal ? nochmal : null;
         wahl = null;
+        nochmal = null;
         void Promise.resolve(w1).then((e) => {
           // Stopped while it was read: it does not go anywhere
-          if (stand().zug !== w.zug || !zugLaeuft(stand())) return;
+          if (!laeuftNoch(stand(), w.zug)) return;
+          if (w.mitGezeigtem && e && e.ok) nochmal = e;
           const geschuetzt = !!e && e.grund === 'gesperrt';
           // It could not be read: an id with nothing behind it, so the bot is told that something did not arrive
           const gezeigt = !e || geschuetzt ? null : e.ok ? ablage.merken({ ergebnis: gezeigtTeile(e.wert), ort: e.ort }) : crypto.randomUUID();
@@ -330,6 +335,8 @@ function createZeigen({ fensterOptionen, fensterSichern, helferBauen, fenster, m
         });
       }
     },
+    /** The turn and its answer are off the island: nothing of what she showed is kept any longer (zug.js) */
+    vergessen() { nochmal = null; },
     /** For the connector on this computer, once: { ergebnis, ort } or null */
     holen(id) {
       if (unterwegs && unterwegs.id === id) unterwegs.geholt = true;
@@ -369,6 +376,7 @@ function createZeigen({ fensterOptionen, fensterSichern, helferBauen, fenster, m
       if (lebt(maske)) maske.destroy();
       maske = null;
       wahl = null;
+      nochmal = null;
       ablage.leeren();
       helferAus();
     },

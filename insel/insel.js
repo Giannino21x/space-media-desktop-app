@@ -34,7 +34,7 @@ const { createZeigen } = require('./zeigen');
 const { createAbgeben } = require('./abgeben');
 const { createSchritte } = require('./schritte');
 const { huelleVon, neuerWert } = require('./huelle');
-const { zugLaeuft } = require('./zustand');
+const { laeuftNoch } = require('./zustand');
 const { createLive } = require('./live');
 
 // 400 high since S7: the sheet «Anpassen» has up to five rows plus the group switch (transparent, click-through outside)
@@ -953,6 +953,7 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
       if (w.art === 'stoppen' && w.zug !== null) seite.stopp(w.zug);
       zeige.wirkung(w);
     },
+    ruht: () => zeige.vergessen(),
     imChat: (faden) => { zeigen(); navigieren(`/chat?id=${faden}`); },
     bot: () => (fahrt && fahrt.bot ? fahrt.bot.name || null : null),
     log,
@@ -991,7 +992,7 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
   const abgeben = createAbgeben({ api, nehmen: (nummer, id) => zeige.nehmen(nummer, id), log, ort: (nummer, ort) => { const h = steuern(); if (h) h.beginntBei(`insel-${nummer}`, ort); } });
   const schritte = createSchritte({
     api, host: steuern, log, verkleinern: bildVerkleinern,
-    laeuft: (nummer) => { const s = zug.stand(); return s.zug === nummer && zugLaeuft(s); },
+    laeuft: (nummer) => laeuftNoch(zug.stand(), nummer),
   });
   kanal('insel:zug', 'insel', (_e, input) => { if (!input) return; if (input.was === 'nochmals') antwortNochmals(); else zug.taste(input.was, input); });
 

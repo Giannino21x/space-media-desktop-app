@@ -27,25 +27,27 @@ const ESC_HIER = new Set(['zeigt', 'tippt', 'denkt', 'antwortet']);
  * @param {() => object|null} o.steuern        the steering host
  * @param {(wirkung: object) => void} [o.wirkung]  the effects outside the steering; a stop goes to both
  * @param {(faden: string) => void} [o.imChat]     show the conversation in the app window
+ * @param {() => void} [o.ruht]                    no turn and no answer on the island any more
  * @param {() => string|null} [o.bot]       the name of the bot the island's turn went to
  */
-function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden, pet, steuern, wirkung = () => {}, imChat = () => {}, bot = () => null, log = () => {} }) {
+function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden, pet, steuern, wirkung = () => {}, imChat = () => {}, ruht = () => {}, bot = () => null, log = () => {} }) {
   let gleitet = 0;   // the newest glide wins
   let drin = null;
 
   const lebt = () => { const f = fenster(); return !!f && !f.isDestroyed(); };
   const warten = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  const ansichtVon = (s) => ({ ...s, gesicht: gesichtFuer(s), bot: s.gesendet || s.zustand === 'antwortet' ? bot() : null });
+  const ansichtVon = ({ daneben, ...s }) => ({ ...s, gesicht: gesichtFuer(s), bot: s.gesendet || s.zustand === 'antwortet' ? bot() : null });
   const buehne = createBuehne({
     zeichnen: (s) => {
       log(`zug: ${s.zustand}`);
       senden('insel:zug', ansichtVon(s));
       pet({ an: s.zustand !== 'ruhe', gesicht: gesichtFuer(s) });
+      if (s.zustand === 'ruhe' || s.zustand === 'meldung') ruht();
     },
     wirkung: (w) => {
       const host = steuern();
-      if (w.art === 'stoppen') { if (host) host.stopp(); wirkung(w); }
+      if (w.art === 'stoppen') { if (host) host.stopp({ ersetzt: w.ersetzt === true }); wirkung(w); }
       else if (w.art === 'weiter') { if (host) host.weiter(); }
       else wirkung(w);
     },

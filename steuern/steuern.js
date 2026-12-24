@@ -162,7 +162,8 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
     h.beenden();
   }
 
-  function stopp() {
+  /** `ersetzt`: her next sentence took the turn's place, so the island already shows the new one and must not hear of a stop */
+  function stopp({ ersetzt = false } = {}) {
     if (zug === null) return;
     log('steuern: gestoppt');
     const war = zug;
@@ -171,7 +172,7 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
     zug = null;
     stille(0);
     ablauf.stopp(war);
-    anzeige.melden({ art: 'stopp' });
+    if (!ersetzt) anzeige.melden({ art: 'stopp' });
     abgang();
   }
 

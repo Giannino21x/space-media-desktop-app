@@ -15,6 +15,10 @@ const RUHE = Object.freeze({ zustand: 'ruhe' });
 
 /** A turn is on: stopping it means something, and no second one starts beside it. */
 const zugLaeuft = (s) => ['denkt', 'handelt', 'fragt', 'pause'].includes(s.zustand) || (s.zustand === 'antwortet' && s.laeuft);
+/** Turn `nummer` is on, also while the person points at something else beside it (`daneben`) */
+const laeuftNoch = (s, nummer) => s.zug === nummer && ((zugLaeuft(s) && s.gesendet === true) || (!!s.daneben && zugLaeuft(s.daneben)));
+/** She may point, speak or type now. Beside a turn of the island that is a correction; one from the chat window is not ours to replace. */
+const frei = (s) => !zugLaeuft(s) || s.gesendet === true;
 /** What was pointed at is in the shell's memory and not yet on its way */
 const haeltGezeigtes = (s) => s.zustand === 'zeigt' || s.zustand === 'tippt' || (s.zustand === 'denkt' && !s.gesendet);
 
@@ -24,11 +28,27 @@ const meldung = (satz, art, zeit) => ({ zustand: 'meldung', satz, art, bis: zeit
 function abschicken(s, text, bot) {
   const zug = (s.zug || 0) + 1;
   const weiter = !bot && (s.zustand === 'antwortet' || s.folgt === true);
+  const mitGezeigtem = s.gewaehlt === true;
+  const ersetzt = !!s.daneben && zugLaeuft(s.daneben);
   return {
     stand: { zustand: 'denkt', satz: 'Überlegt', gesendet: true, zug, antwort: '', gefragt: text },
-    wirkungen: [{ art: 'senden', zug, text, mitGezeigtem: s.gewaehlt === true, weiter, ...(bot ? { bot } : {}) }],
+    wirkungen: [
+      ...(ersetzt ? [{ art: 'stoppen', zug: s.daneben.zug, ersetzt }] : []),
+      // «kürzer bitte»: what she showed for the answer before goes along once more (zeigen.js has it, or not any longer)
+      { art: 'senden', zug, text, mitGezeigtem, weiter, ...(weiter && !mitGezeigtem ? { nochmal: true } : {}), ...(bot ? { bot } : {}) },
+    ],
   };
 }
+
+/** She said nothing after all: the turn beside goes on as if nothing had been, its answer stands there from now on */
+function zurueck(s, zeit) {
+  const d = s.daneben;
+  const stand = zugLaeuft(d) ? d : d.zustand === 'antwortet' ? { ...d, bis: zeit + ANTWORT_MS } : { ...RUHE, zug: d.zug };
+  return { stand, wirkungen: [{ art: 'wegwerfen', nurNeues: true }] };
+}
+
+/** What still comes from the turn beside while she corrects it */
+const VOM_ZUG = new Set(['teil', 'schritt', 'zugEnde', 'abgegeben', 'handelt', 'fragt', 'frageWeg', 'pause', 'steuernEnde']);
 
 /**
  * Events: from the gesture   zeigen { hoert }, ziel { schild }, gewaehlt { ziel }, abbruch
@@ -40,14 +60,23 @@ function abschicken(s, text, bot) {
  *         takt { zeit }
  * Every event carries `zeit`. A turn of the island has a number: what still comes from an older one is ignored. A turn
  * that steers but began in the chat window has none.
+ *
+ * «Nein, das andere»: pointing while a turn of the island is on keeps that turn in `daneben`. Her sentence replaces it, no
+ * sentence brings it back, Esc and Stopp end both.
  */
 function schritt(s, e) {
+  // Once that turn is over, whatever steers now is one from the chat window: that shows as always
+  if (s.daneben && zugLaeuft(s.daneben) && VOM_ZUG.has(e.art)) {
+    const r = schritt(s.daneben, e);
+    return { stand: r.stand === s.daneben ? s : { ...s, daneben: r.stand }, wirkungen: r.wirkungen };
+  }
   const laeuft = zugLaeuft(s);
+  const daneben = s.daneben ? { daneben: s.daneben } : {};
   switch (e.art) {
     case 'zeigen':
-      if (laeuft) return { stand: s, wirkungen: [{ art: 'absage' }] };
-      // Pointing while an answer still stands there goes on with that conversation
-      return nur({ zustand: 'zeigt', hoert: e.hoert === true, schild: '', gewaehlt: false, zug: s.zug, folgt: s.zustand === 'antwortet' });
+      if (!frei(s)) return { stand: s, wirkungen: [{ art: 'absage' }] };
+      // Pointing while an answer still stands there, or is being written, goes on with that conversation
+      return nur({ zustand: 'zeigt', hoert: e.hoert === true, schild: '', gewaehlt: false, zug: s.zug, folgt: laeuft || s.zustand === 'antwortet' || !!s.daneben, ...(laeuft ? { daneben: s } : daneben) });
 
     case 'ziel':
       return s.zustand === 'zeigt' ? nur({ ...s, schild: e.schild || '' }) : nur(s);
@@ -55,8 +84,8 @@ function schritt(s, e) {
     case 'gewaehlt':
       if (s.zustand !== 'zeigt') return nur(s);
       return s.hoert
-        ? nur({ zustand: 'denkt', satz: 'Einen Moment', gesendet: false, schild: s.schild, gewaehlt: e.ziel === true, zug: s.zug, folgt: s.folgt })
-        : nur({ zustand: 'tippt', hoert: false, schild: s.schild, gewaehlt: e.ziel === true, zug: s.zug, folgt: s.folgt });
+        ? nur({ zustand: 'denkt', satz: 'Einen Moment', gesendet: false, schild: s.schild, gewaehlt: e.ziel === true, zug: s.zug, folgt: s.folgt, ...daneben })
+        : nur({ zustand: 'tippt', hoert: false, schild: s.schild, gewaehlt: e.ziel === true, zug: s.zug, folgt: s.folgt, ...daneben });
 
     case 'hoert':
       return s.zustand === 'tippt' ? nur({ ...s, hoert: e.an === true }) : nur(s);
@@ -64,6 +93,7 @@ function schritt(s, e) {
     case 'satz': {
       const text = String(e.text || '').trim();
       if (s.zustand === 'denkt' && !s.gesendet) {
+        if (!text && s.daneben) return zurueck(s, e.zeit);
         return text ? abschicken(s, text) : nur({ zustand: 'tippt', hoert: false, schild: s.schild, gewaehlt: s.gewaehlt, zug: s.zug, folgt: s.folgt });
       }
       if (s.zustand === 'tippt') return text ? abschicken(s, text) : nur({ ...s, hoert: false });
@@ -145,12 +175,14 @@ function schritt(s, e) {
 
     case 'abbruch': // Esc and the way out of the gesture; `stopp` is the button
     case 'stopp':
+      if (s.daneben && zugLaeuft(s.daneben)) return { stand: { ...meldung('Gestoppt', 'info', e.zeit), zug: s.zug }, wirkungen: [{ art: 'wegwerfen' }, { art: 'stoppen', zug: s.daneben.zug }] };
       if (haeltGezeigtes(s)) return { stand: { ...RUHE, zug: s.zug }, wirkungen: [{ art: 'wegwerfen' }] };
       if (laeuft) return { stand: { ...meldung('Gestoppt', 'info', e.zeit), zug: s.zug }, wirkungen: [{ art: 'stoppen', zug: s.gesendet ? s.zug : null }] };
       // A message goes by itself: Esc may arrive twice, from the steering and from the island
       return nur(s.zustand === 'ruhe' || s.zustand === 'meldung' ? s : { ...RUHE, zug: s.zug });
 
     case 'zu':
+      if (s.daneben && s.zustand === 'tippt') return zurueck(s, e.zeit); // a click beside the empty field
       return s.zustand === 'antwortet' && !s.laeuft ? nur({ ...RUHE, zug: s.zug }) : nur(s);
     case 'drin': // the pointer rests on the island: a finished answer waits
       if (s.zustand !== 'antwortet' || s.laeuft) return nur(s);
@@ -189,4 +221,4 @@ function gesichtFuer(s) {
   }
 }
 
-module.exports = { ANTWORT_MS, MELDUNG_MS, MINDESTENS_MS, RUHE, gesichtFuer, haeltGezeigtes, schritt, wannZeigen, zugLaeuft };
+module.exports = { ANTWORT_MS, MELDUNG_MS, MINDESTENS_MS, RUHE, frei, gesichtFuer, laeuftNoch, haeltGezeigtes, schritt, wannZeigen, zugLaeuft };
