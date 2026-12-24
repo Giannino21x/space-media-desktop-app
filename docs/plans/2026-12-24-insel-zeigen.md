@@ -1,4 +1,4 @@
-# Plan: Zeigen, Sprechen, Steuern als ein Ding an der Insel (Entwurf 24.12.2026, noch nichts gebaut)
+# Plan: Zeigen, Sprechen, Steuern als ein Ding an der Insel (Ja von Chief am 24.12.2026, im Bau)
 
 ZIEL
 Die Person hält eine Taste, zeigt auf etwas am Bildschirm und sagt oder tippt, was sie will. Der Bot weiss, was gemeint ist,
@@ -26,7 +26,11 @@ GESTE (alles in EINER Datei `insel/geste.js`, rein und getestet, damit sie sich 
 - Zeigt der Zeiger auf nichts Erlaubtes: der Satz geht ohne Gezeigtes, die Insel sagt es.
 - Esc: alles weg, nichts gesendet. Strg rechts allein bleibt das normale Diktat, unverändert.
 - Es zählt, worauf der Zeiger beim Loslassen steht, oder der zuletzt gezogene Bereich.
-- Andere Geste später (z. B. Kurzbefehl, dann klicken wie bei Grok): nur die Übersetzung Eingabe → Ereignis ändert sich.
+- Zweite Geste, wie bei Grok Bot: Strg+Alt+Z (ein Wert in `geste.js`) oder «Zeigen» im Menü des Pets schaltet den Zeige-Modus
+  ein, Klick oder Ziehen wählt, dann tippen oder mit der Taste sprechen. Esc, rechte Maustaste oder nochmals der Kurzbefehl
+  bricht ab. Beide Gesten führen in dieselbe Zustandsmaschine. Alt+Leertaste ist unter Windows das Fenstermenü, Strg+Alt+Leertaste
+  und Strg+Umschalt+Leertaste nehmen andere verbreitete Programme (nicht geprüft, aus meinem Wissen).
+- Kurz getippt mit Umschalt tut nichts mehr. Freihändig zum Bot sprechen geht weiter über «Auftrag sprechen» im Menü des Pets.
 
 Zwei Folgen für den Bau:
 - Solange gezeigt wird, liegt ein Fenster über dem Bildschirm, das die Maus nimmt. Sonst würde Ziehen im Programm darunter
@@ -37,7 +41,7 @@ ZUSTÄNDE (eine reine Zustandsmaschine `insel/zustand.js` im Hauptprozess; Insel
 
 | Zustand | Insel | Pet | Weiter mit |
 | --- | --- | --- | --- |
-| Ruhe | versteckt oder kompakt wie heute | wie heute | Taste ≥ 0,28 s → Zeigen |
+| Ruhe | versteckt oder kompakt wie heute | wie heute | Taste ≥ 0,28 s oder Kurzbefehl → Zeigen |
 | Zeigen und Hören | kompakt, Gesicht hört, Schild «Knopf in Outlook» | hört | Loslassen → Denken oder Tippen, Esc → Ruhe |
 | Tippen | offen, Schild und Feld | wartet | Enter → Denken, Esc → Ruhe |
 | Denken | kompakt, «Überlegt», Stopp | arbeitet | erster Text → Antwort, erster Schritt → Handeln |
@@ -68,7 +72,7 @@ WAS ERFASST WIRD
 - Ans Modell: Programm, Rolle, Name, sichtbarer Text (höchstens 2000 Zeichen) und ein Bild des Ausschnitts (höchstens 1024 px
   an der langen Seite). Ohne Element: Ausschnitt 640 × 400 um den Zeiger. Kein Fenstertitel.
 - Nie: Passwort- und Zahlungsfelder, Programme aus `GESPERRT`, eigene Fenster. Solche Felder werden auch im Ausschnitt
-  geschwärzt, nicht nur als Ziel abgelehnt (die Lücke aus dem Nachbau). Programme, die ihre Felder nicht melden, können wir
+  geschwärzt, nicht nur als Ziel abgelehnt (die Lücke aus dem Nachbau). Der sichtbare Text geht durch dieselbe Schwärzung wie das Bild. Programme, die ihre Felder nicht melden, können wir
   nicht schützen: dort sieht das Modell, was die Person zeigt. Das steht einmal in der Insel beim ersten Zeigen.
 
 WEG ZUM MODELL
@@ -77,11 +81,13 @@ Vorschlag A (zuerst): das Gezeigte verlässt den Computer nur im Aufruf ans Mode
 2. Der Satz geht wie heute über die Chat-Seite, neu mit der Kennung (`gezeigt`). Im Verlauf steht «Auf etwas am Bildschirm gezeigt».
 3. Der Auftrag trägt die Kennung zum Connector auf diesem Computer. Er meldet zuerst `sme_computer_gesehen`, holt dann Text und
    Bild über den bestehenden Kanal bei der Hülle und legt beides der Nachricht bei. Nichts davon in Datei, Ereignis oder Log.
-Geht nur, wenn der Zug mit Claude Code auf diesem Computer läuft. Sonst sagt die Insel das in einem Satz und schickt nur den Satz.
+Geht nur, wenn der Zug mit Claude Code auf diesem Computer läuft. In der Cloud schickt die Insel bis Z7 den Satz und sagt dazu, wie
+es mit Gezeigtem geht (Bot auf diesem Computer).
 Zuerst zu prüfen: ein Bild in der Nachricht geht bei jeder Startart von Claude Code. Wo nicht, bleibt es beim Text.
 
-Weg B (nur beschrieben, später): Züge in der Cloud. Das Gezeigte ginge durch unseren Server und müsste vor dem Speichern aus
-Nachricht, Cloud-Maschine und Workflow-Schritten entfernt werden. Dieselbe offene Frage wie S7 im Plan «Computer steuern».
+Weg B (Scheibe Z7, direkt nach Z6): Züge in der Cloud, dort haben die meisten Personen ihren Bot. Das Gezeigte geht durch
+unseren Server und muss aus Nachricht, Cloud-Maschine und Workflow-Schritten wieder heraus. Der Plan dafür wird bis dahin hier
+fertig geschrieben, zusammen mit S7 aus «Computer steuern»: was bleibt wo liegen, wie kommt es heraus, «Nur Schweiz».
 
 FRAGE ODER AUFTRAG
 Das entscheidet das Modell im selben Zug, nicht eine Wortliste. Schreibt es nur, ist es eine Antwort in der Insel. Ruft es
@@ -93,8 +99,9 @@ WEB-TEIL (eigener Zweig)
 2. Connector: Abruf, Marke, Beilage. Neue Version, älterer Connector: Satz ohne Gezeigtes, mit Hinweis.
 3. Brücke zur Insel v7: Text der laufenden Antwort und ihr Ende, nur für Züge, die an der Insel begannen. Dazu «weiter in diesem Chat» für die nächste Frage.
 4. Brauchen die Knöpfe einer Antwort den Chat (Freigabe, Dokument), zeigt die Insel «Im Chat öffnen».
-Grenze: heute beginnt ein Satz von der Insel einen neuen Chat und wechselt dafür die Seite im App-Fenster, auch wenn dort
-gerade etwas anderes offen ist. Für den Anfang bleibt das so. Nahtlos wird es erst, wenn die Seite den Zug ohne Wechsel führen kann.
+5. Heute beginnt ein Satz von der Insel einen neuen Chat und wechselt dafür die Seite im App-Fenster. Das fällt weg: der Zug läuft,
+   ohne dass die offene Seite wechselt, der Chat entsteht im Hintergrund, «Im Chat öffnen» führt hin. Wird das gross, geht zuerst
+   ein Befund an Chief.
 
 SCHEIBEN (je Commit mit Test)
 Z1 Geste und Zustandsmaschine, rein. Noch nichts sichtbar.
@@ -103,7 +110,8 @@ Z3 Insel: Handeln, Pause, Rückfrage, Antwort, Tippen. Die Steuer-Leiste fällt 
 Z4 Rahmen, Ziehen und Schild, mit Z1 und Z2 verbunden. Bis hier geht der Satz noch ohne Gezeigtes.
 Z5 Web und Connector: Kennung, Abruf, Marke, Antwort in der Insel. Diff an Chief vor dem Push.
 Z6 Ein Lauf-Skript für alles mit echter Maus und Taste, Bilder und Film. Läuft erst mit Chiefs Fenster.
-Danach frei: mehrere Dinge zeigen, Weg B, Mac.
+Z7 Weg B (Cloud). Zuerst der fertige Plan als Diff an Chief, dann der Bau.
+Danach frei: mehrere Dinge zeigen, Mac.
 
 PRÜFEN
 - Rein: jede Zeile der Tabelle, Esc aus jedem Zustand, Vorrang, Mindestzeit.
@@ -117,12 +125,10 @@ Die Skills frontend-design, interface-design und better-typography sind hier nic
 frontend-ui-engineering und das bestehende Aussehen der Insel. Keine neuen Farben: der Rahmen trägt die Farbe des Bots mit
 hellem Rand, damit er auf jedem Programm sichtbar ist.
 
-FRAGEN AN CHIEF
-1. Weg A zuerst, also Zeigen nur, wenn der Bot auf diesem Computer läuft? Meine Empfehlung: ja.
-2. Zeigen ab Werk an, weil jede Benutzung eine bewusste Handlung ist? Meine Empfehlung: ja, mit einem Hinweis beim ersten Mal
-   und einem Schalter im Blatt «Anpassen».
-3. Die Steuer-Leiste unten ganz weg, alles oben an der Insel? Meine Empfehlung: ja. Dann ändert sich, was Giannino im
-   Lauf «Computer steuern» sieht: entweder läuft der Lauf vorher auf dem alten Zweig, oder erst nach Z3.
+ENTSCHEIDE (Chief 24.12.2026)
+1. Weg A zuerst, Weg B als Z7 direkt nach Z6.
+2. Zeigen ist ab Werk an, mit Hinweis beim ersten Mal und Schalter im Blatt «Anpassen». «Computer steuern» bleibt ab Werk aus.
+3. Die Steuer-Leiste fällt ganz weg. Der Lauf mit echter Eingabe kommt einmal nach Z6 für alles zusammen.
 
 [1]: https://knup.com/blog/how-to-use-point-and-chat-in-grok-bot/
 [2]: https://flaviocopes.com/grok-bot/
