@@ -9,7 +9,11 @@ const path = require('path');
 const MAX_ANTWORT = 32 * 1024 * 1024;
 const MAX_FEHLSTARTS = 3;
 const FRIST_MS = 5000;
-/** Commands that take the person's keyboard, mouse or focus («druecken» too: Windows brings the window forward for it) */
+/**
+ * Commands that take the person's keyboard, mouse or focus («druecken» too: Windows brings the window forward for it). Not
+ * «setzen»: for a classic edit field (WindowsEditBox) SetValue only sends window messages, read in the library 24.12.2026;
+ * a field of another framework is served by its own app and may behave differently.
+ */
 const ECHTE_EINGABE = new Set(['druecken', 'klicken', 'scrollen', 'tippen', 'taste', 'holen']);
 
 /** A refusal with a code (`grund`), never with text of another app */

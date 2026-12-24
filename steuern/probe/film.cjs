@@ -1,4 +1,4 @@
-// Frames of host-lauf.cjs → one film and three stills: our own windows on a plain background, never the screen itself.
+// Frames of ein-zug.cjs → one film and three stills: our own windows on a plain background, never the screen itself.
 // node steuern/probe/film.cjs <folder with the frames> <target folder>   (needs ffmpeg)
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');

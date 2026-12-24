@@ -373,8 +373,7 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
       for (const r of rufe) r();
       stand('ruhe');
     },
-    /** The turn is over: nothing of the screen or the text stays. */
-    /** The turn is over, or was stopped in the chat: a step that still runs stops, a waiting call never starts. */
+    /** The turn is over, or was stopped in the chat: a running step stops, a waiting call never starts, nothing of the screen or the text stays. */
     zugEnde(zug) {
       gestoppt.delete(String(zug));
       for (const r of rufe) if (r.zug === String(zug)) r.aus = true;
