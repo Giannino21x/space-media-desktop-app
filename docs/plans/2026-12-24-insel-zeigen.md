@@ -172,15 +172,26 @@ Was wo liegt
 | Server | Inhalt, im Arbeitsspeicher, je Aufruf | Ende des Aufrufs |
 | Ablage (neue Tabelle, Zürich) | Person, Gespräch, Ablauf, Inhalt verschlüsselt | Ende des Zugs, sonst nach 20 Minuten |
 | Verlauf des Chats | «(Auf etwas am Bildschirm gezeigt)» wie heute | bleibt |
-| Cloud-Maschine: Auftrag, Sitzung, Abbild | nur die Marke | Sitzung wird nach dem Zug vergessen |
-| Sitzungsspeicher (`agent_sitzung_eintraege`) | Marke und Worte des Modells | wird nach dem Zug vergessen |
+| Cloud-Maschine: Auftrag, Sitzung, Abbild | Marke und Worte des Modells | nach dem Zug geräumt |
+| Sitzungsspeicher (`agent_sitzung_eintraege`) | von diesem Zug nichts | nichts zu tun |
 | Logs, Sentry, Kosten | Zahlen und feste Gründe | nichts zu tun |
 | Anbieter des Modells | Inhalt, wie heute jeder Anhang | nach seinem Vertrag, wir ändern nichts |
 
 Was trotzdem bleibt: die Antwort. Zitiert der Bot daraus einen Satz, steht er im Chat wie jede Antwort. Das ist beim Weg A gleich.
-Darum wird nach so einem Zug die Sitzung der Maschine vergessen (`sitzungVergessen`, gibt es schon), und der dauernde Prozess endet: sonst
-blieben Gedanken und Zusammenfassungen des Modells über das Gezeigte liegen. Der nächste Zug beginnt mit dem Verlauf
-als Text und startet einmal langsamer.
+Gedanken und Zusammenfassungen des Modells über das Gezeigte sollen nirgends liegen bleiben (Feld `vergessen` im Auftrag, F13):
+- Sitzungsspeicher in Zürich: Ein solcher Zug schreibt nichts hinein. Zeile und Einträge der früheren Sitzung löscht der Server danach.
+- Maschine: Der Prozess endet. Danach löscht der Server dort den ganzen Ordner von Claude Code (jsonl, grosse Werkzeug-Ergebnisse,
+  Datei-Kopien), dessen Zwischenspeicher, `/tmp/claude*`, den versteckten Hilfsordner und `sitzung.json`, auch nach Stopp und Fehler.
+  Ist die Maschine nicht erreichbar, liegt dort eine Marke, und der nächste Start räumt zuerst.
+- Ausgabe des Befehls, die der Anbieter behält, solange die Maschine läuft: ohne Gedanken.
+Der nächste Zug beginnt mit dem Verlauf als Text und startet einmal langsamer. Was trotzdem bleibt:
+- Die Antwort und die Schritte im Chat, auch die Suchworte und Namen von Dateien, die das Modell in einem Schritt nannte. Dieselben
+  Schritte stehen in der Ausgabe des Befehls beim Anbieter, bis die Maschine anhält.
+- Dateien, die das Modell selbst im Ordner der Person speichert, und solche, die es mit Bash anderswo in der Maschine anlegt.
+- Ist die Maschine beim Räumen nicht erreichbar und schreibt die Person nie mehr in dieses Gespräch, bleibt ihr Abbild, wie es ist, bis der
+  Anbieter es löscht (letztes Abbild 30 Tage).
+Bekannte Grenze (Chief 24.12.2026): Bricht der Server zwischen dem Öffnen der Zeile und dem Anmelden des Aufräumens ab, bleibt die
+verschlüsselte Zeile bis zu 20 Minuten liegen.
 
 Die Ablage: Tabelle in Zürich statt Redis (weicht vom Entwurf S7 ab)
 - Eine Tabelle `UNLOGGED`, wie die Zähler der Suche: sie steht nicht im Schreibprotokoll der Datenbank und ist nach einem Absturz leer.
@@ -226,7 +237,10 @@ Z7c Zeigen: Strom, Route, Brücke v8, Hülle, Insel-Satz. Für Welt und Europa, 
   (`inselZeigen` in /api/voice/status); erst dann steht der Satz zur Cloud beim Hinweis, und nur nach diesem Satz gibt die Hülle
   etwas ab. Die Marke setzt der Server erst, wenn der Zug sicher in der Cloud läuft; wechselt er vom Computer in die Cloud, gibt
   die Ablage der Hülle das Gezeigte noch einmal her. Ein solcher Zug hinterlässt keine Sitzung und keinen wartenden Prozess.
-Z7d Zeigen für «Nur Schweiz».
+Z7d Zeigen für «Nur Schweiz». Gebaut am 24.12.2026. Es braucht einen eigenen Wert im selben Schalter: `ZEIGEN_CLOUD=1` gilt für alle anderen
+  KI-Optionen, `mit-schweiz` auch für «Nur Schweiz». So kann es warten, bis Welt und Europa belegt sind. Die Schleife läuft im Server, ohne Maschine
+  und ohne Sitzung, es bleibt also nichts zu räumen. Der Satz zur Cloud steht jetzt auch fest beim Schalter «Auf etwas zeigen» in «Anpassen».
+  Dabei behoben: Der Schalter schloss auch die «Sichere Cloud» (Europa) aus, F4 wäre nie gelaufen.
 Z7e S7 für Chat ohne Maschine, dann Maschine, dann Schweiz.
 Z7a bis Z7c ergeben zusammen etwas Brauchbares und können allein live gehen.
 
@@ -249,7 +263,10 @@ F4 Europa, wie F1. F5 Chat ohne Maschine, wie F1. F6 Rückfall: die Maschine fä
 F7 Stopp während des Wartens und während der Antwort. F8 Hülle vor dem Abholen beenden: der Bot sagt, dass nichts ankam.
 F9 Nur ein Bild ohne Text (Zeichnung). F10 geschütztes Feld: nichts verlässt den Computer.
 F11 HR-Bot wie F1. F12 zweite Person derselben Firma: sieht im geteilten Gespräch nur die Zeile «Auf etwas am Bildschirm gezeigt».
-F13 «Nur Schweiz», erst mit Z7d.
+F13 Nach F1, F7 und einem Zug, der scheitert: vom Zug ist nichts mehr da. Zürich: keine Zeile in `agent_sitzung_eintraege`, keine Sitzung in
+`agent_sitzungen`. Maschine: kein `.sme/claude`, `.sme/sitzung.json`, `.sme/vergessen`, `/tmp/claude*`, `.hilfe`, kein laufendes `zug.mjs` oder
+`claude`. Danach eine normale Frage: der Bot antwortet, die Sitzung wird wieder behalten.
+F14 «Nur Schweiz» wie F1 und F7, mit `ZEIGEN_CLOUD=mit-schweiz`. Mit `1` sagt die Insel dort nichts von der Cloud, und nichts geht weg.
 Nach jedem Fall das Kennwort suchen in: messages, agent_sitzung_eintraege, agent_sitzungen, api_usage_logs, connector_events, bot_runs,
 Gedächtnis, Logs von Vercel, Sentry, Platte der Maschine. Erlaubt ist es nur in der Antwort des Bots. `gesehen_ablage` ist leer.
 Zeiten: vom Absenden bis zum ersten Wort, F1 gegen dieselbe Frage ohne Zeigen, je zehnmal, dazu die Zeit bis zum Ablegen.

@@ -890,7 +890,7 @@
   /** Rows of the current group (for the panel's height). */
   function blattZeilen() {
     const e = st.einstellungen;
-    if (blattSt.gruppe === 'insel') return 4 + (e.inselVerschoben ? 1 : 0);
+    if (blattSt.gruppe === 'insel') return 4 + (e.inselVerschoben ? 1 : 0) + (st.lage && st.lage.zeigenCloud === true ? 0.6 : 0);
     if (blattSt.mikrofonOffen) return 1 + Math.min(5, (blattSt.mikrofone || []).length + 1) * 0.68;
     return 3 + (e.letztesDiktat ? 1 : 0) + (e.lokalBereit ? 1 : 0);
   }
@@ -964,8 +964,18 @@
         { wert: 'hell', inhalt: 'Hell', label: 'Hell' },
         { wert: 'dunkel', inhalt: 'Dunkel', label: 'Dunkel' },
       ], aussehen, (w) => setzen('inselAussehen', w)), aussehen !== 'app' ? () => setzen('inselAussehen', 'app') : null));
+      const zeigen = schalter('Auf etwas zeigen', e.zeigen !== false, (an) => setzen('zeigen', an));
       liste.append(zeile('Auf etwas zeigen', 'Umschalt und Strg rechts halten, zeigen, sprechen. Oder Strg+Alt+Z',
-        schalter('Auf etwas zeigen', e.zeigen !== false, (an) => setzen('zeigen', an)), e.zeigen === false ? () => setzen('zeigen', true) : null));
+        zeigen, e.zeigen === false ? () => setzen('zeigen', true) : null));
+      // What the first hint says once (insel.html #z-cloud) stands here for good, wherever a turn in the cloud may get it
+      if (st.lage && st.lage.zeigenCloud === true) {
+        const satz = document.createElement('p');
+        satz.className = 'e-satz';
+        satz.id = 'e-zeigen-cloud';
+        satz.textContent = 'Arbeitet der Bot in der Cloud, geht das Gezeigte für diese eine Antwort an unseren Server und an das KI-Modell.';
+        zeigen.setAttribute('aria-describedby', satz.id);
+        liste.append(satz);
+      }
       // where it sits: dragged along the top edge (this screen set-up) or the middle
       if (e.inselVerschoben) {
         const mitte = knopf('Zurück in die Mitte', '', () => setzen('inselLage', null));

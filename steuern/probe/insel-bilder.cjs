@@ -108,6 +108,23 @@ app.whenReady().then(async () => {
   await warten(600);
   console.log(`aus der offenen Insel, danach: ${await js('inselDemo.st.modus')}`);
   await foto('danach');
+
+  // «Anpassen»: the sentence on the cloud stands at the switch, only where it applies, and is read whole
+  for (const cloud of [false, true]) {
+    await js(`inselDemo.st.lage.zeigenCloud = ${cloud}; inselDemo.modus('offen'); inselDemo.ansicht('uebersicht'); inselDemo.ansicht('einstellungen'); document.querySelector('.einstellungen [aria-label="Insel"]').click()`);
+    await warten(700);
+    const satz = await js(`(() => {
+      const p = document.getElementById('e-zeigen-cloud'); if (!p) return null;
+      const b = document.querySelector('.einstellungen').getBoundingClientRect(), r = p.getBoundingClientRect(), z = [...document.querySelectorAll('.einstellungen .e-zeile')].at(-1).getBoundingClientRect();
+      return { ganz: p.scrollWidth <= p.clientWidth && r.height > 0, drin: z.bottom <= b.bottom + 0.5 };
+    })()`);
+    if (cloud ? !(satz && satz.ganz && satz.drin) : satz) { fehler++; console.log(`NICHT in Ordnung: Satz zur Cloud beim Schalter (${cloud}): ${JSON.stringify(satz)}`); }
+    for (const aussehen of cloud ? ['', 'hell'] : ['']) {
+      await js(`document.documentElement.dataset.aussehen = '${aussehen}'`);
+      await warten(200);
+      await foto(`anpassen${cloud ? '-cloud' : ''}${aussehen ? '-hell' : ''}`);
+    }
+  }
   console.log(fehler ? `${fehler} Fehler` : 'Bilder in Ordnung.');
   app.exit(fehler ? 1 : 0);
 }).catch((err) => { console.error(err); app.exit(1); });
