@@ -265,7 +265,17 @@ F9 Nur ein Bild ohne Text (Zeichnung). F10 geschütztes Feld: nichts verlässt d
 F11 HR-Bot wie F1. F12 zweite Person derselben Firma: sieht im geteilten Gespräch nur die Zeile «Auf etwas am Bildschirm gezeigt».
 F13 Nach F1, F7 und einem Zug, der scheitert: vom Zug ist nichts mehr da. Zürich: keine Zeile in `agent_sitzung_eintraege`, keine Sitzung in
 `agent_sitzungen`. Maschine: kein `.sme/claude`, `.sme/sitzung.json`, `.sme/vergessen`, `/tmp/claude*`, `.hilfe`, kein laufendes `zug.mjs` oder
-`claude`. Danach eine normale Frage: der Bot antwortet, die Sitzung wird wieder behalten.
+`claude`.
+F13, zweiter Teil: Nach einem Zug mit Gezeigtem im selben Gespräch auf derselben Maschine eine gewöhnliche Frage und danach eine, die sich auf
+sie bezieht. Beide laufen ohne Fehler, die Sitzung wird wieder behalten, die zweite setzt sie fort. Was im geräumten Ordner beim Einrichten
+der Maschine angelegt wird: nichts. Das Grundbild (`scripts/agent-sdk-grundbild.mjs`) legt nur `.sme/sdk`, den Ordner der Person und Pakete an, und
+kein Code der App schreibt in `.sme/claude`; Claude Code legt den Ordner beim ersten Start selbst an. Einstellungen kommen mit jedem Auftrag
+(`claude/optionen.ts`), angemeldet wird mit einem Platzhalter, den echten Schlüssel setzt erst der Weg nach draussen ein, Skills liegen in
+`.sme/app-skills`, das Gedächtnis von Claude Code ist aus. Der erste Zug einer neuen Maschine beginnt also schon heute mit diesem leeren Stand.
+So steht es im Code; auf einer echten Maschine ist es noch nicht belegt.
+F13, dritter Teil: einmal Stopp mitten im Zug (während das Modell schreibt und während ein Befehl läuft), einmal ein Fehler des Modells. Danach
+ist in der Maschine nichts mehr: kein Prozess `zug.mjs` oder `claude`, keine jsonl, kein `/tmp/claude*`, kein `.hilfe`, keine `sitzung.json`, keine
+Marke `.sme/vergessen`. Danach nochmals eine gewöhnliche Frage wie im zweiten Teil.
 F14 «Nur Schweiz» wie F1 und F7, mit `ZEIGEN_CLOUD=mit-schweiz`. Mit `1` sagt die Insel dort nichts von der Cloud, und nichts geht weg.
 Nach jedem Fall das Kennwort suchen in: messages, agent_sitzung_eintraege, agent_sitzungen, api_usage_logs, connector_events, bot_runs,
 Gedächtnis, Logs von Vercel, Sentry, Platte der Maschine. Erlaubt ist es nur in der Antwort des Bots. `gesehen_ablage` ist leer.
