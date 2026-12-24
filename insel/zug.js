@@ -45,7 +45,7 @@ function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden,
       const host = steuern();
       if (w.art === 'stoppen') { if (host) host.stopp(); }
       else if (w.art === 'weiter') { if (host) host.weiter(); }
-      wirkung(w);
+      else wirkung(w);
     },
   });
 
@@ -65,6 +65,7 @@ function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden,
   }
 
   return {
+    stand: () => buehne.stand,
     /** What the island's page draws now (it asks when it has loaded) */
     jetzt: () => ({ ...buehne.gezeigt, gesicht: gesichtFuer(buehne.gezeigt) }),
     /** For «Computer steuern» */

@@ -303,12 +303,15 @@
       st.zug = s;
       modusSetzen('zug');
       const bot = aktiverBotInfo();
+      gesichtKlein.hoert(s.gesicht === 'hoert' || st.diktat === 'hoert');
+      zugBild.hinweis = st.einstellungen.zeigenGesehen === false;
       zugBild.zeichnen(s, (st.lage && st.lage.steno && 'Steno') || (bot && bot.name) || 'SPACE Bot');
       gesichtZustand();
       return;
     }
     if (!st.zug) return;
     st.zug = null;
+    gesichtKlein.hoert(st.diktat === 'hoert');
     zugBild.zeichnen(s, '');
     gesichtZustand();
     const nach = !st.einstellungen.an ? 'versteckt' : st.nachZug === 'versteckt' && etwasZuZeigen() ? 'kompakt' : st.nachZug;
@@ -656,7 +659,9 @@
       rolle.textContent = 'bereit';
       zeit.textContent = '';
       titel.className = 'titel';
-      titel.innerHTML = st.einstellungen.diktat
+      titel.innerHTML = st.einstellungen.zeigen !== false && st.einstellungen.zeigenGesehen === false
+        ? 'Neu: Halte <span class="taste">Umschalt</span> und <span class="taste">Strg</span> rechts, zeig auf etwas und frag.'
+        : st.einstellungen.diktat
         ? 'Halte <span class="taste">Strg</span> rechts, sprich, lass los.'
         : 'Frag mich etwas oder leg eine Datei ab.';
       knoepfe.append(knopf(l.steno ? 'Steno öffnen' : 'SPACE Engine öffnen', '', () => api.oeffnen(l.steno ? '/sitzungen' : '/chat'), 'oeffnen'));
@@ -883,7 +888,7 @@
   /** Rows of the current group (for the panel's height). */
   function blattZeilen() {
     const e = st.einstellungen;
-    if (blattSt.gruppe === 'insel') return 3 + (e.inselVerschoben ? 1 : 0);
+    if (blattSt.gruppe === 'insel') return 4 + (e.inselVerschoben ? 1 : 0);
     if (blattSt.mikrofonOffen) return 1 + Math.min(5, (blattSt.mikrofone || []).length + 1) * 0.68;
     return 3 + (e.letztesDiktat ? 1 : 0) + (e.lokalBereit ? 1 : 0);
   }
@@ -957,6 +962,8 @@
         { wert: 'hell', inhalt: 'Hell', label: 'Hell' },
         { wert: 'dunkel', inhalt: 'Dunkel', label: 'Dunkel' },
       ], aussehen, (w) => setzen('inselAussehen', w)), aussehen !== 'app' ? () => setzen('inselAussehen', 'app') : null));
+      liste.append(zeile('Auf etwas zeigen', 'Umschalt und Strg rechts halten, zeigen, sprechen. Oder Strg+Alt+Z',
+        schalter('Auf etwas zeigen', e.zeigen !== false, (an) => setzen('zeigen', an)), e.zeigen === false ? () => setzen('zeigen', true) : null));
       // where it sits: dragged along the top edge (this screen set-up) or the middle
       if (e.inselVerschoben) {
         const mitte = knopf('Zurück in die Mitte', '', () => setzen('inselLage', null));
@@ -1632,6 +1639,8 @@
   document.addEventListener('mouseup', (e) => { if (e.button === 0 && st.zieht && api.ziehenLos) api.ziehenLos(); });
   api.onDiktat(diktatNeu);
   if (api.onZug) api.onZug(zugNeu);
+  // The key while a turn is on: no second one starts, the face says it was heard
+  if (api.onAbsage) api.onAbsage(() => gesichtKlein.hupf(0.14));
   api.onPegel((p) => { gesichtKlein.pegel(p); gesichtGross.pegel(p); });
 
   tonSymbol();

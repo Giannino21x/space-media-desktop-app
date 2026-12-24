@@ -4,7 +4,7 @@
 // Two ways into the same states:
 //   halten  Shift + right Ctrl held: listens at once, points from HALTEN_MS on, letting go chooses
 //   klick   the shortcut (or «Zeigen» in the pet's menu): points at once, a click chooses, then typing or speaking
-// In both, dragging with the left button marks an area, and Esc ends it.
+// In both, dragging with the left button marks an area, and Esc or the right button ends it.
 
 const GESTE = {
   kurzbefehl: 'Control+Alt+Z', // Electron accelerator
@@ -22,7 +22,8 @@ const rechteck = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), brei
  *   zeigen       { weg }     from here the frame shows
  *   bereich      { bereich } the area while it is dragged, null when it is too small to be one
  *   gewaehlt     { weg, punkt, bereich } this is meant; with «halten» listening ends here too
- *   gesprochen   the end of a take without pointing (nurSprechen)
+ *   sprechen     from here it is a take without pointing (nurSprechen)
+ *   gesprochen   its end
  *   abbruch      Esc, the shortcut again, the right button: everything goes
  *   verwerfen    it was a key combination of another program: nothing ever showed
  */
@@ -51,7 +52,7 @@ function createGeste(g = GESTE) {
       case 'takt':
         if (zustand === 'gedrueckt' && zeit - seit >= g.haltenMs) {
           zustand = nurSprechen ? 'sprechen' : 'halten';
-          return nurSprechen ? [] : [{ art: 'zeigen', weg: 'halten' }];
+          return [nurSprechen ? { art: 'sprechen' } : { art: 'zeigen', weg: 'halten' }];
         }
         if (zeigt() && zeit - seit >= g.hoechstensMs) {
           if (zustand === 'halten') return waehlen(punkt, 'ende');
@@ -66,7 +67,7 @@ function createGeste(g = GESTE) {
           const lang = zeit - seit >= g.haltenMs;
           zurueck();
           // Held long enough, but no clock tick came in between
-          if (lang) return nurSprechen ? [{ art: 'gesprochen' }] : [{ art: 'zeigen', weg: 'halten' }, { art: 'gewaehlt', weg: 'halten', punkt: punkt || null, bereich: null }];
+          if (lang) return nurSprechen ? [{ art: 'sprechen' }, { art: 'gesprochen' }] : [{ art: 'zeigen', weg: 'halten' }, { art: 'gewaehlt', weg: 'halten', punkt: punkt || null, bereich: null }];
           return [{ art: 'verwerfen' }];
         }
         if (zustand === 'ende') zurueck();
@@ -90,8 +91,8 @@ function createGeste(g = GESTE) {
         anfang = null;
         return zustand === 'klick' ? waehlen(punkt) : []; // held: the area stays until the key is let go
       case 'rechteTaste':
-        if (zustand !== 'klick') return [];
-        zurueck();
+        if (!zeigt()) return [];
+        zurueck(zustand === 'halten' ? 'ende' : 'ruhe');
         return [{ art: 'abbruch' }];
       case 'esc': {
         const war = zustand;
@@ -114,6 +115,7 @@ function createGeste(g = GESTE) {
     ereignis,
     /** Something is chosen already (the field is open): the key only speaks. */
     set nurSprechen(an) { nurSprechen = an === true; },
+    get nurSprechen() { return nurSprechen; },
     get zeigt() { return zeigt(); },
     get ruht() { return zustand === 'ruhe'; },
     zuruecksetzen() { zurueck(); },

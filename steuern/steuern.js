@@ -225,4 +225,4 @@ function createSteuernHost({ an, einschalten, anzeige, log = () => {}, helfer = 
   };
 }
 
-module.exports = { createSteuernHost };
+module.exports = { createSteuernHost, eigenePids };

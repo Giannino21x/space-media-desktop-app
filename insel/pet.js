@@ -304,11 +304,13 @@ function createPet(d) {
       tooltip: petTooltip(s.petZaehler, s.petName),
       zaehler: s.petZaehler || null,
       letztes: !!(d.letztes && d.letztes()),
-      steuern: d.einstellungen().steuern === true,
+      zeigen: d.einstellungen().zeigen !== false,
       aussehen: d.aussehen ? d.aussehen() : 'dunkel',
     });
   }
 
+  /** The levels are for the pill, and for the face while it listens to a turn */
+  const hoert = () => diktat.zustand !== 'aus' || zugStand.gesicht === 'hoert';
   function diktatSenden(zustand, extra) {
     diktat = { zustand, ...(extra || {}) };
     if (fenster && !fenster.isDestroyed()) d.senden(fenster, 'pet:diktat', diktat);
@@ -422,7 +424,7 @@ function createPet(d) {
       if (fenster && !fenster.isDestroyed()) d.senden(fenster, 'pet:live', { text: String(text || '').slice(0, 200) });
     },
     pegel(mittel, baender) {
-      if (fenster && !fenster.isDestroyed() && diktat.zustand !== 'aus') d.senden(fenster, 'pet:pegel', { mittel, baender });
+      if (fenster && !fenster.isDestroyed() && hoert()) d.senden(fenster, 'pet:pegel', { mittel, baender });
     },
     /** Settings changed (pet, petName, petVersteckt): show, hide, rename. */
     einstellungen() { abgleichen(); zustandSenden(); },

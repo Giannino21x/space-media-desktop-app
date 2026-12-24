@@ -112,6 +112,10 @@ Z3 Insel: Handeln, Pause, Rückfrage, Antwort, Tippen. Die Steuer-Leiste fällt 
    Fenstern auf dem unsichtbaren Desktop (`insel-lauf.cjs`, Insel an und aus). Ungeprüft bis zum Lauf nach Z6: das Ausweichen
    unter der echten Maus und Esc auf der echten Tastatur.
 Z4 Rahmen, Ziehen und Schild, mit Z1 und Z2 verbunden. Bis hier geht der Satz noch ohne Gezeigtes.
+   Gebaut (24.12.2026): `insel/zeigen.js`, `insel/ui/maske.*`. Von Anfang bis Ende gelaufen auf dem unsichtbaren Desktop mit echtem
+   Helfer und eigenem Testfenster, Maus, Tasten und Stimme vorgetäuscht (`zeigen-insel-lauf.cjs`). Der erste Rahmen braucht rund
+   0,8 s, weil der Helfer startet; danach bleibt er eine Minute bereit. Esc gehört beim Klick-Weg uns, beim Halten nicht:
+   Umschalt+Strg+Esc ist der Task-Manager und lässt sich nicht belegen. Dort bricht der Rechtsklick ab, die Insel schreibt es an.
 Z5 Web und Connector: Kennung, Abruf, Marke, Antwort in der Insel. Diff an Chief vor dem Push.
 Z6 Ein Lauf-Skript für alles mit echter Maus und Taste, Bilder und Film. Läuft erst mit Chiefs Fenster.
 Z7 Weg B (Cloud). Zuerst der fertige Plan als Diff an Chief, dann der Bau.

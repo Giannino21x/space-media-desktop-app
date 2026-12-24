@@ -149,6 +149,7 @@
 
   async function aufnahmeStarten(id, zweck, live) {
     if (st.aufnahme) aufnahmeVerwerfen();
+    document.body.classList.toggle('still', zweck === 'bot');
     liveZeile.leeren();
     const a = { id, zweck: zweck === 'notiz' ? 'notiz' : 'diktat', live: !!live, chunks: [], start: 0, peak: 0, messungen: 0, stopp: null, freihand: false, stream: null, recorder: null, ctx: null, analyser: null, pcmCtx: null, pcmEnde: false };
     st.aufnahme = a;
@@ -177,6 +178,7 @@
       if (st.aufnahme !== a) return;
       st.aufnahme = null;
       api.leer(id);
+      document.body.classList.remove('still');
       K.spielen('fehler');
       meldung('Mikrofon nicht verfügbar', 'fehler', 4000);
     }

@@ -1,0 +1,17 @@
+/* The frame while the person points. Same line as the marks of «Computer steuern» (steuern/ui/marken.css), in the bot's
+   colour. The page has a trace of colour: Windows gives clicks on fully clear pixels to the window underneath. */
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: rgb(0 0 0 / 0.008); cursor: crosshair; user-select: none; }
+#rahmen {
+  position: absolute;
+  border: 2px solid rgb(var(--farbe, 51,170,255));
+  border-radius: 8px;
+  box-shadow: 0 0 0 1.5px #fff, inset 0 0 0 1px rgb(255 255 255 / 0.7);
+  opacity: 0;
+  transition: opacity 0.12s ease-out;
+}
+/* It glides from one element to the next; round the pointer and while dragging it follows without delay */
+#rahmen.an { opacity: 1; }
+#rahmen.an.gleitet { transition: opacity 0.12s ease-out, left 0.1s ease-out, top 0.1s ease-out, width 0.1s ease-out, height 0.1s ease-out; }
+#rahmen[data-art="umgebung"] { border-style: dashed; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.5); }
+@media (prefers-reduced-motion: reduce) { #rahmen.an.gleitet { transition: opacity 0.12s ease-out; } }

@@ -20,10 +20,10 @@ const meldung = (satz, art, zeit) => ({ zustand: 'meldung', satz, art, bis: zeit
 
 function abschicken(s, text) {
   const zug = (s.zug || 0) + 1;
-  const weiter = s.zustand === 'antwortet';
+  const weiter = s.zustand === 'antwortet' || s.folgt === true;
   return {
     stand: { zustand: 'denkt', satz: 'Überlegt', gesendet: true, zug, antwort: '' },
-    wirkungen: [{ art: 'senden', zug, text, mitGezeigtem: !weiter && s.gewaehlt === true, weiter }],
+    wirkungen: [{ art: 'senden', zug, text, mitGezeigtem: s.gewaehlt === true, weiter }],
   };
 }
 
@@ -31,7 +31,7 @@ function abschicken(s, text) {
  * Events: from the gesture   zeigen { hoert }, ziel { schild }, gewaehlt { ziel }, abbruch
  *         from the voice     satz { text } ('' = nothing was said), hoert { an }
  *         from the island    eingabe { text }, stopp, weiter, zu, drin { an }
- *         from the turn      teil { zug, text }, zugEnde { zug, fehler? }
+ *         from the turn      teil { zug, text }, zugEnde { zug, fehler? }, abgegeben { zug, satz } (the answer comes elsewhere)
  *         from the steering  handelt { satz }, fragt { frage }, frageWeg, pause, steuernEnde
  *         takt { zeit }
  * Every event carries `zeit`. A turn of the island has a number: what still comes from an older one is ignored. A turn
@@ -42,7 +42,8 @@ function schritt(s, e) {
   switch (e.art) {
     case 'zeigen':
       if (laeuft) return { stand: s, wirkungen: [{ art: 'absage' }] };
-      return nur({ zustand: 'zeigt', hoert: e.hoert === true, schild: '', gewaehlt: false, zug: s.zug });
+      // Pointing while an answer still stands there goes on with that conversation
+      return nur({ zustand: 'zeigt', hoert: e.hoert === true, schild: '', gewaehlt: false, zug: s.zug, folgt: s.zustand === 'antwortet' });
 
     case 'ziel':
       return s.zustand === 'zeigt' ? nur({ ...s, schild: e.schild || '' }) : nur(s);
@@ -50,8 +51,8 @@ function schritt(s, e) {
     case 'gewaehlt':
       if (s.zustand !== 'zeigt') return nur(s);
       return s.hoert
-        ? nur({ zustand: 'denkt', satz: 'Einen Moment', gesendet: false, schild: s.schild, gewaehlt: e.ziel === true, zug: s.zug })
-        : nur({ zustand: 'tippt', hoert: false, schild: s.schild, gewaehlt: e.ziel === true, zug: s.zug });
+        ? nur({ zustand: 'denkt', satz: 'Einen Moment', gesendet: false, schild: s.schild, gewaehlt: e.ziel === true, zug: s.zug, folgt: s.folgt })
+        : nur({ zustand: 'tippt', hoert: false, schild: s.schild, gewaehlt: e.ziel === true, zug: s.zug, folgt: s.folgt });
 
     case 'hoert':
       return s.zustand === 'tippt' ? nur({ ...s, hoert: e.an === true }) : nur(s);
@@ -59,7 +60,7 @@ function schritt(s, e) {
     case 'satz': {
       const text = String(e.text || '').trim();
       if (s.zustand === 'denkt' && !s.gesendet) {
-        return text ? abschicken(s, text) : nur({ zustand: 'tippt', hoert: false, schild: s.schild, gewaehlt: s.gewaehlt, zug: s.zug });
+        return text ? abschicken(s, text) : nur({ zustand: 'tippt', hoert: false, schild: s.schild, gewaehlt: s.gewaehlt, zug: s.zug, folgt: s.folgt });
       }
       if (s.zustand === 'tippt') return text ? abschicken(s, text) : nur({ ...s, hoert: false });
       return nur(s);
@@ -107,6 +108,9 @@ function schritt(s, e) {
       return s.antwort
         ? nur({ zustand: 'antwortet', laeuft: false, zug: s.zug, antwort: s.antwort, bis: e.zeit + ANTWORT_MS })
         : nur({ ...meldung('Fertig', 'gut', e.zeit), zug: s.zug });
+
+    case 'abgegeben':
+      return e.zug === s.zug && laeuft && s.gesendet ? nur({ ...meldung(e.satz, 'info', e.zeit), zug: s.zug }) : nur(s);
 
     case 'abbruch': // Esc and the way out of the gesture; `stopp` is the button
     case 'stopp':

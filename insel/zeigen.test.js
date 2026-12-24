@@ -65,7 +65,7 @@ test('nach der Höchstzeit steht nichts mehr über dem Bildschirm', () => {
 test('ist schon etwas gewählt, spricht die Taste nur', () => {
   const g = createGeste();
   g.nurSprechen = true;
-  assert.deepEqual(arten(spielen([['runter', 0], ['takt', 300], ['mausRunter', 310, P], ['hoch', 900, P]], g).aus), ['aufnahme', 'gesprochen']);
+  assert.deepEqual(arten(spielen([['runter', 0], ['takt', 300], ['mausRunter', 310, P], ['hoch', 900, P]], g).aus), ['aufnahme', 'sprechen', 'gesprochen']);
 });
 
 test('die Zeiten und der Kurzbefehl stehen an einer Stelle', () => {
@@ -197,4 +197,171 @@ test('jeder Zustand steht mindestens 400 ms, ausser Rückfrage und was die Perso
   assert.equal(wannZeigen(z('denkt'), z('handelt'), 1000, 2000), 0);
   assert.equal(wannZeigen(z('handelt'), z('handelt'), 1000, 1001), 0); // only the sentence changes
   for (const neu of ['fragt', 'zeigt', 'tippt', 'ruhe', 'meldung']) assert.equal(wannZeigen(z('handelt'), z(neu), 1000, 1001), 0, neu);
+});
+
+test('nur sprechen: die Taste zeigt nichts an, bis sie lang genug gehalten ist; die rechte Maustaste bricht beide Wege ab', () => {
+  const g = createGeste();
+  g.nurSprechen = true;
+  assert.deepEqual(arten(spielen([['runter', 0], ['takt', 300], ['hoch', 900, P]], g).aus), ['aufnahme', 'sprechen', 'gesprochen']);
+  assert.deepEqual(arten(spielen([['runter', 2000], ['hoch', 2900, P]], g).aus), ['aufnahme', 'sprechen', 'gesprochen']);
+  const h = spielen([['runter', 0], ['takt', 300], ['rechteTaste', 400], ['hoch', 500, P]]);
+  assert.deepEqual(arten(h.aus), ['aufnahme', 'zeigen', 'abbruch']);
+  assert.ok(h.g.ruht);
+});
+
+// ---- the whole way, with a pretend Electron, helper and voice ----
+
+const Module = require('node:module');
+const schlafen = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function aufbau(o = {}) {
+  const w = { rahmen: [], fenster: [], stimme: [], auftraege: [], log: [], rufe: [], kurz: new Map(), absagen: 0, an: { zeigen: true, sprechen: false }, maus: { x: 100, y: 100 } };
+  class Fenster {
+    constructor(opt) { this.o = opt; this.da = false; this.weg = false; this.durch = true; w.fenster.push(this); this.webContents = { on() {}, send: (_k, d) => w.rahmen.push(d) }; }
+    loadFile() {} setBounds() {} setIgnoreMouseEvents(an) { this.durch = an; } showInactive() { this.da = true; } hide() { this.da = false; }
+    isDestroyed() { return this.weg; } destroy() { this.weg = true; } getNativeWindowHandle() { const b = Buffer.alloc(8); b.writeBigInt64LE(77n); return b; }
+  }
+  const bild = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 } };
+  const electron = {
+    BrowserWindow: Fenster,
+    globalShortcut: { register: (k, f) => { w.kurz.set(k, f); return true; }, unregister: (k) => w.kurz.delete(k), isRegistered: (k) => w.kurz.has(k) },
+    screen: { getPrimaryDisplay: () => bild, getDisplayNearestPoint: () => bild, getCursorScreenPoint: () => ({ ...w.maus }), dipToScreenPoint: (p) => p, dipToScreenRect: (_f, r) => r, screenToDipRect: (_f, r) => r },
+  };
+  const alt = Module._load;
+  Module._load = function laden(name, ...rest) { return name === 'electron' ? electron : alt.call(this, name, ...rest); };
+  delete require.cache[require.resolve('./zeigen')];
+  const { createZeigen } = require('./zeigen');
+  Module._load = alt;
+  let s = RUHE;
+  w.melden = (e) => { const r = schritt(s, { zeit: Date.now(), ...e }); s = r.stand; for (const x of r.wirkungen) w.zeigen.wirkung(x); };
+  w.stand = () => s;
+  const wert = { programm: 'excel', rolle: 'feld', name: 'GEHEIM', text: 'GEHEIM', bild: null };
+  const helfer = {
+    ruf: async (b) => {
+      w.rufe.push(b);
+      if (b === 'unter') return o.unter || { fenster: { id: '5', programm: 'excel' }, geschuetzt: false, element: { id: 'e1', rolle: 'feld', x: 90, y: 90, breite: 50, hoehe: 20 } };
+      if (o.nehmen) await o.nehmen;
+      return wert;
+    },
+    beenden() { w.beendet = true; },
+  };
+  w.zeigen = createZeigen({
+    fensterOptionen: (x) => x, fensterSichern() {}, helferBauen: () => helfer, fenster: () => [], melden: w.melden, stand: w.stand,
+    stimme: { frei: () => true, start: () => w.stimme.push('start'), senden: () => w.stimme.push('senden'), weg: () => w.stimme.push('weg') },
+    an: () => w.an, farbe: () => '1,2,3', vor() {}, absage: () => { w.absagen++; }, abschicken: (a) => w.auftraege.push(a), log: (z) => w.log.push(z),
+  });
+  w.zeigen.schalten();
+  w.maske = () => w.fenster[0];
+  return w;
+}
+
+test('halten, zeigen, loslassen, sprechen: der Satz geht mit einer Kennung, das Gezeigte bleibt hier und ist einmal abholbar', async () => {
+  const w = aufbau();
+  try {
+    assert.equal(w.zeigen.runter(), true);
+    await schlafen(400);
+    assert.equal(w.stand().zustand, 'zeigt');
+    assert.equal(w.stand().schild, 'Feld in Excel');
+    assert.equal(w.maske().durch, false);
+    assert.deepEqual({ ...w.rahmen.at(-1) }, { x: 90, y: 90, breite: 50, hoehe: 20, art: 'element', farbe: '1,2,3' });
+    w.zeigen.eingabe('hoch');
+    assert.equal(w.maske().durch, true);
+    assert.equal(w.stand().zustand, 'denkt');
+    assert.deepEqual(w.stimme, ['start', 'senden']);
+    w.zeigen.satz('Was ist das?');
+    await schlafen(20);
+    const [a] = w.auftraege;
+    assert.equal(a.text, 'Was ist das?');
+    assert.doesNotMatch(JSON.stringify([w.auftraege, w.log, w.stand(), w.rahmen]), /GEHEIM/);
+    assert.equal(w.zeigen.holen('x'), null);
+    assert.equal(w.zeigen.holen(a.gezeigt).text, 'GEHEIM');
+    assert.equal(w.zeigen.holen(a.gezeigt), null);
+  } finally { w.zeigen.aus(); }
+});
+
+test('Kurzbefehl, Klick, tippen; Esc ist nur während des Zeigens belegt', async () => {
+  const w = aufbau();
+  try {
+    w.kurz.get('Control+Alt+Z')();
+    await schlafen(60);
+    assert.ok(w.kurz.has('Escape'));
+    w.zeigen.eingabe('mausRunter');
+    w.zeigen.eingabe('mausHoch');
+    assert.ok(!w.kurz.has('Escape'));
+    assert.equal(w.stand().zustand, 'tippt');
+    w.melden({ art: 'eingabe', text: 'Erklär mir das' });
+    await schlafen(20);
+    assert.ok(w.auftraege[0].gezeigt);
+    assert.deepEqual(w.stimme, []);
+  } finally { w.zeigen.aus(); }
+  assert.equal(w.kurz.size, 0);
+  assert.equal(w.beendet, true);
+});
+
+test('Esc, Stopp auf der Insel und ein laufender Zug: nichts wird behalten, nichts geht raus', async () => {
+  let fertig;
+  const w = aufbau({ nehmen: new Promise((r) => { fertig = r; }) });
+  try {
+    w.zeigen.kurzbefehl();
+    w.zeigen.eingabe('esc');
+    assert.equal(w.stand().zustand, 'ruhe');
+    w.zeigen.runter();
+    await schlafen(320);
+    w.melden({ art: 'stopp' });
+    assert.equal(w.stimme.at(-1), 'weg');
+    w.zeigen.eingabe('hoch');
+    assert.ok(w.zeigen.ruht);
+    // stopped while the helper still reads
+    w.zeigen.kurzbefehl();
+    w.zeigen.eingabe('mausRunter'); w.zeigen.eingabe('mausHoch');
+    w.melden({ art: 'eingabe', text: 'Was ist das?' });
+    assert.equal(w.zeigen.runter(), true); // a turn is on: no second one
+    assert.equal(w.absagen, 1);
+    w.melden({ art: 'stopp' });
+    fertig();
+    await schlafen(20);
+    assert.deepEqual(w.auftraege, []);
+  } finally { w.zeigen.aus(); }
+});
+
+test('Geschütztes: kein Rahmen, das Schild sagt es, der Satz geht ohne Gezeigtes', async () => {
+  const w = aufbau({ unter: { fenster: { id: '5', programm: 'keepassxc' }, geschuetzt: false, element: null } });
+  try {
+    w.zeigen.kurzbefehl();
+    await schlafen(80);
+    assert.equal(w.stand().schild, 'Geschützt, bleibt hier');
+    assert.ok(w.rahmen.every((r) => r === null));
+    w.zeigen.eingabe('mausRunter'); w.zeigen.eingabe('mausHoch');
+    w.melden({ art: 'eingabe', text: 'Was ist das?' });
+    await schlafen(20);
+    assert.deepEqual(w.auftraege.map((a) => [a.gezeigt, a.geschuetzt]), [[null, true]]);
+    assert.ok(!w.rufe.includes('gezeigtes'));
+  } finally { w.zeigen.aus(); }
+});
+
+test('Zeigen aus, «Computer steuern» an: die Taste spricht nur; beides aus: sie gehört dem Diktat', async () => {
+  const w = aufbau();
+  try {
+    w.an = { zeigen: false, sprechen: true };
+    w.zeigen.schalten();
+    w.zeigen.runter();
+    await schlafen(320);
+    assert.equal(w.stand().zustand, 'zeigt');
+    w.zeigen.eingabe('hoch');
+    w.zeigen.satz('Öffne den Rechner');
+    await schlafen(10);
+    assert.deepEqual(w.auftraege.map((a) => [a.text, a.gezeigt]), [['Öffne den Rechner', null]]);
+    assert.deepEqual(w.rufe, []);
+    w.an = { zeigen: false, sprechen: false };
+    w.melden({ art: 'abgegeben', zug: 1, satz: 'Geht an SPACE Bot' });
+    assert.equal(w.zeigen.runter(), false);
+  } finally { w.zeigen.aus(); }
+});
+
+test('weiter zeigen, während eine Antwort steht, gehört zum selben Gespräch', () => {
+  let s = { zustand: 'antwortet', laeuft: false, zug: 3, antwort: 'x', bis: 1 };
+  const lauf = (e) => { const r = schritt(s, { zeit: 0, ...e }); s = r.stand; return r.wirkungen; };
+  lauf({ art: 'zeigen', hoert: true });
+  lauf({ art: 'gewaehlt', ziel: true });
+  assert.deepEqual(lauf({ art: 'satz', text: 'Und das?' }), [{ art: 'senden', zug: 4, text: 'Und das?', mitGezeigtem: true, weiter: true }]);
 });

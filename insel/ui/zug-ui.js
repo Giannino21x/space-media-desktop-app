@@ -27,6 +27,7 @@
   function erstellen({ taste, hoehe, fokus }) {
     let s = { zustand: 'ruhe' };
     let teil = '';
+    let hinweis = false; // the first time: what goes along, and what is blackened
 
     $('z-stopp').innerHTML = '<span>Stopp</span><kbd>Esc</kbd>';
     $('z-zu').innerHTML = S.kreuz;
@@ -59,6 +60,8 @@
       $('z-weiter').hidden = s.zustand !== 'pause';
       const laeuft = MIT_STOPP.has(s.zustand) || (s.zustand === 'antwortet' && s.laeuft);
       $('z-stopp').hidden = !laeuft;
+      // With Shift and Ctrl held, Esc belongs to Windows
+      $('z-stopp').lastChild.textContent = s.zustand === 'zeigt' && s.hoert ? 'Rechtsklick' : 'Esc';
       $('z-zu').hidden = laeuft || s.zustand !== 'antwortet';
 
       if (s.zustand === 'fragt') {
@@ -82,7 +85,7 @@
         if (s.laeuft && unten) a.scrollTop = a.scrollHeight;
       }
       const feld = s.zustand === 'tippt' || (s.zustand === 'antwortet' && !s.laeuft);
-      teilZeigen(s.zustand === 'fragt' ? 'fragt' : s.zustand === 'antwortet' ? (feld ? 'antwort-feld' : 'antwort') : feld ? 'feld' : '');
+      teilZeigen(s.zustand === 'fragt' ? 'fragt' : s.zustand === 'antwortet' ? (feld ? 'antwort-feld' : 'antwort') : hinweis && s.zustand === 'zeigt' ? 'hinweis' : hinweis && feld ? 'hinweis-feld' : feld ? 'feld' : '');
       $('z-eingabe').placeholder = s.zustand === 'tippt' ? 'Schreib oder sprich' : 'Nachfragen';
       if (s.zustand !== vorher.zustand) {
         if (!feld) { $('z-eingabe').value = ''; $('z-senden').disabled = true; fokus(null); }
@@ -109,7 +112,7 @@
     // A button never takes the keyboard from the window the bot works in
     $('zug').addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
 
-    return { zeichnen, messen };
+    return { zeichnen, set hinweis(an) { hinweis = an; } };
   }
 
   window.SpaceZug = { erstellen };

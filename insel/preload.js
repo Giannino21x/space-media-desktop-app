@@ -66,6 +66,7 @@ contextBridge.exposeInMainWorld('spaceInsel', {
   onAnzeige: abo('insel:anzeige'),
   onDiktat: abo('insel:diktat'),
   onZug: abo('insel:zug'),
+  onAbsage: abo('insel:absage'),
   onPegel: abo('insel:pegel'),
   onPilleZeiger: abo('pille:zeiger'),
   onPilleStart: abo('pille:start'),
@@ -85,6 +86,8 @@ contextBridge.exposeInMainWorld('spaceInsel', {
   onPetReaktion: abo('pet:reaktion'),
   onPetWurf: abo('pet:wurf'),
   onPetFokusWeg: abo('pet:fokus-weg'),
+  // main → the frame while pointing
+  onRahmen: abo('zeigen:rahmen'),
   // main → throw overlay
   onWurfStart: abo('wurf:start'),
 });

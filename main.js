@@ -12,7 +12,8 @@ const { appModelId, fensterWache } = require('./fenster');
 const { downloadWache } = require('./herunterladen');
 const { tonWache } = require('./ton');
 const { createInselHost } = require('./insel/insel');
-const { createSteuernHost } = require('./steuern/steuern');
+const { createSteuernHost, eigenePids } = require('./steuern/steuern');
+const { createHelfer, helferPfad } = require('./steuern/helfer');
 const { createLokalHost } = require('./lokal');
 const { schemaFuer, einladungsPfad, einladungAusArgv } = require('./einladung');
 
@@ -839,6 +840,7 @@ app.on('ready', () => {
     lokalBereitZuletzt = lokal.bereit();
     insel = createInselHost({
       steuern: () => steuern,
+      helferBauen: () => createHelfer({ pfad: helferPfad({ verpackt: app.isPackaged, ressourcen: process.resourcesPath }), eigene: eigenePids }),
       lokalKi: lokal,
       appUrl: isDev ? (process.env.SPACE_DEV_URL || 'http://localhost:3000') : APP_URL,
       appPartition: 'persist:spaceapp',

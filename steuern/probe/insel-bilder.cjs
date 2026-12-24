@@ -54,6 +54,10 @@ app.whenReady().then(async () => {
     }
   }
 
+  await js('inselDemo.st.einstellungen.zeigenGesehen = false; document.documentElement.dataset.aussehen = ""');
+  for (const name of ['zeigt-hoert', 'tippt']) { await zug(ZUEGE[name]); await warten(650); await foto(`${name}-erstes-mal`); }
+  await js('inselDemo.st.einstellungen.zeigenGesehen = true');
+
   // Every frame of a turn: the row and the island's width
   await zug({ zustand: 'ruhe' });
   await warten(700);

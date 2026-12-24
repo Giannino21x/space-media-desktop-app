@@ -20,6 +20,7 @@ function fakeElectron(gesendet) {
   const display = { bounds: { x: 0, y: 0, width: 4096, height: 1152 }, workArea: { x: 0, y: 0, width: 4096, height: 1152 }, scaleFactor: 1.25 };
   return {
     BrowserWindow: Fenster,
+    globalShortcut: { register: () => true, unregister() {}, isRegistered: () => false },
     screen: { getPrimaryDisplay: () => display, getCursorScreenPoint: () => ({ x: 0, y: 0 }), on: () => {} },
     ipcMain: { handle: (k, f) => { kanaele[k] = f; }, removeHandler: () => {}, on: () => {}, removeListener: () => {} },
     clipboard: { readText: () => '', writeText: () => {}, read: () => '', write: () => {} },

@@ -68,13 +68,13 @@ test('Computer steuern: a page never switches it on for the first time, only a w
 
 test('Computer steuern: spoken words go to the bot, are never pasted or kept, and the app window stays back', () => {
   const audio = quelle.slice(quelle.indexOf("kanal('pille:audio'"), quelle.indexOf("kanal('pille:leer'"));
-  const ab = audio.indexOf("if (zweck === 'steuern') return anDenBot(text);");
+  const ab = audio.indexOf('zeige.satz(text); return { ok: false, still: true };');
   assert.ok(ab > 0 && ab < audio.indexOf('letztesMerken(') && ab < audio.indexOf('einfuegen('));
   const an = quelle.slice(quelle.indexOf('function anDenBot('), quelle.indexOf('function pillenTaste('));
   assert.ok(an.includes("navigieren('/chat?sagen=1'"));
   assert.doesNotMatch(an, /\bzeigen\(|einfuegen\(|\blog\(/);
-  // the purpose never stays for the next dictation, also when the key goes down with Shift
-  assert.match(quelle, /if \(e\.shiftKey && einstellungen\.steuern && !aufnahme\) naechsterZweck = 'steuern';\s*try \{ tasteEreignis\('diktatRunter'\); \} finally \{ naechsterZweck = null; \}/);
+  // the purpose never stays for the next dictation
+  assert.match(quelle, /naechsterZweck \|\| 'diktat', live: null \};\s*naechsterZweck = null;/);
 });
 
 test('Notiz an mich: nach dem Hochladen wird nie mehr gelöscht (Prüfer F)', () => {
