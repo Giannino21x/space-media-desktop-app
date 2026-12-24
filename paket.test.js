@@ -54,3 +54,21 @@ test('the bridge has no way to run commands', () => {
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8'), /dateien:ausfuehren|ausfuehren\s*:\s*\(/);
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'), /dateien:ausfuehren/);
 });
+
+test('a Windows build stops when the helper of «Computer steuern» is missing in the package', async () => {
+  const os = require('os');
+  const nachher = require(path.join(__dirname, pkg.build.afterPack));
+  assert.equal(typeof require(path.join(__dirname, pkg.build.beforePack)), 'function');
+  const appOutDir = fs.mkdtempSync(path.join(os.tmpdir(), 'space-paket-'));
+  const ziel = path.join(appOutDir, 'resources', pkg.build.win.extraResources[0].to, 'space-computer.exe');
+  try {
+    await assert.rejects(nachher({ electronPlatformName: 'win32', appOutDir }), /im Paket fehlt/);
+    fs.mkdirSync(path.dirname(ziel), { recursive: true });
+    fs.writeFileSync(ziel, '');
+    await assert.rejects(nachher({ electronPlatformName: 'win32', appOutDir }), /im Paket fehlt/);
+    fs.writeFileSync(ziel, 'MZ');
+    await nachher({ electronPlatformName: 'win32', appOutDir });
+  } finally {
+    fs.rmSync(appOutDir, { recursive: true, force: true });
+  }
+});

@@ -64,7 +64,8 @@ NACHTRAG ZU S4 (Chief 24.12.2026, drei Punkte vor dem Merge)
   Als Dialog gilt ein Fenster, das zu einem anderen gehört, eines der Klasse `#32770` oder ein modales. Grenze: ein Dialog,
   den eine Webseite selbst zeichnet, gilt als gewöhnliches Fenster, wenn der Browser ihn nicht als eigenes Fenster meldet.
 - `umgebung` ist am echten Helfer geprüft, nur mit eigenen Testfenstern (`steuern/probe/umgebung-lauf.cjs`, 24.12.2026):
-  Dialog mit Satz, Dialog ohne lesbaren Text, gewöhnliches Fenster. Nicht geprüft: Dialoge fremder Programme.
+  Dialog mit Satz, Dialog ohne lesbaren Text, gewöhnliches Fenster, dazu zwei Fenster im Fenster: was sich vergrössern lässt,
+  ist ein Dokument, das andere ein Dialog. Nicht geprüft: Dialoge fremder Programme.
 - Platte: alle Züge starten Claude Code mit `--no-session-persistence`. Gemessen mit Claude Code 2.1.358 und Attrappen für
   Modell und Werkzeug: ohne den Schalter bleiben Bild und Texte im Sitzungsordner, mit ihm bleibt nichts, auch nicht
   mitten im Zug und nach hartem Abbruch. Ein Test hält den Schalter fest.
@@ -111,14 +112,19 @@ Vorher, in dieser Reihenfolge:
    Dabei prüfen: Frage der Hülle beim ersten Einschalten, Zeile in den Einstellungen, Auftrag mit echter Stimme.
 3. Web-Teil auf Produktion, bevor die neue Hülle verteilt wird. Ohne ihn hat der Schalter keine Seite.
 Betrieb:
-4. Helfer bauen: `build.yml` ruft heute `npx electron-builder --win` auf und lässt den Helfer aus, er ist nicht im Git. Nötig
-   ist `npm run build:win -- --publish never` (baut zuerst `space-computer.exe`, braucht das csc von Windows).
-5. Signieren: `space-computer.exe` ist unsigniert, die installierte App auf diesem Laptop auch, und im Repo steht kein
-   Windows-Zertifikat. Mit Zertifikat: zuerst den Helfer, dann App und Installer. Ohne Zertifikat ist es ein Entscheid von
-   Giannino: ein unsigniertes Programm, das Maus und Tastatur bedient, kann Windows oder ein Virenschutz sperren. Nicht geprüft.
+4. Helfer im Paket: erledigt. electron-builder baut `space-computer.exe` vor jedem Windows-Paket und bricht ab, wenn es im Paket
+   fehlt (`beforePack`, `afterPack`, `steuern/helfer/paket.cjs`). Das gilt für jeden Weg, auch `windows-release.yml`. Am
+   24.12.2026 auf dem Laptop gebaut: mit Helfer im Installer, ohne Helfer Abbruch. Auf GitHub lief es noch nicht.
+5. Signieren: 1.0.22 ist unsigniert (App, Deinstallierer, `elevate.exe`), der Helfer auch. `windows-release.yml` signiert mit
+   Azure, sobald die sieben Werte gesetzt sind; beim Bau von 1.0.22 fehlten sie. Der Helfer liegt jetzt so im Bau, dass
+   electron-builder ihn mitsigniert (vorher hätte es ihn still ausgelassen). Noch nicht dabei: der Schritt «Signatur
+   pruefen» in `windows-release.yml` schaut nur App und Installer an, nicht den Helfer. Defender hat den Helfer am
+   24.12.2026 auf dem Laptop nie gemeldet (Ereignisprotokoll und Fundliste). Ob Ausschlüsse gesetzt sind, sieht nur ein
+   Administrator. Nicht geprüft: SmartScreen und andere Virenschutz-Programme.
 6. Version in `package.json` von 1.0.22 auf 1.0.23, vor dem Tag. Den Hüllen-Zweig vorher in `insel` bringen.
-7. `npm test`, dann `dist\win-unpacked` einmal starten: `resources\steuern\space-computer.exe` muss da sein, der Schalter
-   aus, und nach dem Einschalten muss der Helfer starten.
-8. Release mit Installer, `latest.yml` und `.blockmap`. Der Release-Job in `build.yml` lädt nur den Installer hoch, ohne
-   `latest.yml` findet keine App das Update. Ein `v*`-Tag startet ausserdem Codemagic (Android) und den Mac-Bau.
+7. `npm test`, dann `dist\win-unpacked` einmal starten: der Schalter ist aus, und nach dem Einschalten startet der Helfer.
+8. Ausliefern wie 1.0.22: `windows-release.yml` von Hand auf dem Zweig starten, Installer, `.blockmap` und `latest.yml` aus
+   demselben Lauf von Hand ans Release hängen. `latest.yml` trägt die Prüfsumme genau dieses Installers. Der Mac kommt aus
+   `release-kandidat.yml`. Achtung: ein `v*`-Tag startet auch `build.yml`. Dessen Release-Job würde den Installer durch einen
+   anderen ersetzen, dann passt `latest.yml` nicht mehr und kein Update geht. Bis 1.0.21 wurde der Lauf jedes Mal abgebrochen.
 9. Mac: nicht Teil dieses Release. Dort gibt es weder Helfer noch Schalter.

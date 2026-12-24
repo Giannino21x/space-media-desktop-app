@@ -33,7 +33,7 @@ insel/             → Die Insel (Desktop, Windows): SPACE oben am Bildschirmran
 steuern/           → «Computer steuern» (nur Windows, Standard aus): der Bot sieht, zeigt, klickt und tippt am Computer der Person.
                      steuern.js = Host (Leiste unten, Marken, Hook: Esc stoppt), ablauf.js = Lauf eines Aufrufs, regeln.js =
                      Rückfragen und Verbote (rein), eingabe.js = Eingabe der Person oder des Bots, helfer.js + helfer/ =
-                     Windows-Helfer in C# (`node steuern/helfer/bauen.cjs`, liegt neben dem Archiv und muss signiert sein).
+                     Windows-Helfer in C# (jeder Windows-Bau baut ihn mit und bricht ohne ihn ab, `helfer/paket.cjs`; lokal `node steuern/helfer/bauen.cjs`).
                      Weg: Claude Code → Relais des Connectors → IPC (`SME_COMPUTER=1`) → Host. Nie über stdout, nichts vom
                      Bildschirm in Log, Platte oder Fehler. Die Rückfrage hängt nie allein an der Angabe des Modells.
                      Das erste Einschalten bestätigt die Person im Fenster der Hülle. Stimme: Strg rechts mit Umschalt.

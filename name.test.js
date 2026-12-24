@@ -29,14 +29,14 @@ test('what installation, data and update hang on stays word for word', () => {
 });
 
 test('Mac: Finder shows the new name for the unchanged file name', async () => {
-  assert.equal(b.afterPack, 'assets/mac-name.cjs');
+  const nachDemPacken = require(path.join(__dirname, b.afterPack));
   assert.deepEqual(b.mac.extendInfo, { CFBundleDisplayName: b.executableName, LSHasLocalizedDisplayName: true });
   const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mac-name-'));
   try {
     const res = path.join(tmp, 'SPACE Media Engine.app', 'Contents', 'Resources');
     for (const n of ['de.lproj', 'en.lproj', 'fr.lproj']) fs.mkdirSync(path.join(res, n), { recursive: true });
     const packager = { appInfo: { productFilename: b.executableName, productName: b.productName } };
-    await require('./assets/mac-name.cjs')({ electronPlatformName: 'darwin', appOutDir: tmp, packager });
+    await nachDemPacken({ electronPlatformName: 'darwin', appOutDir: tmp, packager });
     for (const n of ['de.lproj', 'en.lproj', 'fr.lproj']) {
       const text = fs.readFileSync(path.join(res, n, 'InfoPlist.strings'), 'utf8');
       assert.equal(text, '"CFBundleDisplayName" = "SPACE Engine";\n'); // no CFBundleName: Electron finds its helpers by it

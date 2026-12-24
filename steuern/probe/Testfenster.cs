@@ -9,6 +9,7 @@ using System.Windows.Forms;
 sealed class Testfenster : Form {
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr nach, int x, int y, int b, int ho, uint f);
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   protected override bool ShowWithoutActivation { get { return true; } }
   // WS_EX_NOACTIVATE
   protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x08000000; return p; } }
@@ -50,6 +51,16 @@ sealed class Testfenster : Form {
     Controls.Add(new Button { Text = "OK", Left = 16, Top = 100, Width = 150, Height = 36 });
   }
 
+  /// A program with documents inside: one that can be made large, and a dialog that cannot (umgebung-lauf.cjs)
+  Testfenster(bool dokumente) {
+    Text = "SPACE Testfenster";
+    IsMdiContainer = true;
+    AutoScaleMode = AutoScaleMode.None;
+    ClientSize = new Size(800, 300);
+    StartPosition = FormStartPosition.Manual;
+    Location = new Point(80, 80);
+  }
+
   void Taste(string name, string zeichen, int x, int y) {
     var k = new Button { Text = zeichen, AccessibleName = name, Left = x, Top = y, Width = 104, Height = 48 };
     k.Click += (s, e) => {
@@ -66,12 +77,20 @@ sealed class Testfenster : Form {
     // HWND_BOTTOM, not moved, not sized, not activated
     SetWindowPos(Handle, new IntPtr(1), 0, 0, 0, 0, 0x13);
     Console.WriteLine("fenster " + Handle.ToInt64());
+    var uhr = new System.Windows.Forms.Timer { Interval = 100 };
+    uhr.Tick += (s, a) => { if (GetForegroundWindow() == Handle) Console.WriteLine("vorne"); };
+    uhr.Start();
   }
 
   [STAThread]
   static void Main(string[] args) {
     SetProcessDPIAware();
-    var f = new Testfenster();
+    bool dokumente = args.Length > 0 && args[0] == "dokumente";
+    var f = dokumente ? new Testfenster(true) : new Testfenster();
+    if (dokumente) f.Load += (s, e) => {
+      new Testfenster("Testdokument", "Die Datei wird gelöscht.", 10) { MdiParent = f, FormBorderStyle = FormBorderStyle.Sizable, MaximizeBox = true, MinimizeBox = true }.Show();
+      new Testfenster("Testdialog innen", "Die Datei wird gelöscht.", 400) { MdiParent = f }.Show();
+    };
     if (args.Length > 0 && args[0] == "dialoge") f.Shown += (s, e) => {
       new Testfenster("Testdialog", "Die Datei wird gelöscht.", 450).Show(f);
       new Testfenster("Testdialog", null, 820).Show(f);
