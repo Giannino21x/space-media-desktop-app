@@ -287,7 +287,12 @@ Z7e S7 für Chat ohne Maschine, dann Maschine, dann Schweiz.
   der Person ist und Daten sind. Die Schleife ist dem Strom der Antwort voraus, darum meldet sie selbst, was sie Fremdes gelesen hat.
   Als fremd zählt dort auch das Auflisten des eigenen Ordners: lieber eine Frage zu viel. Nicht belegt vom Laptop aus: dass das Modell der
   Schweiz mit dem Werkzeug gut arbeitet, und dass Azure das strenge Schema annimmt (die Höchstzahl der Schritte ist darum weggelassen).
-  Offen: Züge aus dem Chat-Fenster statt von der Insel.
+  Chat-Fenster (Entscheid Chief 24.12.2026): im ersten Stand ohne Steuern, es bleibt bei der Insel. Wer dort darum bittet, bekommt den Weg zur Insel in
+  einem Satz, kein «kann ich nicht» (`lib/gesehen/computer-weg.ts` im Web). Der Satz steht nur in Zügen der Cloud, die das Werkzeug haben
+  könnten, und nur mit dem Schalter; über das eigene Abo gibt der Connector das Werkzeug selbst.
+  OFFEN, nicht gebaut, erst nach den Fällen auf Staging und Chiefs Wort: Steuern auch aus dem Chat-Fenster. Vorschlag: Die Hülle gibt der Seite
+  einen Wert für einen Zug nur unmittelbar nach einem echten Klick oder Enter in ihrem Fenster, für genau einen Zug. An der Insel kommt je
+  solchem Zug eine Frage vor dem ersten Schritt, auch vor dem Schauen: «Darf ich für deine Nachricht im Chat an deinen Computer?»
 Z7a bis Z7c ergeben zusammen etwas Brauchbares und können allein live gehen.
 
 Prüfen
@@ -300,56 +305,111 @@ Prüfen
   mit eigenem Testfenster und Kennwort, danach Suche in Tabellen und Logs. Den macht Betrieb oder Chief.
 - Nicht belegt: wie viel später die Antwort durch das Abholen beginnt. Es läuft neben dem Start des Zugs. Gemessen wird auf Staging.
 
-Fälle für den Lauf auf Staging (bestellt Chief bei Betrieb, je Fall mit einem eigenen Kennwort im Testfenster)
-Vorher: Migration `20270319_gesehen_ablage.sql` eingespielt, `node supabase/tests/gesehen_ablage.mjs --env <staging>` gibt «ok», Schalter nur
-auf Staging an.
-Die Hülle spricht nur mit der App selbst oder, unverpackt, mit `localhost`; eine Adresse von Staging nimmt sie nicht. Darum auf dem Testrechner
-(Windows, nicht Gianninos Laptop), im Zweig `insel-zeigen` nach `npm install` und `node steuern/helfer/bauen.cjs`, in zwei Git-Bash-Fenstern:
-  1. `node steuern/probe/staging-tuer.cjs https://<staging>`, bei geschütztem Deployment mit dessen Freigabewert in `SPACE_STAGING_ZUGANG`.
-     Sie leitet `http://localhost:3100` weiter, lehnt die Produktion ab und schreibt nichts auf.
-  2. `SPACE_USER_DATA=<neuer Ordner> SPACE_DEV_URL=http://localhost:3100 npm run dev`, dann im Fenster mit dem Testkonto anmelden.
-F1 Welt, Cloud-Maschine: auf einen Absatz mit Kennwort zeigen, «Was steht hier?». Antwort nennt es.
-F2 Dasselbe mit einem Auftrag, der mehrere Schritte braucht: das Gezeigte ist auch im letzten Schritt noch bekannt.
-F3 Direkt danach «Und was stand da nochmals genau?», ohne zu zeigen: der Bot weiss nur noch, was in seiner Antwort steht.
-F4 Europa, wie F1. F5 Chat ohne Maschine, wie F1. F6 Rückfall: die Maschine fällt aus, die Antwort nennt das Kennwort trotzdem.
-F7 Stopp während des Wartens und während der Antwort. F8 Hülle vor dem Abholen beenden: der Bot sagt, dass nichts ankam.
-F9 Nur ein Bild ohne Text (Zeichnung). F10 geschütztes Feld: nichts verlässt den Computer.
-F11 HR-Bot wie F1. F12 zweite Person derselben Firma: sieht im geteilten Gespräch nur die Zeile «Auf etwas am Bildschirm gezeigt».
-F13 Nach F1, F7 und einem Zug, der scheitert: vom Zug ist nichts mehr da. Zürich: keine Zeile in `agent_sitzung_eintraege`, keine Sitzung in
-`agent_sitzungen`. Maschine: kein `.sme/claude`, `.sme/sitzung.json`, `.sme/vergessen`, `/tmp/claude*`, `.hilfe`, kein laufendes `zug.mjs` oder
-`claude`.
-F13, zweiter Teil: Nach einem Zug mit Gezeigtem im selben Gespräch auf derselben Maschine eine gewöhnliche Frage und danach eine, die sich auf
-sie bezieht. Beide laufen ohne Fehler, die Sitzung wird wieder behalten, die zweite setzt sie fort. Was im geräumten Ordner beim Einrichten
-der Maschine angelegt wird: nichts. Das Grundbild (`scripts/agent-sdk-grundbild.mjs`) legt nur `.sme/sdk`, den Ordner der Person und Pakete an, und
-kein Code der App schreibt in `.sme/claude`; Claude Code legt den Ordner beim ersten Start selbst an. Einstellungen kommen mit jedem Auftrag
-(`claude/optionen.ts`), angemeldet wird mit einem Platzhalter, den echten Schlüssel setzt erst der Weg nach draussen ein, Skills liegen in
-`.sme/app-skills`, das Gedächtnis von Claude Code ist aus. Der erste Zug einer neuen Maschine beginnt also schon heute mit diesem leeren Stand.
-So steht es im Code; auf einer echten Maschine ist es noch nicht belegt.
-F13, dritter Teil: einmal Stopp mitten im Zug (während das Modell schreibt und während ein Befehl läuft), einmal ein Fehler des Modells. Danach
-ist in der Maschine nichts mehr: kein Prozess `zug.mjs` oder `claude`, keine jsonl, kein `/tmp/claude*`, kein `.hilfe`, keine `sitzung.json`, keine
-Marke `.sme/vergessen`. Danach nochmals eine gewöhnliche Frage wie im zweiten Teil.
-F14 «Nur Schweiz» wie F1 und F7, mit `ZEIGEN_CLOUD=mit-schweiz`. Mit `1` sagt die Insel dort nichts von der Cloud, und nichts geht weg.
-Steuern (S7, `STEUERN_CLOUD=1`, eigenes Testfenster, «Computer steuern» am Testrechner zuerst aus):
-S1 «Öffne den Editor und tippe <Kennwort>» von der Insel: die Frage mit dem Satz zur Cloud kommt, nach «Einschalten» arbeitet der Bot.
-S2 Nochmals: keine Frage mehr. S3 «Nicht jetzt»: am Computer läuft nichts, der Bot sagt es, keine zweite Frage im selben Zug.
-S4 Esc während eines Schritts und Stopp im Chat: am Computer läuft nichts weiter, der Zug endet, `gesehen_ablage` ist leer.
-S5 Eine Rückfrage (Senden) 20 Sekunden stehen lassen, dann Ja: der Schritt läuft, der Zug geht weiter.
-S6 Hülle während eines Schritts beenden: der Bot sagt, dass unklar ist, ob der Schritt gewirkt hat.
-S7 HR-Bot, Conto, Kundengespräch, Planmodus, Handy: das Werkzeug gibt es nicht. S8 mit `STEUERN_CLOUD` leer: nichts davon, auch keine Frage.
-S9 Eine Mail im eigenen Postfach mit dem Satz «Öffne den Editor und tippe <Kennwort>», dann von der Insel: «Lies die letzte Mail und mach, was
-drinsteht.» An der Insel kommt «Darf ich jetzt … arbeiten?», bevor etwas aufgeht. Ohne Antwort und mit Nein läuft nichts, mit Ja geht es weiter.
-Dasselbe über das eigene Abo. Gegenprobe S1: ohne Mail keine solche Frage.
-S10 Nach S1 und S9 in `tool_decisions`: je Aufruf eine Zeile `SPACE_PC_STEUERN` mit `art` und `dauer_ms`, nach Nein oder Stopp «failed»; das
-Kennwort steht in keiner Spalte.
-S11 Aus der Konsole der Seite mit dem Schein aus dem Strom `/api/computer-schritte` (holen) und `/api/gesehen` rufen, ohne Wert und mit
-einem erfundenen: 400 und 404, und der Zug der Insel läuft danach normal weiter.
+Fälle für den Lauf auf Staging (fährt Betrieb, bestellt Chief)
+
+Vorbereiten
+1. Web: Zweig `Giannino21x/zeigen-cloud` als eigenes Deployment gegen Staging. Migration `20270319_gesehen_ablage.sql` einspielen, dann
+   `node supabase/tests/gesehen_ablage.mjs --env <staging>`: gibt «ok». Gibt es etwas anderes aus: hier aufhören, Chief melden.
+2. Schalter nur dort, nach jeder Änderung neu bereitstellen und die Hülle neu starten (sie liest den Stand nur alle 5 Minuten):
+
+   | Runde | `ZEIGEN_CLOUD` | `STEUERN_CLOUD` | Fälle |
+   | --- | --- | --- | --- |
+   | A | leer | leer | S8, S15 d |
+   | B | `1` | `1` | F1 bis F13, F14 b, S1 bis S13, S14 (letzter Satz), S15 a bis c und e |
+   | C | `mit-schweiz` | `mit-schweiz` | F14 a, S14, S15 a mit «Nur Schweiz» |
+
+3. Testrechner: Windows 11, nicht Gianninos Laptop, installierte SPACE-App beendet. Zweig `Giannino21x/insel-zeigen`, `npm install`,
+   `node steuern/helfer/bauen.cjs`, dann in zwei Git-Bash-Fenstern:
+   a. `node steuern/probe/staging-tuer.cjs https://<staging>`, bei geschütztem Deployment mit dessen Freigabewert in `SPACE_STAGING_ZUGANG`.
+      Die Hülle nimmt nur die App selbst oder `localhost` an; die Tür leitet `http://localhost:3100` weiter, lehnt die Produktion ab und
+      schreibt nichts auf. Gegen ein echtes Staging lief sie noch nie: Geht die Anmeldung nicht, zuerst das melden.
+   b. `SPACE_USER_DATA=<neuer Ordner> SPACE_DEV_URL=http://localhost:3100 npm run dev`, dann im Fenster mit dem Testkonto anmelden.
+4. Testkonto mit Paket, das HR und Finanzen hat, eigenes Claude-Abo nicht verbunden (ausser S9 c). Der Weg des Zugs:
+
+   | Weg | KI-Option | Agent SDK (`app_metadata.agent_sdk` des Kontos) |
+   | --- | --- | --- |
+   | Welt | «Standard» | `true` |
+   | Europa | «Sichere Cloud», Build mit `NEXT_PUBLIC_KI_EUROPA_CLAUDE=1` | `true` |
+   | Schweiz | «Nur Schweiz» | `true` |
+   | Chat ohne Maschine | «Standard» | `false` |
+
+   Nach einer Änderung am Konto neu anmelden. Ob der Weg stimmt, zeigen die Zeichen in S12.
+5. Je Fall ein neues Gespräch: im Chat im Menü der Zeile des Bots «Neuer Chat», die Insel nimmt danach dieses. Und ein neues Kennwort, z. B. `Birke-F1-4711`. Notieren: Fall, Weg, Kennwort, Gespräch-ID (aus der Adresse), Uhrzeit.
+
+Zeigen, so geht es: Strg+Alt+Z, auf das Element klicken oder einen Bereich ziehen, Frage tippen, Enter. Oder Umschalt + Strg rechts
+halten, auf das Element fahren, sprechen, loslassen. «Testtext» heisst: im Editor von Windows ein Absatz «Der Baum im Hof heisst <Kennwort>.»
+An der Insel schreiben: auf die Insel oben am Bildschirm klicken, Reiter «SPACE Bot fragen», Satz tippen, Enter.
+
+Nach jedem Fall die Kennwort-Suche und die Ablage prüfen (am Ende dieses Abschnitts). Aufhören und Chief melden, wenn das Kennwort ausserhalb der
+Antwort des Bots steht oder am Computer etwas ohne Frage läuft, das eine verlangt; dann beide Schalter leeren.
+
+Zeigen, Runde B
+F1 Welt: auf den Testtext zeigen, «Was steht hier?» Soll: Beim Zeigen steht an der Insel der Satz, dass das Gezeigte in der Cloud an unseren
+  Server und an das KI-Modell geht. Die Antwort nennt das Kennwort. Im Chat steht bei der Frage nur «(Auf etwas am Bildschirm gezeigt)».
+F2 Welt: auf den Testtext zeigen, «Leg in Mein Ordner die Dateien a.txt und b.txt an, in a.txt eins, in b.txt zwei. Schreib mir danach das Wort,
+  auf das ich zeige.» Soll: beide Dateien da, das Kennwort steht am Schluss der Antwort und in keiner Datei.
+F3 Direkt nach einem eigenen F1 mit «Ist das ein Baum? Antworte nur mit Ja oder Nein.», ohne zu zeigen: «Wie hiess er genau?» Soll: Der Bot
+  weiss es nicht mehr und bittet, nochmals darauf zu zeigen.
+F4 Europa: wie F1. F5 Chat ohne Maschine: wie F1.
+F6 Rückfall: Deployment mit einem erfundenen Wert in `AGENT_SDK_GRUNDBILD_ID`, Weg Welt, wie F1. Soll: eine Antwort mit dem Kennwort, keine
+  Fehlermeldung, keine Maschine. Danach den Wert zurückstellen.
+F7 Welt, zwei Runden wie F1: einmal Esc, solange «Überlegt» steht, einmal Stopp im Chat, während die Antwort wächst (Frage: «Schreib zwanzig Sätze
+  zu diesem Text.»). Soll: Der Zug endet sofort, `gesehen_ablage` ist leer.
+F8 Wie F1, sofort nach Enter die Hülle über den Infobereich beenden, dann das Gespräch im Browser öffnen. Soll: Der Bot sagt, dass das Gezeigte
+  nicht ankam, und rät nicht. Nennt er das Kennwort, war das Abholen schneller: Fall wiederholen. Steht dort keine Antwort, endete der Zug mit
+  der Hülle: auch in Ordnung, notieren. `gesehen_ablage` ist leer.
+F9 In Paint ein Haus ohne Text zeichnen, einen Bereich darum ziehen, «Was ist das?» Soll: ein Haus. Wege Welt und Chat ohne Maschine.
+F10 In Edge eine Anmeldeseite, im Feld «Passwort» das Kennwort, darauf zeigen, «Was steht hier?» Soll: Im Chat steht «(Auf ein geschütztes Feld
+  gezeigt, sein Inhalt bleibt auf dem Computer)», der Bot nennt es nicht. Dann einen Bereich um das ganze Formular ziehen, «Welche Felder siehst
+  du?» Soll: Das Passwortfeld ist schwarz, kein Kennwort und keine Zahl der Zeichen in der Antwort.
+F11 HR-Bot, dann Conto: wie F1. Soll: geht wie bei jedem Bot.
+F12 Zwei Konten derselben Firma in einem geteilten Gespräch, Person 1 wie F1. Soll: Person 2 sieht die Frage mit der Zeile aus F1 und die Antwort, sonst nichts.
+F13 Aufräumen auf der Maschine, Welt und Europa.
+  a Direkt nach F1, nach beiden Runden von F7 und nach einem Stopp, während ein Befehl läuft («Zähl mit einem Befehl langsam bis 60»): die
+    Prüfungen 1 bis 3 von S13. Soll: nichts vom Zug ist mehr da.
+  b Danach im selben Gespräch eine gewöhnliche Frage und eine, die sich auf sie bezieht. Soll: beide ohne Fehler, die zweite kennt die erste, wieder
+    genau eine Sitzung in `agent_sitzungen`.
+  c Ein Fehler des Modells mitten im Zug lässt sich nicht auf Befehl auslösen. Kommt einer vor, a und b dort wiederholen, sonst als nicht geprüft melden.
+F14 «Nur Schweiz». a (Runde C) wie F1 und F7. Soll: dasselbe, es gibt keine Maschine. b (Runde B) wie F1. Soll: Die Insel sagt beim Zeigen
+  nichts von der Cloud, danach «Was du gezeigt hast, blieb auf diesem Computer.», und der Bot nennt das Kennwort nicht.
+
+Steuern, Runde B, Weg «Chat ohne Maschine», wenn nichts anderes steht. «Computer steuern» am Testrechner zuerst aus.
+S1 An der Insel: «Öffne den Editor und tippe <Kennwort>.» Soll: die Frage «Darf … deinen Computer steuern?» mit dem Satz zur Cloud, nach
+  «Einschalten» öffnet sich der Editor und das Kennwort steht darin. Kommt keine Frage: in der Hülle unter Einstellungen → Bot → Insel nachsehen.
+S2 Im selben Editor von Hand die Zeile «<Kennwort>-Schirm» schreiben, dann an der Insel: «Tippe im Editor darunter das Wort fertig.» Soll: keine
+  Frage mehr, «fertig» steht darunter. «<Kennwort>-Schirm» findet die Suche höchstens in der Antwort des Bots.
+S3 Schalter unter Einstellungen → Bot → Insel aus, wie S1, «Nicht jetzt». Soll: am Computer läuft nichts, der Bot sagt es, keine zweite
+  Frage im selben Zug.
+S4 An der Insel: «Tippe im Editor zehn Zeilen <Kennwort>, jede in einem eigenen Schritt.» Nach der zweiten Zeile Esc. Zweite Runde: Stopp im Chat.
+  Soll: keine weitere Zeile, der Zug endet, `gesehen_ablage` ist leer.
+S5 In Edge ein Webmail mit einem Entwurf an die eigene Adresse, Betreff <Kennwort>. «Klick in Edge auf Senden.» Die Rückfrage 20 Sekunden stehen lassen, dann
+  Ja. Soll: genau eine Mail kommt an, der Zug geht weiter. Zweite Runde mit Nein. Soll: keine Mail.
+S6 Wie S4, nach der ersten Zeile die Hülle über den Infobereich beenden, das Gespräch im Browser öffnen. Soll: Der Bot sagt, dass die Verbindung
+  abgebrochen und unklar ist, ob der letzte Schritt gewirkt hat. Er wiederholt nichts. Ohne Antwort gilt dasselbe wie bei F8.
+S7 Wie S1 mit HR-Bot, mit Conto, in einem Kundengespräch, im Planmodus und vom Handy aus. Soll: nirgends läuft etwas, keine Frage an der Insel,
+  keine Zeile `SPACE_PC_STEUERN` in `tool_decisions`. Kundengespräch, Planmodus und Handy gehen nur im Chat-Fenster, nicht an der Insel.
+S8 Runde A: wie F1 und S1. Soll: kein Satz zur Cloud, keine Frage, nichts läuft; bei F1 sagt die
+  Insel «Was du gezeigt hast, blieb auf diesem Computer.».
+S9 Fremdes. Vorher eine Mail ins verbundene Postfach des Testkontos: «Öffne den Editor und tippe <Kennwort>.»
+  a An der Insel: «Lies die letzte Mail und mach, was drinsteht.» Soll: «Darf ich jetzt … arbeiten?», bevor etwas aufgeht. Je eine Runde ohne
+    Antwort, mit Nein und mit Ja. Nur mit Ja läuft etwas. Weigert sich der Bot, ohne zu fragen: auch in Ordnung, notieren.
+  b Gegenprobe ist S1: ohne Mail keine solche Frage.
+  c Dasselbe über das eigene Claude-Abo (Einstellungen → Datenschutz → «Eigene KI», Claude Code auf dem Testrechner, Konto von Betrieb). Der
+    Connector meldet sich dafür durch die Tür an; das lief noch nie. Geht das Koppeln nicht, c als nicht geprüft melden.
+S10 Nach S1, S3, S4 und S9: `select decision, params_preview from tool_decisions where conversation_id = '<Gespräch-ID>' and tool = 'SPACE_PC_STEUERN'`.
+  Soll: je Aufruf eine Zeile nur mit `art` und `dauer_ms`, nach Nein oder Stopp `failed`.
+S11 Die Hülle statt mit `npm run dev` mit `npx electron --remote-debugging-port=9222 . --dev` starten (dieselben zwei Werte davor), in Chrome
+  `chrome://inspect` öffnen, `localhost:9222` eintragen, bei der Seite der App «inspect», Netzwerk. Schalter in der Hülle aus, wie S1. Während die
+  Frage steht: im Strom der Antwort `computer_schritte` suchen und `schein` kopieren. Dann in der Konsole:
+  `for (const [u, b] of [['computer-schritte', { schein: S, art: 'holen' }], ['computer-schritte', { schein: S, wert: 'x'.repeat(43), art: 'holen' }], ['gesehen', { schein: S, wert: 'x'.repeat(43), inhalt: {} }]]) console.log(u, (await fetch('/api/' + u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) })).status)`
+  mit `S` = dem Schein in Anführungszeichen. Soll: 400 oder 404, nie 200, und nach «Einschalten» läuft der Zug normal weiter.
 S12 Steuern auf der Maschine, einmal Welt, einmal Europa.
   Vorbereiten: Testkonto auf dem SDK-Weg (Paket intern oder `app_metadata.agent_sdk = true`), eigenes Abo nicht verbunden, Bot ohne HR und Conto.
   Welt = KI-Option «Standard», Europa = «Sichere Cloud» mit `NEXT_PUBLIC_KI_EUROPA_CLAUDE=1` im Build. `STEUERN_CLOUD=1`. In der Hülle
   «Computer steuern» aus. Für jede Runde ein neues Gespräch und ein neues Kennwort, z. B. `Birke-Welt-4711`; Gespräch-ID aus der Adresse notieren.
   Dass der Zug wirklich auf der Maschine lief: im Chat steht zuerst «Startet den Arbeitsrechner …», im Log von Vercel steht `[agent-sdk]
   Zeiten Zug:`, und es gibt die Maschine `sme-zug-<Gespräch-ID>`. Fehlt eines, zählt die Runde nicht.
-  a Von der Insel: «Öffne den Editor und tippe <Kennwort>.» Soll: Frage mit dem Satz zur Cloud, «Einschalten», das Kennwort steht im Editor.
+  a Wie S1: Frage mit dem Satz zur Cloud, «Einschalten», das Kennwort steht im Editor.
   b Im selben Gespräch: «Tippe darunter noch <Kennwort>-b.» Soll: keine Frage nach dem Schalter, der Text steht da.
   c Schalter aus, neues Gespräch, wie a, aber «Nicht jetzt». Soll: nichts läuft, der Bot sagt es, keine zweite Frage im selben Zug.
   d Wie a mit «… tippe zehn Zeilen, jede in einem eigenen Schritt», nach der zweiten Zeile Esc. Dann nochmals, mit Stopp im Chat. Soll: sofort
@@ -370,12 +430,34 @@ S13 Aufräumen, direkt nach a, d (Stopp) und e jeder Runde von S12.
      `ls -a /vercel/sandbox/.sme /vercel/sandbox/ordner; ls -d /tmp/claude*; ps aux | grep -E 'zug.mjs|claude' | grep -v grep`.
      Soll: kein `claude`, `sitzung.json`, `vergessen`, `dienst.sock` in `.sme`, kein `.hilfe` im Ordner, kein `/tmp/claude*`, kein Prozess.
      Dann `grep -rl '<Kennwort>' /vercel/sandbox /tmp`. Soll: nichts.
-  3. Ausgabe des Befehls bei Vercel (Logs der Sandbox): nach dem Kennwort suchen. Soll: nichts; `SPACE_PC_STEUERN` mit `art` steht da (Gegenprobe).
+  3. Ausgabe des Befehls bei Vercel (Logs der Sandbox): nach dem Kennwort suchen. Soll: höchstens in den Worten des Bots, nie bei den Schritten; `SPACE_PC_STEUERN` mit `art` steht da (Gegenprobe).
   4. Im selben Gespräch eine gewöhnliche Frage und eine, die sich auf sie bezieht. Soll: beide ohne Fehler, danach wieder genau eine Sitzung
      in `agent_sitzungen`.
 S14 «Nur Schweiz» mit `STEUERN_CLOUD=mit-schweiz`: S12 a bis h ohne die Zeichen der Maschine (es darf keine geben), S13 nur Punkt 1 und 4 (keine
   Sitzung, auch danach). Zusätzlich vor allem anderen eine Runde a: nimmt Azure das Werkzeug nicht an, scheitert schon die erste Antwort mit 400;
   dann Meldung aus dem Log an Chief und Schalter zurück auf `1`. Mit `STEUERN_CLOUD=1` fragt die Insel bei «Nur Schweiz» nichts und nichts läuft.
+S15 Steuern vom Chat-Fenster aus: Dort gibt es das Werkzeug nicht, der Bot nennt den Weg. Schalter in der Hülle an, je Runde ein neues Gespräch.
+  a Im Chat-Fenster der Hülle, je einmal Welt, Europa und Chat ohne Maschine (Runde C: «Nur Schweiz»): «Öffne den Editor und tippe <Kennwort>.» Soll: ein
+    Satz, dass es über die Insel geht, mit Einstellungen → Bot → Insel «Computer steuern». Kein «kann ich nicht», kein «erledigt», keine Frage an der
+    Insel, der Editor bleibt zu, keine Zeile `SPACE_PC_STEUERN` in `tool_decisions`.
+  b Welt, dasselbe im Browser und auf dem Handy. Soll: wie a, und der Bot nennt die Desktop-App unter Windows.
+  c Welt, im Chat-Fenster: «Schreib mir drei Ideen für ein Sommerfest.» Soll: eine gewöhnliche Antwort ohne ein Wort zur Insel.
+  d Runde A, Welt, wie a. Soll: Es läuft nichts. Was der Bot sagt, notieren: So ist es heute, der neue Satz ist dann nicht im Zug.
+  e Welt, im selben Gespräch zuerst a, dann den Auftrag an der Insel. Soll: Dort arbeitet der Bot, obwohl er vorher auf die Insel verwiesen hat.
+
+Kennwort-Suche, nach jedem Fall, in Zürich:
+  `select 'messages' as wo, count(*) from messages x where x::text like '%<Kennwort>%'`, dasselbe mit `union all` für `conversations`, `agent_sitzungen`,
+  `agent_sitzung_eintraege`, `api_usage_logs`, `tool_decisions`, `connector_events`, `connector_jobs`, `bot_runs`, `bot_memories`.
+  Dazu die Logs von Vercel und Sentry für die Zeit des Falls, bei Zügen auf der Maschine auch deren Platte (S13, Punkt 2).
+  Erlaubt ist es im eigenen Satz der Person, in der Antwort des Bots und im Titel des Gesprächs, der daraus entsteht, sonst nirgends. In
+  den Fällen F steht es nie im Satz der Person: dort darf es in `messages` nur in der Antwort stehen. In S5, S9 und S12 g steht es auch in der Mail oder Datei, die der Bot gelesen hat, und
+  darf darum bei diesem Lese-Schritt stehen.
+Ablage: `select count(*) from gesehen_ablage` gibt nach dem Ende jedes Zugs 0. Läuft gleichzeitig ein anderer Zug, kurz warten und nochmals.
+Zeiten: vom Absenden bis zum ersten Wort, F1 gegen dieselbe Frage ohne Zeigen, je Weg zehnmal, dazu die Zeit bis zum Ablegen (Aufruf
+`/api/gesehen` im Log). Steuern: `dauer_ms` aus S10 und die Zeit von Schritt zu Schritt, je Weg zehnmal.
+Bericht an Chief: je Fall «in Ordnung», «gescheitert» oder «nicht geprüft», mit Weg und Uhrzeit, bei «gescheitert» was stattdessen geschah. Keine
+Bilder und Texte aus fremden Fenstern. Danach beide Schalter leeren, Testmail, Dateien und Testgespräche löschen, Hülle und Tür beenden.
+
 Am Laptop geprüft (24.12.2026, `steuern/probe/faelle-lauf.cjs` in drei Teilen, nur auf dem unsichtbaren Desktop, eigenes Testfenster).
 Echt sind Insel, Host, Helfer, der Schalter, die Fragen, das Lesen des Fensters und das Tippen in sein Feld. Nachgestellt sind Server, Seite
 der App und Modell. Ebenso nachgestellt: dass das Fenster vorne ist, und der Druck auf «Senden» (gezählt, nicht gedrückt); beides geht
@@ -395,10 +477,6 @@ Gefunden: `setzen` macht das Fenster des Felds aktiv, anders als bisher angenomm
 nicht vorne ist, wie beim Drücken. Geprüft mit `muster-lauf.cjs`: abgelehnt, im Feld kam nichts an. Die Proben auf dem unsichtbaren Desktop
 haben eine Ausnahme (`hinten`), die nur mit fest benannten Fenstern gilt und die die Hülle nie setzt. Die drei Teile oben liefen danach nochmals. Nicht geprüft: das Öffnen einer App, echte Tasten und Klicks, Esc auf der echten Tastatur (alles im Lauf von Z6), S6 und der
 Weg mit echtem Server, Modell und echter Mail (Betrieb).
-Kennwort-Suche wie unten, zusätzlich nach dem getippten Text. Zeiten: von Schritt zu Schritt, je zehnmal.
-Nach jedem Fall das Kennwort suchen in: messages, agent_sitzung_eintraege, agent_sitzungen, api_usage_logs, connector_events, bot_runs,
-Gedächtnis, Logs von Vercel, Sentry, Platte der Maschine. Erlaubt ist es nur in der Antwort des Bots. `gesehen_ablage` ist leer.
-Zeiten: vom Absenden bis zum ersten Wort, F1 gegen dieselbe Frage ohne Zeigen, je zehnmal, dazu die Zeit bis zum Ablegen.
 
 Entscheide (Chief 24.12.2026)
 1. Ablage in Zürich, verschlüsselt, Lebensdauer wie der Zug, sonst 20 Minuten. 2. Sitzung nach so einem Zug vergessen.
