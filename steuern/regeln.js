@@ -101,8 +101,8 @@ const programmGesperrt = (programm) => GESPERRT.test(String(programm || ''));
 
 const FELD_GESPERRT = new RegExp([
   'pass(?:wor[dt]|wort|code|phrase)', 'kennwort', 'mot de passe', '(?<![\\p{L}])(?:pin|tan|puk|otp|cvc|cvv|iban)(?![\\p{L}])', 'prüf(?:ziffer|nummer)', 'sicherheits(?:code|nummer)',
-  'security code', 'bestätigungs?code', 'verification code', '(?:kredit|debit)?karten(?:nummer|inhaber)', 'card ?(?:number|holder)', 'numéro de carte',
-  'gültig bis', 'ablauf(?:datum)?', 'expir(?:y|ation)', 'konto(?:nummer|inhaber)', 'account number', 'secret', 'api[ -]?key', 'seed phrase', 'wiederherstellungs(?:schlüssel|code)', 'recovery (?:key|code)',
+  'security[-_ ]?code', 'bestätigungs?code', 'verification[-_ ]?code', '(?:kredit|debit)?karten(?:nummer|inhaber)', 'card[-_ ]?(?:number|num|no(?![\\p{L}])|holder)', '(?<![\\p{L}])cc[-_ ]?(?:number|num|csc|cvc|exp|name)', 'numéro de carte',
+  'gültig bis', 'ablauf(?:datum)?', 'expir(?:y|ation)', 'konto(?:nummer|inhaber)', 'account[-_ ]?number', 'secret', 'api[-_ ]?key', 'seed phrase', 'wiederherstellungs(?:schlüssel|code)', 'recovery (?:key|code)',
 ].join('|'), 'iu');
 
 /** The same words for the helper, which blackens such fields in what the person shows (`gezeigtes`) */

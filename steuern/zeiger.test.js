@@ -17,7 +17,7 @@ test('das Element unter dem Zeiger, danach Text und Bild davon', async () => {
   const w = aufbau();
   assert.deepEqual(await w.zeiger.nehmen({ punkt: P }), { ok: true, wert: w.gezeigtes });
   assert.deepEqual(w.rufe, [
-    ['unter', { x: 10, y: 21, maske: '11,12', feldMuster: FELD_MUSTER }],
+    ['unter', { x: 10, y: 21, maske: '11,12', feldMuster: FELD_MUSTER, frist: 1000 }],
     ['gezeigtes', { fenster: '7:1:1', x: 10, y: 21, maske: '11,12', feldMuster: FELD_MUSTER, element: 'a' }],
   ]);
 });
@@ -82,5 +82,7 @@ test('das Muster für den Helfer ist dasselbe wie für «nie tippen»', () => {
   for (const name of ['Passwort', 'IBAN', 'Kartennummer', 'Gültig bis', 'Bestätigungscode']) {
     assert.ok(feldGesperrt({ name }) && new RegExp(FELD_MUSTER, 'iu').test(name), name);
   }
-  assert.ok(!new RegExp(FELD_MUSTER, 'iu').test('Betreff'));
+  // ids of web pages
+  for (const id of ['cc-number', 'cardnumber', 'card_number', 'ccName', 'cc-csc', 'cc_exp', 'card-no', 'security_code']) assert.ok(new RegExp(FELD_MUSTER, 'iu').test(id), id);
+  for (const name of ['Betreff', 'Discard note', 'card-notes', 'Account', 'Accnumber']) assert.ok(!new RegExp(FELD_MUSTER, 'iu').test(name), name);
 });

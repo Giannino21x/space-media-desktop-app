@@ -7,6 +7,9 @@
 const { FELD_MUSTER, programmGesperrt } = require('./regeln');
 
 const UNTER_MS = 1500;
+// How long the helper looks for the element: short while the frame follows the pointer, longer for the choice itself
+const FRIST_RAHMEN = 250;
+const FRIST_WAHL = 1000;
 const GEZEIGT_MS = 5000;
 
 /**
@@ -18,8 +21,8 @@ function createZeiger({ helfer, maske = () => [] }) {
   let naechster = null;
 
   /** → { erlaubt, programm, fenster, element: { id, rolle, x, y, breite, hoehe } | null } or null (nothing of others there) */
-  async function lesen({ x, y }) {
-    const r = await helfer.ruf('unter', { x: Math.round(x), y: Math.round(y), maske: maske().join(','), feldMuster: FELD_MUSTER }, UNTER_MS);
+  async function lesen({ x, y }, frist) {
+    const r = await helfer.ruf('unter', { x: Math.round(x), y: Math.round(y), maske: maske().join(','), feldMuster: FELD_MUSTER, frist }, UNTER_MS);
     if (!r) return null;
     const erlaubt = !programmGesperrt(r.fenster.programm) && !r.geschuetzt;
     return { erlaubt, programm: r.fenster.programm, fenster: r.fenster.id, element: erlaubt ? r.element : null };
@@ -37,7 +40,7 @@ function createZeiger({ helfer, maske = () => [] }) {
       while (naechster) {
         const p = naechster;
         naechster = null;
-        melden(await lesen(p).catch(() => null), p);
+        melden(await lesen(p, FRIST_RAHMEN).catch(() => null), p);
       }
     } finally { laeuft = false; }
   }
@@ -51,7 +54,7 @@ function createZeiger({ helfer, maske = () => [] }) {
     const wo = bereich ? { x: bereich.x + bereich.breite / 2, y: bereich.y + bereich.hoehe / 2 } : punkt;
     for (let versuch = 0; ; versuch++) {
       try {
-        const u = await lesen(wo);
+        const u = await lesen(wo, FRIST_WAHL);
         if (!u) return { ok: false, grund: 'nichts' };
         // An area may touch a protected field: that one is black. Only a program we never show, or the field itself, is refused
         if (programmGesperrt(u.programm) || (!bereich && !u.erlaubt)) return { ok: false, grund: 'gesperrt' };

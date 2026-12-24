@@ -10,9 +10,19 @@ sealed class Testfenster : Form {
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr nach, int x, int y, int b, int ho, uint f);
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [StructLayout(LayoutKind.Sequential)] struct Eingabe { public uint Groesse, Zeit; }
+  [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref Eingabe e);
+  /// How long ago the person last touched mouse or keyboard: tells their own click from a focus taken by a test
+  static uint Ruhe() { var e = new Eingabe { Groesse = 8 }; GetLastInputInfo(ref e); return unchecked((uint)Environment.TickCount - e.Zeit); }
   protected override bool ShowWithoutActivation { get { return true; } }
   // WS_EX_NOACTIVATE
   protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x08000000; return p; } }
+
+  /// Every attempt to make this window active, also where nothing can come to the front (nebenan.exe)
+  protected override void WndProc(ref Message m) {
+    if ((m.Msg == 0x06 && ((long)m.WParam & 0xffff) != 0) || m.Msg == 0x07 /* WM_SETFOCUS */) Console.WriteLine("aktiviert " + (m.Msg == 0x06 ? "WM_ACTIVATE" : "WM_SETFOCUS"));
+    base.WndProc(ref m);
+  }
 
   readonly TextBox anzeige = new TextBox { AccessibleName = "Anzeige", ReadOnly = true, Left = 16, Top = 16, Width = 320 };
   readonly TextBox betreff = new TextBox { AccessibleName = "Betreff", Left = 16, Top = 230, Width = 320 };
@@ -71,6 +81,11 @@ sealed class Testfenster : Form {
     f.Controls.Add(new TextBox { AccessibleName = "Betreff", Text = "Offerte Muster", Left = 16, Top = 50, Width = 300 });
     f.Controls.Add(new TextBox { AccessibleName = "Zugang", Text = "GEHEIM-1", UseSystemPasswordChar = true, Left = 16, Top = 90, Width = 300 });
     f.Controls.Add(new TextBox { AccessibleName = "IBAN", Text = "GEHEIM-2", Left = 16, Top = 130, Width = 300 });
+    // Test numbers, no real ones: a field nobody named, one only its id tells, one with its value as its name, and a protected one of that kind
+    f.Controls.Add(new TextBox { AccessibleName = " ", Text = "4111 1111 1111 1111", Left = 340, Top = 50, Width = 240 });
+    f.Controls.Add(new TextBox { AccessibleName = "Angabe", Name = "cardNumber", Text = "GEHEIM-4", Left = 340, Top = 90, Width = 240 });
+    f.Controls.Add(new TextBox { AccessibleName = "Muster AG", Text = "Muster AG", Left = 340, Top = 130, Width = 240 });
+    f.Controls.Add(new TextBox { AccessibleName = "GEHEIM-5", Text = "GEHEIM-5", UseSystemPasswordChar = true, Left = 340, Top = 170, Width = 240 });
     f.Controls.Add(new Button { Text = "Senden", Left = 16, Top = 170, Width = 150, Height = 36 });
     f.Controls.Add(new RichTextBox { AccessibleName = "Brief", Text = "Erster Absatz mit Gruss.\nZweiter Absatz mit Preis.", Left = 16, Top = 220, Width = 400, Height = 90, BorderStyle = BorderStyle.FixedSingle });
     f.Controls.Add(new Label { Text = "GEHEIM-3 verdeckt", Left = 16, Top = 370, Width = 300 });
@@ -101,7 +116,7 @@ sealed class Testfenster : Form {
     SetWindowPos(Handle, new IntPtr(1), 0, 0, 0, 0, 0x13);
     Console.WriteLine("fenster " + Handle.ToInt64());
     var uhr = new System.Windows.Forms.Timer { Interval = 100 };
-    uhr.Tick += (s, a) => { if (GetForegroundWindow() == Handle) Console.WriteLine("vorne"); };
+    uhr.Tick += (s, a) => { if (GetForegroundWindow() == Handle) { Console.WriteLine("vorne"); Console.WriteLine("ruhe " + Ruhe()); } };
     uhr.Start();
   }
 

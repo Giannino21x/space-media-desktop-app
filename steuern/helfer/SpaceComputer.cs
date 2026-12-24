@@ -123,12 +123,15 @@ sealed class Element {
 
 static class Programm {
   const int MaxElemente = 160, MaxKnoten = 2500, MaxTiefe = 40, MaxBaumMs = 1500, MaxName = 120, MaxText = 600, MaxBildKante = 1400,
-    MaxUnterMs = 250, MaxGezeigtText = 2000, MaxAusschnittKante = 1024;
+    MaxUnterMs = 1000, MaxGezeigtText = 2000, MaxAusschnittKante = 1024;
   // Marks our own events for anyone who hooks the input
   static readonly IntPtr Marke = new IntPtr(0x53504345);
   static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 32 * 1024 * 1024 };
   static readonly TreeWalker Weg = TreeWalker.ControlViewWalker;
   static readonly CacheRequest Cache = CacheAnlegen();
+  // What else a program says about a field, and its value in the same round trip
+  static readonly CacheRequest FeldCache = CacheAnlegen(AutomationElement.AutomationIdProperty, AutomationElement.HelpTextProperty,
+    AutomationElement.ItemTypeProperty, AutomationElement.IsTextPatternAvailableProperty, ValuePattern.ValueProperty);
   // The controls of the last `baum`, by id, and the window they belong to
   static readonly Dictionary<string, KeyValuePair<AutomationElement, Element>> Gesehen = new Dictionary<string, KeyValuePair<AutomationElement, Element>>();
   static string gesehenIn = "";
@@ -136,7 +139,7 @@ static class Programm {
   // `begrenzen`: from then on only these windows; it can never be widened again in this process
   static HashSet<long> nur;
 
-  static CacheRequest CacheAnlegen() {
+  static CacheRequest CacheAnlegen(params AutomationProperty[] dazu) {
     var c = new CacheRequest();
     foreach (var p in new AutomationProperty[] {
       AutomationElement.ControlTypeProperty, AutomationElement.ProcessIdProperty, AutomationElement.IsPasswordProperty,
@@ -145,6 +148,7 @@ static class Programm {
       AutomationElement.IsInvokePatternAvailableProperty, AutomationElement.IsSelectionItemPatternAvailableProperty,
       AutomationElement.IsExpandCollapsePatternAvailableProperty, AutomationElement.IsValuePatternAvailableProperty,
     }) c.Add(p);
+    foreach (var p in dazu) c.Add(p);
     return c;
   }
 
@@ -536,19 +540,91 @@ static class Programm {
     return r.IsEmpty ? Rectangle.Empty : new Rectangle((int)Math.Round(r.X), (int)Math.Round(r.Y), (int)Math.Round(r.Width), (int)Math.Round(r.Height));
   }
 
-  /// Fields whose content never leaves the helper: password fields, and those the shell names (`feldMuster`, regeln.js)
+  /// Fields whose content never leaves the helper: password fields, those the shell names (`feldMuster`, regeln.js) by
+  /// label, hint, type or id, and any field that holds something like a card number or an IBAN, whatever it is called
   static Regex Feldmuster(Dictionary<string, object> a) {
     var m = Text(a, "feldMuster");
     if (m == "" || m.Length > 4000) throw new Nein("angaben");
     return new Regex(m, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
   }
   static bool IstFeld(ControlType t) { return Rolle(t) == "feld" || t == ControlType.ComboBox; }
-  static bool Geschuetzt(AutomationElement.AutomationElementInformation c, Regex muster) {
-    return c.IsPassword || (IstFeld(c.ControlType) && c.ControlType != ControlType.Document && muster.IsMatch(c.Name ?? ""));
+  static bool Geschuetzt(AutomationElement e, Regex muster) {
+    if (e.Cached.IsPassword) return true;
+    if (!IstFeld(e.Cached.ControlType) || e.Cached.ControlType == ControlType.Document) return false;
+    return FeldGeschuetzt(e.GetUpdatedCache(FeldCache), muster);
+  }
+  /// `e` read with FeldCache
+  static bool FeldGeschuetzt(AutomationElement e, Regex muster) {
+    var c = e.Cached;
+    if (c.IsPassword) return true;
+    // Some programs report the value as the name, and a hint may be a sample number
+    foreach (var t in new[] { c.Name, c.HelpText, c.ItemType }) if (muster.IsMatch(t ?? "") || Zahlungsnummer(t)) return true;
+    // cardCvc → card Cvc: the short words of the pattern stand alone
+    if (muster.IsMatch(Regex.Replace(c.AutomationId ?? "", @"(?<=\p{Ll})(?=\p{Lu})", " "))) return true;
+    var wert = e.GetCachedPropertyValue(ValuePattern.ValueProperty) as string;
+    if (String.IsNullOrEmpty(wert) && !Kann(e, AutomationElement.IsValuePatternAvailableProperty) && Kann(e, AutomationElement.IsTextPatternAvailableProperty)) {
+      try { wert = ((TextPattern)e.GetCurrentPattern(TextPattern.Pattern)).DocumentRange.GetText(64); } catch (InvalidOperationException) { }
+    }
+    return Zahlungsnummer(wert);
+  }
+  /// The whole text looks like a card number (its check digit fits, or it is written in the groups of a card) or an IBAN.
+  /// The value is only looked at here: it goes into no answer and no error.
+  static bool Zahlungsnummer(string s) {
+    s = (s ?? "").Trim();
+    if (s.Length < 13 || s.Length > 60) return false;
+    if (Regex.IsMatch(s, @"^\d{4}([ -])\d{4}\1\d{4}\1\d{1,7}$|^\d{4}([ -])\d{6}\2\d{4,5}$")) return true;
+    var z = Regex.Replace(s, @"[\s.\-]", "");
+    if (Regex.IsMatch(z, @"^[A-Za-z]{2}\d{2}[A-Za-z0-9]{11,30}$")) return true;
+    if (!Regex.IsMatch(z, @"^[0-9]{13,19}$")) return false;
+    int summe = 0;
+    for (int i = 0; i < z.Length; i++) { int d = z[z.Length - 1 - i] - '0'; if (i % 2 == 1 && (d *= 2) > 9) d -= 9; summe += d; }
+    return summe % 10 == 0;
   }
 
   static string ZeigeRolle(ControlType t) {
     return t == ControlType.Text ? "text" : t == ControlType.Image ? "bild" : Rolle(t);
+  }
+
+  /// The way from a window down to what lies at a point. Smallest first; an empty surface is left again for the next one
+  /// at the same place: Chromium lays an empty window of the same size over every page.
+  sealed class Suche {
+    internal System.Windows.Point Punkt;
+    internal Regex Muster;
+    internal int Frist;
+    internal bool Geschuetzt; // a protected field was on any way tried
+    readonly Stopwatch uhr = Stopwatch.StartNew();
+    int knoten;
+    bool Zu { get { return knoten > MaxKnoten || uhr.ElapsedMilliseconds > Frist; } }
+
+    internal List<AutomationElement> Ab(AutomationElement e, int tiefe) {
+      var bester = new List<AutomationElement>();
+      if (tiefe >= MaxTiefe || Zu) return bester;
+      // One request per level: asking for one sibling after the other takes far too long on a web page
+      AutomationElementCollection kinder;
+      using (Cache.Activate()) kinder = e.FindAll(TreeScope.Children, Automation.ControlViewCondition);
+      var hier = new List<KeyValuePair<double, AutomationElement>>();
+      foreach (AutomationElement k in kinder) {
+        if (++knoten > MaxKnoten) break;
+        var c = k.Cached;
+        if (Eigene.Contains(c.ProcessId) || c.IsOffscreen) continue;
+        var r = c.BoundingRectangle;
+        // Some containers of web pages have no area of their own: they come last
+        if (r.IsEmpty || r.Width < 1 || r.Height < 1) hier.Add(new KeyValuePair<double, AutomationElement>(Double.MaxValue, k));
+        else if (r.Contains(Punkt)) hier.Add(new KeyValuePair<double, AutomationElement>(r.Width * r.Height, k));
+      }
+      hier.Reverse(); // of two alike the later one lies on top; the sort below keeps the order
+      foreach (var k in System.Linq.Enumerable.OrderBy(hier, z => z.Key)) {
+        if (Programm.Geschuetzt(k.Value, Muster)) Geschuetzt = true;
+        var weg = new List<AutomationElement> { k.Value };
+        weg.AddRange(Ab(k.Value, tiefe + 1));
+        var ende = weg[weg.Count - 1].Cached;
+        bool etwas = !ende.BoundingRectangle.IsEmpty && ZeigeRolle(ende.ControlType) != null;
+        if (etwas) return weg;
+        if (bester.Count == 0) bester = weg;
+        if (Zu) break;
+      }
+      return bester;
+    }
   }
 
   /// The element at a point: { fenster, element } or null. Walks down from the window, because the topmost thing at the
@@ -559,30 +635,9 @@ static class Programm {
     gezeigt = null; gezeigtId = gezeigtIn = "";
     var f = FensterBei(x, y, a);
     if (f == null) return null;
-    var punkt = new System.Windows.Point(x, y);
-    var pfad = new List<AutomationElement>();
-    var uhr = Stopwatch.StartNew();
-    int knoten = 0;
-    bool geschuetzt = false;
-    var e = AutomationElement.FromHandle(f.H);
-    while (e != null && pfad.Count < MaxTiefe) {
-      AutomationElement naechstes = null, ohneFlaeche = null;
-      double kleinste = Double.MaxValue;
-      for (var k = Weg.GetFirstChild(e, Cache); k != null; k = Weg.GetNextSibling(k, Cache)) {
-        if (++knoten > MaxKnoten || uhr.ElapsedMilliseconds > MaxUnterMs) break;
-        var c = k.Cached;
-        if (Eigene.Contains(c.ProcessId) || c.IsOffscreen) continue;
-        var r = c.BoundingRectangle;
-        // Some containers of web pages have no area of their own
-        if (r.IsEmpty || r.Width < 1 || r.Height < 1) { if (ohneFlaeche == null) ohneFlaeche = k; continue; }
-        if (!r.Contains(punkt)) continue;
-        if (r.Width * r.Height <= kleinste) { kleinste = r.Width * r.Height; naechstes = k; }
-      }
-      e = naechstes ?? ohneFlaeche;
-      if (e == null || knoten > MaxKnoten || uhr.ElapsedMilliseconds > MaxUnterMs) break;
-      pfad.Add(e);
-      if (Geschuetzt(e.Cached, muster)) geschuetzt = true;
-    }
+    var suche = new Suche { Punkt = new System.Windows.Point(x, y), Muster = muster, Frist = Math.Max(50, Math.Min(MaxUnterMs, Zahl(a, "frist"))) };
+    var pfad = suche.Ab(AutomationElement.FromHandle(f.H), 0);
+    bool geschuetzt = suche.Geschuetzt;
     // The word inside a button means the button
     int w = pfad.Count - 1;
     while (w >= 0 && pfad[w].Cached.BoundingRectangle.IsEmpty) w--;
@@ -635,9 +690,9 @@ static class Programm {
   static List<Rectangle> SchwarzeFelder(Fenster f, Regex muster) {
     var liste = new List<Rectangle>();
     AutomationElementCollection alle;
-    using (Cache.Activate()) alle = AutomationElement.FromHandle(f.H).FindAll(TreeScope.Descendants, FelderBedingung);
+    using (FeldCache.Activate()) alle = AutomationElement.FromHandle(f.H).FindAll(TreeScope.Descendants, FelderBedingung);
     foreach (AutomationElement e in alle) {
-      if (!Geschuetzt(e.Cached, muster)) continue;
+      if (!FeldGeschuetzt(e, muster)) continue;
       var r = Ganz(e.Cached.BoundingRectangle);
       if (r.Width > 0 && r.Height > 0) liste.Add(r);
     }
@@ -692,10 +747,12 @@ static class Programm {
     if (id != "") {
       if (gezeigt == null || gezeigtId != id || gezeigtIn != f.Id) throw new Nein("element-weg");
       var e = gezeigt.GetUpdatedCache(Cache);
-      if (Geschuetzt(e.Cached, muster)) throw new Nein("geschuetzt");
+      if (Geschuetzt(e, muster)) throw new Nein("geschuetzt");
       flaeche = Ganz(e.Cached.BoundingRectangle);
       rolle = ZeigeRolle(e.Cached.ControlType) ?? "";
-      name = Kurz(e.Cached.Name);
+      // The name of a row or a group may be made of what stands in it: with a black or covered part in it, no name at all.
+      // A field that reports its value as its name has none either.
+      if (!Beruehrt(flaeche, schwarz) && !Beruehrt(flaeche, verdeckt) && !(IstFeld(e.Cached.ControlType) && (e.Cached.Name ?? "").Trim() == WertVon(e))) name = Kurz(e.Cached.Name);
       var absatz = Absatz(e, x, y, out text);
       if (absatz != null) { flaeche = absatz.Value; rolle = "absatz"; }
       else if (e.Cached.ControlType == ControlType.Document) throw new Nein("element-weg"); // its value would be the address of the page
