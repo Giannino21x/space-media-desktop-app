@@ -168,7 +168,9 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
   async function vorholen(l) {
     try {
       const vorne = await ruf(l, 'vorne');
-      if (!vorne || vorne.id !== l.start.fenster) await ruf(l, 'holen', { fenster: l.start.fenster });
+      if (vorne && vorne.id === l.start.fenster) return;
+      stand('arbeitet', 'Holt das gezeigte Fenster nach vorne');
+      await ruf(l, 'holen', { fenster: l.start.fenster });
     } catch {
       pruefen(l);
       l.start = null; // closed meanwhile: then it is about what is in front

@@ -9,7 +9,7 @@ const GEHEIM = 'Streng geheimer Text 4711';
 /** A computer with one window: buttons 1–3, a field 4, a password field 5 */
 function aufbau(o = {}) {
   const w = {
-    rufe: [], stand: [], log: [], fragen: [], beendet: 0, an: true, sichtbar: true, programm: 'testfenster', vorne: true, x: 100,
+    rufe: [], stand: [], satz: [], log: [], fragen: [], beendet: 0, an: true, sichtbar: true, programm: 'testfenster', vorne: true, x: 100,
     elemente: [
       el('a', 'Weiter', { y: 0 }), el('b', 'Senden', { y: 40 }), el('c', '', { y: 80 }),
       el('d', 'Betreff', { rolle: 'feld', y: 120, drueckbar: false, setzbar: true }), el('e', '', { rolle: 'feld', y: 160, drueckbar: false, geschuetzt: true }),
@@ -37,7 +37,7 @@ function aufbau(o = {}) {
     helfer, an: () => w.an, sichtbar: () => w.sichtbar,
     fragen: (f, s) => { w.fragen.push(f); return w.antwort(f, s); },
     starten: async (app) => { w.gestartet = app; if (w.beimStart) w.beimStart(); },
-    melden: (s) => w.stand.push(s.zustand), log: (z) => w.log.push(z), warten: () => new Promise((r) => setImmediate(r)),
+    melden: (s) => { w.stand.push(s.zustand); w.satz.push(s.satz); }, log: (z) => w.log.push(z), warten: () => new Promise((r) => setImmediate(r)),
     fristen: { frage: 30, app: 60, ...o.fristen },
   });
   w.getan = () => w.rufe.map((r) => r[0]).filter((b) => ['druecken', 'setzen', 'klicken', 'tippen', 'taste', 'scrollen', 'holen'].includes(b));
@@ -71,6 +71,7 @@ test('zeigte sie in ein Fenster dahinter, kommt es zuerst nach vorne; ist es zu,
   w.ablauf.beginntBei('z', ort);
   assert.doesNotMatch((await w.schauen()).text, /gezeigt/);
   assert.deepEqual(w.rufe.filter((r) => r[0] === 'holen'), [['holen', { fenster: '9:1:1' }]]);
+  assert.ok(w.satz.includes('Holt das gezeigte Fenster nach vorne'));
   w.vor = async (b) => { if (b === 'holen') throw new HelferFehler('fenster-weg'); };
   w.ablauf.beginntBei('z', ort);
   assert.equal((await w.schauen()).ok, true);
