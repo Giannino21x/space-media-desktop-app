@@ -26,7 +26,7 @@ const ESC_HIER = new Set(['zeigt', 'tippt', 'denkt', 'antwortet']);
  * @param {(zug: { an: boolean, gesicht: string }) => void} o.pet
  * @param {() => object|null} o.steuern        the steering host
  * @param {(wirkung: object) => void} [o.wirkung]  the effects outside the steering; a stop goes to both
- * @param {(faden: string) => void} [o.imChat]     show the conversation in the app window
+ * @param {(faden: string, nachricht?: string) => void} [o.imChat]  show the conversation in the app window, at that message
  * @param {() => void} [o.ruht]                    no turn and no answer on the island any more
  * @param {() => string|null} [o.bot]       the name of the bot the island's turn went to
  */
@@ -97,7 +97,7 @@ function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden,
       const host = steuern();
       if (was === 'ja' || was === 'nein') { if (host) host.antwort(angaben.id, was === 'ja'); }
       else if (was === 'stopp' || was === 'weiter' || was === 'zu') buehne.ereignis({ art: was });
-      else if (was === 'chat') { const { faden } = buehne.stand; if (faden) { imChat(faden); buehne.ereignis({ art: 'zu' }); } }
+      else if (was === 'chat') { const { faden, nachricht } = buehne.stand; if (faden) { imChat(faden, nachricht); buehne.ereignis({ art: 'zu' }); } }
       else if (was === 'eingabe') buehne.ereignis({ art: 'eingabe', text: String(angaben.text || '').slice(0, 2000) });
     },
     esc() {

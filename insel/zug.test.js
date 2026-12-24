@@ -88,7 +88,7 @@ function insel(o = {}) {
     fenster: () => w.fenster, ansicht: () => w.ansicht, flaechen: () => [{ x: 140, y: 0, width: 440, height: 40 }], rahmen: () => ({ x: 600 }), ueber: () => false,
     anlegen: () => { w.fenster = neu(); if (!o.stumm) setTimeout(() => { w.ansicht = 'zug'; }, 30); },
     senden: (k, d) => w.gesendet.push(d), pet: (z) => w.pet.push(z), steuern: () => ({ stopp: () => { w.stopps++; w.zug.anzeige.melden({ art: 'stopp' }); }, weiter() {}, halten() { w.halte.push('halten'); }, loslassen() { w.halte.push('loslassen'); }, antwort: (id, ja) => w.antworten.push([id, ja]) }), log: (z) => w.log.push(z),
-    imChat: (f) => w.chats.push(f), ruht: () => { w.ruht++; }, bot: () => 'Postino', wirkung: (e) => w.wirkungen.push(e),
+    imChat: (f, n) => w.chats.push(n ? `${f}#${n}` : f), ruht: () => { w.ruht++; }, bot: () => 'Postino', wirkung: (e) => w.wirkungen.push(e),
   });
   return w;
 }

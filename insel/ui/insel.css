@@ -206,6 +206,18 @@ html[data-streifen] .griff { opacity: 1; }
 .z-fragt .knoepfe { justify-content: flex-end; margin-top: 4px; }
 #z-text { max-height: 110px; overflow-y: auto; padding: 7px 10px; border-radius: 10px; background: rgb(var(--ueber) / 0.07); font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .z-antwort { max-height: 240px; overflow-y: auto; padding: 0 6px 4px 36px; font-size: 13.5px; line-height: 1.5; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+/* The answer's simple structure (gliederung.js) */
+.z-antwort > * { margin: 0; font: inherit; }
+.z-antwort > * + * { margin-top: 8px; }
+.z-antwort strong, .z-antwort > .g-titel { font-weight: 600; }
+.z-antwort > .g-punkt, .z-antwort > .g-zahl { position: relative; padding-left: 20px; }
+.z-antwort > :is(.g-punkt, .g-zahl) + :is(.g-punkt, .g-zahl) { margin-top: 3px; }
+.z-antwort > [data-tiefe="1"] { margin-left: 18px; }
+.z-antwort > [data-tiefe="2"] { margin-left: 36px; }
+.z-antwort > .g-punkt::before { content: '•'; position: absolute; left: 5px; color: var(--dim); }
+.z-antwort > .g-zahl::before { content: attr(data-nr); position: absolute; left: 0; color: var(--dim); font-variant-numeric: tabular-nums; }
+.z-antwort > .g-zahl { padding-left: 24px; }
+.z-antwort > .g-code { padding: 7px 10px; border-radius: 10px; background: rgb(var(--ueber) / 0.07); font: 12.5px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
 .zug .z-feld-zeile { position: static; background: rgb(var(--ueber) / 0.07); }
 .z-antwort:not([hidden]) ~ .z-feld-zeile { margin-top: 6px; }
 .z-hinweis { padding: 0 6px 6px 36px; font-size: 12.5px; line-height: 1.4; color: var(--dim); }

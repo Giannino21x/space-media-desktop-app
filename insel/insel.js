@@ -34,6 +34,7 @@ const { createZeigen } = require('./zeigen');
 const { createAbgeben } = require('./abgeben');
 const { createSchritte } = require('./schritte');
 const { huelleVon, neuerWert } = require('./huelle');
+const { blank } = require('./ui/gliederung');
 const { laeuftNoch } = require('./zustand');
 const { createLive } = require('./live');
 
@@ -584,7 +585,7 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
   const letztesDa = () => nochDa(letztesDiktat, Date.now());
   // The last answer of a turn at the island, the same way: in memory only, never in a log or a file. The island's page gets
   // the beginning for its overview, the rest when she wants to see it.
-  let letzteAntwort = null; // { text, zeit, gefragt, faden, imChat, bot: { id, name }|null }
+  let letzteAntwort = null; // { text, zeit, gefragt, faden, nachricht, imChat, bot: { id, name }|null }
   let antwortTimer = null;
   function antwortMerken(a) {
     clearTimeout(antwortTimer);
@@ -593,13 +594,13 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
     senden(insel, 'insel:letzte-antwort', antwortKurz());
   }
   const antwortKurz = () => (nochDa(letzteAntwort, Date.now())
-    ? { text: letzteAntwort.text.slice(0, ANTWORT_ANFANG), zeit: letzteAntwort.zeit, bot: letzteAntwort.bot ? letzteAntwort.bot.name : '' } : null);
+    ? { text: blank(letzteAntwort.text.slice(0, 2 * ANTWORT_ANFANG)).slice(0, ANTWORT_ANFANG), zeit: letzteAntwort.zeit, bot: letzteAntwort.bot ? letzteAntwort.bot.name : '' } : null);
   function antwortNochmals() {
     if (!nochDa(letzteAntwort, Date.now()) || !['ruhe', 'meldung'].includes(zug.stand().zustand)) return;
-    const { text, gefragt, faden, imChat, bot } = letzteAntwort;
+    const { text, gefragt, faden, nachricht, imChat, bot } = letzteAntwort;
     // Asking on goes to the bot who said it
     if (fahrt) fahrt = { ...fahrt, bot };
-    zug.anzeige.melden({ art: 'nochmals', antwort: text, gefragt, faden, imChat });
+    zug.anzeige.melden({ art: 'nochmals', antwort: text, gefragt, faden, nachricht, imChat });
   }
   /** Paste the last dictation again (sheet, pet menu, pill). The island and the pet never take focus, so Ctrl+V
    *  goes to the window in front; a short wait lets the sheet fold first. */
@@ -956,12 +957,12 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
     pet: (z) => pet.zug(z),
     steuern,
     wirkung: (w) => {
-      if (w.art === 'merken') { antwortMerken({ text: w.antwort, zeit: Date.now(), gefragt: w.gefragt, faden: w.faden || null, imChat: w.imChat === true, bot: fahrt ? fahrt.bot : null }); return; }
+      if (w.art === 'merken') { antwortMerken({ text: w.antwort, zeit: Date.now(), gefragt: w.gefragt, faden: w.faden || null, nachricht: w.nachricht || null, imChat: w.imChat === true, bot: fahrt ? fahrt.bot : null }); return; }
       if (w.art === 'stoppen' && w.zug !== null) { if (wartend) nichtWarten(); else seite.stopp(w.zug); }
       zeige.wirkung(w);
     },
     ruht: () => zeige.vergessen(),
-    imChat: (faden) => { zeigen(); navigieren(`/chat?id=${faden}`); },
+    imChat: (faden, nachricht) => { zeigen(); navigieren(`/chat?id=${faden}${nachricht ? `&nachricht=${nachricht}` : ''}`); },
     bot: () => (fahrt && fahrt.bot ? fahrt.bot.name || null : null),
     log,
   });
@@ -1217,7 +1218,7 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
   function zugVonSeite(m) {
     if (!m || !fahrt || m.zug !== fahrt.zug) return;
     const wort = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
-    if (m.art === 'teil') zug.anzeige.melden({ art: 'teil', zug: m.zug, text: wort(m.text, 20_000) });
+    if (m.art === 'teil') zug.anzeige.melden({ art: 'teil', zug: m.zug, text: wort(m.md, 20_000) || wort(m.text, 20_000) });
     else if (m.art === 'faden') { if (FADEN.test(String(m.faden))) fahrt.faden = m.faden; }
     else if (m.art === 'schritt') zug.anzeige.melden({ art: 'schritt', zug: m.zug, satz: wort(m.satz, 120) });
     else if (m.art === 'abholen') { if (fahrt.abgeben) void abgeben(m.zug, m, fahrt.wert); }
@@ -1227,7 +1228,7 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
       if (h && fahrt.steuern) h.zugEnde(`insel-${m.zug}`);
       const fehler = wort(m.fehler, 400);
       const ungesehen = zeige.ungesehen(m.zug);
-      zug.anzeige.melden({ art: 'zugEnde', zug: m.zug, fehler, imChat: m.imChat === true, faden: FADEN.test(String(m.faden)) ? m.faden : null, hinweis: ungesehen && !fehler ? UNGESEHEN : '' });
+      zug.anzeige.melden({ art: 'zugEnde', zug: m.zug, fehler, imChat: m.imChat === true, faden: FADEN.test(String(m.faden)) ? m.faden : null, nachricht: FADEN.test(String(m.nachricht)) ? m.nachricht : null, hinweis: ungesehen && !fehler ? UNGESEHEN : '' });
     }
   }
 

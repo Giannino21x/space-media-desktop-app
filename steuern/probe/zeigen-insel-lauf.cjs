@@ -146,7 +146,8 @@ app.whenReady().then(async () => {
     insel.zugVonSeite({ zug: eins.zug, art: 'teil', text: 'Das ist' });
     pruefen('die Antwort wächst an der Insel', await bis(async () => (await text('z-antwort')) === 'Das ist', 1500));
     const faden = '11111111-2222-4333-8444-555555555555';
-    insel.zugVonSeite({ zug: eins.zug, art: 'teil', text: 'Das ist der Betreff.' });
+    insel.zugVonSeite({ zug: eins.zug, art: 'teil', text: 'blank', md: 'Das **ist** der Betreff.' });
+    pruefen('mit Gliederung: Fettes ist fett, die Zeichen stehen nirgends', await bis(async () => (await js("(document.querySelector('#z-antwort strong') || {}).textContent")) === 'ist' && (await text('z-antwort')) === 'Das ist der Betreff.', 1500));
     insel.zugVonSeite({ zug: eins.zug, art: 'ende', faden, imChat: false });
     pruefen('fertig: Feld zum Nachfragen und der Weg in den Chat', await bis(async () => (await js("!document.getElementById('z-form').hidden && !document.getElementById('z-chat').hidden && document.getElementById('z-dazu').hidden")) === true, 1500));
     await foto(fenster('SPACE Insel'), 'insel-antwort');

@@ -22,6 +22,9 @@ const frei = (s) => !zugLaeuft(s) || s.gesendet === true;
 /** What was pointed at is in the shell's memory and not yet on its way */
 const haeltGezeigtes = (s) => s.zustand === 'zeigt' || s.zustand === 'tippt' || (s.zustand === 'denkt' && !s.gesendet);
 
+/** Where the answer stands in the app: the conversation, and the very message when it is known */
+const wohin = (e) => (e.faden ? { faden: e.faden, imChat: e.imChat === true, ...(e.nachricht ? { nachricht: e.nachricht } : {}) } : {});
+
 const nur = (stand) => ({ stand, wirkungen: [] });
 const meldung = (satz, art, zeit) => ({ zustand: 'meldung', satz, art, bis: zeit + MELDUNG_MS });
 
@@ -54,9 +57,9 @@ const VOM_ZUG = new Set(['teil', 'schritt', 'zugEnde', 'abgegeben', 'handelt', '
  * Events: from the gesture   zeigen { hoert }, ziel { schild }, gewaehlt { ziel }, abbruch
  *         from the voice     satz { text } ('' = nothing was said), hoert { an }
  *         from the island    eingabe { text }, frage { text, bot } (asked in the open island), stopp, weiter, zu, drin { an }
- *         from the turn      teil { zug, text }, schritt { zug, satz }, zugEnde { zug, fehler?, faden?, imChat?, hinweis? }, abgegeben { zug, satz, faden? } (the answer comes elsewhere; with `faden` the island can open it)
+ *         from the turn      teil { zug, text }, schritt { zug, satz }, zugEnde { zug, fehler?, faden?, nachricht?, imChat?, hinweis? }, abgegeben { zug, satz, faden? } (the answer comes elsewhere; with `faden` the island can open it)
  *         from the steering  handelt { satz }, fragt { frage }, frageWeg, pause, steuernEnde { satz? }
- *         nochmals { antwort, gefragt, faden, imChat } the last answer again, from the overview (insel.js keeps it)
+ *         nochmals { antwort, gefragt, faden, nachricht, imChat } the last answer again, from the overview (insel.js keeps it)
  *         takt { zeit }
  * Every event carries `zeit`. A turn of the island has a number: what still comes from an older one is ignored. A turn
  * that steers but began in the chat window has none.
@@ -162,7 +165,7 @@ function uebergang(s, e) {
       if (e.zug !== s.zug || !laeuft || !s.gesendet) return nur(s);
       const antwort = [s.antwort, e.fehler].filter(Boolean).join('\n\n') || (e.imChat ? IM_CHAT : '');
       if (!antwort && !e.hinweis) return nur({ ...meldung('Fertig', 'gut', e.zeit), zug: s.zug });
-      const wo = e.faden ? { faden: e.faden, imChat: e.imChat === true } : {};
+      const wo = wohin(e);
       return {
         stand: {
           zustand: 'antwortet', laeuft: false, zug: s.zug, antwort, gefragt: s.gefragt, bis: e.zeit + ANTWORT_MS,
@@ -177,7 +180,7 @@ function uebergang(s, e) {
       if (s.zustand !== 'ruhe' && s.zustand !== 'meldung') return nur(s);
       return nur({
         zustand: 'antwortet', laeuft: false, zug: s.zug, antwort: e.antwort, gefragt: e.gefragt, bis: e.zeit + ANTWORT_MS,
-        ...(e.faden ? { faden: e.faden, imChat: e.imChat === true } : {}),
+        ...wohin(e),
       });
 
     case 'abgegeben':

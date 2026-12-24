@@ -279,6 +279,12 @@ test('die Seite ist weg: mit Gespräch bleibt der Weg dorthin stehen, das Angefa
   assert.equal(lauf([{ art: 'abgegeben', zug: 1, satz: 'x' }], lauf(LAUFEND.schreibt).stand).stand.zustand, 'meldung');
 });
 
+test('der Weg in den Chat nennt die Antwort, auch wenn sie nochmals geholt wird', () => {
+  const r = lauf([{ art: 'teil', zug: 1, text: 'x' }, { art: 'zugEnde', zug: 1, faden: 'f', nachricht: 'n' }], lauf(GESPROCHEN).stand);
+  assert.deepEqual([r.stand.nachricht, r.wirkungen[0].nachricht], ['n', 'n']);
+  assert.equal(lauf([{ art: 'nochmals', antwort: 'x', faden: 'f', nachricht: 'n' }]).stand.nachricht, 'n');
+});
+
 test('Esc und Stopp während der Korrektur beenden beides', () => {
   for (const reihe of Object.values(LAUFEND)) for (const n of [1, 2]) for (const art of ['abbruch', 'stopp']) {
     const r = lauf([...NEIN.slice(0, n), { art }], lauf(reihe).stand);
