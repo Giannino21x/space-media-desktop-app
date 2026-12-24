@@ -1,6 +1,6 @@
 // Pointing from end to end on the invisible desktop: the real island, the real frame's window and the real helper on a
 // test window of our own. Pointer, keys and voice are pretended (events of the hook, a place that comes from here): no
-// real input. Read only for the helper. With a folder: pictures of the island and of the frame.
+// real input, no real device (geraete.cjs). Read only for the helper. With a folder: pictures of the island and of the frame.
 // node steuern/probe/nebenan.cjs steuern/probe/zeigen-insel-lauf.cjs [new folder]
 const { bauen, nurNebenan } = require('./nebenan.cjs');
 nurNebenan();
@@ -19,10 +19,6 @@ if (ordner) fs.mkdirSync(ordner, { recursive: true });
 const daten = fs.mkdtempSync(path.join(os.tmpdir(), 'space-zeigen-insel-'));
 app.setPath('userData', daten);
 app.on('window-all-closed', () => {});
-// Never the real microphone
-for (const s of ['use-fake-device-for-media-stream', 'use-fake-ui-for-media-stream']) app.commandLine.appendSwitch(s);
-// Nobody hears anything here: the hook only passes on what this script says
-uIOhook.start = () => {}; uIOhook.stop = () => {};
 const warten = (ms) => new Promise((r) => setTimeout(r, ms));
 let fehler = 0;
 const pruefen = (satz, ok) => { console.log(`${ok ? 'ok  ' : 'FEHLT'} ${satz}`); if (!ok) fehler++; };

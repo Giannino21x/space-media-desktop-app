@@ -1,0 +1,51 @@
+// No probe ever touches a real device of the person: microphone, camera, speakers, clipboard, screen recording, keyboard
+// and mouse hook (rule of 24.12.2026: a probe had opened the microphone for a moment). The invisible desktop is no
+// protection for these, it shares them with hers. nebenan.cjs starts Electron with SCHALTER; `nurScheingeraete()`, called by
+// `nurNebenan()`, ends a probe that runs without them and puts stand-ins in the place of the rest.
+const Module = require('node:module');
+
+const SCHALTER = ['use-fake-device-for-media-stream', 'use-fake-ui-for-media-stream', 'mute-audio'];
+
+/** → the switches that are missing */
+const fehlende = (commandLine) => SCHALTER.filter((s) => !commandLine.hasSwitch(s));
+
+/** A clipboard in memory, empty at the start */
+function scheinAblage(clipboard) {
+  let text = '';
+  const schein = {
+    readText: () => text, writeText: (t) => { text = String(t); }, clear: () => { text = ''; },
+    read: () => '', write: (d) => { text = String((d && d.text) || ''); }, availableFormats: () => (text ? ['text/plain'] : []),
+  };
+  const nein = () => { throw new Error('Probe: keine echte Zwischenablage'); };
+  const namen = new Set([...Object.keys(schein), ...Object.getOwnPropertyNames(clipboard), ...Object.getOwnPropertyNames(Object.getPrototypeOf(clipboard) || {})]);
+  for (const n of namen) if (n !== 'constructor' && (schein[n] || typeof clipboard[n] === 'function')) Object.defineProperty(clipboard, n, { value: schein[n] || nein, configurable: true });
+}
+
+/** The hook hears nobody and presses nothing; a probe may still `emit` what it wants to pretend */
+function scheinHaken(uIOhook) {
+  uIOhook.start = () => {};
+  uIOhook.stop = () => {};
+  for (const n of ['keyTap', 'keyToggle']) uIOhook[n] = () => { throw new Error('Probe: keine echten Tasten'); };
+}
+
+function nurScheingeraete() {
+  const laden = Module._load;
+  Module._load = function schein(name, ...rest) {
+    const m = laden.call(this, name, ...rest);
+    if (name === 'uiohook-napi' && !m.uIOhook.schein) { scheinHaken(m.uIOhook); m.uIOhook.schein = true; }
+    return m;
+  };
+  if (!process.versions.electron) return;
+  const { app, clipboard, desktopCapturer } = require('electron');
+  const fehlt = fehlende(app.commandLine);
+  if (fehlt.length) {
+    console.error(`Nur mit Scheingeräten (es fehlt: ${fehlt.join(', ')}): node steuern/probe/nebenan.cjs <skript>`);
+    process.exit(2);
+  }
+  // The scripts count their own arguments from the script's name on
+  process.argv = process.argv.filter((a) => !SCHALTER.includes(a.replace(/^--/, '')));
+  scheinAblage(clipboard);
+  desktopCapturer.getSources = async () => { throw new Error('Probe: keine Aufnahme des Bildschirms'); };
+}
+
+module.exports = { SCHALTER, fehlende, nurScheingeraete, scheinAblage, scheinHaken };

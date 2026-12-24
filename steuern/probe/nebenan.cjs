@@ -4,6 +4,7 @@
 //   node steuern/probe/nebenan.cjs --node <script.cjs> [arguments]              (Node)
 // A probe calls `nurNebenan()` before anything else.
 const { abwarten, ausfuehren } = require('./starten.cjs');
+const { SCHALTER, nurScheingeraete } = require('./geraete.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -22,11 +23,11 @@ function bauen(ziel, quellen, extra = []) {
   return aus;
 }
 
-/** Ends the process unless it really runs on such a desktop: Windows is asked, a variable could be left over. */
+/** Ends the process unless it really runs on such a desktop and with pretended devices (geraete.cjs): Windows is asked, a variable could be left over. */
 function nurNebenan() {
   let name = '';
   try { name = ausfuehren(exe, ['wo'], { encoding: 'utf8' }).trim(); } catch { /* not built: not there */ }
-  if (/^space-probe-\d+$/.test(name)) return;
+  if (/^space-probe-\d+$/.test(name)) { nurScheingeraete(); return; }
   console.error('Nur auf dem eigenen Desktop: node steuern/probe/nebenan.cjs <skript>');
   process.exit(2);
 }
@@ -38,7 +39,7 @@ if (require.main === module) {
   bauen('nebenan.exe', ['Nebenan.cs']);
   const programm = knoten ? process.execPath : require('electron');
   const aus = path.join(bin, `nebenan-${process.pid}.txt`);
-  const r = abwarten(exe, [String(sekunden), aus, programm, ...a], { stdio: 'ignore' });
+  const r = abwarten(exe, [String(sekunden), aus, programm, ...(knoten ? [] : SCHALTER.map((s) => `--${s}`)), ...a], { stdio: 'ignore' });
   try { process.stdout.write(fs.readFileSync(aus, 'utf8')); fs.unlinkSync(aus); } catch { console.error('Kein Protokoll.'); }
   process.exit(r.status === null ? 1 : r.status);
 }

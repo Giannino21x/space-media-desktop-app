@@ -155,3 +155,13 @@ ENTSCHEIDE (Chief 24.12.2026)
 [3]: https://x.com/grok/status/2131660128239661404
 [4]: https://x.ai/changelog/bot
 [5]: https://github.com/rjdotdev/rakazo/pull/61
+
+VORFALL MIKROFON (24.12.2026, 17:39)
+- Der erste Lauf von `zeigen-insel-lauf.cjs` (17:39:03 bis 17:39:11) spielte «halten und sprechen» durch, und die Pille öffnete dafür
+  das echte Mikrofon: zwischen 17:39:08 und 17:39:11, höchstens rund zwei Sekunden. Ich hatte nicht daran gedacht, dass der
+  unsichtbare Desktop Geräte nicht trennt.
+- Die Aufnahme lag nur im Speicher der Seite und wurde mit Esc verworfen, nie umgewandelt, nie gesendet (die App-Adresse
+  des Laufs war 127.0.0.1:9). Nachgesehen: im Datenordner des Laufs 22 Dateien, keine Ton-Datei, keine Kennung von WebM, Opus oder
+  WAV, `blob_storage` leer; das Protokoll wird nur bei Fehlern gedruckt und enthält nur Zustände. Der Lauf hatte keinen.
+- Seither: `steuern/probe/geraete.cjs` im einzigen Startweg. Ohne Schein-Mikrofon, Schein-Kamera und stummen Ton bricht jede Probe ab;
+  Zwischenablage, Tastenhaken und Bildschirmaufnahme sind durch Attrappen ersetzt. `steuern/probe.test.js` hält das fest.
