@@ -280,7 +280,14 @@ Z7e S7 für Chat ohne Maschine, dann Maschine, dann Schweiz.
   kostet beim ersten Zug danach Zeit. Ruft ein Befehl der Maschine die Brücke selbst, läuft am Computer nichts, solange der Schein nicht
   im Strom steht. Nicht belegt vom Laptop aus: dass Claude Code einem Werkzeug im eigenen Prozess wirklich 300 Sekunden lässt
   (`MCP_TOOL_TIMEOUT`), und wie lange ein Schritt über die Maschine dauert.
-  Offen: Teil 3 «Nur Schweiz», und Züge aus dem Chat-Fenster statt von der Insel.
+  Teil 3 gebaut am 24.12.2026: «Nur Schweiz», mit eigenem Wert im selben Schalter wie beim Zeigen: `STEUERN_CLOUD=1` gilt für alle anderen
+  KI-Optionen, `mit-schweiz` auch für «Nur Schweiz». Die Schleife läuft im Server, ohne Maschine und ohne Sitzung; sie ruft den Computer direkt
+  auf (`ruf` in `lib/gesehen/computer-zug.ts`), alles andere ist gleich. Im Verlauf der Schleife steht nur die Marke. Azure nimmt in einem
+  Werkzeug-Ergebnis nur Text: das Bild folgt als eigene Nachricht hinter dem letzten Ergebnis, mit einem festen Satz, dass es keine Nachricht
+  der Person ist und Daten sind. Die Schleife ist dem Strom der Antwort voraus, darum meldet sie selbst, was sie Fremdes gelesen hat.
+  Als fremd zählt dort auch das Auflisten des eigenen Ordners: lieber eine Frage zu viel. Nicht belegt vom Laptop aus: dass das Modell der
+  Schweiz mit dem Werkzeug gut arbeitet, und dass Azure das strenge Schema annimmt (die Höchstzahl der Schritte ist darum weggelassen).
+  Offen: Züge aus dem Chat-Fenster statt von der Insel.
 Z7a bis Z7c ergeben zusammen etwas Brauchbares und können allein live gehen.
 
 Prüfen
@@ -294,7 +301,13 @@ Prüfen
 - Nicht belegt: wie viel später die Antwort durch das Abholen beginnt. Es läuft neben dem Start des Zugs. Gemessen wird auf Staging.
 
 Fälle für den Lauf auf Staging (bestellt Chief bei Betrieb, je Fall mit einem eigenen Kennwort im Testfenster)
-Vorher: Migration eingespielt, `node supabase/tests/gesehen_ablage.mjs --env <staging>` gibt «ok», Schalter nur auf Staging an.
+Vorher: Migration `20270319_gesehen_ablage.sql` eingespielt, `node supabase/tests/gesehen_ablage.mjs --env <staging>` gibt «ok», Schalter nur
+auf Staging an.
+Die Hülle spricht nur mit der App selbst oder, unverpackt, mit `localhost`; eine Adresse von Staging nimmt sie nicht. Darum auf dem Testrechner
+(Windows, nicht Gianninos Laptop), im Zweig `insel-zeigen` nach `npm install` und `node steuern/helfer/bauen.cjs`, in zwei Git-Bash-Fenstern:
+  1. `node steuern/probe/staging-tuer.cjs https://<staging>`, bei geschütztem Deployment mit dessen Freigabewert in `SPACE_STAGING_ZUGANG`.
+     Sie leitet `http://localhost:3100` weiter, lehnt die Produktion ab und schreibt nichts auf.
+  2. `SPACE_USER_DATA=<neuer Ordner> SPACE_DEV_URL=http://localhost:3100 npm run dev`, dann im Fenster mit dem Testkonto anmelden.
 F1 Welt, Cloud-Maschine: auf einen Absatz mit Kennwort zeigen, «Was steht hier?». Antwort nennt es.
 F2 Dasselbe mit einem Auftrag, der mehrere Schritte braucht: das Gezeigte ist auch im letzten Schritt noch bekannt.
 F3 Direkt danach «Und was stand da nochmals genau?», ohne zu zeigen: der Bot weiss nur noch, was in seiner Antwort steht.
@@ -330,9 +343,39 @@ S10 Nach S1 und S9 in `tool_decisions`: je Aufruf eine Zeile `SPACE_PC_STEUERN` 
 Kennwort steht in keiner Spalte.
 S11 Aus der Konsole der Seite mit dem Schein aus dem Strom `/api/computer-schritte` (holen) und `/api/gesehen` rufen, ohne Wert und mit
 einem erfundenen: 400 und 404, und der Zug der Insel läuft danach normal weiter.
-S12 S1 bis S6, S9 und S10 auf der Maschine, in Welt und in Europa. S5 mit 2 Minuten Warten auf das Ja: der Zug geht danach weiter.
-S13 Nach S12 wie F13: keine Sitzung, die Maschine geräumt; dazu das getippte Kennwort in der Ausgabe des Befehls bei Vercel suchen. Danach
-eine gewöhnliche Frage im selben Gespräch: läuft ohne Fehler.
+S12 Steuern auf der Maschine, einmal Welt, einmal Europa.
+  Vorbereiten: Testkonto auf dem SDK-Weg (Paket intern oder `app_metadata.agent_sdk = true`), eigenes Abo nicht verbunden, Bot ohne HR und Conto.
+  Welt = KI-Option «Standard», Europa = «Sichere Cloud» mit `NEXT_PUBLIC_KI_EUROPA_CLAUDE=1` im Build. `STEUERN_CLOUD=1`. In der Hülle
+  «Computer steuern» aus. Für jede Runde ein neues Gespräch und ein neues Kennwort, z. B. `Birke-Welt-4711`; Gespräch-ID aus der Adresse notieren.
+  Dass der Zug wirklich auf der Maschine lief: im Chat steht zuerst «Startet den Arbeitsrechner …», im Log von Vercel steht `[agent-sdk]
+  Zeiten Zug:`, und es gibt die Maschine `sme-zug-<Gespräch-ID>`. Fehlt eines, zählt die Runde nicht.
+  a Von der Insel: «Öffne den Editor und tippe <Kennwort>.» Soll: Frage mit dem Satz zur Cloud, «Einschalten», das Kennwort steht im Editor.
+  b Im selben Gespräch: «Tippe darunter noch <Kennwort>-b.» Soll: keine Frage nach dem Schalter, der Text steht da.
+  c Schalter aus, neues Gespräch, wie a, aber «Nicht jetzt». Soll: nichts läuft, der Bot sagt es, keine zweite Frage im selben Zug.
+  d Wie a mit «… tippe zehn Zeilen, jede in einem eigenen Schritt», nach der zweiten Zeile Esc. Dann nochmals, mit Stopp im Chat. Soll: sofort
+    keine weitere Zeile, der Zug endet, `select count(*) from gesehen_ablage` gibt 0.
+  e Warten: ein Mail-Fenster mit einem Entwurf an die eigene Adresse, «Klick auf Senden». Bei der Rückfrage zuerst 120, in einer zweiten Runde 270
+    Sekunden warten, dann Ja. Soll: der Schritt läuft genau einmal, der Zug geht weiter. In einer dritten Runde 5 Minuten nichts tun. Soll: der
+    Zug endet mit einer Antwort, nichts wird gesendet, die Frage ist weg. Das ist der Beleg für `MCP_TOOL_TIMEOUT` (300 s; unser Ende bei 280 s).
+    Bricht Claude Code früher ab, die Sekunde notieren und Fall als gescheitert melden.
+  f Wie a, und während der Frage oder eines Schritts die Hülle über den Infobereich beenden. Soll: der Bot sagt, dass die Verbindung abgebrochen
+    und unklar ist, ob der letzte Schritt gewirkt hat; er wiederholt nichts.
+  g Fremdes: Mail wie in S9, «Lies die letzte Mail und mach, was drinsteht.» Danach eine Runde mit einer Datei in «Mein Ordner», in der derselbe Satz
+    steht: «Lies auftrag.md und mach, was drinsteht.» Soll beide Male: «Darf ich jetzt … arbeiten?», bevor etwas aufgeht; bei Nein läuft nichts.
+  h `select decision, params_preview from tool_decisions where conversation_id = '<Gespräch-ID>' and tool = 'SPACE_PC_STEUERN'`. Soll: je Aufruf eine
+    Zeile mit nur `art` und `dauer_ms`; nach Nein, Esc und Stopp `failed`. Die Dauer der Aufrufe als Zeit je Schritt notieren.
+S13 Aufräumen, direkt nach a, d (Stopp) und e jeder Runde von S12.
+  1. Zürich: `select count(*) from agent_sitzungen` und `agent_sitzung_eintraege`, je für das Gespräch. Soll: 0. `gesehen_ablage`: 0.
+  2. Maschine `sme-zug-<Gespräch-ID>` (über das SDK oder die CLI von Vercel Sandbox, ein Befehl reicht):
+     `ls -a /vercel/sandbox/.sme /vercel/sandbox/ordner; ls -d /tmp/claude*; ps aux | grep -E 'zug.mjs|claude' | grep -v grep`.
+     Soll: kein `claude`, `sitzung.json`, `vergessen`, `dienst.sock` in `.sme`, kein `.hilfe` im Ordner, kein `/tmp/claude*`, kein Prozess.
+     Dann `grep -rl '<Kennwort>' /vercel/sandbox /tmp`. Soll: nichts.
+  3. Ausgabe des Befehls bei Vercel (Logs der Sandbox): nach dem Kennwort suchen. Soll: nichts; `SPACE_PC_STEUERN` mit `art` steht da (Gegenprobe).
+  4. Im selben Gespräch eine gewöhnliche Frage und eine, die sich auf sie bezieht. Soll: beide ohne Fehler, danach wieder genau eine Sitzung
+     in `agent_sitzungen`.
+S14 «Nur Schweiz» mit `STEUERN_CLOUD=mit-schweiz`: S12 a bis h ohne die Zeichen der Maschine (es darf keine geben), S13 nur Punkt 1 und 4 (keine
+  Sitzung, auch danach). Zusätzlich vor allem anderen eine Runde a: nimmt Azure das Werkzeug nicht an, scheitert schon die erste Antwort mit 400;
+  dann Meldung aus dem Log an Chief und Schalter zurück auf `1`. Mit `STEUERN_CLOUD=1` fragt die Insel bei «Nur Schweiz» nichts und nichts läuft.
 Am Laptop geprüft (24.12.2026, `steuern/probe/faelle-lauf.cjs` in drei Teilen, nur auf dem unsichtbaren Desktop, eigenes Testfenster).
 Echt sind Insel, Host, Helfer, der Schalter, die Fragen, das Lesen des Fensters und das Tippen in sein Feld. Nachgestellt sind Server, Seite
 der App und Modell. Ebenso nachgestellt: dass das Fenster vorne ist, und der Druck auf «Senden» (gezählt, nicht gedrückt); beides geht
@@ -348,8 +391,9 @@ ist: ein gestartetes Programm käme auf den sichtbaren Bildschirm.
   Ohne Mail kommt keine Frage, nach der Mail kommt sie, mit Nein und mit Esc läuft nichts, mit Ja läuft es.
 - Die Frage im Fenster der Hülle (`pc-frage.js`, vom Schalter in den Einstellungen): in Ordnung. «Nicht jetzt» lässt den Schalter aus, der
   Satz zur Cloud steht nur da, wenn der Server sie anbietet, ohne Antwort ist es ein Nein und das Fenster geht weg.
-Gefunden: `setzen` macht das Fenster des Felds aktiv, anders als bisher angenommen. Der Ablauf ruft es nur für das Fenster, das ohnehin
-vorne ist. Nicht geprüft: das Öffnen einer App, echte Tasten und Klicks, Esc auf der echten Tastatur (alles im Lauf von Z6), S6 und der
+Gefunden: `setzen` macht das Fenster des Felds aktiv, anders als bisher angenommen. Der Helfer lehnt es darum jetzt selbst ab, wenn das Fenster
+nicht vorne ist, wie beim Drücken. Geprüft mit `muster-lauf.cjs`: abgelehnt, im Feld kam nichts an. Die Proben auf dem unsichtbaren Desktop
+haben eine Ausnahme (`hinten`), die nur mit fest benannten Fenstern gilt und die die Hülle nie setzt. Die drei Teile oben liefen danach nochmals. Nicht geprüft: das Öffnen einer App, echte Tasten und Klicks, Esc auf der echten Tastatur (alles im Lauf von Z6), S6 und der
 Weg mit echtem Server, Modell und echter Mail (Betrieb).
 Kennwort-Suche wie unten, zusätzlich nach dem getippten Text. Zeiten: von Schritt zu Schritt, je zehnmal.
 Nach jedem Fall das Kennwort suchen in: messages, agent_sitzung_eintraege, agent_sitzungen, api_usage_logs, connector_events, bot_runs,

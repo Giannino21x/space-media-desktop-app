@@ -26,9 +26,46 @@ test('starten.cjs cannot be talked into a window', () => {
   assert.deepEqual(gesehen, [true, true, true, true, true, true]);
 });
 
+test('the door to staging: own host and origin outside, localhost inside, streams through; never the live app', async () => {
+  const http = require('node:http');
+  const { createTuer, zielLesen } = require('./probe/staging-tuer.cjs');
+  for (const u of ['http://staging.example', 'https://app.space-media.ch', 'https://APP.space-media.ch./x', 'https://space-media-app.vercel.app']) assert.throws(() => zielLesen(u), undefined, u);
+  assert.equal(zielLesen('https://staging.example/x').host, 'staging.example');
+
+  let gesehen = null; let abgebrochen = null;
+  const abbruch = new Promise((ja) => { abgebrochen = ja; });
+  const dort = http.createServer((q, r) => {
+    if (q.url === '/lang') { r.write('eins'); r.on('close', () => abgebrochen(true)); return; }
+    let k = ''; q.on('data', (d) => { k += d; }); q.on('end', () => {
+      gesehen = { kopf: q.headers, k, url: q.url };
+      r.writeHead(307, { location: `http://${q.headers.host}/chat?a=1`, 'set-cookie': ['a=1; Path=/; Secure; HttpOnly', 'b=2; Domain=.example.com; Path=/'], 'strict-transport-security': 'x' }).end('gut');
+    });
+  });
+  await new Promise((ja) => dort.listen(0, '127.0.0.1', ja));
+  const ziel = new URL(`http://127.0.0.1:${dort.address().port}`);
+  const tuer = createTuer({ ziel, zugang: 'geheim', modul: http });
+  await new Promise((ja) => tuer.listen(0, '127.0.0.1', ja));
+  const hier = `http://localhost:${tuer.address().port}`;
+  try {
+    const a = await fetch(`${hier}/api/x?y=1`, { method: 'POST', body: 'Körper', headers: { origin: hier, referer: `${hier}/chat` }, redirect: 'manual' });
+    assert.equal(await a.text(), 'gut');
+    assert.equal(a.headers.get('location'), `${hier}/chat?a=1`);
+    assert.deepEqual(a.headers.getSetCookie(), ['a=1; Path=/; HttpOnly', 'b=2; Path=/']);
+    assert.equal(a.headers.get('strict-transport-security'), null);
+    assert.deepEqual([gesehen.kopf.host, gesehen.kopf.origin, gesehen.kopf.referer, gesehen.k, gesehen.url], [ziel.host, ziel.origin, `${ziel.origin}/chat`, 'Körper', '/api/x?y=1']);
+    assert.equal(gesehen.kopf['x-vercel-protection-bypass'], 'geheim');
+    // A piece arrives before the end, and a stop here ends it there
+    const halt = new AbortController();
+    const strom = (await fetch(`${hier}/lang`, { signal: halt.signal })).body.getReader();
+    assert.equal(new TextDecoder().decode((await strom.read()).value), 'eins');
+    halt.abort();
+    assert.equal(await abbruch, true);
+  } finally { for (const s of [tuer, dort]) { s.closeAllConnections(); s.close(); } }
+});
+
 test('every probe with a window asks first whether it runs on the invisible desktop', () => {
   for (const [name, text] of skripte) {
-    if (['starten.cjs', 'nebenan.cjs', 'geraete.cjs', 'papier.cjs', 'film.cjs'].includes(name)) continue;
+    if (['starten.cjs', 'nebenan.cjs', 'geraete.cjs', 'papier.cjs', 'film.cjs', 'staging-tuer.cjs'].includes(name)) continue;
     const frage = text.indexOf(name === 'ein-lauf.cjs' ? 'nurLauf();' : 'nurNebenan();');
     assert.ok(frage > 0, name);
     for (const tun of ["require('electron')", 'starten(', "require('../helfer')"]) { const n = text.indexOf(tun); assert.ok(n < 0 || n > frage, `${name}: ${tun}`); }
