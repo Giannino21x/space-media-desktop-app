@@ -15,7 +15,7 @@ test('Knöpfe mit Wirkung nach aussen: Rückfrage nach ihrem eigenen Namen', () 
 });
 
 test('ein gewöhnlicher Klick auf ein benanntes Element fragt nie', () => {
-  for (const name of ['OK', 'Speichern', 'Öffnen', 'Weiter', 'Suchen', 'Datei', 'Bearbeiten', 'Format', 'Vier', 'Plus', 'Geteilt durch', 'Eingabe löschen', 'Gesendet', 'Bestellungen', 'Senden/Empfangen', 'Signatur', 'Sign in', 'Neue E-Mail', 'Kaufmann AG', 'Formatierung löschen', 'Buchungen']) {
+  for (const name of ['Speichern', 'Öffnen', 'Suchen', 'Datei', 'Bearbeiten', 'Format', 'Vier', 'Plus', 'Geteilt durch', 'Eingabe löschen', 'Gesendet', 'Bestellungen', 'Senden/Empfangen', 'Signatur', 'Sign in', 'Neue E-Mail', 'Kaufmann AG', 'Formatierung löschen', 'Buchungen']) {
     assert.equal(rueckfrage(klick(), { element: el({ name }), programm: 'chrome' }), null, name);
   }
 });
@@ -56,6 +56,25 @@ test('sagt das Modell «keine», erkennt die Hülle die Wirkung selbst: am Knopf
   assert.equal(k(''), 'unbekannt');
   assert.equal(t('leertaste', { name: '' }, 'chrome'), 'unbekannt');
   assert.equal(rueckfrage(klick({ wirkung: 'keine' }), { element: null, programm: 'chrome' }), 'unbekannt');
+});
+
+test('ein neutrales Ja («OK», «Weiter») trägt die Wirkung des Fensters, in dem es steht', () => {
+  const ok = (u, name = 'OK') => rueckfrage(klick({ wirkung: 'keine' }), { element: el({ name }), programm: 'chrome', umgebung: { titel: '', text: '', dialog: false, ganz: true, ...u } });
+  for (const [text, art] of [
+    ['Möchten Sie diese 3 Dateien endgültig löschen?', 'loeschen'], ['Alle Änderungen gehen verloren.', 'loeschen'], ['Die Datei wird gelöscht.', 'loeschen'],
+    ['Ihre Karte wird mit CHF 49.00 belastet.', 'zahlen'], ['Die Einladung wird an 12 Personen gesendet.', 'senden'], ['Die Datei wird ersetzt.', 'verschieben'],
+    ['Das Update wird jetzt installiert.', 'zustimmen'], ['Send this message?', 'senden'],
+  ]) for (const name of ['OK', 'Weiter', 'Weiter >', 'Continue', 'Next', 'Fortfahren', 'Übernehmen', 'Apply']) assert.equal(ok({ text, dialog: true }, name), art, `${name}: ${text}`);
+  assert.equal(ok({ titel: 'Datei löschen', text: 'Offerte.docx', dialog: true }), 'loeschen');
+  // nothing about an effect: no question, in a dialog and in a window
+  for (const text of ['Schritt 1 von 3', 'Zeilenabstand', 'Die Nachricht wurde gesendet.']) for (const dialog of [true, false]) assert.equal(ok({ text, dialog }), null, text);
+  // unreadable: a dialog asks, an ordinary window does not, a missing answer asks
+  assert.equal(ok({ titel: 'Hinweis', dialog: true }), 'unbekannt');
+  assert.equal(ok({ text: 'Teil', dialog: true, ganz: false }), 'unbekannt');
+  assert.equal(ok({}), null);
+  assert.equal(rueckfrage(klick(), { element: el({ name: 'OK' }), programm: 'chrome' }), 'unbekannt');
+  // the text around an ordinary button plays no part
+  assert.equal(ok({ text: 'Alles löschen?', dialog: true }, 'Abbrechen'), null);
 });
 
 test('«unbekannt» ist eng: Felder, Einträge und Zeichenflächen fragen nicht, Ordner und Dokumente öffnen auch nicht', () => {

@@ -16,6 +16,7 @@ function aufbau(o = {}) {
     ],
     fokus: { id: 'd', rolle: 'feld', name: 'Betreff', geschuetzt: false },
     antwort: async () => true,
+    umgebung: { titel: 'Testfenster', text: 'Schritt 1 von 3', dialog: false, ganz: true },
   };
   const fenster = () => ({ id: '7:1:1', programm: w.programm, x: w.x, y: 0, breite: 400, hoehe: 300, vorne: true });
   const helfer = {
@@ -25,6 +26,7 @@ function aufbau(o = {}) {
       if (befehl === 'vorne') return w.vorne ? fenster() : null;
       if (befehl === 'fenster') return w.neu && w.gestartet ? [fenster(), w.neu] : [fenster()];
       if (befehl === 'fokus') return w.fokus;
+      if (befehl === 'umgebung') return w.umgebung;
       if (befehl === 'baum') return { fenster: fenster(), elemente: w.elemente, gekuerzt: false };
       if (befehl === 'bild') return { mime: 'image/png', daten: 'BILDDATEN', breite: 200, hoehe: 150, x: w.x, y: 0, faktor: 0.5 };
       return true;
@@ -58,6 +60,38 @@ test('die Nummer trifft genau ihr Element, ohne Maus und ohne Rückfrage', async
   assert.equal((await w.tun({ art: 'klicken', nummer: 1 })).ok, true);
   assert.deepEqual(w.rufe.find((r) => r[0] === 'druecken')[1], { fenster: '7:1:1', element: 'a', name: 'Weiter' });
   assert.equal(w.fragen.length, 0);
+});
+
+test('«Weiter» liest zuerst, was daneben steht: fragt bei Wirkung, und der Text bleibt in der Hülle', async () => {
+  const w = aufbau();
+  w.umgebung = { titel: GEHEIM, text: `Die Nachricht wird an ${GEHEIM} gesendet.`, dialog: true, ganz: true };
+  w.antwort = async () => false;
+  await w.schauen();
+  const r = await w.tun({ art: 'klicken', nummer: 1, wirkung: 'keine' });
+  assert.equal(r.ok, false);
+  assert.equal(w.fragen[0].art, 'senden');
+  assert.deepEqual(w.rufe.find((x) => x[0] === 'umgebung')[1], { fenster: '7:1:1', element: 'a' });
+  assert.deepEqual(w.getan(), []);
+  assert.ok(!JSON.stringify([r, w.fragen, w.log, w.stand]).includes(GEHEIM));
+});
+
+test('Enter auf «OK» in einem Dialog ohne lesbaren Text fragt, eine andere Taste liest nichts', async () => {
+  const w = aufbau();
+  w.fokus = { id: 'a', rolle: 'knopf', name: 'OK', geschuetzt: false };
+  w.umgebung = { titel: '', text: '', dialog: true, ganz: true };
+  await w.schauen();
+  await w.tun({ art: 'taste', taste: 'tab' });
+  assert.equal(w.rufe.some((r) => r[0] === 'umgebung'), false);
+  await w.tun({ art: 'taste', taste: 'enter', wirkung: 'keine' });
+  assert.deepEqual(w.fragen.map((f) => f.art), ['unbekannt']);
+});
+
+test('ist die Umgebung nicht zu lesen, läuft der Klick nicht', async () => {
+  const w = aufbau();
+  await w.schauen();
+  w.vor = async (befehl) => { if (befehl === 'umgebung') throw new HelferFehler('fehler'); };
+  assert.equal((await w.tun({ art: 'klicken', nummer: 1 })).ok, false);
+  assert.deepEqual(w.getan(), []);
 });
 
 test('ein Punkt im Bild wird auf den Bildschirm umgerechnet', async () => {

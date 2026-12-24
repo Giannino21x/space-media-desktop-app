@@ -1,4 +1,4 @@
-# Plan: Computer steuern (Vorbild Opensky, MIT, Stand cd7a42f) — S1 bis S5 gebaut, S4 wartet auf Chiefs Ja zum Merge
+# Plan: Computer steuern (Vorbild Opensky, MIT, Stand cd7a42f) — S1 bis S5 gebaut, Web-Teil frei für dev, Release offen (Liste am Schluss)
 
 PLAN (Entwurf 24.12.2026)
 1. Grundlage: Hülle auf `origin/insel` (v1.0.22). `main` enthält keine Hülle, nur Store-Dateien. Web auf `dev`.
@@ -53,7 +53,14 @@ NACHTRAG ZU S4 (Chief 24.12.2026, drei Punkte vor dem Merge)
 - Einschalten: das erste Mal je Computer bestätigt die Person in einem Fenster der Hülle (`main.js`, `steuernBestaetigt`).
   Die Seite kann nur darum bitten. Danach schaltet sie frei, aus geht immer sofort.
 - Rückfrage: die Hülle entscheidet aus Name und Rolle des Elements und dem Programm (`steuern/regeln.js`). Die Angabe des
-  Modells kann eine Frage auslösen, nie eine wegnehmen. Grenze: ein «OK» oder «Weiter» sagt nicht, was es auslöst.
+  Modells kann eine Frage auslösen, nie eine wegnehmen.
+- Neutrales Ja («OK», «Weiter», «Continue», «Next», «Fortfahren», «Übernehmen», «Apply», auch mit Enter oder Leertaste):
+  die Hülle liest zuerst Titel und Beschriftungen des Fensters darum herum, das Nächste zuerst, höchstens 600 Zeichen, nie
+  den Inhalt von Feldern (`umgebung` im Helfer). Darauf gilt dieselbe Wortliste, dazu Sätze wie «… wird gelöscht». Trifft
+  sie, wird gefragt. Ein Dialog, der nicht zu lesen ist, fragt als «unbekannt». Der Text bleibt in der Hülle. Grenze:
+  steht die Wirkung nur in einem Bild oder in anderen Worten, erkennt sie niemand. Enter in einem gewöhnlichen Textfeld
+  eines Dialogs löst dessen Standardknopf aus, ohne dass die Hülle den Text liest (offen). `umgebung` lief noch nie gegen ein
+  echtes Fenster, geprüft sind bisher nur die Regeln und der Ablauf mit einer Attrappe.
 - Platte: alle Züge starten Claude Code mit `--no-session-persistence`. Gemessen mit Claude Code 2.1.358 und Attrappen für
   Modell und Werkzeug: ohne den Schalter bleiben Bild und Texte im Sitzungsordner, mit ihm bleibt nichts, auch nicht
   mitten im Zug und nach hartem Abbruch. Ein Test hält den Schalter fest.
@@ -66,7 +73,7 @@ den Bot des offenen Chats, das App-Fenster bleibt hinten. Er wird nie eingefügt
 S6 MAC (beschrieben, nichts gebaut oder geprüft)
 - Gleich bleiben: `ablauf.js`, `regeln.js`, `eingabe.js`, Leiste und Marken, der Kanal zum Connector.
 - Neu: ein Helfer in Swift mit demselben Vertrag, eine JSON-Zeile je Frage und Antwort: start, begrenzen, fenster, vorne,
-  holen, baum, fokus, bild, druecken, setzen, klicken, scrollen, tippen, taste, dazu dieselben Absagen (`HelferFehler`).
+  holen, baum, fokus, umgebung, bild, druecken, setzen, klicken, scrollen, tippen, taste, dazu dieselben Absagen (`HelferFehler`).
   Baum und Drücken über AXUIElement, Eingaben über CGEvent, Bild eines Fensters über ScreenCaptureKit.
 - Rechte: Bedienungshilfen und Bildschirmaufnahme. Beide gibt die Person selbst in den Systemeinstellungen, der Helfer muss
   mit unserem Zertifikat signiert sein, sonst fragt macOS nach jedem Update neu.
@@ -92,3 +99,23 @@ Ziel: ein Zug in der Cloud (Welt, Europa, «Nur Schweiz») steuert denselben Com
 6. Rechte: wie heute nur der Computer, an dem die Person sitzt (`hier`), nie Hintergrund, nie Kollegen-Bots, nie vom Handy.
 7. Offen für den Entscheid: Redis steht geteilt zwischen Live und Staging, und «Nur Schweiz» braucht einen Speicher in der
    Schweiz oder den Verzicht auf diesen Weg.
+
+WAS FÜR DAS DESKTOP-RELEASE NOCH FEHLT (Stand 24.12.2026)
+Vorher, in dieser Reihenfolge:
+1. Lauf mit echter Eingabe (`ein-zug.cjs --echte-eingabe`), wenn Giannino das Fenster freigibt. Vorher einmal `umgebung`
+   gegen das eigene Testfenster. Danach Bilder und Film in `docs/abnahme/computer-steuern/` ersetzen.
+2. Web-Teil mit Connector 0.33.0 auf dev. Dann ein erster Zug mit echtem Modell auf Staging, mit einer unverpackten Hülle.
+   Dabei prüfen: Frage der Hülle beim ersten Einschalten, Zeile in den Einstellungen, Auftrag mit echter Stimme.
+3. Web-Teil auf Produktion, bevor die neue Hülle verteilt wird. Ohne ihn hat der Schalter keine Seite.
+Betrieb:
+4. Helfer bauen: `build.yml` ruft heute `npx electron-builder --win` auf und lässt den Helfer aus, er ist nicht im Git. Nötig
+   ist `npm run build:win -- --publish never` (baut zuerst `space-computer.exe`, braucht das csc von Windows).
+5. Signieren: `space-computer.exe` ist unsigniert, die installierte App auf diesem Laptop auch, und im Repo steht kein
+   Windows-Zertifikat. Mit Zertifikat: zuerst den Helfer, dann App und Installer. Ohne Zertifikat ist es ein Entscheid von
+   Giannino: ein unsigniertes Programm, das Maus und Tastatur bedient, kann Windows oder ein Virenschutz sperren. Nicht geprüft.
+6. Version in `package.json` von 1.0.22 auf 1.0.23, vor dem Tag. Den Hüllen-Zweig vorher in `insel` bringen.
+7. `npm test`, dann `dist\win-unpacked` einmal starten: `resources\steuern\space-computer.exe` muss da sein, der Schalter
+   aus, und nach dem Einschalten muss der Helfer starten.
+8. Release mit Installer, `latest.yml` und `.blockmap`. Der Release-Job in `build.yml` lädt nur den Installer hoch, ohne
+   `latest.yml` findet keine App das Update. Ein `v*`-Tag startet ausserdem Codemagic (Android) und den Mac-Bau.
+9. Mac: nicht Teil dieses Release. Dort gibt es weder Helfer noch Schalter.

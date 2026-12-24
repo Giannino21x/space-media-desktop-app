@@ -54,6 +54,7 @@ static class Win {
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] public static extern int GetWindowLongW(IntPtr h, int i);
   [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint was);
   [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Punkt p);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
@@ -119,7 +120,7 @@ sealed class Element {
 }
 
 static class Programm {
-  const int MaxElemente = 160, MaxKnoten = 2500, MaxTiefe = 40, MaxBaumMs = 1500, MaxName = 120, MaxBildKante = 1400;
+  const int MaxElemente = 160, MaxKnoten = 2500, MaxTiefe = 40, MaxBaumMs = 1500, MaxName = 120, MaxText = 600, MaxBildKante = 1400;
   // Marks our own events for anyone who hooks the input
   static readonly IntPtr Marke = new IntPtr(0x53504345);
   static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 32 * 1024 * 1024 };
@@ -181,6 +182,7 @@ static class Programm {
       case "vorne": return Vorne();
       case "fokus": return Fokus(Ziel(a));
       case "baum": return Baum(Ziel(a));
+      case "umgebung": return Umgebung(Ziel(a), a);
       case "bild": return Bild(Ziel(a));
       case "druecken": return Druecken(Ziel(a), a);
       case "setzen": return Setzen(Ziel(a), a);
@@ -353,6 +355,64 @@ static class Programm {
       if (g != null && !Gesehen.ContainsKey(g.id)) { liste.Add(g); Gesehen[g.id] = new KeyValuePair<AutomationElement, Element>(e, g); }
       Besuchen(e, tiefe + 1, liste, uhr, ref knoten, ref gekuerzt);
       if (gekuerzt) return;
+    }
+  }
+
+  /// What a neutral button («OK», «Weiter») stands beside: the title of the window or dialog around it and the labels in
+  /// there, the nearest first. Only for the shell's own question (regeln.js), it goes no further. Labels only, never what
+  /// stands in a field. `ganz` = false: not everything was read.
+  static object Umgebung(Fenster f, Dictionary<string, object> a) {
+    string id = Text(a, "element");
+    KeyValuePair<AutomationElement, Element> g;
+    AutomationElement knopf = null;
+    if (gesehenIn == f.Id && Gesehen.TryGetValue(id, out g)) knopf = g.Key;
+    else { var fokus = AutomationElement.FocusedElement; if (fokus != null && IdVon(fokus) == id) knopf = fokus; }
+    if (knopf == null) throw new Nein("element-weg");
+    var b = knopf.Current.BoundingRectangle;
+    if (b.IsEmpty) throw new Nein("element-weg");
+
+    var oben = AutomationElement.FromHandle(f.H);
+    AutomationElement rahmen = null;
+    bool drin = false;
+    var e = knopf;
+    for (int i = 0; i < MaxTiefe + 20 && e != null && !drin; i++) {
+      drin = Automation.Compare(e, oben);
+      if (rahmen == null && (drin || e.Current.ControlType == ControlType.Window)) rahmen = e;
+      e = Weg.GetParent(e);
+    }
+    if (!drin) throw new Nein("element-weg");
+    object modal = rahmen.GetCurrentPropertyValue(WindowPattern.IsModalProperty, true);
+    bool dialog = !Automation.Compare(rahmen, oben) || Win.GetWindow(f.H, 4) != IntPtr.Zero || rahmen.Current.ClassName == "#32770" || (modal is bool && (bool)modal);
+
+    var texte = new List<KeyValuePair<double, string>>();
+    var uhr = Stopwatch.StartNew();
+    int knoten = 0;
+    bool ganz = true;
+    Texte(rahmen, 0, b, texte, uhr, ref knoten, ref ganz);
+    texte.Sort((p, q) => p.Key.CompareTo(q.Key));
+    var alles = new StringBuilder();
+    foreach (var t in texte) {
+      if (alles.Length >= MaxText) break;
+      alles.Append(t.Value).Append('\n');
+    }
+    string titel = rahmen.Current.Name ?? "", text = alles.ToString();
+    return new { titel = titel.Length > MaxText ? titel.Substring(0, MaxText) : titel, text = text.Length > MaxText ? text.Substring(0, MaxText) : text, dialog = dialog, ganz = ganz };
+  }
+
+  static void Texte(AutomationElement eltern, int tiefe, System.Windows.Rect knopf, List<KeyValuePair<double, string>> texte, Stopwatch uhr, ref int knoten, ref bool ganz) {
+    if (tiefe >= MaxTiefe) { ganz = false; return; }
+    for (var e = Weg.GetFirstChild(eltern, Cache); e != null; e = Weg.GetNextSibling(e, Cache)) {
+      if (++knoten > MaxKnoten || uhr.ElapsedMilliseconds > MaxBaumMs) ganz = false;
+      if (!ganz) return;
+      var c = e.Cached;
+      if (Eigene.Contains(c.ProcessId)) continue;
+      var r = c.BoundingRectangle;
+      if (c.ControlType == ControlType.Text && !c.IsPassword && !c.IsOffscreen && !r.IsEmpty && !String.IsNullOrWhiteSpace(c.Name)) {
+        double dx = Math.Max(0, Math.Max(r.Left - knopf.Right, knopf.Left - r.Right)), dy = Math.Max(0, Math.Max(r.Top - knopf.Bottom, knopf.Top - r.Bottom));
+        texte.Add(new KeyValuePair<double, string>(dx * dx + dy * dy, c.Name.Trim()));
+      }
+      Texte(e, tiefe + 1, knopf, texte, uhr, ref knoten, ref ganz);
+      if (!ganz) return;
     }
   }
 

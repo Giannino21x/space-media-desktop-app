@@ -34,8 +34,19 @@ const WORTE = {
 };
 const MUSTER = Object.entries(WORTE).map(([art, worte]) => [art, new RegExp(`(?<![\\p{L}\\p{N}])(?:${worte.join('|')})(?![\\p{L}\\p{N}])`, 'iu')]);
 // Sound like it, but only open a page, sort a list, fetch mail or divide numbers
-// The yes of a dialog: what it confirms stands beside it, where the shell cannot read it
+// The yes of a dialog
 const JA = /^(?:ja|yes|bestätigen|confirm|oui|sì)$/i;
+// Says nothing by itself: what it sets off stands beside it, so the shell reads that first (`umgebung`, Chief 24.12.2026)
+const NEUTRAL = /^(?:ok|okay|weiter|continue|next|fortfahren|übernehmen|apply)[\s>›»→.…]*$/i;
+// In a sentence the effect also stands as «… werden gelöscht»; what is already done («wurde gesendet») is none
+const SATZ_WIRKUNG = [
+  ['zahlen', /(?:wird|werden|will be)(?![\p{L}])(?:[^.!?\n]|[.](?=\S)){0,80}(?:belastet|abgebucht|bezahlt|überwiesen|bestellt|charged|paid)/iu],
+  ['loeschen', /(?:wird|werden|geht|gehen|will be)(?![\p{L}])(?:[^.!?\n]|[.](?=\S)){0,80}(?:gelöscht|entfernt|verworfen|verloren|zurückgesetzt|formatiert|deinstalliert|deleted|removed|discarded|lost|erased)/iu],
+  ['befehl', /(?:wird|werden|will be)(?![\p{L}])(?:[^.!?\n]|[.](?=\S)){0,80}(?:ausgeführt|executed)/iu],
+  ['senden', /(?:wird|werden|will be)(?![\p{L}])(?:[^.!?\n]|[.](?=\S)){0,80}(?:gesendet|verschickt|veröffentlicht|geteilt|freigegeben|sent|published|shared)/iu],
+  ['verschieben', /(?:wird|werden|will be)(?![\p{L}])(?:[^.!?\n]|[.](?=\S)){0,80}(?:überschrieben|ersetzt|verschoben|overwritten|replaced|moved)/iu],
+  ['zustimmen', /(?:wird|werden|will be)(?![\p{L}])(?:[^.!?\n]|[.](?=\S)){0,80}(?:installiert|installed)/iu],
+];
 const HARMLOS = /^(?:senden[ /]+empfangen|senden und empfangen|send[ /]+receive|(?:geteilt|teilen|dividieren) durch|eingabe löschen|filter (?:löschen|entfernen|zurücksetzen)|formatierung? (?:löschen|entfernen)|zoom zurücksetzen|reset zoom|signatur$|sign in|order (?:by|history))/i;
 // A list row, a field or a tab carries content as its name («Bitte senden», subject of a mail), not what a click does
 const ROLLEN_MIT_WIRKUNG = new Set(['knopf', 'link', 'menue', 'haken']);
@@ -48,6 +59,22 @@ function wirkungAusName(rolle, name) {
   const text = rolle === 'link' && name.split(/\s+/).length > 5 ? name.split(/\s+/).slice(0, 2).join(' ') : name;
   for (const [art, muster] of MUSTER) if (muster.test(text)) return art;
   return null;
+}
+
+/** A button whose name says nothing: before it is pressed the shell reads the text around it. */
+const neutralesJa = (e) => !!e && (e.rolle === 'knopf' || e.rolle === 'link') && NEUTRAL.test(String(e.name || '').trim());
+
+/**
+ * What a neutral button sets off, from the window around it: { titel, text, dialog, ganz } of the helper. Its most expensive
+ * reading, «unbekannt» for a dialog that cannot be read (or nothing was handed over), else null. The text stays in here.
+ */
+function wirkungAusUmgebung(u) {
+  if (!u || typeof u !== 'object') return 'unbekannt';
+  const text = `${u.titel || ''}\n${u.text || ''}`;
+  const funde = [...MUSTER, ...SATZ_WIRKUNG].filter(([, muster]) => muster.test(text)).map(([art]) => art);
+  const art = REIHENFOLGE.find((a) => funde.includes(a));
+  if (art) return art;
+  return u.dialog && (!String(u.text || '').trim() || u.ganz === false) ? 'unbekannt' : null;
 }
 
 // ---- programs (process name without .exe) ----
@@ -128,6 +155,10 @@ function wirkungDerTaste(name, programm, feld) {
   return null;
 }
 
+/** The control this step sets off, or null */
+const gedrueckt = (schritt, element, feld) => (schritt.art === 'klicken' ? element
+  : schritt.art === 'taste' && (schritt.taste.name === 'enter' || schritt.taste.name === 'leertaste') ? feld : null);
+
 /**
  * Why the person is asked before this step, or null. The shell decides by itself, from the control (name, role) and the
  * program; what the model declares (`wirkung`) can add a question, never take one away (Chief 24.12.2026). «unbekannt» is
@@ -136,8 +167,9 @@ function wirkungDerTaste(name, programm, feld) {
  * @param ort.element   the control the step presses, if one is there
  * @param ort.feld      the control with the keyboard (keys)
  * @param ort.programm  process name of the window
+ * @param ort.umgebung  the text around a neutral button (neutralesJa)
  */
-function rueckfrage(schritt, { element = null, feld = null, programm = '' } = {}) {
+function rueckfrage(schritt, { element = null, feld = null, programm = '', umgebung = null } = {}) {
   const funde = [];
   if (schritt.wirkung && schritt.wirkung !== 'keine') funde.push(schritt.wirkung);
   if (schritt.art === 'klicken') {
@@ -147,6 +179,7 @@ function rueckfrage(schritt, { element = null, feld = null, programm = '' } = {}
     if (schritt.doppelt && DATEIEN.test(programm) && element && PROGRAMMDATEI.test(element.name || '')) funde.push('befehl');
   }
   if (schritt.art === 'taste') funde.push(wirkungDerTaste(schritt.taste.name, programm, feld));
+  if (neutralesJa(gedrueckt(schritt, element, feld))) funde.push(wirkungAusUmgebung(umgebung));
   return REIHENFOLGE.find((art) => funde.includes(art)) || null;
 }
 
@@ -261,5 +294,5 @@ function amPunkt(elemente, x, y) {
 }
 
 module.exports = {
-  APPS, MAX_SCHRITTE, WIRKUNGEN, amPunkt, appFinden, bisZumBlick, feldGesperrt, nummerieren, programmGesperrt, rueckfrage, schritteLesen, tasteLesen, wirkungAusName,
+  APPS, MAX_SCHRITTE, WIRKUNGEN, amPunkt, appFinden, bisZumBlick, feldGesperrt, gedrueckt, neutralesJa, nummerieren, programmGesperrt, rueckfrage, schritteLesen, tasteLesen, wirkungAusName,
 };

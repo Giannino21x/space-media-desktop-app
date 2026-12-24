@@ -9,7 +9,7 @@
 //   - only a yes of `fragen` is a yes: no answer in 24 s, an error, a stop are a no
 // The screen (picture, names, typed text) is in the answer to the call and nowhere else: `log` gets kinds and codes only.
 
-const { amPunkt, bisZumBlick, feldGesperrt, nummerieren, programmGesperrt, rueckfrage, schritteLesen } = require('./regeln');
+const { amPunkt, bisZumBlick, feldGesperrt, gedrueckt, neutralesJa, nummerieren, programmGesperrt, rueckfrage, schritteLesen } = require('./regeln');
 
 const FRAGE_MS = 24_000;
 const PAUSE_MS = 45_000;
@@ -205,10 +205,16 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
 
   const elementAngaben = (f, e) => ({ fenster: f.id, element: e.id, name: e.name });
 
+  /** The text around «OK» or «Weiter», for the question alone: never in the answer, the question or the log */
+  async function umgebung(l, f, s, { element = null, feld = null }) {
+    const e = gedrueckt(s, element, feld);
+    return neutralesJa(e) ? ruf(l, 'umgebung', { fenster: f.id, element: e.id }) : null;
+  }
+
   async function klicken(l, s) {
     let f = await zielFenster(l);
     const o = ort(s);
-    const art = rueckfrage(s, { element: o.element, programm: f.programm });
+    const art = rueckfrage(s, { element: o.element, programm: f.programm, umgebung: await umgebung(l, f, s, o) });
     if (art) {
       await erlaubnis(l, art, { ziel: (o.element && o.element.name) || '', programm: f.programm });
       f = await zielFenster(l);
@@ -230,7 +236,7 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
 
   async function taste(l, f, s) {
     const feld = await fokusFeld(l, f);
-    const art = rueckfrage(s, { feld, programm: f.programm });
+    const art = rueckfrage(s, { feld, programm: f.programm, umgebung: await umgebung(l, f, s, { feld }) });
     if (art) {
       await erlaubnis(l, art, { ziel: s.taste.name, programm: f.programm });
       const jetzt = await fensterVorne(l);
