@@ -87,9 +87,7 @@ Das Bild steht bei allen drei Startarten von Claude Code (dauernd, vorgewärmt, 
 nachgestelltem Claude Code; mit dem echten Modell ungeprüft. Der dauernde Prozess eines Fadens endet nach so einem Zug, damit das
 Gezeigte im nächsten nicht mehr da ist.
 
-Weg B (Scheibe Z7, direkt nach Z6): Züge in der Cloud, dort haben die meisten Personen ihren Bot. Das Gezeigte geht durch
-unseren Server und muss aus Nachricht, Cloud-Maschine und Workflow-Schritten wieder heraus. Der Plan dafür wird bis dahin hier
-fertig geschrieben, zusammen mit S7 aus «Computer steuern»: was bleibt wo liegen, wie kommt es heraus, «Nur Schweiz».
+Weg B: Züge in der Cloud, dort haben die meisten Personen ihren Bot. Eigener Abschnitt «Z7, WEG B» weiter unten.
 
 FRAGE ODER AUFTRAG
 Das entscheidet das Modell im selben Zug, nicht eine Wortliste. Schreibt es nur, ist es eine Antwort in der Insel. Ruft es
@@ -134,8 +132,115 @@ Z6 Ein Lauf-Skript für alles mit echter Maus und Taste, Bilder und Film. Läuft
    Word, Excel, Chrome und Edge mit eigenen Testdateien, B zeigt, C geht vom Zeigen zum Steuern am Rechner. Trocken auf dem
    unsichtbaren Desktop in rund 35 s durchgelaufen, Chrome dort echt gelesen (Absatz, erstes `unter` 0,6 bis 0,8 s, danach rund
    0,1 s). Ungeprüft bis zum echten Lauf: alles mit echter Eingabe, Word, Excel. Edge ist auf diesem Rechner nicht installiert.
-Z7 Weg B (Cloud). Zuerst der fertige Plan als Diff an Chief, dann der Bau.
+Z7 Weg B (Cloud). Plan im Abschnitt «Z7, WEG B», Bau erst nach dem Ja von Chief.
 Danach frei: mehrere Dinge zeigen, Mac.
+
+Z7, WEG B: ZÜGE IN DER CLOUD (Plan vom 24.12.2026, nicht gebaut, wartet auf das Ja von Chief; gilt auch für S7 «Computer steuern»)
+Der Gedanke: Was die Person zeigt, wird nirgends mitgeschickt und danach wieder herausgenommen. Im Zug steht nur eine
+Marke. Erst an der Stelle, an der unser Server das Modell aufruft, tritt der Inhalt an ihren Platz. So kann er in Nachricht,
+Cloud-Maschine, Sitzung und Verlauf gar nicht liegen bleiben.
+
+Ablauf beim Zeigen
+1. Wie heute: die Hülle behält das Gezeigte, die Chat-Anfrage trägt nur die Kennung. Neu sagt sie dazu, dass diese Hülle
+   abgeben kann (Brücke v8). Ohne diese Angabe bleibt alles wie heute, mit dem ehrlichen Satz an der Insel.
+2. Der Server wählt den Weg des Zugs. Läuft er auf diesem Computer, gilt Weg A unverändert, nichts geht an den Server.
+3. Läuft er in der Cloud, schreibt der Server in den Antwort-Strom «abholen» mit der Kennung, sonst nichts. Die Seite gibt die Kennung an die
+   Hülle weiter und sieht den Inhalt nie. Die Hülle schickt die Teile (Programm, Rolle, Name, Text, Bild) selbst mit der
+   Anmeldung der App an eine neue Route, einmal, nur an die feste Adresse der App.
+4. Die Route prüft Person, Zug und Grösse und legt die Teile verschlüsselt ab (Tabelle unten). Der Modellaufruf wartet höchstens
+   3 Sekunden darauf. Kommt nichts, steht dort `GEZEIGT_FEHLT_TEXT`, wie beim Weg A.
+5. Die Marke wird vor jedem Aufruf ersetzt: unsere Sätze, der Rahmen «Inhalt vom Bildschirm», Text, Bild. Dieselben Sätze wie im
+   Connector, aus einer Datei. Nicht lesbar, abgelaufen oder aus einem früheren Zug: ein fester Satz, nie die nackte Marke.
+6. Ist der Zug zu Ende, gestoppt oder gescheitert, löscht der Server die Zeile. Bleibt eine liegen, weil der Server abstürzt, ist sie nach
+   20 Minuten ungültig, und der bestehende Aufräum-Lauf löscht sie.
+
+Wo der Inhalt eingesetzt wird, je Weg
+- Chat ohne Maschine: um das Modell herum, wie der Kostendeckel (`wrapLanguageModel`, `lib/ai/deckel.ts`). Auch der Rückfall
+  nach einem Ausfall der Maschine läuft hier.
+- Welt, Cloud-Maschine: in `modell-proxy.ts` (`modellAufruf`). Jeder Aufruf der Maschine kommt dort ohnehin durch, wird geprüft und neu
+  geschrieben. Eingesetzt wird vor der Reservierung, sonst fehlt das Bild im Kostendeckel.
+- Europa, Cloud-Maschine: in `europa/proxy.ts`, ebenso.
+- «Nur Schweiz»: in der Modell-Klasse von `schweiz-agent.ts`. Die Schleife läuft dort im Server, eine Maschine gibt es nicht.
+- «KI im Haus»: nur Programm, Rolle, Name und Text, kein Bild. Ob das Modell der Firma Bilder liest, wissen wir nicht.
+Ein Test zählt die Wege: ein neuer Weg zum Modell ohne diese Stelle macht ihn rot.
+
+Was wo liegt
+| Ort | Was dort steht | Wie es wegkommt |
+|---|---|---|
+| Hülle | Inhalt, im Arbeitsspeicher | nach dem Abholen oder nach 2 Minuten |
+| Seite, Antwort-Strom | nur die Kennung | nichts zu tun |
+| Server | Inhalt, im Arbeitsspeicher, je Aufruf | Ende des Aufrufs |
+| Ablage (neue Tabelle, Zürich) | Person, Gespräch, Zug, Ablauf, Inhalt verschlüsselt | Ende des Zugs, sonst nach 20 Minuten |
+| Verlauf des Chats | «(Auf etwas am Bildschirm gezeigt)» wie heute | bleibt |
+| Cloud-Maschine: Auftrag, Sitzung, Abbild | nur die Marke | Sitzung wird nach dem Zug vergessen |
+| Sitzungsspeicher (`agent_sitzung_eintraege`) | Marke und Worte des Modells | wird nach dem Zug vergessen |
+| Logs, Sentry, Kosten | Zahlen und feste Gründe | nichts zu tun |
+| Anbieter des Modells | Inhalt, wie heute jeder Anhang | nach seinem Vertrag, wir ändern nichts |
+
+Was trotzdem bleibt: die Antwort. Zitiert der Bot daraus einen Satz, steht er im Chat wie jede Antwort. Das ist beim Weg A gleich.
+Darum wird nach so einem Zug die Sitzung der Maschine vergessen (`sitzungVergessen`, gibt es schon), und der dauernde Prozess endet: sonst
+blieben Gedanken und Zusammenfassungen des Modells über das Gezeigte liegen. Der nächste Zug beginnt mit dem Verlauf
+als Text und startet einmal langsamer.
+
+Die Ablage: Tabelle in Zürich statt Redis (weicht vom Entwurf S7 ab)
+- Eine Tabelle `UNLOGGED`, wie die Zähler der Suche: sie steht nicht im Schreibprotokoll der Datenbank und ist nach einem Absturz leer.
+- Warum nicht Redis: geteilt zwischen Live und Staging, zweimal am Monatslimit gescheitert, und für «Nur Schweiz» der falsche Ort.
+- Der Schlüssel entsteht aus zwei Hälften: ein Zufallswert, der nur in der Marke steht, und ein Geheimnis des Servers
+  (abgeleitet aus dem vorhandenen `CONNECTOR_TOKEN_SECRET`, kein neuer Wert in Vercel). Wer nur die Datenbank hat, auch eine Sicherung
+  davon, kann nichts lesen. AES-256-GCM, gebunden an Person, Gespräch und Zug: eine Marke aus einem fremden Zug ergibt nichts.
+- Ehrlich: ob Supabase eine solche Tabelle in eine Sicherung schreibt, hängt von der Art der Sicherung ab. Drin wäre nur Verschlüsseltes.
+- Abweichung vom Entwurf «60 Sekunden, nach dem Lesen gelöscht»: das Modell bekommt bei jedem Schritt den ganzen Zug, also auch das
+  Gezeigte nochmals. Die Zeile lebt darum so lange wie der Zug. Kürzer hiesse: ab dem zweiten Schritt weiss der Bot nicht mehr, was
+  gezeigt wurde.
+- Das Schlüsselpaar je Zug aus dem Entwurf fällt weg. Der Server liest den Inhalt ohnehin im Arbeitsspeicher, und die Leitung ist TLS.
+
+«Nur Schweiz»
+- Abgelegt wird in Zürich, das Modell rechnet in der Schweiz. Der Server selbst läuft in Frankfurt, wie bei jeder Chat-Nachricht heute
+  schon, und hält den Inhalt nur im Arbeitsspeicher. Kein neuer Ort, aber auch keine Verbesserung. So steht es auch in der App.
+- Zeigen geht dort also mit derselben Technik. Es kommt trotzdem erst dran, wenn Welt und Europa belegt sind.
+
+Rechte und Grenzen
+- Abholen kann nur die Hülle, in der die Nachricht geschrieben wurde: nur sie hat die Kennung. Vom Handy, für Kollegen, im
+  Hintergrund und in Workflows gibt es kein Abholen. Damit entfällt die Frage, wie es aus Workflow-Schritten herauskommt.
+- Der Inhalt gilt als fremd ab dem ersten Aufruf (`fremdImVerlauf`), wie heute. Kundengespräche: vorerst nicht.
+- Vertrauliche Bots (HR, Conto): Zeigen bleibt möglich, weil die Person selbst zeigt. Entscheid 4 unten.
+- Eine Ablage je Zug, höchstens 1 MB, eigene Grenze je Person und Minute. Schalter im Server, ab Werk aus.
+
+S7, der Bot steuert aus der Cloud (gleiche Bausteine, nach dem Zeigen)
+- Das Werkzeug `SPACE_PC_STEUERN` läuft im Server. Es legt die Schritte verschlüsselt ab und schreibt «abholen» in den Strom. Die Hülle
+  holt die Schritte selbst beim Server, nie aus der Seite, führt sie über den bestehenden Host aus und schickt das Ergebnis zurück.
+- Dafür braucht es keine Kopplung und keinen Connector: der Strom erreicht genau das Fenster, in dem die Person sitzt. Der Weg über
+  `jobs/claim` aus dem Entwurf fällt weg, er fragt in Ruhe nur jede Sekunde und braucht die Kopplung.
+- Antwortet die Hülle nicht in 3 Sekunden, sagt das Werkzeug, dass es hier nicht geht. Die Zeit läuft neu, wenn sie sich meldet,
+  denn eine Rückfrage an der Insel darf länger dauern.
+- Ins Ergebnis kommt wieder nur eine Marke, für Text und Bild. Nur das letzte Bild wird eingesetzt, frühere werden zu «Schritt
+  ausgeführt». Getippter Text steht in den Schritten, also in den Worten des Modells: nach dem Zug vergessen, im Chat ausgeblendet wie heute.
+- Host, Helfer, Verbote, Rückfragen, Insel und Stopp bleiben, wie sie sind. Stopp beendet auch das Warten im Server.
+
+Bauen in Scheiben, jede als Diff an Chief
+Z7a Ablage und Schlüssel, rein, mit Tests. Migration als Datei, einspielen macht Betrieb.
+Z7b Einsetzen an allen vier Stellen, dazu der Zähl-Test. Noch ohne Wirkung, weil niemand Marken setzt.
+Z7c Zeigen: Strom, Route, Brücke v8, Hülle, Insel-Satz. Für Welt und Europa, Chat ohne Maschine inbegriffen.
+Z7d Zeigen für «Nur Schweiz».
+Z7e S7 für Chat ohne Maschine, dann Maschine, dann Schweiz.
+Z7a bis Z7c ergeben zusammen etwas Brauchbares und können allein live gehen.
+
+Prüfen
+- Je Weg ein Test mit einem Kennwort im Gezeigten: es steht im Aufruf ans Modell und sonst nirgends (Nachricht, Auftrag, Sitzung,
+  Strom, Log, Fehler, Tabelle). Gegenprobe: ohne das Ersetzen fehlt es auch im Aufruf.
+- Falsche Person, falscher Zug, abgelaufen, gelöscht, halbe Marke, Marke im fremden Text: fester Satz, kein Inhalt.
+- Stopp und Absturz in jedem Schritt: die Zeile ist weg oder ungültig.
+- Kosten: das Bild ist in der Reservierung mitgezählt.
+- Vom Laptop aus nicht prüfbar: echte Maschine, echtes Modell, echte Tabelle, die Zeit bis zur Antwort. Dafür ein Lauf auf Staging
+  mit eigenem Testfenster und Kennwort, danach Suche in Tabellen und Logs. Den macht Betrieb oder Chief.
+- Nicht belegt: wie viel später die Antwort durch das Abholen beginnt. Es läuft neben dem Start des Zugs. Gemessen wird auf Staging.
+
+Entscheide für Chief
+1. Ablage in Zürich (`UNLOGGED`, verschlüsselt, für die Dauer des Zugs) statt Redis mit 60 Sekunden? Vorschlag: ja.
+2. Sitzung nach so einem Zug vergessen, der nächste Zug startet einmal langsamer? Vorschlag: ja, sonst bleibt etwas liegen.
+3. S7 über das offene App-Fenster statt über den Connector? Vorschlag: ja, ohne Kopplung und schneller.
+4. Zeigen bei HR und Conto in der Cloud? Vorschlag: ja, weil die Person selbst zeigt. S7 dort vorerst nicht.
+5. Darf Z7a bis Z7c vor S7 live gehen? Vorschlag: ja.
 
 PRÜFEN
 - Rein: jede Zeile der Tabelle, Esc aus jedem Zustand, Vorrang, Mindestzeit.

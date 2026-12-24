@@ -35,7 +35,7 @@ S1 Durchstich: Helfer, Ablauf, Stopp, fester Ablauf «öffne den Rechner und tip
 S2 Schutzstufen, Nummern, Rückfrage, Pausieren, mit Tests.
 S3 Pille, Marken, Schalter (Design zuerst), Vorher/Nachher und Film.
 S4 Connector und Web: Werkzeug, Filter aus Punkt 3, Version = nächste freie auf dev (0.32.0 ist vergeben), Brücke. Diff vorher an Chief.
-S5 Stimme. S6 Mac nur beschrieben (unten). S7 nur beschrieben (unten).
+S5 Stimme. S6 Mac nur beschrieben (unten). S7 geplant (unten).
 
 GRENZEN
 - Läuft nur, wenn der Zug am gekoppelten Computer mit Claude Code läuft. In der Cloud, auf dem Handy oder mit einem anderen
@@ -86,24 +86,10 @@ S6 MAC (beschrieben, nichts gebaut oder geprüft)
   Ort des Helfers (`helferPfad`), `computerErlaubt` im Web (heute nur `win32`). Die Insel läuft heute nur unter Windows;
   Leiste, Schalter und Tastenhaken brauchen auf dem Mac ihren eigenen Start.
 
-S7 JEDER BOT, JEDES MODELL (beschrieben, nicht gebaut)
+S7 JEDER BOT, JEDES MODELL (geplant, nicht gebaut)
 Ziel: ein Zug in der Cloud (Welt, Europa, «Nur Schweiz») steuert denselben Computer, solange die Desktop-App offen ist.
-1. Weg: das Werkzeug läuft im Server als App-Werkzeug. Es stellt eine Anfrage an den Connector dieses Computers. Der Connector
-   fragt heute schon dauernd nach Arbeit (`jobs/claim`); er bekommt dort zusätzlich «Steuer-Anfrage» und gibt sie über
-   denselben Kanal an die Hülle. Helfer, Leiste, Rückfrage, Stopp und Schalter bleiben, wie sie sind.
-2. Datenbank: nur Kennung, Zug, Computer, Zustand und Zeit. Nie Schritte, Text oder Bild.
-3. Inhalt: Schritte und Ergebnis gehen verschlüsselt durch einen Speicher mit Ablauf (Redis, höchstens 60 Sekunden, nach dem
-   Lesen gelöscht). Den Schlüssel gibt es je Zug: der Connector erzeugt ein Paar und schickt den öffentlichen Teil, der
-   Server ebenso; der geheime Teil bleibt je im Arbeitsspeicher. Im Speicher liegt so nur Unlesbares.
-   Folge: ein Zug, der den Server-Prozess wechselt, verliert den Schlüssel und muss neu schauen. Das ist gewollt.
-4. Modell: das Bild geht nur an das Modell, das die Person gewählt hat. Es wird vor dem Speichern des Zugs entfernt und durch
-   «Schritt ausgeführt» ersetzt, auch in Sitzungen der Cloud-Maschine und im Verlauf eines wiederaufgenommenen Zugs. Genau
-   das ist der schwierige Teil: die Maschine behält heute ihre Sitzung, und Läufe in Workflows speichern ihre Schritte.
-   Vorschlag: zuerst nur Chat-Züge ohne Maschine und ohne Workflow, Maschine erst mit einem Test wie dem zur Platte oben.
-5. Grösse: Vercel nimmt höchstens 4,5 MB je Anfrage. Das Bild muss klein genug bleiben, und nur das letzte bleibt im Zug.
-6. Rechte: wie heute nur der Computer, an dem die Person sitzt (`hier`), nie Hintergrund, nie Kollegen-Bots, nie vom Handy.
-7. Offen für den Entscheid: Redis steht geteilt zwischen Live und Staging, und «Nur Schweiz» braucht einen Speicher in der
-   Schweiz oder den Verzicht auf diesen Weg.
+Der Plan steht seit dem 24.12.2026 zusammen mit dem Zeigen in `2026-12-24-insel-zeigen.md`, Abschnitt «Z7, WEG B». Er ersetzt den
+ersten Entwurf an dieser Stelle (Connector über `jobs/claim`, Redis für 60 Sekunden, Schlüsselpaar je Zug).
 
 WAS FÜR DAS DESKTOP-RELEASE NOCH FEHLT (Stand 24.12.2026)
 ZUERST, Betrieb: ein `v*`-Tag startet `build.yml`. Dessen Release-Job ersetzt den Installer am Release durch einen anderen. Dann
