@@ -24,7 +24,7 @@ const path = require('path');
 const { BrowserWindow, screen, ipcMain, clipboard, nativeImage, session, nativeTheme } = require('electron');
 const { hookNehmen } = require('./hook');
 const {
-  diktatTaste, inselRahmen, pillenRahmen, imRechteck, inselLage, multipart, formular, notizErgebnis, liveWeg, liveErgebnis, liveZeile, LIVE_SCHLUSS_MS, diktatFehler, aufraeumen, einstellungPruefen, tasteVon, LETZTES_MS, letztesDiktatGueltig, inselZiehen, inselAnteil, inselAufbau, inselAnteilFuer, groesseFaktor, aussehenWirksam, lageFuerInsel, freigabenAbfragen,
+  diktatTaste, inselRahmen, pillenRahmen, imRechteck, inselLage, multipart, formular, notizErgebnis, liveWeg, liveErgebnis, liveZeile, LIVE_SCHLUSS_MS, diktatFehler, aufraeumen, einstellungPruefen, tasteVon, LETZTES_MS, nochDa, inselZiehen, inselAnteil, inselAufbau, inselAnteilFuer, groesseFaktor, aussehenWirksam, lageFuerInsel, freigabenAbfragen,
   petFarbe,
 } = require('./regeln');
 const { diktatWeg } = require('../lokal-regeln');
@@ -96,6 +96,8 @@ function bildVerkleinern({ data }, max) {
   return null;
 }
 
+const ANTWORT_ANFANG = 240; // of the last answer, for the overview
+
 function createInselHost({ steuern = () => null, seite = { da: () => false, zug() {}, stopp() {} }, helferBauen, appUrl, appPartition, userDataDir, isDev, zeigen, navigieren, dateiZumChat, log, testText, demo, beiLage, beiEinstellungen, appFokussiert, lokalKi, liveTest }) {
   const datei = path.join(userDataDir, 'insel.json');
   let einstellungen = { ...STANDARD };
@@ -154,6 +156,8 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
   /** What the island's windows see: runs and approvals only when shown (S7, lageFuerInsel). */
   function lageFuerFenster() { return lageFuerInsel(lageMitApp(), einstellungen); }
   function lageSenden() {
+    // Signed out: what the bot told this person is not for the next one
+    if (letzteAntwort && !lage.angemeldet) antwortMerken(null);
     const l = lageFuerFenster();
     senden(insel, 'insel:lage', l);
     senden(pille, 'insel:lage', l);
@@ -168,7 +172,7 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
   /** The settings as the island's own windows see them: plus whether the pet is active right now. */
   // testDiktat (unpackaged, SPACE_INSEL_TEST_TEXT): the pill keeps a silent take, so the paste can be tested without a voice
   // lokalBereit: the model on this PC (lokal.js) is there → the pill sends WAV when lokalDiktat is on
-  const fuerFenster = () => ({ ...einstellungen, inselVerschoben: anteil() !== 0.5, taste: tasteVon(einstellungen), letztesDiktat: letztesDa(), aussehen: aussehenJetzt(), groesse: faktor(), lokalBereit: !!(lokalKi && lokalKi.bereit()), petAktiv: !!(pet && pet.aktiv()), testDiktat: !!testText });
+  const fuerFenster = () => ({ ...einstellungen, inselVerschoben: anteil() !== 0.5, taste: tasteVon(einstellungen), letztesDiktat: letztesDa(), antwortHier: seite.da(), aussehen: aussehenJetzt(), groesse: faktor(), lokalBereit: !!(lokalKi && lokalKi.bereit()), petAktiv: !!(pet && pet.aktiv()), testDiktat: !!testText });
   /** The app's settings page: the switches plus whether the model on this PC is there (lokalBereit). */
   const fuerAppJetzt = () => fuerApp(einstellungen, lokalKi && lokalKi.bereit());
 
@@ -570,7 +574,26 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
     einstellungenSenden();
     pet.zustand();
   }
-  const letztesDa = () => letztesDiktatGueltig(letztesDiktat, Date.now());
+  const letztesDa = () => nochDa(letztesDiktat, Date.now());
+  // The last answer of a turn at the island, the same way: in memory only, never in a log or a file. The island's page gets
+  // the beginning for its overview, the rest when she wants to see it.
+  let letzteAntwort = null; // { text, zeit, gefragt, faden, imChat, bot: { id, name }|null }
+  let antwortTimer = null;
+  function antwortMerken(a) {
+    clearTimeout(antwortTimer);
+    letzteAntwort = a;
+    if (a) antwortTimer = setTimeout(() => antwortMerken(null), LETZTES_MS);
+    senden(insel, 'insel:letzte-antwort', antwortKurz());
+  }
+  const antwortKurz = () => (nochDa(letzteAntwort, Date.now())
+    ? { text: letzteAntwort.text.slice(0, ANTWORT_ANFANG), zeit: letzteAntwort.zeit, bot: letzteAntwort.bot ? letzteAntwort.bot.name : '' } : null);
+  function antwortNochmals() {
+    if (!nochDa(letzteAntwort, Date.now()) || !['ruhe', 'meldung'].includes(zug.stand().zustand)) return;
+    const { text, gefragt, faden, imChat, bot } = letzteAntwort;
+    // Asking on goes to the bot who said it
+    if (fahrt) fahrt = { ...fahrt, bot };
+    zug.anzeige.melden({ art: 'nochmals', antwort: text, gefragt, faden, imChat });
+  }
   /** Paste the last dictation again (sheet, pet menu, pill). The island and the pet never take focus, so Ctrl+V
    *  goes to the window in front; a short wait lets the sheet fold first. */
   async function nochmalsEinfuegen() {
@@ -925,7 +948,11 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
     senden: (name, daten) => senden(insel, name, daten),
     pet: (z) => pet.zug(z),
     steuern,
-    wirkung: (w) => { if (w.art === 'stoppen' && w.zug !== null) seite.stopp(w.zug); zeige.wirkung(w); },
+    wirkung: (w) => {
+      if (w.art === 'merken') { antwortMerken({ text: w.antwort, zeit: Date.now(), gefragt: w.gefragt, faden: w.faden || null, imChat: w.imChat === true, bot: fahrt ? fahrt.bot : null }); return; }
+      if (w.art === 'stoppen' && w.zug !== null) seite.stopp(w.zug);
+      zeige.wirkung(w);
+    },
     imChat: (faden) => { zeigen(); navigieren(`/chat?id=${faden}`); },
     bot: () => (fahrt && fahrt.bot ? fahrt.bot.name || null : null),
     log,
@@ -966,7 +993,7 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
     api, host: steuern, log, verkleinern: bildVerkleinern,
     laeuft: (nummer) => { const s = zug.stand(); return s.zug === nummer && zugLaeuft(s); },
   });
-  kanal('insel:zug', 'insel', (_e, input) => { if (input) zug.taste(input.was, input); });
+  kanal('insel:zug', 'insel', (_e, input) => { if (!input) return; if (input.was === 'nochmals') antwortNochmals(); else zug.taste(input.was, input); });
 
   kanal('insel:flaechen', 'insel', (_e, rects) => {
     flaechen = Array.isArray(rects)
@@ -1084,7 +1111,7 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
   });
   /** The page asks once it listens: what main sends at ready-to-show can arrive before that and is lost (25.11.2026:
    *  the pill never learned that the model on this PC is there, every dictation went to the app). */
-  kanal('insel:hallo', 'beide', () => ({ einstellungen: fuerFenster(), lage: lageFuerFenster(), zug: zug.jetzt() }));
+  kanal('insel:hallo', 'beide', (e) => ({ einstellungen: fuerFenster(), lage: lageFuerFenster(), zug: zug.jetzt(), ...(vonInsel(e) ? { letzteAntwort: antwortKurz() } : {}) }));
   kanal('insel:einstellung', 'beide', (_e, input) => {
     const patch = input && einstellungPruefen(input.schluessel, input.wert);
     if (patch) aendern(patch);
@@ -1360,7 +1387,12 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
     anzeige: zug.anzeige,
     zugVonSeite,
     /** The app's page is gone (reload, crash) while it ran a turn: the server finishes it, the answer is in the chat */
-    seiteWeg() { if (fahrt) zug.anzeige.melden({ art: 'abgegeben', zug: fahrt.zug, satz: 'Die Antwort steht im Chat' }); },
+    seiteWeg() {
+      if (fahrt) zug.anzeige.melden({ art: 'abgegeben', zug: fahrt.zug, satz: 'Die Antwort steht im Chat' });
+      einstellungenSenden();
+    },
+    /** The app's page takes turns from now on, or no longer: where an answer comes is written in the island */
+    seiteDa() { einstellungenSenden(); },
     /** What she pointed at, once, by the id that went with her sentence (for the connector on this computer) */
     gezeigtes: (id) => zeige.holen(id),
     get an() { return einstellungen.an; },
@@ -1432,6 +1464,8 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
       beendet = true;
       nativeTheme.removeListener('updated', themaGeaendert);
       if (letztesTimer) clearTimeout(letztesTimer);
+      clearTimeout(antwortTimer);
+      letzteAntwort = null;
       stoppen();
       zug.aus();
       pet.shutdown();

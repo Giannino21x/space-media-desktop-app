@@ -17,6 +17,8 @@ const ANTWORT = 'Das ist die Kündigungsfrist: drei Monate auf Ende eines Monats
 const ZUEGE = {
   'zeigt-hoert': { zustand: 'zeigt', hoert: true, schild: 'Knopf «Senden»' },
   zeigt: { zustand: 'zeigt', hoert: false, schild: '' },
+  gefragt: { zustand: 'denkt', satz: 'Überlegt', gesendet: true, gefragt: 'Was heisst das?' },
+  'gefragt-lang': { zustand: 'handelt', satz: 'Liest die Seite', gefragt: 'Schau dir diese Zeile an und sag mir, ob die Kündigungsfrist im Vertrag mit der Hausverwaltung Seeblick auch für die zwei Parkplätze gilt' },
   tippt: { zustand: 'tippt', schild: 'Tabelle in Excel' },
   denkt: { zustand: 'denkt', satz: 'Überlegt', gesendet: true },
   handelt: { zustand: 'handelt', satz: 'Klickt auf «Rechnung vom November an die Hausverwaltung Seeblick öffnen»' },
@@ -70,7 +72,7 @@ app.whenReady().then(async () => {
   // Every frame of a turn: the row and the island's width
   await zug({ zustand: 'ruhe' });
   await warten(700);
-  const folge = [ZUEGE.denkt, ZUEGE.handelt, ZUEGE.senden, { zustand: 'handelt', satz: 'Arbeitet' }, ZUEGE.pause, { zustand: 'handelt', satz: 'Tippt' }, ZUEGE.schreibt].map(mitGesicht);
+  const folge = [ZUEGE.denkt, ZUEGE.handelt, ZUEGE.senden, { zustand: 'handelt', satz: 'Arbeitet' }, ZUEGE.pause, { zustand: 'handelt', satz: 'Tippt' }, ZUEGE.gefragt, ZUEGE['gefragt-lang'], ZUEGE.schreibt].map(mitGesicht);
   const bilder = await js(`new Promise((fertig) => {
     const folge = ${JSON.stringify(folge)}; const aus = []; let i = 0;
     const lage = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return [r.x, r.y, r.width].map((v) => Math.round(v * 10) / 10); };

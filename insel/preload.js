@@ -28,7 +28,7 @@ contextBridge.exposeInMainWorld('spaceInsel', {
   woerter: () => ipcRenderer.invoke('insel:woerter'),
   ziehen: () => ipcRenderer.invoke('insel:ziehen'),
   ziehenLos: () => ipcRenderer.invoke('insel:ziehen-los'),
-  /** A button in a turn: stopp | weiter | ja | nein | eingabe | zu */
+  /** A button in a turn: stopp | weiter | ja | nein | eingabe | zu; nochmals = the last answer again */
   zug: (was, angaben) => ipcRenderer.invoke('insel:zug', { ...angaben, was }),
   wort: (wort) => ipcRenderer.invoke('insel:wort', wort),
   // pill → main
@@ -67,6 +67,7 @@ contextBridge.exposeInMainWorld('spaceInsel', {
   onDiktat: abo('insel:diktat'),
   onZug: abo('insel:zug'),
   onAbsage: abo('insel:absage'),
+  onLetzteAntwort: abo('insel:letzte-antwort'),
   onPegel: abo('insel:pegel'),
   onPilleZeiger: abo('pille:zeiger'),
   onPilleStart: abo('pille:start'),

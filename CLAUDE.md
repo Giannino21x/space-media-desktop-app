@@ -34,6 +34,7 @@ insel/             → Die Insel (Desktop, Windows): SPACE oben am Bildschirmran
                      zeigen.js + geste.js = «Zeigen» (Standard an, Schalter `zeigen`): Umschalt + Strg rechts halten oder Strg+Alt+Z,
                      auf etwas zeigen, sprechen oder tippen; ui/maske.* = Rahmen-Fenster (nimmt die Maus, nie den Fokus). Das
                      Gezeigte bleibt im Speicher, einmal abholbar für den Connector und einmal für die Cloud (`createAblage`), nie in Log, Satz oder Zustand;
+                     der eigene Satz (`gefragt`) steht über dem Zug, die letzte Antwort 10 Min. in der Übersicht (`antwortMerken`), beides nur im Speicher;
                      der Zug läuft in der Seite des App-Fensters, ohne dass sie wechselt (Brücke `spaceInselApp` v10: `zuege`,
                      `zugMelden`; Web `lib/insel/zug.ts`), das Gezeigte holt der Connector über seinen IPC-Kanal (`gezeigt`), in der
                      Cloud gibt es abgeben.js auf Anfrage des Servers selbst ab (`POST /api/gesehen`, nur nach dem Satz dazu an der Insel);

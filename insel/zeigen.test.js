@@ -107,6 +107,34 @@ test('halten und sprechen: der Satz geht mit dem Gezeigten los, die Antwort wäc
   assert.deepEqual(lauf([{ art: 'eingabe', text: 'Und auf Englisch?' }], f).wirkungen, [{ art: 'senden', zug: 2, text: 'Und auf Englisch?', mitGezeigtem: false, weiter: true }]);
 });
 
+test('der eigene Satz steht über dem ganzen Zug, auch bei der Rückfrage und der Antwort, und geht mit einem Stopp', () => {
+  let s = lauf(GESPROCHEN).stand;
+  for (const e of [{ art: 'schritt', zug: 1, satz: 'Liest' }, { art: 'teil', zug: 1, text: 'Ich' }, { art: 'handelt', satz: 'Klickt' }, { art: 'fragt', frage: { id: 1 } }, { art: 'frageWeg' }, { art: 'pause' }, { art: 'weiter' }, { art: 'zugEnde', zug: 1 }]) {
+    s = lauf([e], s).stand;
+    assert.equal(s.gefragt, 'Was heisst das?', e.art);
+  }
+  assert.equal(lauf([{ art: 'eingabe', text: 'Und jetzt?' }], s).stand.gefragt, 'Und jetzt?');
+  assert.equal(lauf([...GESPROCHEN, { art: 'stopp' }]).stand.gefragt, undefined);
+  // steering that began in the chat window has no sentence of the island
+  assert.equal(lauf([{ art: 'handelt' }, { art: 'fragt', frage: { id: 1 } }]).stand.gefragt, undefined);
+});
+
+test('die letzte Antwort: nur was der Bot sagte wird gemerkt, und sie kommt nur in die Ruhe zurück', () => {
+  const ende = (...e) => lauf([...GESPROCHEN, ...e]);
+  const r = ende({ art: 'teil', zug: 1, text: 'Drei Monate.' }, { art: 'zugEnde', zug: 1, faden: 'f', hinweis: 'H' });
+  const [, gemerkt] = r.wirkungen;
+  assert.deepEqual(gemerkt, { art: 'merken', antwort: 'Drei Monate.', gefragt: 'Was heisst das?', faden: 'f', imChat: false });
+  for (const e of [[{ art: 'teil', zug: 1, text: 'Halb' }, { art: 'zugEnde', zug: 1, fehler: 'Weg.' }], [{ art: 'zugEnde', zug: 1, faden: 'f', imChat: true }], [{ art: 'teil', zug: 1, text: 'Halb' }, { art: 'stopp' }]]) {
+    assert.ok(!ende(...e).wirkungen.some((w) => w.art === 'merken'));
+  }
+  const zu = lauf([{ art: 'zu' }], r.stand).stand;
+  const wieder = lauf([{ ...gemerkt, art: 'nochmals', zeit: 7 }], zu).stand;
+  assert.deepEqual([wieder.zustand, wieder.laeuft, wieder.antwort, wieder.gefragt, wieder.faden, wieder.bis], ['antwortet', false, 'Drei Monate.', 'Was heisst das?', 'f', 7 + ANTWORT_MS]);
+  assert.equal(lauf([{ art: 'eingabe', text: 'Und dann?' }], wieder).wirkungen[0].weiter, true);
+  const laeuft = lauf(GESPROCHEN).stand;
+  assert.equal(lauf([{ ...gemerkt, art: 'nochmals' }], laeuft).stand, laeuft);
+});
+
 test('nichts gesagt oder per Klick gewählt: das Feld geht auf, Tippen und Sprechen gehen beide', () => {
   const still = lauf([{ art: 'zeigen', hoert: true }, { art: 'ziel', schild: 'Text in Word' }, { art: 'gewaehlt', ziel: true }, { art: 'satz', text: ' ' }]).stand;
   assert.deepEqual([still.zustand, still.schild], ['tippt', 'Text in Word']);

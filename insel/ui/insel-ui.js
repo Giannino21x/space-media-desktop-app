@@ -600,6 +600,14 @@
     b.setAttribute('aria-label', 'Notiz an mich');
     return b;
   }
+  // The last answer of the bot for ten minutes: a card of its own, or a button beside a job that is running
+  const antwortHolen = () => api.zug('nochmals');
+  function antwortKnopf() {
+    const b = knopf('Antwort', 'leise', antwortHolen);
+    b.title = 'Letzte Antwort';
+    b.setAttribute('aria-label', 'Letzte Antwort');
+    return b;
+  }
   function escape(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
   function uebersichtZeichnen() {
@@ -641,8 +649,20 @@
       titel.textContent = h.titel;
       if (h.chat) knoepfe.append(knopf('Zum Chat', '', () => api.oeffnen('/chat'), 'chat'));
       else knoepfe.append(knopf('Ansehen', '', () => api.oeffnen('/aktivitaet'), 'oeffnen'));
-      if (l.laufend.length > 1) knoepfe.append(knopf(`+${l.laufend.length - 1} weitere`, 'leise', () => api.oeffnen('/aktivitaet')));
+      if (st.letzteAntwort) knoepfe.append(antwortKnopf());
+      else if (l.laufend.length > 1) knoepfe.append(knopf(`+${l.laufend.length - 1} weitere`, 'leise', () => api.oeffnen('/aktivitaet')));
       karte.dataset.wash = 'blau';
+    } else if (st.letzteAntwort) {
+      const a = st.letzteAntwort;
+      const min = Math.floor((Date.now() - a.zeit) / 60_000);
+      name.textContent = a.bot || (standard && standard.name) || 'SPACE Bot';
+      rolle.textContent = 'letzte Antwort';
+      zeit.textContent = min < 1 ? 'eben' : `vor ${min} Min.`;
+      titel.className = 'titel';
+      titel.textContent = a.text;
+      knoepfe.append(knopf('Ansehen', '', antwortHolen));
+      if (api.notiz) knoepfe.append(notizKnopf());
+      karte.dataset.wash = '';
     } else if (l.fertigSitzung) {
       // Plan «Treffen vor Ort», Teil 3: die zuletzt fertige Sitzung mit «Entschieden» und «Als Nächstes»
       const f = l.fertigSitzung;
@@ -769,7 +789,7 @@
     const ak = aktiverBotInfo();
     const gewaehlt = bots.find((b) => b.id === st.botWahl) || (ak && bots.find((b) => b.id === ak.id)) || bots.find((b) => b.standard) || null;
     const hinweisEl = $('q-hinweis');
-    hinweisEl.innerHTML = `Frag <b>${escape(gewaehlt ? gewaehlt.name : 'SPACE Bot')}</b> — die Antwort kommt im Chat.`;
+    hinweisEl.innerHTML = `Frag <b>${escape(gewaehlt ? gewaehlt.name : 'SPACE Bot')}</b>${st.einstellungen.antwortHier ? '. Die Antwort kommt hier.' : '. Die Antwort kommt im Chat.'}`;
     hinweisEl.classList.toggle('allein', bots.length <= 1);
     if (bots.length > 1) {
       const reihe = document.createElement('div');
@@ -1632,10 +1652,16 @@
     tonSymbol();
     if (st.ansicht === 'einstellungen' && st.modus === 'offen') { einstellungenZeichnen(); geoZiel(OFFEN_B, hoeheFuer('einstellungen'), 22); }
     if (st.ansicht === 'uebersicht' && st.modus === 'offen') uebersichtZeichnen();
+    if (st.ansicht === 'fragen' && st.modus === 'offen') fragenZeichnen();
   };
+  const letzteAntwortNeu = (a) => {
+    st.letzteAntwort = a;
+    if (st.ansicht === 'uebersicht' && st.modus === 'offen') uebersichtZeichnen();
+  };
+  if (api.onLetzteAntwort) api.onLetzteAntwort(letzteAntwortNeu);
   api.onEinstellungen(einstellungenNeu);
   // ask once we listen: what main sent at load may have come before (insel:hallo)
-  if (api.hallo) api.hallo().then((d) => { if (d && d.einstellungen) einstellungenNeu(d.einstellungen); if (d && d.lage) lageNeu(d.lage); if (d && d.zug) zugNeu(d.zug); }).catch(() => {});
+  if (api.hallo) api.hallo().then((d) => { if (d && d.einstellungen) einstellungenNeu(d.einstellungen); if (d && d.lage) lageNeu(d.lage); if (d && d.letzteAntwort) letzteAntwortNeu(d.letzteAntwort); if (d && d.zug) zugNeu(d.zug); }).catch(() => {});
   api.onZeiger(zeigerNeu);
   api.onAussenKlick(() => {
     if (st.modus !== 'offen') return;
@@ -1689,6 +1715,7 @@
       datei: (name, groesse) => dateiNehmen(new File([new Uint8Array(groesse || 2000)], name || 'Offerte Huber.pdf', { type: 'application/pdf' }), { x: 500, y: 90 }),
       diktat: diktatNeu,
       zug: zugNeu,
+      letzteAntwort: letzteAntwortNeu,
       st,
     };
   }

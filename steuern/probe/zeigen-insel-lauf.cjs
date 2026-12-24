@@ -117,6 +117,7 @@ app.whenReady().then(async () => {
 
     console.log('--- der ganze Zug an der Insel, die Seite der App ist hier nachgestellt');
     seiteDa = true;
+    insel.seiteDa();
     let cloudSatz = false; // while she points
     const frag = async (worte) => {
       maus = ort(100, 62);
@@ -149,6 +150,17 @@ app.whenReady().then(async () => {
     pruefen('fertig: Feld zum Nachfragen und der Weg in den Chat', await bis(async () => (await js("!document.getElementById('z-form').hidden && !document.getElementById('z-chat').hidden && document.getElementById('z-dazu').hidden")) === true, 1500));
     await foto(fenster('SPACE Insel'), 'insel-antwort');
     pruefen('das App-Fenster kam nie nach vorne', !gesendet.includes('APP VORNE'));
+    pruefen('der eigene Satz steht über der Antwort', (await text('z-gefragt')) === 'Was heisst das?');
+    await js("document.getElementById('z-zu').click()");
+    pruefen('zu ist zu', await bis(async () => (await js("document.getElementById('insel').dataset.modus")) !== 'zug', 1500));
+    await js("document.querySelector('.kompakt').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))");
+    pruefen('«letzte Antwort» steht in der Übersicht', await bis(async () => (await text('u-titel')) === 'Das ist der Betreff.' && (await text('u-rolle')) === 'letzte Antwort', 1500));
+    await foto(fenster('SPACE Insel'), 'insel-letzte-antwort');
+    await js("document.querySelector('[data-tab=\"fragen\"]').click()");
+    pruefen('der Reiter «Fragen» sagt, dass die Antwort hier kommt', /Die Antwort kommt hier/.test(await text('q-hinweis')));
+    await js("document.querySelector('[data-tab=\"uebersicht\"]').click()");
+    await js("[...document.querySelectorAll('#u-knoepfe button')].find((b) => b.textContent === 'Ansehen').click()");
+    pruefen('«Ansehen» holt sie zurück, mit Satz, Chat und Feld', await bis(async () => (await js("document.getElementById('insel').dataset.modus")) === 'zug' && (await text('z-antwort')) === 'Das ist der Betreff.' && (await text('z-gefragt')) === 'Was heisst das?' && (await js("!document.getElementById('z-form').hidden && !document.getElementById('z-chat').hidden")), 1500));
     const zwei = await frag('Und das?');
     insel.zugVonSeite({ zug: zwei.zug, art: 'teil', text: 'Ich sehe es nicht.' });
     insel.zugVonSeite({ zug: zwei.zug, art: 'ende', faden, imChat: false });
@@ -182,6 +194,9 @@ app.whenReady().then(async () => {
     pruefen('danach sagt die Insel nicht, es sei hier geblieben', await bis(async () => (await js("document.getElementById('z-dazu').hidden")) === true && (await text('z-antwort')) === 'Das ist der Betreff.', 1500));
     pruefen('nichts Gelesenes im Protokoll', !/Offerte|Betreff|GEHEIM/.test(JSON.stringify([zuege, log])));
     pruefen('das Testfenster wurde auch dabei nie aktiv', aktiviert === 0);
+    const dateien = fs.readdirSync(daten, { recursive: true }).map((d) => path.join(daten, d)).filter((d) => fs.statSync(d).isFile());
+    const drin = dateien.filter((d) => { try { const b = fs.readFileSync(d); return ['Das ist der Betreff', 'Was heisst das?'].some((w) => b.includes(w) || b.includes(Buffer.from(w, 'utf16le'))); } catch { return false; } });
+    pruefen(`Satz und Antwort liegen in keiner der ${dateien.length} Dateien`, dateien.length > 0 && drin.length === 0);
     insel.shutdown();
     dienst.close();
     await warten(100);

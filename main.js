@@ -519,7 +519,7 @@ function appNavigieren(pfad, opts) {
 let zugSeite = false;
 const vonAppFenster = (event) => !!insel && !!mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents && !!appSenderOrigin(event);
 const anZugSeite = (kanal, daten) => { if (zugSeite && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(kanal, daten); };
-ipcMain.on('insel:zuege', (event, an) => { if (vonAppFenster(event)) zugSeite = an === true; });
+ipcMain.on('insel:zuege', (event, an) => { if (!vonAppFenster(event)) return; zugSeite = an === true; insel.seiteDa(); });
 ipcMain.on('insel:zug-meldung', (event, m) => { if (vonAppFenster(event)) insel.zugVonSeite(m); });
 function zugSeiteWeg() {
   zugSeite = false;

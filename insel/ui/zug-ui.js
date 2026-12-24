@@ -4,7 +4,6 @@
   const F = window.SpaceSteuernFragen;
   const S = window.SpaceSymbole;
   const $ = (id) => document.getElementById(id);
-  const KOPF_HOEHE = 40;
   const MIT_STOPP = new Set(['zeigt', 'tippt', 'denkt', 'handelt', 'fragt', 'pause']);
 
   function satzFuer(s, bot) {
@@ -49,6 +48,9 @@
       const satz = satzFuer(s, bot);
       $('z-satz').textContent = satz;
       $('z-satz').title = satz;
+      $('z-gefragt').textContent = s.gefragt || '';
+      $('z-gefragt').title = s.gefragt || '';
+      $('z-gefragt').hidden = !s.gefragt;
       $('z-schild').textContent = s.schild || '';
       $('z-schild').hidden = !s.schild;
       const art = s.zustand === 'meldung' ? s.art : s.fehler ? 'fehler' : '';
@@ -99,7 +101,7 @@
     }
 
     /** The row plus whatever is below it */
-    function messen() { hoehe(KOPF_HOEHE + (teil ? $('z-koerper').offsetHeight : 0)); }
+    function messen() { hoehe($('z-zeile').offsetHeight + (teil ? $('z-koerper').offsetHeight : 0)); }
 
     $('z-stopp').addEventListener('click', () => taste('stopp'));
     $('z-zu').addEventListener('click', () => taste('zu'));

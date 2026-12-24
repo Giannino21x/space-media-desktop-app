@@ -176,8 +176,16 @@ html[data-streifen] .griff { opacity: 1; }
 #insel[data-modus="zug"] .kompakt { opacity: 1; }
 #insel[data-modus="zug"] .kompakt-gesicht { transform: translate(-90px, 4px); }
 #insel[data-modus="zug"] :is(.kompakt-mitte, .kompakt-team) { opacity: 0; }
-.z-zeile { height: 40px; padding: 0 6px 0 46px; display: flex; align-items: center; gap: 8px; }
-.z-satz { flex: 1; min-width: 0; font-size: 13px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Only her own sentence in two lines makes the row higher: Stopp and the face keep their place at the top */
+.z-zeile { min-height: 40px; padding: 0 6px 0 46px; display: flex; align-items: flex-start; gap: 8px; }
+.z-zeile > .z-klein { margin-top: 5px; }
+.z-zeile > .z-rund { margin-top: 6px; }
+.z-zeile > .z-schild { margin-top: 9px; }
+.z-zeile > .z-art { margin-top: 12px; }
+.z-wort { flex: 1; min-width: 0; min-height: 40px; display: flex; flex-direction: column; justify-content: center; gap: 1px; }
+.z-wort:has(.z-gefragt:not([hidden])) { padding: 2px 0 5px; }
+.z-gefragt { font-size: 11.5px; line-height: 15px; color: var(--dim); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.z-satz { font-size: 13px; line-height: 17px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .z-schild { flex: none; max-width: 180px; height: 22px; padding: 0 9px; border-radius: 11px; font-size: 12px; line-height: 22px; color: var(--akzent); background: rgb(var(--ueber) / 0.07); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .z-art { flex: none; display: inline-flex; width: 16px; height: 16px; border-radius: 8px; align-items: center; justify-content: center; color: #05070b; }
 .z-art svg { width: 11px; height: 11px; }

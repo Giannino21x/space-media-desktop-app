@@ -14,7 +14,9 @@ const { programmName } = require('./ui/fragen');
 
 const TAKT_MS = 16;
 const AUSBLENDEN_MS = 140;
-const HELFER_RUHE_MS = 60_000;         // the helper process ends when nobody pointed for a while
+// The helper starts with the key. Cold the first frame takes 0.5 to 0.6 s, warm it is there when the holding time is over
+// (measured 24.12.2026), so it stays for a while: about 30 MB and no processor time while it waits
+const HELFER_RUHE_MS = 10 * 60_000;
 const GEMERKT_MS = 2 * 60_000;
 const UMGEBUNG = { breite: 640, hoehe: 400 }; // screen px: what the helper takes round the pointer when there is no element
 // So Esc does not reach the program underneath. With the keys held it is Windows' own (Shift+Ctrl+Esc, the task manager;

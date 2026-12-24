@@ -114,7 +114,7 @@ Z3 Insel: Handeln, Pause, Rückfrage, Antwort, Tippen. Die Steuer-Leiste fällt 
 Z4 Rahmen, Ziehen und Schild, mit Z1 und Z2 verbunden. Bis hier geht der Satz noch ohne Gezeigtes.
    Gebaut (24.12.2026): `insel/zeigen.js`, `insel/ui/maske.*`. Von Anfang bis Ende gelaufen auf dem unsichtbaren Desktop mit echtem
    Helfer und eigenem Testfenster, Maus, Tasten und Stimme vorgetäuscht (`zeigen-insel-lauf.cjs`). Der erste Rahmen braucht rund
-   0,8 s, weil der Helfer startet; danach bleibt er eine Minute bereit. Esc gehört beim Klick-Weg uns, beim Halten nicht:
+   0,8 s, weil der Helfer startet; danach bleibt er zehn Minuten bereit. Esc gehört beim Klick-Weg uns, beim Halten nicht:
    Umschalt+Strg+Esc ist der Task-Manager und lässt sich nicht belegen. Dort bricht der Rechtsklick ab, die Insel schreibt es an.
 Z5 Web und Connector: Kennung, Abruf, Marke, Antwort in der Insel. Diff an Chief vor dem Push.
    Gebaut (24.12.2026): im Web-Repo `lib/insel/zug.ts` (der Zug läuft in der Seite des App-Fensters, ohne dass sie wechselt, im
@@ -486,15 +486,18 @@ Zeigen in der Cloud sagt ein Satz am Ort des bestehenden Hinweises, dass das Gez
 das Modell geht. Der Zähl-Test der Wege kommt zuerst. Diff an Chief vor jedem Push, der modell-proxy.ts, europa/proxy.ts,
 schweiz-agent.ts, deckel.ts oder die neue Route berührt.
 
-SICHTBARE BRÜCHE (Stand 24.12.2026, Vorschläge; gebaut wird erst nach dem Wort von Chief)
+SICHTBARE BRÜCHE (24.12.2026; 2, 3, 5 und 8 sind gebaut, Bilder in `docs/abnahme/insel-nahtlos/`; 1 braucht zuerst das Ja zum Plan)
 Beurteilt nach dem Code und den Bildern vom unsichtbaren Desktop, nicht nach echtem Gebrauch. Nach Gewicht geordnet.
 1. Während der Bot arbeitet, kann man ihn nicht korrigieren. Wer zeigt, spricht oder tippt, sieht das Gesicht nur kurz hüpfen, ohne
    Wort. Vorschlag: «Nein, das andere» hält den laufenden Zug an und geht im selben Gespräch als nächster Satz weiter.
 2. Man sieht nicht, was verstanden wurde. Nach dem Sprechen steht «Einen Moment» da, ein Hörfehler fällt erst an der Antwort auf, und
    beim Steuern ist dann schon etwas geschehen. Vorschlag: der eigene Satz steht klein über dem Zug, bis die Antwort fertig ist.
+   Gebaut: grau in derselben Zeile über dem Stand, höchstens zwei Zeilen, bis die Antwort zuklappt. Stopp und Gesicht bleiben am Ort.
    Die Wörter schon beim Sprechen zeigen (wie beim Diktat) wäre ein zweiter Schritt: er hängt am Server-Schalter für Live-Text.
 3. Die fertige Antwort klappt nach 20 Sekunden zu und ist an der Insel nicht mehr zu holen, nur im Chat. Vorschlag: «Letzte Antwort» in
    der Übersicht, 10 Minuten, nur im Speicher, wie «Letztes Diktat».
+   Gebaut: eigene Karte mit «Ansehen», neben laufender Arbeit ein Knopf «Antwort». Solange ein Termin die Karte hat, ist dort kein Platz.
+   Beim Abmelden geht sie weg. Eine abgebrochene oder misslungene Antwort wird nicht gemerkt.
 4. Die Einstellungen liegen an zwei Orten: «Computer steuern» nur in der App, «Auf etwas zeigen» nur im Blatt «Anpassen». Dazu sieht das
    erste Einschalten zweimal verschieden aus: Fenster der Hülle von der App her, Zeile an der Insel im Zug. Vorschlag: an beiden Orten
    dieselbe Gruppe «Bot am Computer» mit beiden Schaltern und der Geste; das erste Ja immer an der Insel. Die Frage bleibt in
@@ -505,8 +508,11 @@ Beurteilt nach dem Code und den Bildern vom unsichtbaren Desktop, nicht nach ech
    Chat». Vorschlag: die Insel wartet einige Sekunden auf die Seite und schickt dann, erst danach öffnet sie den Chat.
 7. Braucht die Antwort eine Karte, einen Entwurf oder ein Dokument, geht es im Chat weiter, und Listen und Fettes werden an der Insel zu
    blankem Text. Vorschlag: einfache Gliederung an der Insel zeigen; Karten bleiben im Chat, der Knopf öffnet genau diese Stelle.
-8. Der erste Rahmen beim Zeigen braucht 0,6 bis 0,8 Sekunden (gemessen), weil der Helfer startet; nach einer Minute schläft er wieder.
-   Vorschlag: der Helfer startet, sobald Umschalt + Strg rechts unten sind, noch vor der Haltezeit.
+8. Der erste Rahmen beim Zeigen brauchte spürbar lang, wenn der Helfer schlief. Mein Vorschlag war falsch: er startet schon beim
+   Drücken. Gemessen ab der Taste: kalt 0,5 bis 0,6 s, warm 0,28 bis 0,30 s, und das ist die Haltezeit selbst (Kurzbefehl: kalt 0,5 s, warm
+   0,15 s). Kalt gehen rund 0,16 s an den Start des Prozesses und 0,17 s an das erste Lesen. Gebaut: er bleibt nach dem Zeigen zehn
+   Minuten statt einer (rund 30 MB, keine Rechenzeit beim Warten). Das erste Zeigen nach einer Pause bleibt kalt; ganz weg ginge das nur
+   mit einem Helfer, der immer läuft.
 9. Auf dem zweiten Bildschirm stehen Rahmen und Marken am richtigen Ort, die Insel mit Schritt, Rückfrage und Antwort bleibt aber auf dem
    Hauptbildschirm. Vorschlag: für die Dauer des Zugs kommt sie auf den Bildschirm, auf dem gezeigt wurde.
 10. Wer fragt, bekommt die Antwort nur als Text. Vorschlag: vorlesen als Schalter, ab Werk aus. Neue Fähigkeit, kein Fehler; zuletzt.
@@ -514,7 +520,7 @@ Bleibt, wie es ist: beim Halten der Tasten bricht nur der Rechtsklick ab (Umscha
 Esc. Die Insel schreibt jeweils an, was gilt.
 OpenSky: an der Insel ist davon nichts Fremdes zu sehen, das Steuern ist unser eigener Teil und zeigt sich nur über die Insel und die
 Marken. In der Cloud steuert das Chat-Fenster weiter nicht (Entscheid Chief, offener Punkt oben).
-Reihenfolge, die ich nähme: 2, 5, 3 und 8 zuerst (klein, nur Hülle), dann 1 (Hülle und Web), dann 4, dann der Rest. Was sich davon
+Reihenfolge (Chief 24.12.2026): 5, 8, 2, 3, dann 1 (Hülle und Web), dann 4, 6, 7, 9; 10 nur nach seinem Wort. Was sich davon
 im Gebrauch wirklich als Bruch anfühlt, zeigt erst der echte Lauf.
 
 PRÜFEN
