@@ -302,7 +302,29 @@ test('holt niemand das Gezeigte, weiss es die Insel am Ende des Zugs, und es ist
     await schlafen(5);
     const b = await fragen();
     w.zeigen.wirkung({ art: 'stoppen', zug: b.zug });
+    assert.equal(w.zeigen.nehmen(b.zug, b.gezeigt), null);
     assert.equal(w.zeigen.holen(b.gezeigt), null);
+    // For the cloud: only the running turn's own, once
+    w.melden({ art: 'stopp' });
+    await schlafen(5);
+    const c = await fragen();
+    assert.equal(w.zeigen.nehmen(c.zug + 1, c.gezeigt), null);
+    assert.equal(w.zeigen.nehmen(c.zug, b.gezeigt), null);
+    assert.equal(w.zeigen.nehmen(c.zug, c.gezeigt).ergebnis.gezeigt.text, 'GEHEIM');
+    assert.equal(w.zeigen.nehmen(c.zug, c.gezeigt), null);
+    assert.equal(w.zeigen.ungesehen(c.zug), false);
+    // Begun on this computer, moved on to the cloud: each gets it once, and the end of the turn clears it
+    for (const inDieCloud of [true, false]) {
+      w.melden({ art: 'stopp' });
+      await schlafen(5);
+      const d = await fragen();
+      assert.equal(w.zeigen.holen(d.gezeigt).ergebnis.gezeigt.text, 'GEHEIM');
+      assert.equal(w.zeigen.holen(d.gezeigt), null);
+      if (inDieCloud) assert.equal(w.zeigen.nehmen(d.zug, d.gezeigt).ergebnis.gezeigt.text, 'GEHEIM');
+      else assert.equal(w.zeigen.ungesehen(d.zug), false);
+      assert.equal(w.zeigen.nehmen(d.zug, d.gezeigt), null);
+      assert.equal(w.zeigen.holen(d.gezeigt), null);
+    }
   } finally { w.zeigen.aus(); }
 });
 

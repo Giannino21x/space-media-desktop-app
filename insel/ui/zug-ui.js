@@ -115,7 +115,7 @@
     // A button never takes the keyboard from the window the bot works in
     $('zug').addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
 
-    return { zeichnen, set hinweis(an) { hinweis = an; } };
+    return { zeichnen, set hinweis(an) { hinweis = an; }, set cloud(an) { $('z-cloud').hidden = !an; } };
   }
 
   window.SpaceZug = { erstellen };

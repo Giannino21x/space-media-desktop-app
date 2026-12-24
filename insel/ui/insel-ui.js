@@ -304,7 +304,9 @@
       modusSetzen('zug');
       const bot = aktiverBotInfo();
       gesichtKlein.hoert(s.gesicht === 'hoert' || st.diktat === 'hoert');
-      zugBild.hinweis = st.einstellungen.zeigenGesehen === false;
+      const cloud = !!st.lage && st.lage.zeigenCloud === true;
+      zugBild.cloud = cloud;
+      zugBild.hinweis = st.einstellungen.zeigenGesehen === false || (cloud && st.einstellungen.zeigenCloudGesehen === false);
       zugBild.zeichnen(s, s.bot || (st.lage && st.lage.steno && 'Steno') || (bot && bot.name) || 'SPACE Bot');
       gesichtZustand();
       return;

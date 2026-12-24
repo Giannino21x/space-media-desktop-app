@@ -38,7 +38,10 @@ function gezeigtTeile({ programm, rolle, name, text, bild }) {
   };
 }
 
-/** What was pointed at, in memory only: fetched once by its id, gone after two minutes or with the next one. */
+/**
+ * What was pointed at, in memory only, by its id: gone after two minutes, with the next one and with its turn's end. The
+ * connector on this computer gets it once; it stays then, for a turn that moves on to the cloud. The cloud's fetch is the last.
+ */
 function createAblage({ warten = setTimeout, weg = clearTimeout } = {}) {
   let da = null;
   const leeren = () => { if (da) weg(da.uhr); da = null; };
@@ -50,10 +53,11 @@ function createAblage({ warten = setTimeout, weg = clearTimeout } = {}) {
       if (da.uhr && da.uhr.unref) da.uhr.unref();
       return id;
     },
-    holen(id) {
-      if (!da || typeof id !== 'string' || da.id !== id) return null;
+    holen(id, wohin = 'computer') {
+      if (!da || typeof id !== 'string' || da.id !== id || da.geholt === wohin) return null;
       const { wert } = da;
-      leeren();
+      if (wohin === 'cloud') leeren();
+      else da.geholt = wohin;
       return wert;
     },
     leeren,
@@ -92,7 +96,7 @@ function createZeigen({ fensterOptionen, fensterSichern, helferBauen, fenster, m
   let gemalt = '';
   let schild = null;
   let wahl = null;        // the promise of what was chosen
-  let unterwegs = null;   // { zug, id } what went with a turn and was not fetched yet
+  let unterwegs = null;   // { zug, id, geholt } what went with the turn
 
   const lebt = (f) => !!f && !f.isDestroyed();
   const nummer = (f) => f.getNativeWindowHandle().readBigInt64LE().toString();
@@ -319,22 +323,29 @@ function createZeigen({ fensterOptionen, fensterSichern, helferBauen, fenster, m
           const geschuetzt = !!e && e.grund === 'gesperrt';
           // It could not be read: an id with nothing behind it, so the bot is told that something did not arrive
           const gezeigt = !e || geschuetzt ? null : e.ok ? ablage.merken({ ergebnis: gezeigtTeile(e.wert), ort: e.ort }) : crypto.randomUUID();
-          unterwegs = e && e.ok ? { zug: w.zug, id: gezeigt } : null;
+          unterwegs = e && e.ok ? { zug: w.zug, id: gezeigt, geholt: false } : null;
           abschicken({ zug: w.zug, text: w.text, gezeigt, geschuetzt, weiter: w.weiter, ...(w.bot ? { bot: w.bot } : {}) });
         });
       }
     },
     /** For the connector on this computer, once: { ergebnis, ort } or null */
     holen(id) {
-      if (unterwegs && unterwegs.id === id) unterwegs = null;
+      if (unterwegs && unterwegs.id === id) unterwegs.geholt = true;
       return ablage.holen(id);
     },
-    /** The turn is over and nobody fetched what she pointed at: her bot does not run on this computer */
+    /** For the app's server, once, and only while this turn runs (abgeben.js) */
+    nehmen(zug, id) {
+      if (!unterwegs || unterwegs.zug !== zug || unterwegs.id !== id) return null;
+      unterwegs.geholt = true;
+      return ablage.holen(id, 'cloud');
+    },
+    /** The turn is over, what she pointed at goes. → true: nobody fetched it, her bot does not run on this computer */
     ungesehen(zug) {
       if (!unterwegs || unterwegs.zug !== zug) return false;
+      const { geholt } = unterwegs;
       unterwegs = null;
       ablage.leeren();
-      return true;
+      return !geholt;
     },
     /** With the switches: the shortcut and the window exist only while pointing is on */
     schalten() {

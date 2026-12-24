@@ -222,6 +222,10 @@ Bauen in Scheiben, jede als Diff an Chief
 Z7a Ablage und Schlüssel, rein, mit Tests. Migration als Datei, einspielen macht Betrieb.
 Z7b Einsetzen an allen vier Stellen, dazu der Zähl-Test. Noch ohne Wirkung, weil niemand Marken setzt.
 Z7c Zeigen: Strom, Route, Brücke v8, Hülle, Insel-Satz. Für Welt und Europa, Chat ohne Maschine inbegriffen.
+  Gebaut am 24.12.2026, Schalter `ZEIGEN_CLOUD` im Web ab Werk aus. Der Server sagt der Insel vor dem Zeigen, ob er es darf
+  (`inselZeigen` in /api/voice/status); erst dann steht der Satz zur Cloud beim Hinweis, und nur nach diesem Satz gibt die Hülle
+  etwas ab. Die Marke setzt der Server erst, wenn der Zug sicher in der Cloud läuft; wechselt er vom Computer in die Cloud, gibt
+  die Ablage der Hülle das Gezeigte noch einmal her. Ein solcher Zug hinterlässt keine Sitzung und keinen wartenden Prozess.
 Z7d Zeigen für «Nur Schweiz».
 Z7e S7 für Chat ohne Maschine, dann Maschine, dann Schweiz.
 Z7a bis Z7c ergeben zusammen etwas Brauchbares und können allein live gehen.

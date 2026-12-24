@@ -166,9 +166,10 @@ ipcRenderer.on('insel:datei-bereit', () => window.dispatchEvent(new Event('insel
 // hidden pet back too, setzen('petName', string) renames it. v4 (30.10.2026): `lokalDiktat` (switch) and the read-only
 // `lokalBereit` (the model on this PC is there). v5 (Desktop 1.0.16): `taste` ('strgRechts' | 'aus') in einstellungen(),
 // setzen('taste', …); `diktat` and `hoverOeffnen` stay for the page of 1.0.15 (hoverOeffnen has no effect any more).
+// v8: a turn may carry `abgeben`, the page then passes the server's request for what she pointed at on ({ art: 'abholen' }).
 // Web: lib/insel/desktop.ts.
 contextBridge.exposeInMainWorld('spaceInselApp', {
-  version: 7,
+  version: 8,
   einstellungen: () => ipcRenderer.invoke('insel:app-einstellungen'),
   // «Computer steuern»: without a click the page cannot even bring up the question. The protection is the shell's own window
   // the first time (main.js), not this line
