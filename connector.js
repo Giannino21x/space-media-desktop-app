@@ -20,6 +20,7 @@ const BUNDLE_PATH = '/connector/space-connector.mjs';
 const MAX_BUNDLE_BYTES = 2 * 1024 * 1024;
 const CLAUDE_CHECK_TTL_MS = 30_000;
 const LOGIN_TIMEOUT_MS = 10 * 60_000;
+const UNPAIR_TIMEOUT_MS = 10_000;
 
 const MELDUNG = {
   claudeFehlt: 'Auf diesem Rechner fehlt ein KI-Abo (Claude Code oder Codex). Installiere eines — danach verbindet sich der Rechner von selbst.',
@@ -33,6 +34,7 @@ const MELDUNG = {
   anmeldungOffen: 'Die Anmeldung bei Claude wurde nicht abgeschlossen. Versuche es nochmals.',
   anmeldungAbgebrochen: 'Anmeldung abgebrochen.',
   laufzeitFehlt: 'Die Werkzeuge für Arbeiten auf diesem Computer sind noch nicht eingerichtet. Die App versucht es später nochmals, bis dahin läuft die Arbeit in der Cloud.',
+  entkoppeltNurHier: 'Dieser Computer ist hier entkoppelt, in der App liess er sich nicht entfernen. Steht er dort noch, entferne ihn unter Einstellungen → Datenschutz.',
 };
 
 // ── Pure helpers (connector.test.js) ─────────────────────────────────────────
@@ -226,6 +228,47 @@ delete process.env.ELECTRON_RUN_AS_NODE
 await import(pathToFileURL(process.env.SPACE_CONNECTOR_BUNDLE).href)
 `;
 
+/**
+ * This computer removes itself in the app: DELETE /api/connector/pair, the server revokes exactly the device of this
+ * token (web repo, src/app/api/connector/pair/route.ts). Same rule as `space-connector unpair` (client/api.ts there):
+ * done = the app does not have the computer any more, also if it was gone before. The sentence tells that 401 from one
+ * of a network in between. `log` gets the HTTP status or the kind of error, never the token or an error text.
+ */
+async function geraetAbmelden({ origin, token, fetchImpl, log, timeoutMs = UNPAIR_TIMEOUT_MS }) {
+  const abbruch = new AbortController();
+  let timer;
+  const frist = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      reject(Object.assign(new Error('timeout'), { name: 'TimeoutError' }));
+      abbruch.abort();
+    }, timeoutMs);
+  });
+  const anfrage = (async () => {
+    const res = await fetchImpl(`${origin}/api/connector/pair`, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${token}` },
+      // The token goes to this address only, and no cookies go with it
+      redirect: 'error',
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: abbruch.signal,
+    });
+    if (res.ok) return { ok: true, status: res.status };
+    const body = res.status === 401 ? await res.json().catch(() => null) : null;
+    return { ok: Boolean(body && /Gerät nicht erkannt/.test(body.error)), status: res.status };
+  })();
+  try {
+    const { ok, status } = await Promise.race([anfrage, frist]);
+    log(`Entkoppeln in der App: ${ok ? 'erledigt' : 'nicht bestätigt'} (HTTP ${status})`);
+    return ok;
+  } catch (err) {
+    log(`Entkoppeln in der App: nicht bestätigt (${err && err.name === 'TimeoutError' ? 'keine Antwort' : 'keine Verbindung'})`);
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // ── Process management ───────────────────────────────────────────────────────
 
 /**
@@ -234,10 +277,12 @@ await import(pathToFileURL(process.env.SPACE_CONNECTOR_BUNDLE).href)
  * @param {boolean} o.isDev
  * @param {string[]} o.allowedOrigins
  * @param {(url: string) => Promise<string>} o.fetchText
+ * @param {typeof fetch} o.fetch    main: net.fetch (system proxy)
  * @param {string} o.execPath      process.execPath (Electron)
  * @param {string} o.home          os.homedir()
  * @param {string} o.deviceName
  * @param {(status: object) => void} o.onChange
+ * @param {(satz: string) => void} [o.onHinweis]  one sentence the person has to see
  */
 function createConnectorHost(o) {
   const platform = o.platform ?? process.platform;
@@ -258,7 +303,8 @@ function createConnectorHost(o) {
   let restartTimer = null;
   let healthyTimer = null;
   let starting = null;
-  let pairing = false;
+  let pairing = null; // running koppeln(): a promise that ends with it
+  let unpairing = null; // running entkoppeln()
   let shuttingDown = false;
   let claude = { at: 0, gefunden: false, angemeldet: null, bin: null };
   let logStarted = false;
@@ -286,6 +332,8 @@ function createConnectorHost(o) {
         : null;
     } catch { return null; }
   };
+  /** Only for entkoppeln(): the token stays out of readConfig(), so it can never reach the status or a log. */
+  const readToken = () => JSON.parse(fs.readFileSync(files.config, 'utf8')).token;
   const readPrefs = () => {
     try { return JSON.parse(fs.readFileSync(files.prefs, 'utf8')) || {}; } catch { return {}; }
   };
@@ -397,7 +445,7 @@ function createConnectorHost(o) {
   const start = () => {
     if (starting) return starting;
     starting = (async () => {
-      if (child || shuttingDown) return;
+      if (child || shuttingDown || unpairing) return;
       const cfg = readConfig();
       if (!cfg) return set('aus');
       const origin = connectorOrigin(cfg.url, { allowed: o.allowedOrigins, isDev: o.isDev });
@@ -490,9 +538,12 @@ function createConnectorHost(o) {
 
   /** Pair with a fresh code from the app (POST /api/connector/pairing), then start. */
   const koppeln = async (code, origin) => {
+    // A running entkoppeln() deletes the pairing at its end: let it finish, or it would take the new one with it
+    if (unpairing) await unpairing;
     if (pairing) return { ok: false, meldung: MELDUNG.koppelnLaeuft, status: snapshot() };
     if (!isPairingCode(code)) return { ok: false, meldung: MELDUNG.code, status: snapshot() };
-    pairing = true;
+    let fertig;
+    pairing = new Promise((resolve) => { fertig = resolve; });
     try {
       const c = await checkClaude(true);
       const codex = codexInstalled(baseEnv, platform, o.home);
@@ -531,8 +582,34 @@ function createConnectorHost(o) {
       try { o.onGekoppelt?.(); } catch { /* optional */ }
       return { ok: true, status: snapshot() };
     } finally {
-      pairing = false;
+      pairing = null;
+      fertig();
     }
+  };
+
+  /**
+   * Forget the pairing: first in the app (the token that proves which computer this is lies only in the config), then
+   * here. Without a confirmation of the app it is unpaired here anyway, and the person learns where to remove it.
+   */
+  const entkoppelnJetzt = async () => {
+    await pairing;
+    await starting;
+    await stopChild();
+    const cfg = readConfig();
+    let inDerApp = true;
+    if (cfg) {
+      const origin = connectorOrigin(cfg.url, { allowed: o.allowedOrigins, isDev: o.isDev });
+      inDerApp = Boolean(origin) && await geraetAbmelden({ origin, token: readToken(), fetchImpl: o.fetch, log, timeoutMs: o.unpairTimeoutMs });
+    }
+    try { fs.rmSync(files.config, { force: true }); } catch { /* ignore */ }
+    writePrefs({ ...readPrefs(), pausiert: false });
+    set('aus', inDerApp ? null : MELDUNG.entkoppeltNurHier);
+    if (!inDerApp) { try { o.onHinweis?.(MELDUNG.entkoppeltNurHier); } catch { /* optional */ } }
+    return snapshot();
+  };
+  const entkoppeln = () => {
+    unpairing ??= entkoppelnJetzt().finally(() => { unpairing = null; });
+    return unpairing;
   };
 
   return {
@@ -575,15 +652,7 @@ function createConnectorHost(o) {
       set(readConfig() ? 'gestoppt' : 'aus');
       return snapshot();
     },
-    /** Local only: forget the pairing on this computer. The card removes the device in the app. */
-    async entkoppeln() {
-      await starting;
-      await stopChild();
-      try { fs.rmSync(files.config, { force: true }); } catch { /* ignore */ }
-      writePrefs({ ...readPrefs(), pausiert: false });
-      set('aus');
-      return snapshot();
-    },
+    entkoppeln,
     /**
      * A tool of laufzeit.js became ready (or failed): the card learns it, and the connector gets the new paths. A
      * connector that runs without them restarts at once only where it cannot be serving a turn yet (no Claude Code, no
@@ -591,7 +660,7 @@ function createConnectorHost(o) {
      */
     laufzeitGeaendert() {
       try { o.onChange?.(snapshot()); } catch { /* window gone */ }
-      if (shuttingDown || pairing || starting || restartTimer || !readConfig() || readPrefs().pausiert) return;
+      if (shuttingDown || pairing || unpairing || starting || restartTimer || !readConfig() || readPrefs().pausiert) return;
       if (!child) { void start(); return; }
       if (JSON.stringify(laufzeitUmgebung()) === gestartetMit) return;
       if (claude.gefunden || codexInstalled(baseEnv, platform, o.home)) return;
@@ -631,6 +700,7 @@ module.exports = {
   connectorEvent,
   connectorOrigin,
   createConnectorHost,
+  geraetAbmelden,
   isPairingCode,
   looksLikeConnector,
   parseAuthStatus,

@@ -207,6 +207,9 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
   `connector:*` nimmt die Adresse aus dem anfragenden Frame (nur `APP_URL`/`LEGACY_APP_URL`, localhost nur mit
   `--dev`). Kopplung + Gerätetoken liegen in `<userData>/connector/` (Dev: `connector-dev/`), Protokoll dort in
   `connector.log`. Der Connector selbst (CLI, Bundle) lebt im Web-Repo unter `src/lib/connector/client/`.
+  `entkoppeln()` meldet den Computer seit 24.12.2026 zuerst in der App ab (`DELETE /api/connector/pair` mit dem Gerätetoken,
+  10 s, nur an `APP_ORIGINS`, ohne Cookies und Weiterleitung), dann löscht es lokal. Bestätigt die App nicht, wird trotzdem
+  lokal entkoppelt, und ein Fenster der Hülle sagt, wo er zu entfernen ist (Regel 1:1 wie `unpair` in `client/api.ts`).
 - **PC-Ordner (dateien.js, `window.spaceDateien`):** Vertrag «D» im Web-Repo (`docs/plans/2026-10-26-dateien.md`) ist die
   einzige Schnittstelle — neue Felder oder Methoden nur mit Versionssprung und Eintrag dort. Lesen, und seit **v2**
   (31.10.2026, Vertrag «E» Scheibe 1, `docs/plans/2026-10-31-pc-befehle.md` im Web-Repo) `schreiben(id, pfad, inhalt,
