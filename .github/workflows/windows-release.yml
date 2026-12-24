@@ -89,10 +89,11 @@ jobs:
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $installer = "dist/SPACE-Media-Engine-Setup-$version.exe"
           $app = 'dist/win-unpacked/SPACE Media Engine.exe'
+          $helfer = 'dist/win-unpacked/resources/steuern/space-computer.exe'
           foreach ($datei in $installer, $app, 'dist/latest.yml', "$installer.blockmap", 'dist/win-unpacked/resources/app-update.yml') {
             if (-not (Test-Path -LiteralPath $datei)) { Write-Host "::error::Fehlt nach dem Build: $datei"; exit 1 }
           }
-          $ergebnis = foreach ($datei in $installer, $app) {
+          $ergebnis = foreach ($datei in $installer, $app, $helfer) {
             $sig = Get-AuthenticodeSignature -LiteralPath $datei
             [pscustomobject]@{ Datei = $datei; Status = "$($sig.Status)"; Zertifikat = "$($sig.SignerCertificate.Subject)" }
           }
@@ -100,7 +101,7 @@ jobs:
           if ($env:SIGNIEREN -eq 'ja') {
             $falsch = @($ergebnis | Where-Object { $_.Status -ne 'Valid' })
             if ($falsch.Count -gt 0) { Write-Host "::error title=Signatur ungueltig::$($falsch.Datei -join ', ') nicht Valid"; exit 1 }
-            node .github/windows-signatur-pruefen.cjs dist/win-unpacked/resources/app-update.yml $installer $app
+            node .github/windows-signatur-pruefen.cjs dist/win-unpacked/resources/app-update.yml $installer $app $helfer
             if ($LASTEXITCODE -ne 0) { Write-Host '::error title=Herausgeber passt nicht::electron-updater wuerde dieses Update ablehnen (siehe oben).'; exit 1 }
             $zeile = "Signiert, Status Valid, Zertifikat: $($ergebnis[0].Zertifikat)"
           } else {

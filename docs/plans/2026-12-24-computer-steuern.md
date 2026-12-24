@@ -106,6 +106,10 @@ Ziel: ein Zug in der Cloud (Welt, Europa, «Nur Schweiz») steuert denselben Com
    Schweiz oder den Verzicht auf diesen Weg.
 
 WAS FÜR DAS DESKTOP-RELEASE NOCH FEHLT (Stand 24.12.2026)
+ZUERST, Betrieb: ein `v*`-Tag startet `build.yml`. Dessen Release-Job ersetzt den Installer am Release durch einen anderen. Dann
+passt die Prüfsumme in `latest.yml` nicht mehr, und das Update schlägt bei allen fehl. Vor dem nächsten Tag klären: den
+Release-Job entfernen oder den Lauf sofort abbrechen (so war es bei 1.0.15 bis 1.0.18 und 1.0.21). Betrieb entscheidet.
+
 Vorher, in dieser Reihenfolge:
 1. Lauf mit echter Eingabe (`ein-zug.cjs --echte-eingabe`), wenn Giannino das Fenster freigibt. Danach Bilder und Film in `docs/abnahme/computer-steuern/` ersetzen.
 2. Web-Teil mit Connector 0.33.0 auf dev. Dann ein erster Zug mit echtem Modell auf Staging, mit einer unverpackten Hülle.
@@ -117,14 +121,13 @@ Betrieb:
    24.12.2026 auf dem Laptop gebaut: mit Helfer im Installer, ohne Helfer Abbruch. Auf GitHub lief es noch nicht.
 5. Signieren: 1.0.22 ist unsigniert (App, Deinstallierer, `elevate.exe`), der Helfer auch. `windows-release.yml` signiert mit
    Azure, sobald die sieben Werte gesetzt sind; beim Bau von 1.0.22 fehlten sie. Der Helfer liegt jetzt so im Bau, dass
-   electron-builder ihn mitsigniert (vorher hätte es ihn still ausgelassen). Noch nicht dabei: der Schritt «Signatur
-   pruefen» in `windows-release.yml` schaut nur App und Installer an, nicht den Helfer. Defender hat den Helfer am
+   electron-builder ihn mitsigniert (vorher hätte es ihn still ausgelassen). Der Schritt «Signatur
+   pruefen» lässt einen signierten Bau scheitern, wenn der Helfer nicht gültig signiert ist. Defender hat den Helfer am
    24.12.2026 auf dem Laptop nie gemeldet (Ereignisprotokoll und Fundliste). Ob Ausschlüsse gesetzt sind, sieht nur ein
    Administrator. Nicht geprüft: SmartScreen und andere Virenschutz-Programme.
 6. Version in `package.json` von 1.0.22 auf 1.0.23, vor dem Tag. Den Hüllen-Zweig vorher in `insel` bringen.
 7. `npm test`, dann `dist\win-unpacked` einmal starten: der Schalter ist aus, und nach dem Einschalten startet der Helfer.
 8. Ausliefern wie 1.0.22: `windows-release.yml` von Hand auf dem Zweig starten, Installer, `.blockmap` und `latest.yml` aus
    demselben Lauf von Hand ans Release hängen. `latest.yml` trägt die Prüfsumme genau dieses Installers. Der Mac kommt aus
-   `release-kandidat.yml`. Achtung: ein `v*`-Tag startet auch `build.yml`. Dessen Release-Job würde den Installer durch einen
-   anderen ersetzen, dann passt `latest.yml` nicht mehr und kein Update geht. Bis 1.0.21 wurde der Lauf jedes Mal abgebrochen.
+   `release-kandidat.yml`.
 9. Mac: nicht Teil dieses Release. Dort gibt es weder Helfer noch Schalter.
