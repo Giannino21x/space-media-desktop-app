@@ -135,7 +135,7 @@ Z6 Ein Lauf-Skript für alles mit echter Maus und Taste, Bilder und Film. Läuft
 Z7 Weg B (Cloud). Plan im Abschnitt «Z7, WEG B», Bau erst nach dem Ja von Chief.
 Danach frei: mehrere Dinge zeigen, Mac.
 
-Z7, WEG B: ZÜGE IN DER CLOUD (Plan vom 24.12.2026, nicht gebaut, wartet auf das Ja von Chief; gilt auch für S7 «Computer steuern»)
+Z7, WEG B: ZÜGE IN DER CLOUD (Plan vom 24.12.2026, Ja von Chief am selben Tag; gilt auch für S7 «Computer steuern»)
 Der Gedanke: Was die Person zeigt, wird nirgends mitgeschickt und danach wieder herausgenommen. Im Zug steht nur eine
 Marke. Erst an der Stelle, an der unser Server das Modell aufruft, tritt der Inhalt an ihren Platz. So kann er in Nachricht,
 Cloud-Maschine, Sitzung und Verlauf gar nicht liegen bleiben.
@@ -170,7 +170,7 @@ Was wo liegt
 | Hülle | Inhalt, im Arbeitsspeicher | nach dem Abholen oder nach 2 Minuten |
 | Seite, Antwort-Strom | nur die Kennung | nichts zu tun |
 | Server | Inhalt, im Arbeitsspeicher, je Aufruf | Ende des Aufrufs |
-| Ablage (neue Tabelle, Zürich) | Person, Gespräch, Zug, Ablauf, Inhalt verschlüsselt | Ende des Zugs, sonst nach 20 Minuten |
+| Ablage (neue Tabelle, Zürich) | Person, Gespräch, Ablauf, Inhalt verschlüsselt | Ende des Zugs, sonst nach 20 Minuten |
 | Verlauf des Chats | «(Auf etwas am Bildschirm gezeigt)» wie heute | bleibt |
 | Cloud-Maschine: Auftrag, Sitzung, Abbild | nur die Marke | Sitzung wird nach dem Zug vergessen |
 | Sitzungsspeicher (`agent_sitzung_eintraege`) | Marke und Worte des Modells | wird nach dem Zug vergessen |
@@ -187,7 +187,8 @@ Die Ablage: Tabelle in Zürich statt Redis (weicht vom Entwurf S7 ab)
 - Warum nicht Redis: geteilt zwischen Live und Staging, zweimal am Monatslimit gescheitert, und für «Nur Schweiz» der falsche Ort.
 - Der Schlüssel entsteht aus zwei Hälften: ein Zufallswert, der nur in der Marke steht, und ein Geheimnis des Servers
   (abgeleitet aus dem vorhandenen `CONNECTOR_TOKEN_SECRET`, kein neuer Wert in Vercel). Wer nur die Datenbank hat, auch eine Sicherung
-  davon, kann nichts lesen. AES-256-GCM, gebunden an Person, Gespräch und Zug: eine Marke aus einem fremden Zug ergibt nichts.
+  davon, kann nichts lesen. AES-256-GCM, gebunden an Person, Gespräch und Zeile. Eine Zeile gehört zu genau
+  einem Zug und ist danach weg: eine Marke aus einem anderen Zug ergibt nichts.
 - Ehrlich: ob Supabase eine solche Tabelle in eine Sicherung schreibt, hängt von der Art der Sicherung ab. Drin wäre nur Verschlüsseltes.
 - Abweichung vom Entwurf «60 Sekunden, nach dem Lesen gelöscht»: das Modell bekommt bei jedem Schritt den ganzen Zug, also auch das
   Gezeigte nochmals. Die Zeile lebt darum so lange wie der Zug. Kürzer hiesse: ab dem zweiten Schritt weiss der Bot nicht mehr, was
@@ -235,12 +236,27 @@ Prüfen
   mit eigenem Testfenster und Kennwort, danach Suche in Tabellen und Logs. Den macht Betrieb oder Chief.
 - Nicht belegt: wie viel später die Antwort durch das Abholen beginnt. Es läuft neben dem Start des Zugs. Gemessen wird auf Staging.
 
-Entscheide für Chief
-1. Ablage in Zürich (`UNLOGGED`, verschlüsselt, für die Dauer des Zugs) statt Redis mit 60 Sekunden? Vorschlag: ja.
-2. Sitzung nach so einem Zug vergessen, der nächste Zug startet einmal langsamer? Vorschlag: ja, sonst bleibt etwas liegen.
-3. S7 über das offene App-Fenster statt über den Connector? Vorschlag: ja, ohne Kopplung und schneller.
-4. Zeigen bei HR und Conto in der Cloud? Vorschlag: ja, weil die Person selbst zeigt. S7 dort vorerst nicht.
-5. Darf Z7a bis Z7c vor S7 live gehen? Vorschlag: ja.
+Fälle für den Lauf auf Staging (bestellt Chief bei Betrieb, je Fall mit einem eigenen Kennwort im Testfenster)
+Vorher: Migration eingespielt, `node supabase/tests/gesehen_ablage.mjs --env <staging>` gibt «ok», Schalter nur auf Staging an.
+F1 Welt, Cloud-Maschine: auf einen Absatz mit Kennwort zeigen, «Was steht hier?». Antwort nennt es.
+F2 Dasselbe mit einem Auftrag, der mehrere Schritte braucht: das Gezeigte ist auch im letzten Schritt noch bekannt.
+F3 Direkt danach «Und was stand da nochmals genau?», ohne zu zeigen: der Bot weiss nur noch, was in seiner Antwort steht.
+F4 Europa, wie F1. F5 Chat ohne Maschine, wie F1. F6 Rückfall: die Maschine fällt aus, die Antwort nennt das Kennwort trotzdem.
+F7 Stopp während des Wartens und während der Antwort. F8 Hülle vor dem Abholen beenden: der Bot sagt, dass nichts ankam.
+F9 Nur ein Bild ohne Text (Zeichnung). F10 geschütztes Feld: nichts verlässt den Computer.
+F11 HR-Bot wie F1. F12 zweite Person derselben Firma: sieht im geteilten Gespräch nur die Zeile «Auf etwas am Bildschirm gezeigt».
+F13 «Nur Schweiz», erst mit Z7d.
+Nach jedem Fall das Kennwort suchen in: messages, agent_sitzung_eintraege, agent_sitzungen, api_usage_logs, connector_events, bot_runs,
+Gedächtnis, Logs von Vercel, Sentry, Platte der Maschine. Erlaubt ist es nur in der Antwort des Bots. `gesehen_ablage` ist leer.
+Zeiten: vom Absenden bis zum ersten Wort, F1 gegen dieselbe Frage ohne Zeigen, je zehnmal, dazu die Zeit bis zum Ablegen.
+
+Entscheide (Chief 24.12.2026)
+1. Ablage in Zürich, verschlüsselt, Lebensdauer wie der Zug, sonst 20 Minuten. 2. Sitzung nach so einem Zug vergessen.
+3. S7 über das offene App-Fenster. 4. Zeigen bei HR und Conto ja, Steuern dort nicht. 5. Zeigen darf vor S7 live gehen.
+Bedingungen: Schalter ab Werk aus, live schaltet Chief. Migration nur ergänzend. Kein Client liest die Tabelle, mit Test. Vor dem ersten
+Zeigen in der Cloud sagt ein Satz am Ort des bestehenden Hinweises, dass das Gezeigte für diesen Zug an unseren Server und
+das Modell geht. Der Zähl-Test der Wege kommt zuerst. Diff an Chief vor jedem Push, der modell-proxy.ts, europa/proxy.ts,
+schweiz-agent.ts, deckel.ts oder die neue Route berührt.
 
 PRÜFEN
 - Rein: jede Zeile der Tabelle, Esc aus jedem Zustand, Vorrang, Mindestzeit.
