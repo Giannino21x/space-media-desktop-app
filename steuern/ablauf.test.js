@@ -333,3 +333,59 @@ test('Ende des Zugs (Stopp im Chat): der laufende Schritt hört auf, ein wartend
   assert.deepEqual(w.getan(), ['druecken']);
   assert.equal((await w.schauen()).ok, true);
 });
+
+test('Fremdes im Zug: vor dem ersten Schritt mit Wirkung eine Frage je Aufruf, mit Programm und Text; schauen, scrollen und zeigen fragen nicht', async () => {
+  const w = aufbau();
+  w.fremd = (...schritte) => w.ablauf.aufruf('z', { schritte }, { fremd: true });
+  await w.ablauf.aufruf('z', {}, { fremd: true });
+  await w.fremd({ art: 'scrollen', richtung: 'runter' });
+  await w.fremd({ art: 'zeigen', nummer: 1, text: 'hier' });
+  assert.deepEqual(w.fragen, []);
+  const frage = (mehr = {}) => ({ art: 'fremd', ziel: '', programm: 'testfenster', text: '', ...mehr });
+  for (const [schritte, soll] of [
+    [[{ art: 'klicken', nummer: 1 }], [frage({ ziel: 'Weiter' })]],
+    [[{ art: 'tippen', nummer: 4, text: 'Hallo' }], [frage({ text: 'Hallo' })]],
+    [[{ art: 'tippen', text: 'eins' }, { art: 'taste', taste: 'tab' }, { art: 'tippen', text: 'zwei' }], [frage({ text: 'eins' })]],
+    [[{ art: 'taste', taste: 'tab' }], [frage({ ziel: 'tab' })]],
+    [[{ art: 'oeffnen', app: 'rechner' }], [frage({ programm: 'rechner' })]],
+  ]) {
+    w.programm = 'testfenster';
+    await w.schauen();
+    w.fragen.length = 0;
+    w.beimStart = () => { w.programm = 'calculatorapp'; };
+    assert.equal((await w.fremd(...schritte)).ok, true, JSON.stringify(schritte));
+    assert.deepEqual(w.fragen, soll);
+  }
+});
+
+test('Fremdes im Zug: ohne Ja läuft nichts, und ein Ja zu «Senden» gilt nur für «Senden»', async () => {
+  for (const schritt of [{ art: 'klicken', nummer: 1 }, { art: 'tippen', nummer: 4, text: 'x' }, { art: 'tippen', text: 'x' }, { art: 'taste', taste: 'tab' }, { art: 'oeffnen', app: 'rechner' }]) {
+    for (const antwort of [async () => false, () => new Promise(() => {})]) {
+      const w = aufbau();
+      await w.schauen();
+      w.antwort = antwort;
+      assert.equal((await w.ablauf.aufruf('z', { schritte: [schritt] }, { fremd: true })).ok, false);
+      assert.deepEqual(w.getan(), []);
+      assert.equal(w.gestartet, undefined);
+    }
+  }
+  const w = aufbau();
+  await w.schauen();
+  await w.ablauf.aufruf('z', { schritte: [{ art: 'klicken', nummer: 2 }, { art: 'taste', taste: 'tab' }, { art: 'taste', taste: 'tab' }] }, { fremd: true });
+  assert.deepEqual(w.fragen.map((f) => f.art), ['senden', 'fremd']);
+});
+
+test('Fremdes im Zug: wechselt das Fenster während der Frage, läuft trotz Ja nichts', async () => {
+  for (const schritt of [{ art: 'klicken', nummer: 1 }, { art: 'tippen', nummer: 4, text: 'x' }]) {
+    const w = aufbau();
+    await w.schauen();
+    w.antwort = async () => { w.x = 300; return true; };
+    assert.match((await w.ablauf.aufruf('z', { schritte: [schritt] }, { fremd: true })).text, /Schau neu/);
+    assert.deepEqual(w.getan(), []);
+  }
+  const w = aufbau();
+  await w.schauen();
+  w.antwort = async () => { w.fokus = { ...w.fokus, id: 'anders' }; return true; };
+  assert.match((await w.ablauf.aufruf('z', { schritte: [{ art: 'tippen', text: 'x' }] }, { fremd: true })).text, /Schau neu/);
+  assert.deepEqual(w.getan(), []);
+});

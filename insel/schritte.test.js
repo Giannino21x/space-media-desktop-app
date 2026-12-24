@@ -37,11 +37,19 @@ const sauber = (w) => assert.doesNotMatch(w.log.join(), /KENNWORT|QUJD|abcdefg/)
 test('holt die Schritte selbst, führt sie über den Host aus und gibt das Ergebnis ab, nur an den festen Pfad', async () => {
   const w = aufbau();
   assert.equal(await w.schritte(4, { schein: SCHEIN, pfad: 'https://fremd.example', schritte: [{ art: 'taste', taste: 'enter' }] }), true);
-  assert.deepEqual(w.host, [['aufruf', 'insel-4', { schritte: SCHRITTE }, { wolke: true }]]);
+  assert.deepEqual(w.host, [['aufruf', 'insel-4', { schritte: SCHRITTE }, { wolke: true, fremd: true }]]);
   assert.deepEqual(arten(w), ['holen', 'ergebnis']);
   assert.deepEqual(w.rufe[1].body.ergebnis, ERGEBNIS);
   for (const r of w.rufe) assert.deepEqual([r.pfad, r.redirect, r.method, r.body.schein], [SCHRITTE_PFAD, 'error', 'POST', SCHEIN]);
   sauber(w);
+});
+
+test('«fremd» sagt der Server mit den Schritten; nur ein klares Nein von ihm ist ein Nein', async () => {
+  for (const [fremd, soll] of [[false, false], [true, true], [undefined, true], ['false', true]]) {
+    const w = aufbau({ holen: { status: 200, daten: { schritte: SCHRITTE, fremd } } });
+    await w.schritte(4, { schein: SCHEIN, fremd: false });
+    assert.deepEqual(w.host[0][3], { wolke: true, fremd: soll });
+  }
 });
 
 test('ohne Host, mit kaputtem Schein, ohne Schritte beim Server, nach einem Stopp: am Computer läuft nichts', async () => {
@@ -107,4 +115,8 @@ test('nur ein Zug, dem die Hülle es anbot, und die Seite sieht die Schritte nie
   assert.match(WOLKE, /Cloud.*unseren Server.*KI-Modell/);
   assert.ok(worte({ art: 'einschalten', wolke: true }).ort.endsWith(WOLKE));
   assert.ok(!worte({ art: 'einschalten' }).ort.includes('Cloud'));
+  const w = worte({ art: 'fremd', ziel: 'Weiter', programm: 'chrome', text: 'x' });
+  assert.equal(w.frage, 'Darf ich jetzt in Chrome arbeiten?');
+  assert.match(w.ort, /^Als Nächstes: «Weiter»\. .*Fremdes gelesen/);
+  assert.equal(worte({ art: 'fremd' }).frage, 'Darf ich jetzt an deinem Computer arbeiten?');
 });

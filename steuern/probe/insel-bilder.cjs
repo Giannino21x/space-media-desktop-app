@@ -23,6 +23,7 @@ const ZUEGE = {
   pause: { zustand: 'pause' },
   einschalten: { zustand: 'fragt', frage: { id: 1, art: 'einschalten' } },
   'einschalten-cloud': { zustand: 'fragt', frage: { id: 1, art: 'einschalten', wolke: true } },
+  fremd: { zustand: 'fragt', frage: { id: 4, art: 'fremd', ziel: '', programm: 'chrome', text: 'Offerte Muster AG' } },
   senden: { zustand: 'fragt', frage: { id: 2, art: 'senden', ziel: 'Senden', programm: 'outlook', text: MAIL } },
   loeschen: { zustand: 'fragt', frage: { id: 3, art: 'loeschen', ziel: 'Ordner endgültig löschen', programm: 'explorer', text: '' } },
   schreibt: { zustand: 'antwortet', laeuft: true, antwort: ANTWORT.slice(0, 70) },

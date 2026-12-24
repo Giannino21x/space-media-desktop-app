@@ -6,6 +6,7 @@
 //   - nothing runs while the switch is off or nobody can see it (`sichtbar`)
 //   - Stop ends the helper at once; a stopped turn stays stopped, a late step of it does nothing
 //   - her own click or key during a step ends the call; the bot goes on only after «Weiter»
+//   - in a turn that read something foreign (a mail, a page) nothing of a call takes effect before one yes of hers
 //   - only a yes of `fragen` is a yes: no answer in 24 s, an error, a stop are a no
 // The screen (picture, names, typed text) is in the answer to the call and nowhere else: `log` gets kinds and codes only.
 
@@ -191,16 +192,21 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
     return { element: amPunkt(blick.nummern.map((n) => n.element), x, y), x, y };
   }
 
-  async function erlaubnis(l, art, { ziel, programm }) {
+  async function erlaubnis(l, art, { ziel = '', programm, text }) {
     pruefen(l);
-    const antwort = await antwortHolen(l, art, { ziel, programm });
+    const antwort = await antwortHolen(l, art, { ziel, programm, text });
     pruefen(l);
     if (antwort !== 'ja') throw new Halt(antwort);
+    // Once per call; a yes to a certain button (senden …) is a yes to that button only
+    if (art === 'fremd') l.fremd = false;
     stand('arbeitet');
   }
 
+  /** Why she is asked before a step that takes effect: the step itself, else that the turn read something foreign */
+  const grundFuer = (l, art) => art || (l.fremd ? 'fremd' : null);
+
   /** 'ja' | 'nein' | 'keineAntwort' */
-  async function antwortHolen(l, art, { ziel = '', programm = '' } = {}) {
+  async function antwortHolen(l, art, { ziel = '', programm = '', text = art === 'senden' ? getippt : '' } = {}) {
     stand('fragt');
     log(`frage: ${art}`);
     const uhr = new AbortController();
@@ -211,7 +217,7 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
     let ja = false;
     try {
       ja = await Promise.race([
-        Promise.resolve(fragen({ art, ziel, programm, text: art === 'senden' ? getippt : '' }, uhr.signal)).then((v) => v === true, () => false),
+        Promise.resolve(fragen({ art, ziel, programm, text }, uhr.signal)).then((v) => v === true, () => false),
         new Promise((r) => { if (uhr.signal.aborted) r(false); else uhr.signal.addEventListener('abort', () => r(false), { once: true }); }),
       ]);
     } finally {
@@ -231,6 +237,7 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
   }
 
   async function oeffnen(l, app) {
+    if (l.fremd) await erlaubnis(l, 'fremd', { programm: app.name });
     const vorher = new Set((await ruf(l, 'fenster')).map((f) => f.id));
     const passt = (f) => !!f && (!app.programme || app.programme.includes(f.programm)) && (!vorher.has(f.id) || !!app.programme);
     pruefen(l);
@@ -259,7 +266,7 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
   async function klicken(l, s) {
     let f = await zielFenster(l);
     const o = ort(s);
-    const art = rueckfrage(s, { element: o.element, programm: f.programm, umgebung: await umgebung(l, f, s, o) });
+    const art = grundFuer(l, rueckfrage(s, { element: o.element, programm: f.programm, umgebung: await umgebung(l, f, s, o) }));
     if (art) {
       await erlaubnis(l, art, { ziel: (o.element && o.element.name) || '', programm: f.programm });
       f = await zielFenster(l);
@@ -280,22 +287,31 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
     return feld;
   }
 
+  /** After a question: the same window in front, the keyboard in the same field */
+  async function nochDort(l, f, feld) {
+    const jetzt = await fensterVorne(l);
+    if (jetzt.id !== f.id || (await fokusFeld(l, jetzt)).id !== feld.id) throw new Halt('neuSchauen');
+  }
+
   async function taste(l, f, s) {
     const feld = await fokusFeld(l, f);
-    const art = rueckfrage(s, { feld, programm: f.programm, umgebung: await umgebung(l, f, s, { feld }) });
+    const art = grundFuer(l, rueckfrage(s, { feld, programm: f.programm, umgebung: await umgebung(l, f, s, { feld }) }));
     if (art) {
       await erlaubnis(l, art, { ziel: s.taste.name, programm: f.programm });
-      const jetzt = await fensterVorne(l);
-      if (jetzt.id !== f.id || (await fokusFeld(l, jetzt)).id !== feld.id) throw new Halt('neuSchauen');
+      await nochDort(l, f, feld);
     }
     await eingabe(l, 'taste', { fenster: f.id, element: feld.id, tasten: s.taste.codes });
   }
 
   async function tippen(l, s) {
     if (s.nummer !== undefined) {
-      const f = await zielFenster(l);
+      let f = await zielFenster(l);
       const { element } = ort(s);
       if (feldGesperrt(element)) throw new Halt('feld');
+      if (l.fremd) {
+        await erlaubnis(l, 'fremd', { programm: f.programm, text: s.text });
+        f = await zielFenster(l);
+      }
       if (element.setzbar && !s.text.includes('\n')) {
         await ruf(l, 'setzen', { ...elementAngaben(f, element), text: s.text });
         getippt = s.text;
@@ -304,6 +320,11 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
       await klicken(l, { art: 'klicken', nummer: s.nummer, wirkung: 'keine' });
     }
     const f = await fensterVorne(l);
+    if (l.fremd) {
+      const feld = await fokusFeld(l, f);
+      await erlaubnis(l, 'fremd', { programm: f.programm, text: s.text });
+      await nochDort(l, f, feld);
+    }
     // A line break is the Enter key: in a chat it sends, in a terminal it runs, so it goes through the same question
     for (const [i, zeile] of s.text.split('\n').entries()) {
       if (i > 0) await taste(l, f, { art: 'taste', taste: { name: 'enter', codes: [13] } });
@@ -353,8 +374,8 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
     if (pause) throw new Halt('pause');
   }
 
-  async function ausfuehren(zug, angaben) {
-    const l = { zug, abbruch: new AbortController(), eingriff: false, arbeitet: false, start: null };
+  async function ausfuehren(zug, angaben, fremd) {
+    const l = { zug, fremd, abbruch: new AbortController(), eingriff: false, arbeitet: false, start: null };
     if (zug !== aktuellerZug) { aktuellerZug = zug; blick = null; getippt = ''; }
     lauf = l;
     let gemacht = 0;
@@ -393,11 +414,14 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
   }
 
   return {
-    /** One call of the tool in the turn `zug`: { schritte? } → { ok, text, bild? }. Never throws. */
-    aufruf(zug, angaben) {
+    /**
+     * One call of the tool in the turn `zug`: { schritte? } → { ok, text, bild? }. `fremd`: the turn read something that is
+     * not from her (a mail, a page, a document), so a sentence in it may have sent the bot here. Never throws.
+     */
+    aufruf(zug, angaben, { fremd = false } = {}) {
       const ruf = { zug: String(zug), aus: false };
       rufe.add(ruf);
-      const r = kette.then(() => (ruf.aus ? { ok: false, text: SATZ.gestoppt } : ausfuehren(ruf.zug, angaben))).finally(() => rufe.delete(ruf));
+      const r = kette.then(() => (ruf.aus ? { ok: false, text: SATZ.gestoppt } : ausfuehren(ruf.zug, angaben, fremd))).finally(() => rufe.delete(ruf));
       kette = r.catch(() => {});
       return r;
     },

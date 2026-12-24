@@ -194,14 +194,14 @@ test('computer: a call goes in, its result back to the same id, the end of the t
   const proc = Object.assign(new EventEmitter(), { connected: true, gesendet: [], send(n) { this.gesendet.push(n); } });
   const rufe = [];
   computerAnschliessen(proc, {
-    aufruf: async (zug, a) => { rufe.push([zug, a]); if (zug === 'kaputt') throw new Error('Kontostand 4711'); return { ok: true, text: 'da' }; },
+    aufruf: async (zug, a, mehr) => { rufe.push([zug, a, mehr]); if (zug === 'kaputt') throw new Error('Kontostand 4711'); return { ok: true, text: 'da' }; },
     zugEnde: (zug) => rufe.push(['ende', zug]),
   });
-  proc.emit('message', { typ: 'computer', id: 1, zug: 'a', angaben: { schritte: [{ art: 'zeigen' }], mehr: 'x' } });
+  proc.emit('message', { typ: 'computer', id: 1, zug: 'a', fremd: false, angaben: { schritte: [{ art: 'zeigen' }], mehr: 'x' } });
   proc.emit('message', { typ: 'computer', id: 2, zug: 'kaputt' });
   for (const falsch of [null, 'x', { typ: 'computer', id: 'x', zug: 'a' }, { typ: 'computer', id: 3 }, { typ: 'anderes', id: 4, zug: 'a' }, { typ: 'computer-ende', zug: 'nie' }]) proc.emit('message', falsch);
   await new Promise((r) => setTimeout(r, 5));
-  assert.deepEqual(rufe, [['a', { schritte: [{ art: 'zeigen' }] }], ['kaputt', {}]]);
+  assert.deepEqual(rufe, [['a', { schritte: [{ art: 'zeigen' }] }, { fremd: false }], ['kaputt', {}, { fremd: true }]]);
   assert.deepEqual(proc.gesendet[0], { typ: 'computer', id: 1, ergebnis: { ok: true, text: 'da' } });
   assert.equal(proc.gesendet[1].ergebnis.ok, false);
   assert.doesNotMatch(JSON.stringify(proc.gesendet), /4711/);

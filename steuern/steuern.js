@@ -193,16 +193,16 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
 
   return {
     /** One call of the bot's tool in the turn `id`: { schritte? } → { ok, text, bild? }. */
-    async aufruf(id, angaben, { wolke = false } = {}) {
+    async aufruf(id, angaben, { wolke = false, fremd = false } = {}) {
       const z = String(id);
       if (wolke) wolken.add(z);
       if (zu) return { ok: false, text: SATZ.fehlt };
-      if (gestoppteZuege.has(z)) return ablauf.aufruf(z, angaben);
+      if (gestoppteZuege.has(z)) return ablauf.aufruf(z, angaben, { fremd });
       if (zug !== z) { zug = z; anzeige.melden({ art: 'handelt', satz: 'Schaut' }); }
       stille(0);
       hookStarten();
       await anzeige.auftreten();
-      return ablauf.aufruf(z, angaben);
+      return ablauf.aufruf(z, angaben, { fremd });
     },
     /**
      * What the person pointed at when she asked, for the turn `id`: { ok, text, bild? }. Needs no switch: she showed it

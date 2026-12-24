@@ -56,8 +56,9 @@ function createSchritte({ api, host, laeuft, verkleinern, log, taktMs = TAKT_MS,
         // Nobody waits any more (stopped in the chat), or the line is gone: then nothing goes on here unseen by the bot
         if ((r && r.status === 404) || jetzt() - gehoert >= STILL_MS) { clearInterval(uhr); uhr = null; log('schritte: niemand wartet'); h.zugEnde(id); }
       }, taktMs);
+      // «fremd»: the turn read a mail, a page, …; a server that does not say counts as yes
       const angaben = Array.isArray(auftrag.daten.schritte) ? { schritte: auftrag.daten.schritte } : {};
-      const ergebnis = passend(await h.aufruf(id, angaben, { wolke: true }));
+      const ergebnis = passend(await h.aufruf(id, angaben, { wolke: true, fremd: auftrag.daten.fremd !== false }));
       if (!uhr) return false;
       clearInterval(uhr);
       uhr = null;

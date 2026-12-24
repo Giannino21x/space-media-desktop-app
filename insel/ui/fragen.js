@@ -16,10 +16,13 @@
     verschieben: ['Soll ich das verschieben oder ersetzen?', 'Ja, machen'],
     zustimmen: ['Soll ich dem zustimmen?', 'Zustimmen'],
     unbekannt: ['Darf ich hier klicken?', 'Klicken'],
+    fremd: ['Darf ich jetzt an deinem Computer arbeiten?', 'Ja, weiter'],
   };
 
   // The same words stand in the shell's own window (main.js)
   const WOLKE = 'Der Bot läuft in der Cloud: Was er im Fenster sieht, geht dafür jedes Mal an unseren Server und an das KI-Modell.';
+
+  const FREMD = 'Für diese Antwort habe ich auch Fremdes gelesen, etwa eine Mail oder eine Webseite. Sag nur Ja, wenn der Auftrag von dir kommt.';
 
   function programmName(p) {
     const n = String(p || '');
@@ -32,9 +35,10 @@
     const wo = programmName(programm);
     const ort = art === 'einschalten'
       ? `Du siehst jeden Schritt und kannst jederzeit stoppen. Passwörter und Zahlungsdaten füllst immer du aus.${wolke ? ` ${WOLKE}` : ''}`
+      : art === 'fremd' ? `${ziel ? `Als Nächstes: «${String(ziel).slice(0, 60)}». ` : ''}${FREMD}`
       : art === 'unbekannt' ? `Der Knopf${wo ? ` in ${wo}` : ''} hat keinen Namen. Ich weiss nicht sicher, was er tut.`
         : ziel ? `«${ziel}»${wo ? ` in ${wo}` : ''}` : wo ? `In ${wo}` : '';
-    return { frage: frage.replace('{bot}', bot || 'SPACE Bot'), ort, text: text || '', ja, nein };
+    return { frage: art === 'fremd' && wo ? `Darf ich jetzt in ${wo} arbeiten?` : frage.replace('{bot}', bot || 'SPACE Bot'), ort, text: text || '', ja, nein };
   }
 
   const api = { ART, WOLKE, programmName, worte };

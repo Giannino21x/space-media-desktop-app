@@ -208,7 +208,8 @@ function connectorEvent(line) {
  * «Computer steuern» and «Zeigen» (steuern/steuern.js) for the bot's turns in this connector: calls come in over the child's IPC
  * channel and go back there. Never over stdout or stderr: every line of them is written to connector.log. Nothing here is
  * logged. When the connector ends, every turn it had ends too, so nothing goes on without the chat.
- *   in   { typ: 'computer', id, zug, angaben: { schritte? } }  ·  { typ: 'computer-ende', zug }
+ *   in   { typ: 'computer', id, zug, fremd, angaben: { schritte? } }  fremd: the turn read something foreign; missing = yes
+ *        { typ: 'computer-ende', zug }
  *        { typ: 'gezeigt', id, zug, gezeigt }  what the person pointed at for this turn's message, once
  *   out  { typ: 'computer', id, ergebnis: { ok, text, bild? } }
  */
@@ -223,7 +224,7 @@ function computerAnschliessen(proc, computer) {
     if ((n.typ !== 'computer' && n.typ !== 'gezeigt') || !Number.isSafeInteger(n.id)) return;
     zuege.add(n.zug);
     const schritte = n.angaben && typeof n.angaben === 'object' ? n.angaben.schritte : undefined;
-    Promise.resolve().then(() => (n.typ === 'gezeigt' ? computer.gezeigtes(n.zug, String(n.gezeigt)) : computer.aufruf(n.zug, schritte === undefined ? {} : { schritte })))
+    Promise.resolve().then(() => (n.typ === 'gezeigt' ? computer.gezeigtes(n.zug, String(n.gezeigt)) : computer.aufruf(n.zug, schritte === undefined ? {} : { schritte }, { fremd: n.fremd !== false })))
       .catch(() => ({ ok: false, text: 'Am Computer ging etwas schief. Es lief nichts weiter.' }))
       .then((ergebnis) => { if (proc.connected) proc.send({ typ: 'computer', id: n.id, ergebnis }, () => {}); })
       .catch(() => { /* the connector is gone */ });
