@@ -273,6 +273,12 @@ test('solange sie zeigt, hält die Steuerung still; losgelassen wird immer, und 
   assert.deepEqual(arten(lauf([NEIN[0]]).wirkungen), []);
 });
 
+test('die Seite ist weg: mit Gespräch bleibt der Weg dorthin stehen, das Angefangene gilt nicht als Antwort', () => {
+  const an = lauf([{ art: 'abgegeben', zug: 1, satz: 'Die Antwort steht im Chat', faden: 'f' }], lauf(LAUFEND.schreibt).stand);
+  assert.deepEqual([an.stand.zustand, an.stand.antwort, an.stand.faden, an.stand.imChat, an.wirkungen], ['antwortet', 'Die Antwort steht im Chat', 'f', true, []]);
+  assert.equal(lauf([{ art: 'abgegeben', zug: 1, satz: 'x' }], lauf(LAUFEND.schreibt).stand).stand.zustand, 'meldung');
+});
+
 test('Esc und Stopp während der Korrektur beenden beides', () => {
   for (const reihe of Object.values(LAUFEND)) for (const n of [1, 2]) for (const art of ['abbruch', 'stopp']) {
     const r = lauf([...NEIN.slice(0, n), { art }], lauf(reihe).stand);

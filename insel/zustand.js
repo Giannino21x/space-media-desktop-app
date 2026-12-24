@@ -54,7 +54,7 @@ const VOM_ZUG = new Set(['teil', 'schritt', 'zugEnde', 'abgegeben', 'handelt', '
  * Events: from the gesture   zeigen { hoert }, ziel { schild }, gewaehlt { ziel }, abbruch
  *         from the voice     satz { text } ('' = nothing was said), hoert { an }
  *         from the island    eingabe { text }, frage { text, bot } (asked in the open island), stopp, weiter, zu, drin { an }
- *         from the turn      teil { zug, text }, schritt { zug, satz }, zugEnde { zug, fehler?, faden?, imChat?, hinweis? }, abgegeben { zug, satz } (the answer comes elsewhere)
+ *         from the turn      teil { zug, text }, schritt { zug, satz }, zugEnde { zug, fehler?, faden?, imChat?, hinweis? }, abgegeben { zug, satz, faden? } (the answer comes elsewhere; with `faden` the island can open it)
  *         from the steering  handelt { satz }, fragt { frage }, frageWeg, pause, steuernEnde { satz? }
  *         nochmals { antwort, gefragt, faden, imChat } the last answer again, from the overview (insel.js keeps it)
  *         takt { zeit }
@@ -181,7 +181,11 @@ function uebergang(s, e) {
       });
 
     case 'abgegeben':
-      return e.zug === s.zug && laeuft && s.gesendet ? nur({ ...meldung(e.satz, 'info', e.zeit), zug: s.zug }) : nur(s);
+      if (e.zug !== s.zug || !laeuft || !s.gesendet) return nur(s);
+      // What was written so far is not the answer: only where it is now
+      return nur(e.faden
+        ? { zustand: 'antwortet', laeuft: false, zug: s.zug, antwort: e.satz, gefragt: s.gefragt, bis: e.zeit + ANTWORT_MS, faden: e.faden, imChat: true }
+        : { ...meldung(e.satz, 'info', e.zeit), zug: s.zug });
 
     case 'abbruch': // Esc and the way out of the gesture; `stopp` is the button
     case 'stopp':

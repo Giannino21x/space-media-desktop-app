@@ -84,6 +84,10 @@ const fuerApp = (e, lokalBereit) => ({
   lokalBereit: !!lokalBereit,
 });
 
+/** How long a turn waits for the app's page while that is loading, before it goes to the chat */
+const SEITE_WARTEN_MS = 8_000;
+const FADEN = /^[0-9a-f-]{36}$/i;
+
 // Her bot answered without what she pointed at (it runs in the cloud, or its connector is too old)
 const UNGESEHEN = 'Was du gezeigt hast, blieb auf diesem Computer. Dein Bot sieht es, wenn er hier mit deinem KI-Abo läuft.';
 
@@ -99,7 +103,8 @@ function bildVerkleinern({ data }, max) {
 
 const ANTWORT_ANFANG = 240; // of the last answer, for the overview
 
-function createInselHost({ steuern = () => null, seite = { da: () => false, zug() {}, stopp() {} }, helferBauen, appUrl, appPartition, userDataDir, isDev, zeigen, navigieren, dateiZumChat, log, testText, demo, beiLage, beiEinstellungen, appFokussiert, lokalKi, liveTest }) {
+function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, appUrl, appPartition, userDataDir, isDev, zeigen, navigieren, dateiZumChat, log, testText, demo, beiLage, beiEinstellungen, appFokussiert, lokalKi, liveTest }) {
+  const seite = { da: () => false, kommt: () => false, zug() {}, stopp() {}, ...appSeite }; // the app's page: takes turns, is about to
   const datei = path.join(userDataDir, 'insel.json');
   let einstellungen = { ...STANDARD };
   try { einstellungen = { ...STANDARD, ...JSON.parse(fs.readFileSync(datei, 'utf8')) }; } catch { /* first start */ }
@@ -952,7 +957,7 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
     steuern,
     wirkung: (w) => {
       if (w.art === 'merken') { antwortMerken({ text: w.antwort, zeit: Date.now(), gefragt: w.gefragt, faden: w.faden || null, imChat: w.imChat === true, bot: fahrt ? fahrt.bot : null }); return; }
-      if (w.art === 'stoppen' && w.zug !== null) seite.stopp(w.zug);
+      if (w.art === 'stoppen' && w.zug !== null) { if (wartend) nichtWarten(); else seite.stopp(w.zug); }
       zeige.wirkung(w);
     },
     ruht: () => zeige.vergessen(),
@@ -1044,7 +1049,7 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
     if (!text) return;
     const botId = (typeof input.botId === 'string' && input.botId) || null;
     // true = the answer comes here; else in the chat
-    if (seite.da()) { zug.anzeige.melden({ art: 'frage', text, bot: botId }); return true; }
+    if (seite.da() || seite.kommt()) { zug.anzeige.melden({ art: 'frage', text, bot: botId }); return true; }
     zeigen();
     navigieren('/chat?sagen=1', { sagen: { botId, text } });
     return false;
@@ -1185,9 +1190,11 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
 
   /**
    * A turn from the island: the app's page runs it (web repo lib/insel/zug.ts) without changing what it shows, and the
-   * window stays where it is, or it would stand in front of what she pointed at. A page that cannot do that yet, or is not
-   * loaded, gets the sentence as before and answers in the chat.
+   * window stays where it is, or it would stand in front of what she pointed at. A page that is just loading gets a moment;
+   * one that cannot do that, or does not come, gets the sentence as before and answers in the chat.
    */
+  let wartend = null; // { auftrag, uhr } a turn whose page is still loading
+  function nichtWarten() { if (wartend) clearTimeout(wartend.uhr); wartend = null; }
   function anDenBot({ zug: nummer, text, gezeigt, geschuetzt, weiter, bot, abgeben: darf }) {
     const satz = text.slice(0, 2000);
     const team = (lage && lage.team) || [];
@@ -1195,15 +1202,23 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
     // Whether the bot may is asked at the island, by the host; here only that this app can
     const steuert = !!lage && lage.steuernCloud === true && !!steuern();
     fahrt = { zug: nummer, bot: ziel ? { id: ziel.id, name: ziel.name } : null, abgeben: darf === true, steuern: steuert, wert: neuerWert() };
-    if (seite.da()) { seite.zug({ zug: nummer, botId: ziel ? ziel.id : null, text: satz, gezeigt: gezeigt || null, geschuetzt: geschuetzt === true, abgeben: darf === true, steuern: steuert, huelle: huelleVon(fahrt.wert) }); return; }
-    navigieren('/chat?sagen=1', { sagen: { botId: ziel ? ziel.id : null, text: satz } });
-    zug.anzeige.melden({ art: 'abgegeben', zug: nummer, satz: `Geht an ${(ziel && ziel.name) || 'SPACE Bot'}` });
+    const auftrag = { zug: nummer, botId: ziel ? ziel.id : null, text: satz, gezeigt: gezeigt || null, geschuetzt: geschuetzt === true, abgeben: darf === true, steuern: steuert, huelle: huelleVon(fahrt.wert) };
+    const inDenChat = () => {
+      wartend = null;
+      navigieren('/chat?sagen=1', { sagen: { botId: auftrag.botId, text: satz } });
+      zug.anzeige.melden({ art: 'abgegeben', zug: nummer, satz: `Geht an ${(ziel && ziel.name) || 'SPACE Bot'}` });
+    };
+    nichtWarten();
+    if (seite.da()) seite.zug(auftrag);
+    else if (seite.kommt()) wartend = { auftrag, uhr: setTimeout(inDenChat, SEITE_WARTEN_MS) };
+    else inDenChat();
   }
-  /** What the page reports of the turn it runs: { zug, art: 'teil' | 'schritt' | 'abholen' | 'schritte' | 'ende', … }; it comes from the network */
+  /** What the page reports of the turn it runs: { zug, art: 'faden' | 'teil' | 'schritt' | 'abholen' | 'schritte' | 'ende', … }; it comes from the network */
   function zugVonSeite(m) {
     if (!m || !fahrt || m.zug !== fahrt.zug) return;
     const wort = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
     if (m.art === 'teil') zug.anzeige.melden({ art: 'teil', zug: m.zug, text: wort(m.text, 20_000) });
+    else if (m.art === 'faden') { if (FADEN.test(String(m.faden))) fahrt.faden = m.faden; }
     else if (m.art === 'schritt') zug.anzeige.melden({ art: 'schritt', zug: m.zug, satz: wort(m.satz, 120) });
     else if (m.art === 'abholen') { if (fahrt.abgeben) void abgeben(m.zug, m, fahrt.wert); }
     else if (m.art === 'schritte') { if (fahrt.steuern) void schritte(m.zug, m, fahrt.wert); }
@@ -1212,7 +1227,7 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
       if (h && fahrt.steuern) h.zugEnde(`insel-${m.zug}`);
       const fehler = wort(m.fehler, 400);
       const ungesehen = zeige.ungesehen(m.zug);
-      zug.anzeige.melden({ art: 'zugEnde', zug: m.zug, fehler, imChat: m.imChat === true, faden: /^[0-9a-f-]{36}$/i.test(String(m.faden)) ? m.faden : null, hinweis: ungesehen && !fehler ? UNGESEHEN : '' });
+      zug.anzeige.melden({ art: 'zugEnde', zug: m.zug, fehler, imChat: m.imChat === true, faden: FADEN.test(String(m.faden)) ? m.faden : null, hinweis: ungesehen && !fehler ? UNGESEHEN : '' });
     }
   }
 
@@ -1409,11 +1424,14 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
     zugVonSeite,
     /** The app's page is gone (reload, crash) while it ran a turn: the server finishes it, the answer is in the chat */
     seiteWeg() {
-      if (fahrt) zug.anzeige.melden({ art: 'abgegeben', zug: fahrt.zug, satz: 'Die Antwort steht im Chat' });
+      if (fahrt && !wartend) zug.anzeige.melden({ art: 'abgegeben', zug: fahrt.zug, satz: 'Die Antwort steht im Chat', faden: fahrt.faden });
       einstellungenSenden();
     },
     /** The app's page takes turns from now on, or no longer: where an answer comes is written in the island */
-    seiteDa() { einstellungenSenden(); },
+    seiteDa() {
+      if (wartend && seite.da()) { const { auftrag } = wartend; nichtWarten(); seite.zug(auftrag); }
+      einstellungenSenden();
+    },
     /** What she pointed at, once, by the id that went with her sentence (for the connector on this computer) */
     gezeigtes: (id) => zeige.holen(id),
     get an() { return einstellungen.an; },
@@ -1477,6 +1495,7 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
     neuLaden() { stamm = null; lagePlanen(true); },
     shutdown() {
       beendet = true;
+      nichtWarten();
       nativeTheme.removeListener('updated', themaGeaendert);
       if (letztesTimer) clearTimeout(letztesTimer);
       clearTimeout(antwortTimer);
