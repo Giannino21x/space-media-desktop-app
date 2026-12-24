@@ -85,7 +85,8 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
   let lauf = null;                 // { zug, abbruch, eingriff } while a call works
   const rufe = new Set();          // calls waiting or running, each { zug, aus }
   let blick = null;                // { zug, fenster, nummern, bild } the last look; numbers and points belong to it
-  let pause = false;
+  let pause = false;               // she took over: on only after «Weiter»
+  let haelt = false;               // she points at something: on as soon as she is done
   let weiterRufe = [];
   let getippt = '';                // the last text of this turn, for the question before sending; never kept longer
   let aktuellerZug = null;
@@ -207,6 +208,7 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
 
   /** 'ja' | 'nein' | 'keineAntwort' */
   async function antwortHolen(l, art, { ziel = '', programm = '', text = art === 'senden' ? getippt : '' } = {}) {
+    l.fragt = true;
     stand('fragt');
     log(`frage: ${art}`);
     const uhr = new AbortController();
@@ -221,6 +223,7 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
         new Promise((r) => { if (uhr.signal.aborted) r(false); else uhr.signal.addEventListener('abort', () => r(false), { once: true }); }),
       ]);
     } finally {
+      l.fragt = false;
       clearTimeout(timer);
       l.abbruch.signal.removeEventListener('abort', ende);
       // The question goes, whoever ended it
@@ -363,28 +366,37 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
   }
 
   async function aufWeiter(l) {
-    if (!pause) return;
-    stand('pause');
+    if (!pause && !haelt) return;
+    if (pause) stand('pause');
     await Promise.race([
       new Promise((r) => { weiterRufe.push(r); }),
       warten(frist.pause),
       new Promise((r) => l.abbruch.signal.addEventListener('abort', r, { once: true })),
     ]);
-    pruefen(l);
-    if (pause) throw new Halt('pause');
+    if (l.abbruch.signal.aborted) throw new Halt('gestoppt');
+    if (pause || haelt) throw new Halt('pause');
+  }
+
+  function freigeben() {
+    if (pause || haelt) return;
+    const rufe = weiterRufe;
+    weiterRufe = [];
+    for (const r of rufe) r();
   }
 
   async function ausfuehren(zug, angaben, fremd) {
-    const l = { zug, fremd, abbruch: new AbortController(), eingriff: false, arbeitet: false, start: null };
+    const l = { zug, fremd, abbruch: new AbortController(), eingriff: false, arbeitet: false, fragt: false, start: null };
     if (zug !== aktuellerZug) { aktuellerZug = zug; blick = null; getippt = ''; }
     lauf = l;
     let gemacht = 0;
     try {
       const plan = angaben && angaben.schritte !== undefined ? schritteLesen(angaben.schritte) : { schritte: [] };
       if (plan.fehler) return { ok: false, text: plan.fehler };
+      await aufWeiter(l);
       await anbieten(l);
       pruefen(l);
-      await aufWeiter(l);
+      await aufWeiter(l); // she may have pointed while the offer stood there
+      pruefen(l);
       l.arbeitet = true;
       stand('arbeitet', 'Schaut');
       const { jetzt, spaeter } = bisZumBlick(plan.schritte);
@@ -433,6 +445,7 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
       if (lauf) { gestoppt.add(lauf.zug); lauf.abbruch.abort(); }
       helfer.beenden();
       pause = false;
+      haelt = false;
       weiterRufe = [];
       blick = null;
       gezeigt = null;
@@ -442,17 +455,24 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
     /** The person clicked or typed. During a step that ends the call, between two calls the bot only has to look again. */
     eingriff() {
       blick = null;
-      if (!lauf || !lauf.arbeitet) return;
+      if (haelt || !lauf || !lauf.arbeitet) return; // while she points, her click and her words are for the bot
       lauf.eingriff = true;
       pause = true;
       lauf.abbruch.abort();
       helfer.beenden();
     },
+    /**
+     * She points at something while the bot works: a step in progress ends like with her own click, a new call waits. A
+     * question stands and waits too: her next sentence is a no to it (that turn is stopped), without one she still answers it.
+     */
+    halten() {
+      if (!lauf || !lauf.fragt) this.eingriff();
+      haelt = true;
+    },
+    loslassen() { haelt = false; freigeben(); },
     weiter() {
       pause = false;
-      const rufe = weiterRufe;
-      weiterRufe = [];
-      for (const r of rufe) r();
+      freigeben();
       stand('ruhe');
     },
     /** The turn is over, or was stopped in the chat: a running step stops, a waiting call never starts, nothing of the screen or the text stays. */

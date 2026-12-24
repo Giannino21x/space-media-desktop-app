@@ -13,7 +13,7 @@ const readline = require('node:readline');
 const { app, BrowserWindow, globalShortcut, screen } = require('electron');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
 const { createHelfer, helferPfad } = require('../helfer');
-const { eigenePids } = require('../steuern');
+const { createSteuernHost, eigenePids } = require('../steuern');
 
 const ordner = process.argv[2] ? path.resolve(process.argv[2]) : null;
 if (ordner) fs.mkdirSync(ordner, { recursive: true });
@@ -59,7 +59,8 @@ app.whenReady().then(async () => {
     const log = []; const gesendet = []; const zuege = []; const stopps = [];
     let seiteDa = false;
     const { createInselHost } = require('../../insel/insel');
-    const insel = createInselHost({ helferBauen, appUrl: `http://127.0.0.1:${dienst.address().port}`, appPartition: 'probe', userDataDir: daten, isDev: true, zeigen() { gesendet.push('APP VORNE'); }, navigieren: (p, d) => gesendet.push(d.sagen), dateiZumChat() {}, log: (z) => log.push(z), appFokussiert: () => false,
+    let steuern = null;
+    const insel = createInselHost({ steuern: () => steuern, helferBauen, appUrl: `http://127.0.0.1:${dienst.address().port}`, appPartition: 'probe', userDataDir: daten, isDev: true, zeigen() { gesendet.push('APP VORNE'); }, navigieren: (p, d) => gesendet.push(d.sagen), dateiZumChat() {}, log: (z) => log.push(z), appFokussiert: () => false,
       seite: { da: () => seiteDa, zug: (a) => zuege.push(a), stopp: (n) => stopps.push(n) } });
     insel.starten();
     await warten(1500);
@@ -210,6 +211,56 @@ app.whenReady().then(async () => {
     await bis(async () => (await text('z-schild')) !== '', 2500);
     taste('keydown', UiohookKey.Escape);
     pruefen('Esc beim Zeigen beendet beides', await bis(async () => stopps.includes(nochmals.zug) && !maske.isVisible() && (await text('z-satz')) === 'Gestoppt', 1500));
+    console.log('--- «Nein, das andere», während der Bot am Computer arbeitet (der Helfer dafür ist aus Papier)');
+    const g1 = { id: '7:1:1', programm: 'testfenster', x: 0, y: 0, breite: 400, hoehe: 300 };
+    const rufe = [];
+    let langsam = false;
+    const papier = {
+      async ruf(b) {
+        rufe.push(b);
+        if (b === 'baum' && langsam) await warten(1500);
+        if (b === 'vorne') return g1;
+        if (b === 'baum') return { fenster: g1, elemente: [{ id: 'a', rolle: 'knopf', name: 'Senden', x: 0, y: 0, breite: 40, hoehe: 20, drueckbar: true }] };
+        if (b === 'bild') return { daten: 'X', mime: 'image/png', breite: 400, hoehe: 300, x: 0, y: 0, faktor: 1 };
+        return true;
+      },
+      beenden() {},
+    };
+    steuern = createSteuernHost({ an: () => true, einschalten() {}, anzeige: insel.anzeige, helfer: papier, log: (z) => log.push(z) });
+    const klicken = { schritte: [{ art: 'klicken', nummer: 1 }] };
+    const arbeit = await frag('Schick das an Anna');
+    pruefen('der erste Blick', (await steuern.aufruf('a', {})).ok === true);
+    const gefragt = steuern.aufruf('a', klicken);
+    pruefen('die Rückfrage steht da', await bis(async () => (await js("!document.getElementById('z-ja').closest('[hidden]') && document.getElementById('z-ja').textContent")) === 'Senden', 2500));
+    const statt = await frag('Nein, das andere');
+    pruefen('ihr Satz ist ein Nein: nichts gedrückt, der alte Zug ist aus', (await gefragt).ok === false && !rufe.includes('druecken') && stopps.includes(arbeit.zug) && statt.zug === arbeit.zug + 1);
+    pruefen('die Insel zeigt den neuen Zug, nicht «Gestoppt»', await bis(async () => (await text('z-gefragt')) === 'Nein, das andere' && (await text('z-satz')) === 'Überlegt', 1500));
+    pruefen('ein später Schritt des alten läuft nicht', /gestoppt/.test((await steuern.aufruf('a', klicken)).text) && !rufe.includes('druecken'));
+    langsam = true;
+    const mitten = steuern.aufruf('b', {});
+    await bis(() => rufe.at(-1) === 'baum', 2500);
+    maus = ort(100, 62);
+    fenster('SPACE Pet').webContents.executeJavaScript("window.spaceInsel.petTaste('zeigen')");
+    pruefen('mitten im Schritt gezeigt: der Schritt ist zu Ende', (await mitten).ok === false);
+    langsam = false;
+    const bisher = rufe.length;
+    const wartet = steuern.aufruf('b', {});
+    await bis(async () => (await text('z-schild')) === 'Feld in Testfenster', 2500);
+    knopf('mousedown'); knopf('mouseup');
+    await bis(async () => (await js("!document.getElementById('z-form').hidden")) === true, 1500);
+    await warten(500);
+    pruefen('solange sie zeigt, läuft nichts', rufe.length === bisher);
+    knopf('mousedown'); knopf('mouseup'); // beside the island, without a word
+    pruefen('ohne ein Wort steht «Weiter» da', await bis(async () => (await js("document.getElementById('z-weiter').offsetParent !== null")) === true, 1500) && rufe.length === bisher);
+    await warten(400);
+    await foto(fenster('SPACE Insel'), 'insel-korrektur-weiter');
+    await js("document.getElementById('z-weiter').click()");
+    pruefen('und danach geht es weiter', (await wartet).ok === true && rufe.length > bisher && !stopps.includes(statt.zug));
+    steuern.zugEnde('b');
+    insel.zugVonSeite({ zug: statt.zug, art: 'teil', text: 'Erledigt.' });
+    insel.zugVonSeite({ zug: statt.zug, art: 'ende', faden, imChat: false });
+    steuern.shutdown();
+    steuern = null;
     const vier = await frag('Und jetzt?');
     insel.seiteWeg();
     pruefen('geht die Seite weg, sagt die Insel, wo die Antwort steht', !!vier && await bis(async () => (await text('z-satz')) === 'Die Antwort steht im Chat', 1500));

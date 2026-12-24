@@ -74,7 +74,7 @@ test('Ausweichen: zur kürzeren Seite, nur wenn der Ort unter der Insel liegt, n
 });
 
 function insel(o = {}) {
-  const w = { gesendet: [], pet: [], ansicht: 'versteckt', fenster: null, stopps: 0, antworten: [], log: [], chats: [], wirkungen: [], ruht: 0 };
+  const w = { gesendet: [], pet: [], ansicht: 'versteckt', fenster: null, stopps: 0, antworten: [], log: [], chats: [], wirkungen: [], ruht: 0, halte: [] };
   const neu = () => ({ b: { x: 600, y: 0, width: 720, height: 400 }, isDestroyed: () => false, isVisible: () => true, getBounds() { return this.b; }, setPosition(x, y) { this.b = { ...this.b, x, y }; } });
   const alt = Module._load;
   Module._load = function laden(name, ...rest) {
@@ -87,7 +87,7 @@ function insel(o = {}) {
   w.zug = createZug({
     fenster: () => w.fenster, ansicht: () => w.ansicht, flaechen: () => [{ x: 140, y: 0, width: 440, height: 40 }], rahmen: () => ({ x: 600 }), ueber: () => false,
     anlegen: () => { w.fenster = neu(); if (!o.stumm) setTimeout(() => { w.ansicht = 'zug'; }, 30); },
-    senden: (k, d) => w.gesendet.push(d), pet: (z) => w.pet.push(z), steuern: () => ({ stopp: () => { w.stopps++; w.zug.anzeige.melden({ art: 'stopp' }); }, weiter() {}, antwort: (id, ja) => w.antworten.push([id, ja]) }), log: (z) => w.log.push(z),
+    senden: (k, d) => w.gesendet.push(d), pet: (z) => w.pet.push(z), steuern: () => ({ stopp: () => { w.stopps++; w.zug.anzeige.melden({ art: 'stopp' }); }, weiter() {}, halten() { w.halte.push('halten'); }, loslassen() { w.halte.push('loslassen'); }, antwort: (id, ja) => w.antworten.push([id, ja]) }), log: (z) => w.log.push(z),
     imChat: (f) => w.chats.push(f), ruht: () => { w.ruht++; }, bot: () => 'Postino', wirkung: (e) => w.wirkungen.push(e),
   });
   return w;
@@ -135,9 +135,12 @@ test('ist die Antwort zu, erfährt es, wer das Gezeigte noch hält; der alte Zug
   w.zug.anzeige.melden({ art: 'teil', zug: 1, text: 'Viel.' });
   w.zug.anzeige.melden({ art: 'zeigen', hoert: true });
   assert.equal('daneben' in w.zug.jetzt(), false);
+  assert.deepEqual(w.halte, ['halten']);
   assert.ok(w.gesendet.every((s) => !('daneben' in s)));
+  w.zug.anzeige.melden({ art: 'gewaehlt', ziel: true });
   w.zug.anzeige.melden({ art: 'satz', text: '' });
   assert.equal(w.ruht, 0);
+  assert.deepEqual(w.halte, ['halten', 'loslassen']);
   w.zug.taste('stopp');
   assert.equal(w.ruht, 1);
   w.zug.aus();

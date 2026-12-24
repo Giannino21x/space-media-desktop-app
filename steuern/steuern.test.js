@@ -49,7 +49,7 @@ function aufbau(o = {}) {
     beenden() {},
   };
   // The island: its states are the real ones, its window is `w.da`
-  const buehne = createBuehne({ zeichnen() {}, wirkung: (e) => { if (e.art === 'stoppen') w.host.stopp(e); if (e.art === 'weiter') w.host.weiter(); } });
+  const buehne = createBuehne({ zeichnen() {}, wirkung: (e) => { if (e.art === 'stoppen') w.host.stopp(e); if (['weiter', 'halten', 'loslassen'].includes(e.art)) w.host[e.art](); } });
   const anzeige = { melden: buehne.ereignis, auftreten: async () => {}, sichtbar: () => w.da, ueber: () => w.zeiger, ausweichen: async (p) => { w.rufe.push('ausweichen'); w.weg = p; } };
   w.host = createSteuernHost({ anzeige, gezeigtes: (k) => (w.gezeigt && w.gezeigt[k]) || null, an: (wolke) => w.an && (!wolke || w.wolke === true), einschalten: (wolke) => { w.an = true; if (wolke) w.wolke = true; }, helferBauen: (a) => { w.helferAngaben = a; return helfer; }, log: (z) => w.log.push(z) });
   w.hook = hook;
@@ -78,6 +78,46 @@ test('her next sentence takes the turn\'s place: the old one is stopped, the new
     assert.equal(w.lage().zustand, 'denkt');
     assert.equal((await w.host.aufruf('b', {})).ok, true);
     assert.deepEqual([w.lage().zustand, w.lage().zug], ['handelt', 2]);
+  } finally { w.zu(); }
+});
+
+test('she points while a question stands: it waits for her, her click to point answers nothing, and without a sentence she can still say yes', async () => {
+  const w = aufbau();
+  try {
+    w.buehne.ereignis({ art: 'frage', text: 'Schreib Anna' });
+    await w.host.aufruf('a', {});
+    const lauf = w.host.aufruf('a', { schritte: klick });
+    await w.warteAuf('fragt');
+    const { id } = w.lage().frage;
+    w.buehne.ereignis({ art: 'zeigen', hoert: true });
+    w.hook.emit('mousedown', { button: 1 });
+    w.hook.emit('mouseup', { button: 1 });
+    w.buehne.ereignis({ art: 'gewaehlt', ziel: true });
+    await nachSchonfrist();
+    assert.equal(w.lage().daneben.zustand, 'fragt');
+    w.buehne.ereignis({ art: 'satz', text: '' });
+    assert.deepEqual([w.lage().zustand, w.lage().frage.id], ['fragt', id]);
+    w.host.antwort(id, true);
+    // her click may have changed something: it looks again before it presses
+    assert.match((await lauf).text, /Schau neu/);
+    assert.equal(w.rufe.includes('druecken'), false);
+    assert.equal((await w.host.aufruf('a', {})).ok, true);
+  } finally { w.zu(); }
+});
+
+test('she points in the middle of a step: it ends there, the next call waits, Esc stops both', async () => {
+  const w = aufbau();
+  try {
+    w.buehne.ereignis({ art: 'frage', text: 'Räum auf' });
+    w.vor = async (b) => { if (b === 'baum') { w.vor = null; w.buehne.ereignis({ art: 'zeigen', hoert: true }); } };
+    assert.match((await w.host.aufruf('a', {})).text, /selbst geklickt/);
+    const vorher = w.rufe.length;
+    const naechster = w.host.aufruf('a', { schritte: klick });
+    await nachSchonfrist();
+    assert.deepEqual([w.rufe.length, w.lage().zustand, w.lage().daneben.zustand], [vorher, 'zeigt', 'pause']);
+    w.hook.emit('keydown', { keycode: 1 });
+    assert.match((await naechster).text, /gestoppt/);
+    assert.deepEqual([w.rufe.length, w.lage().satz], [vorher, 'Gestoppt']);
   } finally { w.zu(); }
 });
 

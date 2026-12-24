@@ -220,6 +220,9 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
     zugEnde(id) { gestoppteZuege.delete(String(id)); zugEnde(id); wolken.delete(String(id)); },
     stopp,
     weiter() { ablauf.weiter(); },
+    /** She points while the bot works: nothing of it goes on underneath, until she let it go again */
+    halten() { markenWeg(); ablauf.halten(); },
+    loslassen() { ablauf.loslassen(); },
     /** An answer from the island: only to the question that stands there, and not in its first moment. */
     antwort(id, ja) { if (frage && id === frage.id && Date.now() >= frage.ab) frage.antworten(ja === true); },
     get arbeitet() { return zug !== null; },

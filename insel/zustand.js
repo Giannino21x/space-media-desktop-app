@@ -62,12 +62,22 @@ const VOM_ZUG = new Set(['teil', 'schritt', 'zugEnde', 'abgegeben', 'handelt', '
  * that steers but began in the chat window has none.
  *
  * «Nein, das andere»: pointing while a turn of the island is on keeps that turn in `daneben`. Her sentence replaces it, no
- * sentence brings it back, Esc and Stopp end both.
+ * sentence brings it back, Esc and Stopp end both. As long as she points its steering holds still (`halten`, `loslassen`).
  */
 function schritt(s, e) {
+  const r = uebergang(s, e);
+  const haelt = wirdKorrigiert(r.stand);
+  if (haelt === wirdKorrigiert(s)) return r;
+  // Letting go comes last: a turn that is stopped must be stopped before anything of it could go on
+  return { stand: r.stand, wirkungen: [...r.wirkungen, { art: haelt ? 'halten' : 'loslassen' }] };
+}
+
+const wirdKorrigiert = (s) => !!s.daneben && zugLaeuft(s.daneben);
+
+function uebergang(s, e) {
   // Once that turn is over, whatever steers now is one from the chat window: that shows as always
-  if (s.daneben && zugLaeuft(s.daneben) && VOM_ZUG.has(e.art)) {
-    const r = schritt(s.daneben, e);
+  if (wirdKorrigiert(s) && VOM_ZUG.has(e.art)) {
+    const r = uebergang(s.daneben, e);
     return { stand: r.stand === s.daneben ? s : { ...s, daneben: r.stand }, wirkungen: r.wirkungen };
   }
   const laeuft = zugLaeuft(s);
@@ -175,7 +185,7 @@ function schritt(s, e) {
 
     case 'abbruch': // Esc and the way out of the gesture; `stopp` is the button
     case 'stopp':
-      if (s.daneben && zugLaeuft(s.daneben)) return { stand: { ...meldung('Gestoppt', 'info', e.zeit), zug: s.zug }, wirkungen: [{ art: 'wegwerfen' }, { art: 'stoppen', zug: s.daneben.zug }] };
+      if (wirdKorrigiert(s)) return { stand: { ...meldung('Gestoppt', 'info', e.zeit), zug: s.zug }, wirkungen: [{ art: 'wegwerfen' }, { art: 'stoppen', zug: s.daneben.zug }] };
       if (haeltGezeigtes(s)) return { stand: { ...RUHE, zug: s.zug }, wirkungen: [{ art: 'wegwerfen' }] };
       if (laeuft) return { stand: { ...meldung('Gestoppt', 'info', e.zeit), zug: s.zug }, wirkungen: [{ art: 'stoppen', zug: s.gesendet ? s.zug : null }] };
       // A message goes by itself: Esc may arrive twice, from the steering and from the island

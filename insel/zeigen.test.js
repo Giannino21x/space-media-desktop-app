@@ -259,6 +259,20 @@ test('endet der alte Zug, während sie spricht, ist ihr Satz eine Nachfrage und 
   assert.deepEqual(ohneHost(lauf([{ art: 'abbruch' }], mitten.stand).wirkungen), [{ art: 'wegwerfen' }]);
 });
 
+test('solange sie zeigt, hält die Steuerung still; losgelassen wird immer, und erst nach dem Stopp', () => {
+  const arten = (l) => l.map((w) => w.art);
+  for (const reihe of Object.values(LAUFEND)) {
+    const alt = lauf(reihe).stand;
+    const zeigt = lauf([NEIN[0]], alt);
+    assert.deepEqual(arten(zeigt.wirkungen), ['halten']);
+    for (const [weg, was] of [
+      [[NEIN[1], { art: 'satz', text: 'Nein' }], ['stoppen', 'senden', 'loslassen']], [[NEIN[1], { art: 'satz', text: '' }], ['wegwerfen', 'loslassen']],
+      [[{ art: 'abbruch' }], ['wegwerfen', 'stoppen', 'loslassen']], [[{ art: 'zugEnde', zug: 1, hinweis: 'x' }], ['loslassen']],
+    ]) assert.deepEqual(arten(lauf(weg, zeigt.stand).wirkungen).filter((a) => a !== 'merken'), was);
+  }
+  assert.deepEqual(arten(lauf([NEIN[0]]).wirkungen), []);
+});
+
 test('Esc und Stopp während der Korrektur beenden beides', () => {
   for (const reihe of Object.values(LAUFEND)) for (const n of [1, 2]) for (const art of ['abbruch', 'stopp']) {
     const r = lauf([...NEIN.slice(0, n), { art }], lauf(reihe).stand);

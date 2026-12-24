@@ -523,7 +523,7 @@ Marken. In der Cloud steuert das Chat-Fenster weiter nicht (Entscheid Chief, off
 Reihenfolge (Chief 24.12.2026): 5, 8, 2, 3, dann 1 (Hülle und Web), dann 4, 6, 7, 9; 10 nur nach seinem Wort. Was sich davon
 im Gebrauch wirklich als Bruch anfühlt, zeigt erst der echte Lauf.
 
-KORREKTUR «NEIN, DAS ANDERE» (Punkt 1, Plan vom 24.12.2026; gebaut erst nach dem Ja von Chief)
+KORREKTUR «NEIN, DAS ANDERE» (Punkt 1, Plan vom 24.12.2026, Ja von Chief am selben Tag; gebaut in drei Schnitten)
 Was die Person erlebt: Der Bot antwortet oder arbeitet. Sie hält Umschalt + Strg rechts (oder drückt Strg+Alt+Z), zeigt und sagt «Nein, das
 andere». Der alte Zug hört auf, der neue Satz steht über dem Zug, und es geht im selben Gespräch weiter. Kein neuer Knopf.
 Ablauf
@@ -545,12 +545,18 @@ Web
   (die Frist gibt es schon). Sonst stünde der neue Satz im Gespräch vor der alten Antwort. Keine neue Methode an der Brücke, keine
   Änderung am Server: er schreibt den Stopp heute schon so in den Verlauf, dass das Modell die abgebrochene Frage nicht mitbeantwortet.
 - Eine Seite ohne diese Änderung geht auch, dann kann nur die Reihenfolge im Gespräch vertauscht sein.
-Zu entscheiden
-a) Tippt oder sagt sie die Korrektur, ohne neu zu zeigen («kürzer bitte»), kennt der neue Zug das zuvor Gezeigte nicht: es galt für genau
-   einen Zug. Vorschlag: bei einer Korrektur ohne neues Zeigen geht dasselbe noch einmal mit, aus dem Speicher der Hülle, und ist
-   nach diesem Zug weg. Das weitet die Regel «nur dieser eine Zug» um die Korrektur aus, darum nur mit ausdrücklichem Ja. Ohne das
-   Ja muss sie neu zeigen.
-b) Was der Bot am Computer schon getan hat, bleibt getan. Vorschlag: nichts zurücknehmen, der neue Zug schaut zuerst neu hin.
+Entschieden (Chief, 24.12.2026)
+a) Das zuvor Gezeigte darf noch einmal mitgehen, aber nur, wenn die Korrektur den laufenden Zug unterbricht oder direkt auf dessen offene
+   Antwort folgt, nur aus dem Speicher der Hülle und nur für diesen einen neuen Zug. Kein zweites Mal ohne neues Zeigen. Der neue Zug gilt
+   wie der alte als einer zum Vergessen. Gebaut (`nochmal` in `zeigen.js`): weg nach einmal, bei Stopp, und sobald die Antwort zu ist.
+b) Getanes bleibt getan, der neue Zug schaut zuerst neu hin.
+Gebaut, und was dabei genauer wurde
+- Ihr Satz stoppt den alten Zug und geht als neuer hinaus. Kein Satz: der alte steht wieder da, mit allem, was inzwischen kam. Esc: beide aus.
+- Solange sie zeigt, läuft am Computer nichts (`halten`, `loslassen`). War der Bot mitten in einem Schritt, endet der Schritt; sagt sie dann
+  nichts, steht «Pausiert, du bist dran» mit «Weiter» da. Zwischen zwei Schritten läuft er von selbst weiter.
+- Eine Rückfrage wartet, während sie zeigt (höchstens die 24 s, die sie immer hat). Sagt sie etwas, ist es ein Nein. Sagt sie nichts, kann
+  sie noch antworten; hat sie beim Zeigen geklickt, schaut der Bot nach dem Ja zuerst neu hin und fragt nochmals.
+- Ein Zug, der im App-Fenster begann, lässt sich so nicht korrigieren: dort bleibt die Absage.
 Prüfen: Zustände und Ablage als Test; auf dem unsichtbaren Desktop mit nachgestellter Seite: Korrektur beim Schreiben, beim Steuern, bei
 der Rückfrage, ohne Satz, mit Esc, und dass nach dem Beginn des Zeigens kein Schritt mehr läuft. Reihenfolge im Gespräch als Web-Test. Ob
 ein echtes Modell die Korrektur richtig versteht, kann erst Betrieb auf Staging zeigen.

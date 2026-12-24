@@ -48,7 +48,7 @@ function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden,
     wirkung: (w) => {
       const host = steuern();
       if (w.art === 'stoppen') { if (host) host.stopp({ ersetzt: w.ersetzt === true }); wirkung(w); }
-      else if (w.art === 'weiter') { if (host) host.weiter(); }
+      else if (['weiter', 'halten', 'loslassen'].includes(w.art)) { if (host) host[w.art](); }
       else wirkung(w);
     },
   });
