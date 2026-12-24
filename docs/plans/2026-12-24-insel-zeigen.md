@@ -486,7 +486,7 @@ Zeigen in der Cloud sagt ein Satz am Ort des bestehenden Hinweises, dass das Gez
 das Modell geht. Der Zähl-Test der Wege kommt zuerst. Diff an Chief vor jedem Push, der modell-proxy.ts, europa/proxy.ts,
 schweiz-agent.ts, deckel.ts oder die neue Route berührt.
 
-SICHTBARE BRÜCHE (24.12.2026; 2, 3, 5 und 8 sind gebaut, Bilder in `docs/abnahme/insel-nahtlos/`; 1 braucht zuerst das Ja zum Plan)
+SICHTBARE BRÜCHE (24.12.2026; 1, 2, 3, 5 und 8 sind gebaut, Bilder in `docs/abnahme/insel-nahtlos/`)
 Beurteilt nach dem Code und den Bildern vom unsichtbaren Desktop, nicht nach echtem Gebrauch. Nach Gewicht geordnet.
 1. Während der Bot arbeitet, kann man ihn nicht korrigieren. Wer zeigt, spricht oder tippt, sieht das Gesicht nur kurz hüpfen, ohne
    Wort. Vorschlag: «Nein, das andere» hält den laufenden Zug an und geht im selben Gespräch als nächster Satz weiter.
@@ -557,6 +557,11 @@ Gebaut, und was dabei genauer wurde
 - Eine Rückfrage wartet, während sie zeigt (höchstens die 24 s, die sie immer hat). Sagt sie etwas, ist es ein Nein. Sagt sie nichts, kann
   sie noch antworten; hat sie beim Zeigen geklickt, schaut der Bot nach dem Ja zuerst neu hin und fragt nochmals.
 - Ein Zug, der im App-Fenster begann, lässt sich so nicht korrigieren: dort bleibt die Absage.
+OFFEN: Stopp beim eigenen Abo. Die Hülle merkt sich einen gestoppten Zug erst, wenn er schon einmal am Computer war. Hat der alte Zug bis
+zum Stopp nur geschrieben und beginnt er in der Sekunde danach doch noch zu steuern, bevor sein Prozess beendet ist, hält ihn die Hülle
+für einen neuen: die Insel zeigt ihn, Rückfragen und Esc gelten, aber der Stopp galt ihm. Das gibt es heute schon beim Knopf «Stopp».
+Mögliche Lösung: der Connector meldet der Hülle den Beginn jedes Zugs mit seiner Kennung, dann kennt sie ihn vor dem ersten Schritt. Das
+ändert den Kanal des Connectors, darum zuerst als Diff an Chief. In der Cloud gibt es die Lücke nicht (die Nummer des Zugs reist mit).
 Prüfen: Zustände und Ablage als Test; auf dem unsichtbaren Desktop mit nachgestellter Seite: Korrektur beim Schreiben, beim Steuern, bei
 der Rückfrage, ohne Satz, mit Esc, und dass nach dem Beginn des Zeigens kein Schritt mehr läuft. Reihenfolge im Gespräch als Web-Test. Ob
 ein echtes Modell die Korrektur richtig versteht, kann erst Betrieb auf Staging zeigen.
