@@ -14,6 +14,7 @@
   --dim-3: #4b5059;
   --karte: #141518;
   --karte-flach: #0d0e10;
+  --feld: #1b1d21;          /* where she types, on a card */
   --tab-an: #1d1f23;
   --haar: rgb(var(--ueber) / 0.035);
   --akzent: #a6daff;
@@ -40,6 +41,7 @@ html[data-aussehen="hell"] {
   --dim-3: #b9bec6;
   --karte: #ffffff;
   --karte-flach: #eef0f3;
+  --feld: #eef0f3;
   --tab-an: #ffffff;
   --haar: rgb(0 0 0 / 0.06);
   --rot-text: #c8293a;
@@ -336,7 +338,7 @@ html[data-streifen] .griff { opacity: 1; }
 .text.ganz { -webkit-line-clamp: unset; }
 .zeile {
   font-size: 12px;
-  color: #e8e9ec;
+  color: var(--ink);
   background: rgb(var(--ueber) / 0.07);
   border: 1px solid rgb(var(--ueber) / 0.06);
   border-radius: 10px;
@@ -349,7 +351,7 @@ html[data-streifen] .griff { opacity: 1; }
 
 /* shimmer on what a bot is doing right now */
 .schimmer {
-  background: linear-gradient(90deg, #7c818a 0%, #f2f3f5 40%, #7c818a 70%);
+  background: linear-gradient(90deg, var(--dim-2) 0%, var(--ink) 40%, var(--dim-2) 70%);
   background-size: 260% 100%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -380,6 +382,10 @@ html[data-streifen] .griff { opacity: 1; }
 .knopf.haupt:hover { filter: brightness(1.08); }
 .knopf.leise { background: none; color: var(--dim); padding: 0 6px; }
 .knopf.leise:hover { color: var(--ink); background: none; }
+/* Beside the main button of the overview's card: a button too, only quieter. Both fit into its one row */
+.uebersicht-links .knopf { padding: 0 13px; }
+.uebersicht-links .knopf.leise { padding: 0 11px; background: rgb(var(--ueber) / 0.05); }
+.uebersicht-links .knopf.leise:hover { background: rgb(var(--ueber) / 0.1); }
 .knopf svg { width: 13px; height: 13px; }
 .knopf:disabled { opacity: 0.45; }
 
@@ -449,7 +455,7 @@ html[data-streifen] .griff { opacity: 1; }
   bottom: 8px;
   height: 36px;
   border-radius: 13px;
-  background: #1b1d21;
+  background: var(--feld);
   border: 1px solid rgb(var(--ueber) / 0.06);
   display: flex;
   align-items: center;
@@ -477,7 +483,7 @@ html[data-streifen] .griff { opacity: 1; }
   flex: none;
   color: var(--dim);
 }
-.rund.senden { background: #f5f6f8; color: #0b0c0e; }
+.rund.senden { background: var(--ink); color: var(--karte-flach); }
 .rund.senden:disabled { background: rgb(var(--ueber) / 0.12); color: var(--dim-2); }
 .rund svg { width: 14px; height: 14px; }
 .frage-hinweis {
@@ -603,7 +609,7 @@ html[data-streifen] .griff { opacity: 1; }
 
 /* mail */
 .formular { position: absolute; inset: 12px 14px 12px 14px; display: flex; flex-direction: column; gap: 6px; }
-.formular label { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 10px; background: #1b1d21; border: 1px solid rgb(var(--ueber) / 0.06); font-size: 12px; color: var(--dim-2); }
+.formular label { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 10px; background: var(--feld); border: 1px solid rgb(var(--ueber) / 0.06); font-size: 12px; color: var(--dim-2); }
 .formular label span { width: 52px; flex: none; }
 .formular input, .formular textarea { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--ink); font: 13px var(--font); }
 .formular textarea { resize: none; height: 100%; padding: 8px 0; line-height: 1.4; }

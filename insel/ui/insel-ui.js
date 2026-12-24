@@ -650,7 +650,12 @@
       if (h.chat) knoepfe.append(knopf('Zum Chat', '', () => api.oeffnen('/chat'), 'chat'));
       else knoepfe.append(knopf('Ansehen', '', () => api.oeffnen('/aktivitaet'), 'oeffnen'));
       if (st.letzteAntwort) knoepfe.append(antwortKnopf());
-      else if (l.laufend.length > 1) knoepfe.append(knopf(`+${l.laufend.length - 1} weitere`, 'leise', () => api.oeffnen('/aktivitaet')));
+      else if (l.laufend.length > 1) {
+        const mehr = knopf(`+${l.laufend.length - 1}`, 'leise', () => api.oeffnen('/aktivitaet'));
+        mehr.title = l.laufend.length === 2 ? '1 weitere Arbeit ansehen' : `${l.laufend.length - 1} weitere Arbeiten ansehen`;
+        mehr.setAttribute('aria-label', mehr.title);
+        knoepfe.append(mehr);
+      }
       karte.dataset.wash = 'blau';
     } else if (st.letzteAntwort) {
       const a = st.letzteAntwort;
@@ -686,7 +691,11 @@
         : st.einstellungen.diktat
         ? 'Halte <span class="taste">Strg</span> rechts, sprich, lass los.'
         : 'Frag mich etwas oder leg eine Datei ab.';
-      knoepfe.append(knopf(l.steno ? 'Steno öffnen' : 'SPACE Engine öffnen', '', () => api.oeffnen(l.steno ? '/sitzungen' : '/chat'), 'oeffnen'));
+      // «Notiz» stands beside it: the whole name is in the title
+      const auf = knopf('Öffnen', '', () => api.oeffnen(l.steno ? '/sitzungen' : '/chat'), 'oeffnen');
+      auf.title = l.steno ? 'Steno öffnen' : 'SPACE Engine öffnen';
+      auf.setAttribute('aria-label', auf.title);
+      knoepfe.append(auf);
       if (api.notiz) knoepfe.append(notizKnopf());
       karte.dataset.wash = '';
     }
@@ -726,7 +735,7 @@
         ? [['App öffnen', '/', 'oeffnen']]
         : l.steno
           ? [['Aufnehmen', '/sitzungen/new', 'aufnahme'], ['Diktat', '/sitzungen/diktat', 'mikrofon'], ['Chat', '/chat', 'chat'], ['Dokumente', '/sitzungen/dokumente', 'datei']]
-          : [['Chat', '/chat', 'chat'], ['Sitzung aufnehmen', '/sitzungen/new', 'aufnahme'], ['Mail', '/mail', 'mail'], ['Aktivität', '/aktivitaet', 'glocke']];
+          : [['Chat', '/chat', 'chat'], ['Aufnehmen', '/sitzungen/new', 'aufnahme'], ['Mail', '/mail', 'mail'], ['Aktivität', '/aktivitaet', 'glocke']];
       for (const [label, pfad, symbol] of aktionen) {
         const k = document.createElement('button');
         k.type = 'button';
