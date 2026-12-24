@@ -113,7 +113,7 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
         if (zug !== null) anzeige.melden({ art: 'frageWeg' });
         r(ja);
       };
-      frage = { id, ab: Date.now() + SCHONFRIST_MS, antworten: fertig };
+      frage = { id, art, ab: Date.now() + SCHONFRIST_MS, antworten: fertig };
       signal.addEventListener('abort', () => fertig(false), { once: true });
       anzeige.melden({ art: 'fragt', frage: { id, art, ziel, programm, text, wolke } });
     });
@@ -248,8 +248,8 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
     /** An answer from the island: only to the question that stands there, and not in its first moment. */
     antwort(id, ja) { if (frage && id === frage.id && Date.now() >= frage.ab) frage.antworten(ja === true); },
     get arbeitet() { return zug !== null; },
-    /** The switch went off while the bot works */
-    schalterGeaendert() { if (!an(wolken.has(zug))) stopp(); },
+    /** A setting changed: did the switch go off while the bot works? It is off, too, while she is asked to switch it on. */
+    schalterGeaendert() { if (zug !== null && !(frage && frage.art === 'einschalten') && !an(wolken.has(zug))) stopp(); },
     shutdown() {
       if (zu) return;
       zu = true;

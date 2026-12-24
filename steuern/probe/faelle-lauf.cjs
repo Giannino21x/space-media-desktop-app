@@ -16,7 +16,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const readline = require('node:readline');
-const { app, BrowserWindow, dialog, globalShortcut, screen } = require('electron');
+const { app, BrowserWindow, globalShortcut, screen } = require('electron');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
 const { HelferFehler, createHelfer, helferPfad } = require('../helfer');
 const { createSteuernHost, eigenePids } = require('../steuern');
@@ -70,11 +70,13 @@ app.whenReady().then(async () => {
   try {
     // ---- the app's server, played here ----
     let cloud = false;
+    let gefragt = 0;      // how often the island asked what this server can do
     let auftrag = null;   // { angaben, fertig, rufe: [], werte: Set }
     const dienst = http.createServer((q, r) => {
       let k = '';
       q.on('data', (d) => { k += d; });
       q.on('end', () => {
+        if (q.url === '/api/voice/status') gefragt++;
         const json = (d) => r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(d));
         if (q.url === '/api/computer-schritte') {
           const n = JSON.parse(k);
@@ -95,7 +97,6 @@ app.whenReady().then(async () => {
     // ---- the shell, put together as in main.js ----
     fs.writeFileSync(path.join(daten, 'insel.json'), JSON.stringify({ an: true, diktat: false, pet: true, begruesst: true, toene: false, ...(TEIL === 'abo' ? { steuern: true, steuernBestaetigt: true } : {}) }));
     const { createInselHost } = require('../../insel/insel');
-    const { createPcFrage } = require('../../pc-frage');
     let steuern = null;
     const nurLesen = () => createHelfer({ pfad: helferPfad(), eigene: eigenePids, nurFenster: [test.griff], nurMuster: true });
     const lesend = nurLesen();
@@ -123,6 +124,8 @@ app.whenReady().then(async () => {
     const frage = async () => ((await bis(fragt)) ? { frage: await text('z-frage'), ort: await text('z-ort'), text: await text('z-text'), ja: await text('z-ja'), nein: await text('z-nein') } : null);
     const antworten = async (was) => { await warten(450); await js(`document.getElementById('z-${was}').click()`); await bis(async () => !(await fragt())); };
     const esc = () => uIOhook.emit('keydown', { keycode: UiohookKey.Escape });
+    /** The island asks the server again: done once it has its answer */
+    const neuLaden = async () => { gefragt = 0; insel.neuLaden(); await bis(() => gefragt > 0); await warten(300); };
     const gemerkt = () => JSON.parse(fs.readFileSync(path.join(daten, 'insel.json'), 'utf8'));
 
     /** She points at the field and types a sentence → what the page gets */
@@ -148,41 +151,32 @@ app.whenReady().then(async () => {
     const nummerVon = (ergebnis, name) => Number((new RegExp(`^(\\d+) \\S+ «${name}»`, 'm').exec((ergebnis && ergebnis.text) || '') || [])[1]);
 
     if (TEIL === 'fenster') {
-      console.log('--- die Frage im Fenster der Hülle, vom Schalter in den Einstellungen');
-      const exe = bauen('fragefenster.exe', ['Fragefenster.cs'], ['/platform:x64', `/lib:${path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'WPF')}`, '/r:UIAutomationClient.dll', '/r:UIAutomationTypes.dll', '/r:WindowsBase.dll']);
-      const fenster = (knopf) => new Promise((ja) => {
-        const kind = starten(exe, [String(process.pid), 'SPACE Probe', ...(knopf ? [knopf] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
-        let aus = '';
-        kind.stdout.on('data', (d) => { aus += d; });
-        kind.on('close', (code) => ja({ code, worte: aus.split(/\r?\n/).filter(Boolean).map((z) => Buffer.from(z, 'base64').toString('utf8')).join('\n') }));
-      });
-      const fragen = createPcFrage({ dialog, name: 'SPACE Probe' });
-      // As main.js answers the page's «steuern: true»
-      const schalten = () => { const wolke = insel.steuernCloud; return fragen({ art: 'steuern', wolke }).then((ja) => { if (ja) insel.steuernSchalten(true, { wolke }); return ja; }); };
-      let p = schalten();
-      let w = await fenster('Nicht jetzt');
-      pruefen('das Fenster fragt, ohne Satz zur Cloud, solange der Server sie nicht anbietet', w.code === 0 && w.worte.includes('Darf dein Bot diesen Computer steuern?') && w.worte.includes('Esc stoppt ihn sofort') && !w.worte.includes('Cloud'));
-      pruefen('«Nicht jetzt»: der Schalter bleibt aus', (await p) === false && !insel.steuern && !insel.steuernBestaetigt);
-      p = schalten();
-      pruefen('zweimal zugleich fragt es nicht', (await schalten()) === false);
-      w = await fenster('Einschalten');
-      pruefen('«Einschalten»: an und gemerkt', w.code === 0 && (await p) === true && insel.steuern && insel.steuernBestaetigt);
-      pruefen('für die Cloud gilt dieses Ja nicht', insel.steuernInCloud === false);
+      console.log('--- die Frage an der Insel, vom Schalter in den Einstellungen');
+      const schalten = () => insel.einstellungSetzen('steuern', true); // as the app's settings do
+      schalten();
+      let q = await frage();
+      pruefen('die Insel fragt, ohne Satz zur Cloud, solange der Server sie nicht anbietet', !!q && /Computer steuern\?$/.test(q.frage) && q.ja === 'Einschalten' && !q.ort.includes('Cloud'));
+      pruefen('solange sie nicht geantwortet hat, ist nichts an', !insel.steuern && !gemerkt().steuernBestaetigt);
+      schalten();
+      await antworten('nein');
+      await warten(600);
+      pruefen('«Nicht jetzt»: der Schalter bleibt aus, und ein zweiter Klick in der App stellt keine zweite Frage dahinter', !insel.steuern && !gemerkt().steuernBestaetigt && !(await fragt()));
+      schalten();
+      await frage();
+      esc();
+      pruefen('Esc ist ein Nein', await bis(async () => !(await fragt())) && !insel.steuern && !gemerkt().steuernBestaetigt);
       cloud = true;
-      insel.neuLaden();
-      pruefen('bietet der Server die Cloud an, weiss es die Insel', await bis(() => insel.steuernCloud));
-      p = schalten();
-      w = await fenster('Einschalten');
-      pruefen('dann steht der Satz zur Cloud im Fenster, und das Ja gilt für beide', w.worte.replace(/\s+/g, ' ').includes(WOLKE) && (await p) === true && insel.steuernInCloud);
-      const kurz = createPcFrage({ dialog, name: 'SPACE Probe', fristMs: 1500 })({ art: 'steuern', wolke: false });
-      w = await fenster();
-      pruefen('ohne Antwort ist es ein Nein, und das Fenster geht weg', w.code === 0 && (await kurz) === false && (await fenster()).code === 3);
+      await neuLaden();
+      schalten();
+      q = await frage();
+      pruefen('dann steht der Satz zur Cloud dabei', !!q && q.ort.includes(WOLKE));
+      await antworten('ja');
+      pruefen('«Einschalten»: an, gemerkt, und das Ja gilt für beide', await bis(() => insel.steuern && insel.steuernInCloud) && gemerkt().steuernBestaetigt === true);
     }
 
     if (TEIL === 'cloud') {
       cloud = true;
-      insel.neuLaden();
-      await bis(() => insel.steuernCloud);
+      await neuLaden();
       const tippen = (n, t = KENNWORT) => [{ art: 'tippen', nummer: n, text: t }];
 
       console.log('--- S3 «Nicht jetzt»');

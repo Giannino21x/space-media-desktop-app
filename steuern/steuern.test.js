@@ -123,9 +123,10 @@ test('she points in the middle of a step: it ends there, the next call waits, Es
 });
 
 test('switched on for the first time outside a turn: the island asks, only a click there is a yes', async () => {
-  const w = aufbau();
+  const w = aufbau(); w.an = false;
   try {
     let p = w.host.einschaltenFragen({ wolke: true });
+    w.host.schalterGeaendert(); // some setting was reported (that the question stands there is one): the switch is still off, the question stays
     assert.deepEqual([w.lage().zustand, w.lage().frage.art, w.lage().frage.wolke], ['fragt', 'einschalten', true]);
     assert.equal(w.host.einschaltenFragen({}), null); // one question at a time
     w.host.antwort(w.lage().frage.id, true); // in its first moment nothing counts
@@ -134,6 +135,7 @@ test('switched on for the first time outside a turn: the island asks, only a cli
     w.host.antwort(w.lage().frage.id, true);
     assert.equal(await p, true);
     assert.deepEqual([w.lage().satz, w.hakenAn], ['Eingeschaltet', 0]);
+    w.an = true; // the island switches it on after that yes
     p = w.host.einschaltenFragen({});
     w.hook.emit('mousedown', { button: 1 }); // somewhere else: no answer
     assert.equal(w.lage().zustand, 'fragt');

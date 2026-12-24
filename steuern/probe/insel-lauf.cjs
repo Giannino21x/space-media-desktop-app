@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
     let steuern = null;
     const log = [];
     const app = [];
-    const insel = createInselHost({ beiEinstellungen: (e) => app.push(e), steuern: () => steuern, appUrl: 'http://127.0.0.1:9', appPartition: 'probe', userDataDir: ordner, isDev: true, zeigen() {}, navigieren() {}, dateiZumChat() {}, log: (z) => log.push(z), appFokussiert: () => false });
+    const insel = createInselHost({ beiEinstellungen: (e) => { if (steuern) steuern.schalterGeaendert(); app.push(e); }, /* as main.js */ steuern: () => steuern, appUrl: 'http://127.0.0.1:9', appPartition: 'probe', userDataDir: ordner, isDev: true, zeigen() {}, navigieren() {}, dateiZumChat() {}, log: (z) => log.push(z), appFokussiert: () => false });
     steuern = createSteuernHost({ an: () => insel.steuern, einschalten: () => insel.steuernSchalten(true), anzeige: insel.anzeige, helfer, log: (z) => log.push(z) });
     insel.starten();
     await warten(an ? 2500 : 100);
@@ -67,6 +67,7 @@ app.whenReady().then(async () => {
     await einschalten('z-ja');
     pruefen(`Ja ${an ? 'aus dem Blatt «Anpassen»' : 'aus der App'} schaltet ein`, insel.steuern && app.at(-1).steuern === true && await bis(async () => (await satz()) === 'Eingeschaltet', 1500));
     if (an) pruefen('danach steht das Blatt wieder da, mit dem Schalter an', await bis(async () => (await js("document.getElementById('insel').dataset.modus")) === 'offen' && (await js("document.querySelector('[aria-label=\"Computer steuern\"]').getAttribute('aria-checked')")) === 'true', 4000));
+    pruefen('für die Cloud gilt dieses Ja nicht', insel.steuernInCloud === false);
     insel.einstellungSetzen('steuern', false);
     insel.einstellungSetzen('steuern', true);
     pruefen('danach schaltet die App frei', insel.steuern);
