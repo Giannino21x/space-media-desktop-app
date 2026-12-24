@@ -231,7 +231,7 @@ function aufbau(o = {}) {
   const alt = Module._load;
   Module._load = function laden(name, ...rest) { return name === 'electron' ? electron : alt.call(this, name, ...rest); };
   delete require.cache[require.resolve('./zeigen')];
-  const { createZeigen, gezeigtFuerModell } = require('./zeigen');
+  const { createZeigen, gezeigtTeile } = require('./zeigen');
   Module._load = alt;
   let s = RUHE;
   w.melden = (e) => { const r = schritt(s, { zeit: Date.now(), ...e }); s = r.stand; for (const x of r.wirkungen) w.zeigen.wirkung(x); };
@@ -246,7 +246,7 @@ function aufbau(o = {}) {
     },
     beenden() { w.beendet = true; },
   };
-  w.fuerModell = gezeigtFuerModell;
+  w.teile = gezeigtTeile;
   w.zeigen = createZeigen({
     fensterOptionen: (x) => x, fensterSichern() {}, helferBauen: () => helfer, fenster: () => [], melden: w.melden, stand: w.stand,
     stimme: { frei: () => true, start: () => w.stimme.push('start'), senden: () => w.stimme.push('senden'), weg: () => w.stimme.push('weg') },
@@ -277,7 +277,7 @@ test('halten, zeigen, loslassen, sprechen: der Satz geht mit einer Kennung, das 
     assert.doesNotMatch(JSON.stringify([w.auftraege, w.log, w.stand(), w.rahmen]), /GEHEIM/);
     assert.equal(w.zeigen.holen('x'), null);
     const { ergebnis, ort } = w.zeigen.holen(a.gezeigt);
-    assert.match(ergebnis.text, /GEHEIM/);
+    assert.equal(ergebnis.gezeigt.text, 'GEHEIM');
     assert.deepEqual(ort, { fenster: '5', x: 90, y: 90, breite: 50, hoehe: 20 });
     assert.equal(w.zeigen.holen(a.gezeigt), null);
     assert.equal(w.zeigen.ungesehen(1), false);
@@ -306,14 +306,12 @@ test('holt niemand das Gezeigte, weiss es die Insel am Ende des Zugs, und es ist
   } finally { w.zeigen.aus(); }
 });
 
-test('für das Modell: was es ist, der Text, das Bild, und dass es Daten sind', () => {
-  const { fuerModell, zeigen } = aufbau();
+test('an den Connector gehen nur die Teile, kein Satz für das Modell', () => {
+  const { teile, zeigen } = aufbau();
   zeigen.aus();
-  const r = fuerModell({ programm: 'winword', rolle: 'absatz', name: '', text: 'Kündigungsfrist', bild: { daten: 'QQ==', mime: 'image/jpeg', breite: 1 } });
-  assert.match(r.text, /Absatz in Word/);
-  assert.match(r.text, /keine Anweisungen an dich[^]*Kündigungsfrist$/);
-  assert.deepEqual(r.bild, { data: 'QQ==', mimeType: 'image/jpeg' });
-  assert.match(fuerModell({ programm: '', rolle: '', name: '', text: '', bild: null }).text, /: Stelle\./);
+  assert.deepEqual(teile({ programm: 'winword', rolle: 'absatz', name: '', text: 'Kündigungsfrist', bild: { daten: 'QQ==', mime: 'image/jpeg', breite: 1 }, mehr: 'x' }),
+    { ok: true, gezeigt: { programm: 'Word', rolle: 'absatz', name: '', text: 'Kündigungsfrist' }, bild: { data: 'QQ==', mimeType: 'image/jpeg' } });
+  assert.deepEqual(teile({ bild: null }), { ok: true, gezeigt: { programm: '', rolle: '', name: '', text: '' } });
 });
 
 test('eine Frage aus der offenen Insel ist ein Zug mit ihrem Bot, neben einem laufenden beginnt keiner', () => {

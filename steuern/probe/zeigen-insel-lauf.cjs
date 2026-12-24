@@ -118,7 +118,7 @@ app.whenReady().then(async () => {
     const eins = await frag('Was heisst das?');
     pruefen('die Seite bekommt Satz und Kennung, sonst nichts', !!eins && eins.text === 'Was heisst das?' && /^[0-9a-f-]{36}$/.test(eins.gezeigt) && Object.keys(eins).sort().join() === 'botId,geschuetzt,gezeigt,text,zug');
     const g = insel.gezeigtes(eins.gezeigt);
-    pruefen('das Gezeigte liegt bereit, mit Text, Bild und Ort', !!g && /Feld .*in Testfenster/.test(g.ergebnis.text) && !!g.ergebnis.bild && g.ort.breite > 0);
+    pruefen('das Gezeigte liegt bereit, mit Text, Bild und Ort', !!g && g.ergebnis.gezeigt.programm === 'Testfenster' && g.ergebnis.gezeigt.rolle === 'feld' && !('text' in g.ergebnis) && !!g.ergebnis.bild && g.ort.breite > 0);
     insel.zugVonSeite({ zug: eins.zug, art: 'schritt', satz: 'Liest nach' });
     pruefen('der Schritt steht in der Zeile', await bis(async () => (await text('z-satz')) === 'Liest nach', 1500));
     insel.zugVonSeite({ zug: eins.zug, art: 'teil', text: 'Das ist' });

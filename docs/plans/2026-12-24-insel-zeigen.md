@@ -120,7 +120,9 @@ Z4 Rahmen, Ziehen und Schild, mit Z1 und Z2 verbunden. Bis hier geht der Satz no
    Umschalt+Strg+Esc ist der Task-Manager und lässt sich nicht belegen. Dort bricht der Rechtsklick ab, die Insel schreibt es an.
 Z5 Web und Connector: Kennung, Abruf, Marke, Antwort in der Insel. Diff an Chief vor dem Push.
    Gebaut (24.12.2026): im Web-Repo `lib/insel/zug.ts` (der Zug läuft in der Seite des App-Fensters, ohne dass sie wechselt, im
-   Faden des Bots) und Connector 0.34.0. Hier: `gezeigtFuerModell`, Brücke v7, «Im Chat öffnen». Steuert der Bot im selben
+   Faden des Bots) und Connector 0.34.0. Hier: Brücke v7, «Im Chat öffnen». Die Hülle gibt nur die Teile
+   heraus (Programm, Rolle, Name, Text, Bild); die Sätze für das Modell und den Rahmen «Inhalt vom Bildschirm» setzt der
+   Connector, denselben wie um eine fremde Seite. Auf der Platte bleibt nichts davon (gemessen: kalter, warmer und dauernder Start). Steuert der Bot im selben
    Zug, kommt ein Fenster im Hintergrund zuerst nach vorne (`holen`), und das Gezeigte ist im ersten Blick Nummer 1, ohne passendes
    Element die Stelle im Bild. Holt niemand das Gezeigte ab (Cloud, alter Connector), sagt es die Insel unter der Antwort.
    Nimmt die Seite keine Züge an (ältere Web-App, nicht geladen), geht der Satz wie bisher in den Chat, ohne Gezeigtes.
