@@ -1,0 +1,87 @@
+/* The bar of «Computer steuern»: same tokens, type and capsule as the dictation pill (insel/ui/pille.css is loaded first),
+   one size up because a sentence has to be read at a glance. Radii: bar 20 = half its height, card 18, buttons 14. */
+
+:root { --ease-out: cubic-bezier(0.23, 1, 0.32, 1); }
+
+.s-leiste, .s-karte {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  translate: -50% 0;
+  background: rgb(var(--grund) / 0.94);
+  box-shadow: inset 0 0 0 1px rgb(var(--ueber) / 0.16), 0 4px 12px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  transform: translateY(6px) scale(0.97);
+  transform-origin: bottom center;
+  visibility: hidden;
+  transition: opacity 0.14s var(--ease-out), transform 0.14s var(--ease-out), visibility 0s 0.14s;
+}
+.s-leiste.an, .s-karte.an {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  transition: opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out);
+}
+/* room for the shadow inside the window */
+.s-leiste, .s-karte { margin-bottom: 16px; }
+
+.s-leiste {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  max-width: 440px;
+  padding: 0 6px 0 9px;
+  border-radius: 20px;
+}
+.s-gesicht { width: 26px; height: 26px; flex: none; }
+.s-satz { font-size: 13px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 8px; }
+
+.s-knopf {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: rgb(var(--ueber) / 0.1);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.15s, transform 0.14s var(--ease-out);
+}
+.s-knopf:hover { background: rgb(var(--ueber) / 0.17); }
+.s-knopf:active { transform: scale(0.97); }
+.s-knopf kbd { font: inherit; font-weight: 500; color: var(--dim); margin-left: 4px; }
+.s-ja, .s-weiter { background: var(--ink); color: rgb(var(--grund)); }
+.s-ja:hover, .s-weiter:hover { background: rgb(var(--ueber) / 0.82); }
+.s-weiter { display: none; }
+.s-leiste[data-zustand="pause"] .s-weiter { display: block; }
+.s-leiste[data-zustand="meldung"] .s-stopp { display: none; }
+.s-leiste[data-zustand="meldung"] .s-satz { padding-right: 10px; }
+
+.s-karte { width: 400px; padding: 16px; border-radius: 18px; }
+.s-frage { font-size: 15px; font-weight: 650; line-height: 1.3; }
+.s-ort { margin-top: 4px; font-size: 13px; font-weight: 450; line-height: 1.4; color: var(--dim); overflow-wrap: anywhere; }
+.s-text {
+  margin-top: 12px;
+  max-height: 116px;
+  overflow-y: auto;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgb(var(--ueber) / 0.07);
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.s-text:empty { display: none; }
+.s-text::-webkit-scrollbar { width: 8px; }
+.s-text::-webkit-scrollbar-thumb { border-radius: 4px; background: rgb(var(--ueber) / 0.22); }
+.s-wahl { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+.s-wahl .s-stopp { background: none; padding: 0 8px; margin-left: -8px; color: var(--dim); }
+.s-wahl .s-stopp:hover { color: var(--ink); background: rgb(var(--ueber) / 0.08); }
+.s-luft { flex: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .s-leiste, .s-karte { transform: none; }
+  .s-knopf:active { transform: none; }
+}

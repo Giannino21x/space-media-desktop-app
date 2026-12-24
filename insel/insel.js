@@ -20,8 +20,10 @@
 const fs = require('fs');
 const path = require('path');
 const { BrowserWindow, screen, ipcMain, clipboard, session, nativeTheme } = require('electron');
+const { hookNehmen } = require('./hook');
 const {
   diktatTaste, inselRahmen, pillenRahmen, imRechteck, inselLage, multipart, formular, notizErgebnis, liveWeg, liveErgebnis, liveZeile, LIVE_SCHLUSS_MS, diktatFehler, aufraeumen, einstellungPruefen, tasteVon, LETZTES_MS, letztesDiktatGueltig, inselZiehen, inselAnteil, inselAufbau, inselAnteilFuer, groesseFaktor, aussehenWirksam, lageFuerInsel, freigabenAbfragen,
+  petFarbe,
 } = require('./regeln');
 const { diktatWeg } = require('../lokal-regeln');
 const { createPet } = require('./pet');
@@ -47,6 +49,8 @@ const STANDARD = {
   pet: true, petName: '', petLage: null, petVersteckt: 0, petZaehler: null,
   // lokalDiktat: dictation through the model on this PC (lokal.js) as soon as it is there — tray «Diktat auf diesem PC»
   lokalDiktat: true,
+  // «Computer steuern» (steuern/steuern.js): off until the person switches it on
+  steuern: false,
   // where the island sits along the top edge (S5): { aufbau, x } — dragged on this screen set-up; null = the middle
   inselLage: null,
   // S7: size, look («app» = like the app: appAussehen is the app page's data-theme), what the island shows, microphone
@@ -597,7 +601,7 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
   function hookStarten() {
     if (hook) return;
     try {
-      const { uIOhook, UiohookKey } = require('uiohook-napi');
+      const { uIOhook, UiohookKey, loslassen } = hookNehmen();
       const runter = (e) => {
         if (e.keycode === UiohookKey.CtrlRight) { rechtsGedrueckt = true; tasteEreignis('diktatRunter'); return; }
         if (Date.now() < eigeneTastenBis) return; // the Ctrl+V we just sent
@@ -639,7 +643,6 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
       uIOhook.on('keyup', hoch);
       uIOhook.on('mousedown', mausRunter);
       uIOhook.on('mouseup', mausHoch);
-      uIOhook.start();
       hook = {
         uIOhook,
         UiohookKey,
@@ -649,7 +652,7 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
           uIOhook.off('mousedown', mausRunter);
           uIOhook.off('mouseup', mausHoch);
           uIOhook.off('wheel', rad);
-          uIOhook.stop();
+          loslassen();
         },
       };
       log('insel: Tastatur-Hook bereit (rechte Strg)');
@@ -1204,6 +1207,10 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
     schalten(an) { einstellungsAenderung('an', !!an); },
     diktatSchalten(an) { einstellungsAenderung('diktat', !!an); },
     get lokalDiktat() { return einstellungen.lokalDiktat; },
+    get steuern() { return einstellungen.steuern === true; },
+    steuernSchalten(an) { einstellungsAenderung('steuern', !!an); },
+    get aussehen() { return aussehenJetzt(); },
+    get bot() { return aktiverBot ? { name: aktiverBot.name, farbe: petFarbe({ aktiverBot }) } : { name: 'SPACE Bot', farbe: null }; },
     lokalDiktatSchalten(an) { einstellungsAenderung('lokalDiktat', !!an); },
     /** The app page's theme (data-theme: dark | liquid-glass), for «Aussehen: wie die App» (S7). Kept in insel.json. */
     appAussehen(wert) {

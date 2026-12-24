@@ -40,11 +40,11 @@ async function main() {
     assert.equal(r.ok, true, r.text);
     console.log(r.text);
     const nummer = (name) => Number(new RegExp(`^(\\d+) \\S+ «${name}»`, 'm').exec(r.text)[1]);
-    for (const name of ['Zwei', 'Plus', 'Zwei', 'Gleich']) {
-      r = await ablauf.aufruf('probe', { schritte: [{ art: 'klicken', nummer: nummer(name) }] });
-      assert.equal(r.ok, true, r.text);
-    }
-    assert.deepEqual(zeilen, ['anzeige 2', 'anzeige 2+', 'anzeige 2+2', 'anzeige 4']);
+    // Pressing a button takes the focus: this run must not be able to do it
+    const f0 = await vomTestfenster.ruf('vorne');
+    const zwei = (await helfer.ruf('baum', { fenster: f0.id })).elemente.find((x) => x.name === 'Zwei');
+    await assert.rejects(helfer.ruf('druecken', { fenster: f0.id, element: zwei.id, name: zwei.name }), { grund: 'nur-muster' });
+    r = await ablauf.aufruf('probe', {});
     if (process.argv[2]) {
       fs.mkdirSync(process.argv[2], { recursive: true });
       fs.writeFileSync(path.join(process.argv[2], 'testfenster.png'), Buffer.from(r.bild.data, 'base64'));

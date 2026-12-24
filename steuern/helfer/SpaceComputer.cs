@@ -64,7 +64,8 @@ static class Win {
   [DllImport("user32.dll")] public static extern IntPtr GetKeyboardLayout(uint thread);
   [DllImport("user32.dll")] public static extern uint MapVirtualKeyExW(uint c, uint t, IntPtr layout);
   [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
-  [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr c);
+  [DllImport("user32.dll")] public static extern IntPtr GetThreadDpiAwarenessContext();
+  [DllImport("user32.dll")] public static extern bool AreDpiAwarenessContextsEqual(IntPtr a, IntPtr b);
   [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out Rect r, int size);
   [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int size);
 }
@@ -145,8 +146,8 @@ static class Programm {
 
   [MTAThread]
   static int Main() {
-    // PER_MONITOR_AWARE_V2: UI Automation, pictures and input all in physical pixels
-    if (!Win.SetProcessDpiAwarenessContext(new IntPtr(-4))) return 2;
+    // PER_MONITOR_AWARE_V2 comes from SpaceComputer.manifest; with anything else every place on the screen would be wrong
+    if (!Win.AreDpiAwarenessContextsEqual(Win.GetThreadDpiAwarenessContext(), new IntPtr(-4))) return 2;
     var aus = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
     var ein = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
     string zeile;
@@ -410,7 +411,7 @@ static class Programm {
     }
   }
 
-  // ---- without mouse and keyboard: UI Automation patterns ----
+  // ---- UI Automation patterns: no mouse ----
 
   /// The control of the last `baum`, checked again: same control, same name, same place, same state
   static AutomationElement Nochmals(Fenster f, Dictionary<string, object> a, out Element jetzt) {
@@ -424,11 +425,14 @@ static class Programm {
     return e;
   }
 
+  /// Without the mouse, but not without the focus: for classic buttons Windows' own Invoke brings the window forward and may
+  /// even send a key (WindowsButton.Invoke → Misc.SetFocus). So it counts as input: only in the window in front.
   static object Druecken(Fenster f, Dictionary<string, object> a) {
+    VorneOderNein(f);
+    KeineTasteGehalten();
     Element jetzt;
     var e = Nochmals(f, a, out jetzt);
     if (!jetzt.drueckbar || jetzt.geschuetzt) throw new Nein("nicht-drueckbar");
-    if (!Win.IsWindowEnabled(f.H)) throw new Nein("fenster-gesperrt");
     object p;
     if (e.TryGetCurrentPattern(InvokePattern.Pattern, out p)) ((InvokePattern)p).Invoke();
     else if (e.TryGetCurrentPattern(TogglePattern.Pattern, out p)) ((TogglePattern)p).Toggle();

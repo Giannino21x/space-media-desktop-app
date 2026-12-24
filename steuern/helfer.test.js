@@ -79,7 +79,7 @@ test('Ablehnung trägt nur den Code; Unlesbares wird nie weitergegeben', async (
 test('nurMuster: echte Eingabe erreicht den Prozess nie', async () => {
   const w = attrappe();
   const h = bauen(w, { nurMuster: true });
-  for (const b of ['klicken', 'scrollen', 'tippen', 'taste', 'holen']) await assert.rejects(h.ruf(b), { grund: 'nur-muster' });
+  for (const b of ['druecken', 'klicken', 'scrollen', 'tippen', 'taste', 'holen']) await assert.rejects(h.ruf(b), { grund: 'nur-muster' });
   assert.equal(w.starts.length, 0);
 });
 

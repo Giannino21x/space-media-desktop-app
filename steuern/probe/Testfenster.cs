@@ -1,5 +1,5 @@
 // A window of our own for test runs: a small calculator, a password field and «Senden». It opens at the very back and
-// never takes the focus, so a person can go on working. Every click is written to stdout; it ends with its stdin.
+// does not take the focus by itself, so a person can go on working. Every click is written to stdout; it ends with its stdin.
 using System;
 using System.Drawing;
 using System.Runtime.InteropServices;
@@ -18,7 +18,8 @@ sealed class Testfenster : Form {
 
   Testfenster() {
     Text = "SPACE Testfenster";
-    Font = new Font("Segoe UI", 11);
+    AutoScaleMode = AutoScaleMode.None;
+    Font = new Font("Segoe UI", 16, GraphicsUnit.Pixel);
     ClientSize = new Size(352, 360);
     FormBorderStyle = FormBorderStyle.FixedSingle;
     StartPosition = FormStartPosition.Manual;

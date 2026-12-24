@@ -19,7 +19,7 @@ const RUHE_MS = 350;
 const DRUECKEN_MS = 4_000;
 
 const SATZ = {
-  aus: '«Computer steuern» ist ausgeschaltet. Biete der Person an, es einzuschalten.',
+  aus: '«Computer steuern» ist ausgeschaltet, und die Person hat es auf die Nachfrage nicht eingeschaltet. Frag in diesem Zug nicht nochmals und sag ihr, dass sie es in den Einstellungen einschalten kann.',
   unsichtbar: 'Die Person sieht gerade nicht, was am Computer passiert (Bildschirm gesperrt oder SPACE Engine ausgeblendet). Es lief nichts.',
   gestoppt: 'Die Person hat gestoppt. Mach am Computer nichts mehr und frag, wie es weitergehen soll.',
   pause: 'Die Person arbeitet gerade selbst am Computer. Es geht weiter, sobald sie «Weiter» drückt.',
@@ -60,9 +60,10 @@ const mitte = (e) => ({ x: Math.floor(e.x + e.breite / 2), y: Math.floor(e.y + e
  * @param {(app: { name, ziel }) => Promise<void>} o.starten
  * @param {(stand: { zustand: 'ruhe'|'arbeitet'|'fragt'|'pause', satz: string }) => void} o.melden
  * @param {(marke: { x, y, breite, hoehe, text }) => void} [o.zeigen]
- * @param {(eigene: boolean, ms?: number) => void} [o.eigeneEingabe]  true before and false after input of our own
+ * @param {(eingabe: { befehl, tasten? } | null) => void} [o.eigeneEingabe]  before mouse or keys of our own, null after
+ * @param {() => void} [o.einschalten]  the person said yes to the offer: turn her switch on
  */
-function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}, zeigen = () => {}, eigeneEingabe = () => {}, log = () => {}, warten = (ms) => new Promise((r) => setTimeout(r, ms)), fristen = {} }) {
+function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}, zeigen = () => {}, eigeneEingabe = () => {}, einschalten = null, log = () => {}, warten = (ms) => new Promise((r) => setTimeout(r, ms)), fristen = {} }) {
   const frist = { frage: FRAGE_MS, pause: PAUSE_MS, app: APP_MS, ruhe: RUHE_MS, druecken: DRUECKEN_MS, ...fristen };
   let kette = Promise.resolve();   // one call after the other
   let lauf = null;                 // { zug, abbruch, eingriff } while a call works
@@ -71,6 +72,7 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
   let weiterRufe = [];
   let getippt = '';                // the last text of this turn, for the question before sending; never kept longer
   let aktuellerZug = null;
+  let angeboten = null;            // the turn in which the switch was offered: once is enough
   const gestoppt = new Set();
 
   const stand = (zustand, satz = '') => melden({ zustand, satz });
@@ -97,8 +99,8 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
 
   /** Input of our own: the shell's key hook must not take it for the person's */
   async function eingabe(l, befehl, angaben, ms) {
-    eigeneEingabe(true);
-    try { return await ruf(l, befehl, angaben, ms); } finally { eigeneEingabe(false); }
+    eigeneEingabe({ befehl, tasten: angaben.tasten });
+    try { return await ruf(l, befehl, angaben, ms); } finally { eigeneEingabe(null); }
   }
 
   async function fensterVorne(l) {
@@ -146,6 +148,14 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
 
   async function erlaubnis(l, art, { ziel, programm }) {
     pruefen(l);
+    const antwort = await antwortHolen(l, art, { ziel, programm });
+    pruefen(l);
+    if (antwort !== 'ja') throw new Halt(antwort);
+    stand('arbeitet');
+  }
+
+  /** 'ja' | 'nein' | 'keineAntwort' */
+  async function antwortHolen(l, art, { ziel = '', programm = '' } = {}) {
     stand('fragt');
     log(`frage: ${art}`);
     const uhr = new AbortController();
@@ -165,9 +175,14 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
       // The question goes, whoever ended it
       ende();
     }
-    pruefen(l);
-    if (!ja) throw new Halt(zeitUm ? 'keineAntwort' : 'nein');
-    stand('arbeitet');
+    return ja ? 'ja' : zeitUm ? 'keineAntwort' : 'nein';
+  }
+
+  /** The switch is off: offer it once per turn with one click, instead of sending the person to the settings. */
+  async function anbieten(l) {
+    if (an() || !einschalten || angeboten === l.zug || gestoppt.has(l.zug) || !sichtbar()) return;
+    angeboten = l.zug;
+    if (await antwortHolen(l, 'einschalten') === 'ja' && !l.abbruch.signal.aborted) einschalten();
   }
 
   async function oeffnen(l, app) {
@@ -182,7 +197,7 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
       if (passt(vorne)) return;
       // It came up behind another window: bring exactly the new one forward
       const neu = (await ruf(l, 'fenster')).find((f) => !vorher.has(f.id) && passt(f));
-      if (neu) { await eingabe(l, 'holen', { fenster: neu.id }); return; }
+      if (neu) { await ruf(l, 'holen', { fenster: neu.id }); return; }
       if (Date.now() > bis) throw new Halt('app');
     }
   }
@@ -229,7 +244,7 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
       const { element } = ort(s);
       if (feldGesperrt(element)) throw new Halt('feld');
       if (element.setzbar && !s.text.includes('\n')) {
-        await eingabe(l, 'setzen', { ...elementAngaben(f, element), text: s.text });
+        await ruf(l, 'setzen', { ...elementAngaben(f, element), text: s.text });
         getippt = s.text;
         return;
       }
@@ -290,9 +305,10 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
     lauf = l;
     let gemacht = 0;
     try {
-      pruefen(l);
       const plan = angaben && angaben.schritte !== undefined ? schritteLesen(angaben.schritte) : { schritte: [] };
       if (plan.fehler) return { ok: false, text: plan.fehler };
+      await anbieten(l);
+      pruefen(l);
       await aufWeiter(l);
       l.arbeitet = true;
       stand('arbeitet', 'Schaut');
@@ -328,8 +344,8 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
       return r;
     },
     /** Esc or the button: nothing more happens in this turn. */
-    stopp() {
-      if (aktuellerZug !== null) gestoppt.add(aktuellerZug);
+    stopp(zug = aktuellerZug) {
+      if (zug !== null) gestoppt.add(String(zug));
       if (lauf) { gestoppt.add(lauf.zug); lauf.abbruch.abort(); }
       helfer.beenden();
       pause = false;

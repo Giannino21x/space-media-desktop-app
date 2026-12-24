@@ -12,6 +12,7 @@ const { appModelId, fensterWache } = require('./fenster');
 const { downloadWache } = require('./herunterladen');
 const { tonWache } = require('./ton');
 const { createInselHost } = require('./insel/insel');
+const { createSteuernHost } = require('./steuern/steuern');
 const { createLokalHost } = require('./lokal');
 const { schemaFuer, einladungsPfad, einladungAusArgv } = require('./einladung');
 
@@ -238,6 +239,7 @@ function createWindow() {
     // without its own window («Beenden» did nothing, a loaded update never installed). They go with the app window,
     // then window-all-closed quits. Not in before-quit: a page that refuses to close (a recording) keeps the island.
     if (insel) insel.shutdown();
+    if (steuern) steuern.shutdown();
   });
 
   // Windows titlebar overlay: follow the web app's *target* theme immediately.
@@ -421,6 +423,7 @@ function trayMenue() {
       { label: 'Insel oben anzeigen', type: 'checkbox', checked: insel.an, click: (item) => insel.schalten(item.checked) },
       // the dictation's settings live in the sheet «Diktat» at the island (right-click on it), not here
       { label: 'SPACE Pet anzeigen', type: 'checkbox', checked: insel.pet, enabled: insel.an, click: (item) => insel.petSchalten(item.checked) },
+      { label: 'Computer steuern', type: 'checkbox', checked: insel.steuern, click: (item) => insel.steuernSchalten(item.checked) },
     ] : []),
     { type: 'separator' },
     // Giannino 25.11.2026: «Nach Update suchen» with the version, one click checks and says the result in a sentence
@@ -487,6 +490,8 @@ lokalKanal('lokal:entfernen', (art) => lokal.entfernen(art));
 // The island (insel/insel.js): SPACE at the top edge of the screen, also while this window is closed — Flow
 // dictation (right Ctrl), approvals, a dropped file for the chat. Windows for now.
 let insel = null;
+// «Computer steuern» (steuern/steuern.js): the bar, the question and the helper. Its calls come from the connector.
+let steuern = null;
 // A file dropped on the island, waiting for the chat to take it (once, two minutes).
 let inselDatei = null;
 
@@ -840,6 +845,7 @@ app.on('ready', () => {
       appFokussiert: () => !!(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && mainWindow.isFocused()),
       beiEinstellungen: (e) => {
         trayMenue();
+        if (steuern) steuern.schalterGeaendert();
         // A switch flipped on the island or in the tray shows up on the open settings page at once.
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('insel:app-einstellungen', e);
       },
@@ -856,6 +862,13 @@ app.on('ready', () => {
       demo: !app.isPackaged && process.env.SPACE_INSEL_DEMO === '1',
       // live text against a local socket double (unpackaged only, ws://127.0.0.1 only — live.js checks the address)
       liveTest: !app.isPackaged && /^ws:\/\/127\.0\.0\.1:\d+\//.test(process.env.SPACE_INSEL_LIVE_TEST || '') ? process.env.SPACE_INSEL_LIVE_TEST : null,
+    });
+    steuern = createSteuernHost({
+      an: () => insel.steuern,
+      einschalten: () => insel.steuernSchalten(true),
+      aussehen: () => insel.aussehen,
+      bot: () => insel.bot,
+      log: (zeile) => console.log(`[steuern] ${zeile}`),
     });
     // After the first paint of the app window, so the island never competes with it.
     setTimeout(() => insel.starten(), versteckterStart ? 1500 : 2500);
@@ -884,6 +897,7 @@ app.on('before-quit', () => { beenden = true; });
 
 // Stop the connector with the app (also before an update installs — it runs from the app's own exe).
 app.on('will-quit', () => {
+  if (steuern) steuern.shutdown();
   if (insel) insel.shutdown();
   if (lokal) lokal.shutdown();
   if (laufzeit) laufzeit.shutdown();

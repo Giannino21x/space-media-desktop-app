@@ -4,7 +4,8 @@
 
 Quelle: https://github.com/saadkamal/opensky, Stand cd7a42fbcec160da5ec389bbd5d0257eb46ffa70 (24.12.2026).
 Verwendet in `steuern/`: Lesen und erneutes Prüfen der Bedienelemente über Windows UI Automation (nach
-`app/controls/windows-helper.cs`), angepasst und erweitert. Name, Logo, Bilder und Texte von Opensky sind nicht übernommen.
+`app/controls/windows-helper.cs`) und die
+Wortlisten der Rückfrage in `steuern/regeln.js` (nach `app/controls/cost.js`), beides angepasst und erweitert. Name, Logo, Bilder und Texte von Opensky sind nicht übernommen.
 
 ```
 MIT License
