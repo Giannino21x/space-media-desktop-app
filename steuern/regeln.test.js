@@ -77,6 +77,18 @@ test('ein neutrales Ja («OK», «Weiter») trägt die Wirkung des Fensters, in 
   assert.equal(ok({ text: 'Alles löschen?', dialog: true }, 'Abbrechen'), null);
 });
 
+test('Enter in einem Textfeld zählt nur im Dialog wie der Standardknopf', () => {
+  const enter = (umgebung, feld = {}, taste = 'enter') => rueckfrage({ art: 'taste', taste: { name: taste }, wirkung: 'keine' }, { feld: el({ rolle: 'feld', name: 'Name', ...feld }), programm: 'chrome', umgebung });
+  const u = (text, dialog, ganz = true) => ({ titel: '', text, dialog, ganz });
+  assert.equal(enter(u('Der Ordner wird gelöscht.', true)), 'loeschen');
+  assert.equal(enter(u('', true)), 'unbekannt');
+  assert.equal(enter(u('Teil', true, false)), 'unbekannt');
+  assert.equal(enter(u('Neuer Name', true)), null);
+  // an ordinary window: search field, address bar, form of a page
+  for (const name of ['Suchen', 'Adress- und Suchleiste', 'Vorname']) assert.equal(enter(u('Alles löschen', false), { name }), null, name);
+  assert.equal(enter(u('Der Ordner wird gelöscht.', true), {}, 'leertaste'), null);
+});
+
 test('«unbekannt» ist eng: Felder, Einträge und Zeichenflächen fragen nicht, Ordner und Dokumente öffnen auch nicht', () => {
   assert.equal(rueckfrage(klick(), { element: el({ rolle: 'feld', name: '' }), programm: 'whatsapp' }), null);
   assert.equal(rueckfrage(klick(), { element: el({ rolle: 'eintrag', name: '' }), programm: 'excel' }), null);

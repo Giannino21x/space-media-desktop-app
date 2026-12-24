@@ -35,6 +35,21 @@ sealed class Testfenster : Form {
     Controls.Add(senden);
   }
 
+  /// A dialog of this window with a field and «OK», with or without a readable sentence (umgebung-lauf.cjs)
+  Testfenster(string titel, string satz, int x) {
+    Text = titel;
+    AutoScaleMode = AutoScaleMode.None;
+    Font = new Font("Segoe UI", 16, GraphicsUnit.Pixel);
+    ClientSize = new Size(352, 150);
+    FormBorderStyle = FormBorderStyle.FixedDialog;
+    MinimizeBox = MaximizeBox = false;
+    StartPosition = FormStartPosition.Manual;
+    Location = new Point(x, 80);
+    if (satz != null) Controls.Add(new Label { Text = satz, Left = 16, Top = 16, Width = 320 });
+    Controls.Add(new TextBox { AccessibleName = "Name", Text = "FELDINHALT", Left = 16, Top = 54, Width = 320 });
+    Controls.Add(new Button { Text = "OK", Left = 16, Top = 100, Width = 150, Height = 36 });
+  }
+
   void Taste(string name, string zeichen, int x, int y) {
     var k = new Button { Text = zeichen, AccessibleName = name, Left = x, Top = y, Width = 104, Height = 48 };
     k.Click += (s, e) => {
@@ -54,9 +69,13 @@ sealed class Testfenster : Form {
   }
 
   [STAThread]
-  static void Main() {
+  static void Main(string[] args) {
     SetProcessDPIAware();
     var f = new Testfenster();
+    if (args.Length > 0 && args[0] == "dialoge") f.Shown += (s, e) => {
+      new Testfenster("Testdialog", "Die Datei wird gelöscht.", 450).Show(f);
+      new Testfenster("Testdialog", null, 820).Show(f);
+    };
     new Thread(() => { while (Console.ReadLine() != null) { } Environment.Exit(0); }) { IsBackground = true }.Start();
     Application.Run(f);
   }

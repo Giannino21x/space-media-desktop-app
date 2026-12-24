@@ -58,9 +58,13 @@ NACHTRAG ZU S4 (Chief 24.12.2026, drei Punkte vor dem Merge)
   die Hülle liest zuerst Titel und Beschriftungen des Fensters darum herum, das Nächste zuerst, höchstens 600 Zeichen, nie
   den Inhalt von Feldern (`umgebung` im Helfer). Darauf gilt dieselbe Wortliste, dazu Sätze wie «… wird gelöscht». Trifft
   sie, wird gefragt. Ein Dialog, der nicht zu lesen ist, fragt als «unbekannt». Der Text bleibt in der Hülle. Grenze:
-  steht die Wirkung nur in einem Bild oder in anderen Worten, erkennt sie niemand. Enter in einem gewöhnlichen Textfeld
-  eines Dialogs löst dessen Standardknopf aus, ohne dass die Hülle den Text liest (offen). `umgebung` lief noch nie gegen ein
-  echtes Fenster, geprüft sind bisher nur die Regeln und der Ablauf mit einer Attrappe.
+  steht die Wirkung nur in einem Bild oder in anderen Worten, erkennt sie niemand.
+- Enter in einem Textfeld eines Dialogs zählt wie dessen Standardknopf: gleiche Wortliste, nicht lesbar heisst «unbekannt».
+  In gewöhnlichen Fenstern (Suchfeld, Adresszeile, Formular einer Seite) liest die Hülle nichts und es bleibt wie bisher.
+  Als Dialog gilt ein Fenster, das zu einem anderen gehört, eines der Klasse `#32770` oder ein modales. Grenze: ein Dialog,
+  den eine Webseite selbst zeichnet, gilt als gewöhnliches Fenster, wenn der Browser ihn nicht als eigenes Fenster meldet.
+- `umgebung` ist am echten Helfer geprüft, nur mit eigenen Testfenstern (`steuern/probe/umgebung-lauf.cjs`, 24.12.2026):
+  Dialog mit Satz, Dialog ohne lesbaren Text, gewöhnliches Fenster. Nicht geprüft: Dialoge fremder Programme.
 - Platte: alle Züge starten Claude Code mit `--no-session-persistence`. Gemessen mit Claude Code 2.1.358 und Attrappen für
   Modell und Werkzeug: ohne den Schalter bleiben Bild und Texte im Sitzungsordner, mit ihm bleibt nichts, auch nicht
   mitten im Zug und nach hartem Abbruch. Ein Test hält den Schalter fest.
@@ -102,8 +106,7 @@ Ziel: ein Zug in der Cloud (Welt, Europa, «Nur Schweiz») steuert denselben Com
 
 WAS FÜR DAS DESKTOP-RELEASE NOCH FEHLT (Stand 24.12.2026)
 Vorher, in dieser Reihenfolge:
-1. Lauf mit echter Eingabe (`ein-zug.cjs --echte-eingabe`), wenn Giannino das Fenster freigibt. Vorher einmal `umgebung`
-   gegen das eigene Testfenster. Danach Bilder und Film in `docs/abnahme/computer-steuern/` ersetzen.
+1. Lauf mit echter Eingabe (`ein-zug.cjs --echte-eingabe`), wenn Giannino das Fenster freigibt. Danach Bilder und Film in `docs/abnahme/computer-steuern/` ersetzen.
 2. Web-Teil mit Connector 0.33.0 auf dev. Dann ein erster Zug mit echtem Modell auf Staging, mit einer unverpackten Hülle.
    Dabei prüfen: Frage der Hülle beim ersten Einschalten, Zeile in den Einstellungen, Auftrag mit echter Stimme.
 3. Web-Teil auf Produktion, bevor die neue Hülle verteilt wird. Ohne ihn hat der Schalter keine Seite.

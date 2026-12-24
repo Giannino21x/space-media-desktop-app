@@ -86,6 +86,26 @@ test('Enter auf «OK» in einem Dialog ohne lesbaren Text fragt, eine andere Tas
   assert.deepEqual(w.fragen.map((f) => f.art), ['unbekannt']);
 });
 
+test('Enter in einem Textfeld fragt nur im Dialog, und dessen Text bleibt in der Hülle', async () => {
+  for (const [umgebung, art] of [
+    [{ titel: GEHEIM, text: `${GEHEIM} wird gelöscht.`, dialog: true, ganz: true }, 'loeschen'],
+    [{ titel: '', text: '', dialog: true, ganz: true }, 'unbekannt'],
+    [{ titel: 'Raster', text: 'Abstand', dialog: true, ganz: true }, null],
+    [{ titel: '', text: '', dialog: false, ganz: true }, null],
+  ]) {
+    const w = aufbau();
+    w.fokus = { id: 'f', rolle: 'feld', name: 'Name', geschuetzt: false };
+    w.umgebung = umgebung;
+    w.antwort = async () => false;
+    await w.schauen();
+    const r = await w.tun({ art: 'taste', taste: 'enter', wirkung: 'keine' });
+    assert.deepEqual(w.fragen.map((f) => f.art), art ? [art] : []);
+    assert.equal(r.ok, !art);
+    assert.deepEqual(w.rufe.find((x) => x[0] === 'umgebung')[1], { fenster: '7:1:1', element: 'f', nurDialog: true });
+    assert.ok(!JSON.stringify([r, w.fragen, w.log, w.stand]).includes(GEHEIM));
+  }
+});
+
 test('ist die Umgebung nicht zu lesen, läuft der Klick nicht', async () => {
   const w = aufbau();
   await w.schauen();

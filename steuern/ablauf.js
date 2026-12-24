@@ -9,7 +9,7 @@
 //   - only a yes of `fragen` is a yes: no answer in 24 s, an error, a stop are a no
 // The screen (picture, names, typed text) is in the answer to the call and nowhere else: `log` gets kinds and codes only.
 
-const { amPunkt, bisZumBlick, feldGesperrt, gedrueckt, neutralesJa, nummerieren, programmGesperrt, rueckfrage, schritteLesen } = require('./regeln');
+const { amPunkt, bisZumBlick, enterImFeld, feldGesperrt, gedrueckt, neutralesJa, nummerieren, programmGesperrt, rueckfrage, schritteLesen } = require('./regeln');
 
 const FRAGE_MS = 24_000;
 const PAUSE_MS = 45_000;
@@ -205,8 +205,9 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
 
   const elementAngaben = (f, e) => ({ fenster: f.id, element: e.id, name: e.name });
 
-  /** The text around «OK» or «Weiter», for the question alone: never in the answer, the question or the log */
+  /** The text around «OK» or «Weiter», or of the dialog Enter in a field confirms, for the question alone: never in the answer, the question or the log */
   async function umgebung(l, f, s, { element = null, feld = null }) {
+    if (enterImFeld(s, feld)) return ruf(l, 'umgebung', { fenster: f.id, element: feld.id, nurDialog: true });
     const e = gedrueckt(s, element, feld);
     return neutralesJa(e) ? ruf(l, 'umgebung', { fenster: f.id, element: e.id }) : null;
   }

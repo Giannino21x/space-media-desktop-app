@@ -382,7 +382,11 @@ static class Programm {
     }
     if (!drin) throw new Nein("element-weg");
     object modal = rahmen.GetCurrentPropertyValue(WindowPattern.IsModalProperty, true);
-    bool dialog = !Automation.Compare(rahmen, oben) || Win.GetWindow(f.H, 4) != IntPtr.Zero || rahmen.Current.ClassName == "#32770" || (modal is bool && (bool)modal);
+    // A window inside the window is a dialog too, unless it can be made small or large: that is a document in its program
+    bool innen = !Automation.Compare(rahmen, oben) && !true.Equals(rahmen.GetCurrentPropertyValue(WindowPattern.CanMinimizeProperty)) && !true.Equals(rahmen.GetCurrentPropertyValue(WindowPattern.CanMaximizeProperty));
+    bool dialog = innen || Win.GetWindow(f.H, 4) != IntPtr.Zero || rahmen.Current.ClassName == "#32770" || (modal is bool && (bool)modal);
+    // Enter in a field: in an ordinary window nothing is read
+    if (!dialog && a.ContainsKey("nurDialog") && true.Equals(a["nurDialog"])) return new { titel = "", text = "", dialog = false, ganz = true };
 
     var texte = new List<KeyValuePair<double, string>>();
     var uhr = Stopwatch.StartNew();

@@ -64,6 +64,9 @@ function wirkungAusName(rolle, name) {
 /** A button whose name says nothing: before it is pressed the shell reads the text around it. */
 const neutralesJa = (e) => !!e && (e.rolle === 'knopf' || e.rolle === 'link') && NEUTRAL.test(String(e.name || '').trim());
 
+/** Enter in a text field presses the default button of a dialog. Whether it stands in one, the helper says. */
+const enterImFeld = (schritt, feld) => schritt.art === 'taste' && schritt.taste.name === 'enter' && !!feld && feld.rolle === 'feld';
+
 /**
  * What a neutral button sets off, from the window around it: { titel, text, dialog, ganz } of the helper. Its most expensive
  * reading, «unbekannt» for a dialog that cannot be read (or nothing was handed over), else null. The text stays in here.
@@ -167,7 +170,7 @@ const gedrueckt = (schritt, element, feld) => (schritt.art === 'klicken' ? eleme
  * @param ort.element   the control the step presses, if one is there
  * @param ort.feld      the control with the keyboard (keys)
  * @param ort.programm  process name of the window
- * @param ort.umgebung  the text around a neutral button (neutralesJa)
+ * @param ort.umgebung  the text around a neutral button (neutralesJa) or around the field Enter goes to (enterImFeld)
  */
 function rueckfrage(schritt, { element = null, feld = null, programm = '', umgebung = null } = {}) {
   const funde = [];
@@ -180,6 +183,7 @@ function rueckfrage(schritt, { element = null, feld = null, programm = '', umgeb
   }
   if (schritt.art === 'taste') funde.push(wirkungDerTaste(schritt.taste.name, programm, feld));
   if (neutralesJa(gedrueckt(schritt, element, feld))) funde.push(wirkungAusUmgebung(umgebung));
+  if (enterImFeld(schritt, feld) && umgebung && umgebung.dialog) funde.push(wirkungAusUmgebung(umgebung));
   return REIHENFOLGE.find((art) => funde.includes(art)) || null;
 }
 
@@ -294,5 +298,5 @@ function amPunkt(elemente, x, y) {
 }
 
 module.exports = {
-  APPS, MAX_SCHRITTE, WIRKUNGEN, amPunkt, appFinden, bisZumBlick, feldGesperrt, gedrueckt, neutralesJa, nummerieren, programmGesperrt, rueckfrage, schritteLesen, tasteLesen, wirkungAusName,
+  APPS, MAX_SCHRITTE, WIRKUNGEN, amPunkt, appFinden, bisZumBlick, enterImFeld, feldGesperrt, gedrueckt, neutralesJa, nummerieren, programmGesperrt, rueckfrage, schritteLesen, tasteLesen, wirkungAusName,
 };
