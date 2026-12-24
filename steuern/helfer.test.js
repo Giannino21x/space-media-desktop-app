@@ -91,3 +91,12 @@ test('fehlt die Datei oder scheitert der Start dreimal, kommt «fehlt» statt ne
   await assert.rejects(h.ruf('vorne'), { grund: 'fehlt' });
   assert.equal(w.starts.length, 3);
 });
+
+test('eigene als Funktion: gefragt erst beim Start des Prozesses', async () => {
+  const w = attrappe();
+  let pids = [1];
+  const h = bauen(w, { eigene: () => pids });
+  pids = [1, 2, 3];
+  await h.ruf('vorne');
+  assert.deepEqual(w.anfragen[0].eigene, [1, 2, 3]);
+});

@@ -66,6 +66,13 @@ async function main() {
     await assert.rejects(helfer.ruf('setzen', { fenster: f.id, element: e.id, name: e.name, text: 'x' }), { grund: 'geschuetzt' });
     r = await ablauf.aufruf('probe', {});
     assert.match((await ablauf.aufruf('probe', { schritte: [{ art: 'tippen', nummer: zugang, text: 'x' }] })).text, /Passwort/);
+    // `begrenzen` only ever narrows: a foreign window added later stays out, and nothing given up comes back
+    await helfer.ruf('begrenzen', { fenster: `${h},${Number(h) + 2},65552` });
+    assert.deepEqual((await helfer.ruf('fenster')).map((x) => x.id.split(':')[0]), [h]);
+    await helfer.ruf('begrenzen', { fenster: '65552' });
+    await helfer.ruf('begrenzen', { fenster: h });
+    assert.deepEqual(await helfer.ruf('fenster'), []);
+    await assert.rejects(helfer.ruf('baum', { fenster: f.id }), { grund: 'nicht-erlaubt' });
     ablauf.stopp();
     assert.match((await ablauf.aufruf('probe', {})).text, /gestoppt/);
     assert.equal(helfer.laeuft, false);

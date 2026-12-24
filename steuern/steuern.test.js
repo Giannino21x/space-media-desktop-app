@@ -23,7 +23,7 @@ function aufbau(o = {}) {
   const power = new EventEmitter();
   const bild = { bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
   const electron = {
-    app: { isPackaged: false }, BrowserWindow: Fenster, powerMonitor: power, shell: {},
+    app: { isPackaged: false, getAppMetrics: () => [{ pid: process.pid, type: 'Browser' }, { pid: 4711, type: 'Tab' }, { pid: 4712, type: 'GPU' }] }, BrowserWindow: Fenster, powerMonitor: power, shell: {},
     ipcMain: { handle: (k, f) => { w.kanaele[k] = f; }, removeHandler: (k) => { delete w.kanaele[k]; } },
     screen: { getPrimaryDisplay: () => bild, getCursorScreenPoint: () => w.zeiger || { x: 5000, y: 0 }, screenToDipRect: (_f, r) => r, getDisplayMatching: () => bild },
   };
@@ -48,7 +48,7 @@ function aufbau(o = {}) {
     },
     beenden() {},
   };
-  w.host = createSteuernHost({ an: () => w.an, einschalten: () => { w.an = true; }, helfer, log: (z) => w.log.push(z) });
+  w.host = createSteuernHost({ an: () => w.an, einschalten: () => { w.an = true; }, helferBauen: (a) => { w.helferAngaben = a; return helfer; }, log: (z) => w.log.push(z) });
   w.hook = hook;
   w.power = power;
   w.leiste = () => w.fenster.find((x) => x.o.title === 'SPACE Computer steuern');
@@ -147,4 +147,9 @@ test('switched off: one offer per turn, a yes switches on and goes on', async ()
     assert.equal((await zweiter).ok, true);
     assert.equal(w.an, true);
   } finally { w.zu(); }
+});
+
+test('the helper gets every process of the app as «eigene», asked at its start', () => {
+  const w = aufbau();
+  try { assert.deepEqual(w.helferAngaben.eigene(), [process.pid, 4711, 4712]); } finally { w.zu(); }
 });

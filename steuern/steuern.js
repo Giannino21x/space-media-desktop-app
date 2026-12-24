@@ -23,6 +23,9 @@ const MARKEN_MS = 6_000;
 const MELDUNG_MS = 1_800;
 const ZUG_STILL_MS = 90_000;  // no call and no end of the turn: the connection is gone, the bar goes too
 
+/** Every process of the app: main, renderers (app window, island, pill, pet, bar), GPU and services */
+const eigenePids = () => [...new Set([process.pid, ...app.getAppMetrics().map((p) => p.pid)])].filter((p) => p > 0);
+
 /**
  * @param {object} o
  * @param {() => boolean} o.an                     the person's switch
@@ -32,8 +35,8 @@ const ZUG_STILL_MS = 90_000;  // no call and no end of the turn: the connection 
  * @param {(zeile: string) => void} [o.log]        kinds and codes only, never anything from the screen
  * @param {object} [o.helfer]                      for tests
  */
-function createSteuernHost({ an, einschalten, aussehen = () => 'dunkel', bot = () => ({ name: 'SPACE Bot', farbe: null }), log = () => {}, helfer = null }) {
-  const h = helfer || createHelfer({ pfad: helferPfad({ verpackt: app.isPackaged, ressourcen: process.resourcesPath }), eigene: [process.pid] });
+function createSteuernHost({ an, einschalten, aussehen = () => 'dunkel', bot = () => ({ name: 'SPACE Bot', farbe: null }), log = () => {}, helfer = null, helferBauen = createHelfer }) {
+  const h = helfer || helferBauen({ pfad: helferPfad({ verpackt: app.isPackaged, ressourcen: process.resourcesPath }), eigene: eigenePids });
   const eigene = createEigene();
   let leiste = null;
   let marken = null;

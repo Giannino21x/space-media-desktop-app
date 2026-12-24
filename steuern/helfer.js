@@ -25,7 +25,7 @@ function helferPfad({ verpackt, ressourcen } = {}) {
 /**
  * @param {object} o
  * @param {string} o.pfad
- * @param {number[]} o.eigene       process ids whose windows the helper never touches (the app itself)
+ * @param {number[] | (() => number[])} o.eigene  process ids whose windows the helper never touches (the app itself, all its processes)
  * @param {string[]} [o.nurFenster] window handles: the helper works with these only
  * @param {boolean} [o.nurMuster]   no real input (tests while a person works at the computer)
  */
@@ -90,7 +90,7 @@ function createHelfer({ pfad, eigene, nurFenster, nurMuster = false, start = spa
       }
     });
     p.start = (async () => {
-      await anfrage(p, 'start', { eigene }, 15_000);
+      await anfrage(p, 'start', { eigene: typeof eigene === 'function' ? eigene() : eigene }, 15_000);
       if (nurFenster) await anfrage(p, 'begrenzen', { fenster: nurFenster.join(',') }, FRIST_MS);
       p.bereit = true;
       fehlstarts = 0;
