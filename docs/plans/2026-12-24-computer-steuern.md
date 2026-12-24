@@ -1,12 +1,12 @@
-# Plan: Computer steuern (Vorbild Opensky, MIT, Stand cd7a42f) — S1 bis S3 frei (Chief 24.12.2026), S4 erst nach Diff
+# Plan: Computer steuern (Vorbild Opensky, MIT, Stand cd7a42f) — S1 bis S5 gebaut, S4 wartet auf Chiefs Ja zum Merge
 
 PLAN (Entwurf 24.12.2026)
 1. Grundlage: Hülle auf `origin/insel` (v1.0.22). `main` enthält keine Hülle, nur Store-Dateien. Web auf `dev`.
 2. Andocken: der Zug läuft schon in Claude Code am Computer. Das Relais des Connectors (`warm.ts` McpRelais) führt heute
-   ein lokales Werkzeug selbst aus (Arbeitsordner). Daneben kommt `SPACE_COMPUTER`. Weg: Zug → Relais → Hülle → Helfer.
+   ein lokales Werkzeug selbst aus (Arbeitsordner). Daneben kommt `SPACE_PC_STEUERN`. Weg: Zug → Relais → Hülle → Helfer.
    Kein eigener Schlüssel, kein Login. Der Weg über `pc_anfragen` scheidet aus: er schriebe den Bildschirm in die Datenbank.
 3. FUND: Werkzeug-Ergebnisse gehen heute roh in `connector_events`. Der Connector ersetzt Ergebnis und getippten Text von
-   `SPACE_COMPUTER` durch «Schritt ausgeführt», bevor etwas an den Server geht. Test: nichts davon im Ereignis und im Log.
+   `SPACE_PC_STEUERN` durch «Schritt ausgeführt», bevor etwas an den Server geht. Test: nichts davon im Ereignis und im Log.
    Das Bild geht nur im Modell-Aufruf des Zugs mit.
 4. Übernommen (MIT, `LIZENZEN-DRITTE.md`): `windows-helper.cs` (Bedienhilfen-Baum, gleiche Taste nochmals prüfen), Regeln
    aus `cost.js` (senden, zahlen, löschen, Befehl), `map.js`/`numbers.js` (Nummer zu Element), Tastennamen, App-Liste.
@@ -35,9 +35,7 @@ S1 Durchstich: Helfer, Ablauf, Stopp, fester Ablauf «öffne den Rechner und tip
 S2 Schutzstufen, Nummern, Rückfrage, Pausieren, mit Tests.
 S3 Pille, Marken, Schalter (Design zuerst), Vorher/Nachher und Film.
 S4 Connector und Web: Werkzeug, Filter aus Punkt 3, Version = nächste freie auf dev (0.32.0 ist vergeben), Brücke. Diff vorher an Chief.
-S5 Stimme. S6 Mac vorbereiten, Bericht.
-S7 nur beschreiben: ein Zug aus der Cloud (Welt, Europa, «Nur Schweiz») erreicht denselben Helfer über den Connector, ohne
-   dass ein Bild in der Datenbank landet. Ziel: jeder Bot, jedes Modell, solange die Desktop-App offen ist.
+S5 Stimme. S6 Mac nur beschrieben (unten). S7 nur beschrieben (unten).
 
 GRENZEN
 - Läuft nur, wenn der Zug am gekoppelten Computer mit Claude Code läuft. In der Cloud, auf dem Handy oder mit einem anderen
@@ -50,3 +48,47 @@ BEDINGUNGEN (Chief 24.12.2026)
 - Schalter aus als Standard. Beim ersten Wunsch («öffne …») bietet der Bot das Einschalten mit einem Klick an.
 - Läufe ohne Maus und Tastatur (Invoke, Value, Baum, Bild nur vom eigenen Testfenster) und Tests: jederzeit. Läufe mit echter
   Eingabe oder Fokus: erst nach Ja von Chief, und nur, wenn das Testfenster vorne ist, sonst Abbruch.
+
+NACHTRAG ZU S4 (Chief 24.12.2026, drei Punkte vor dem Merge)
+- Einschalten: das erste Mal je Computer bestätigt die Person in einem Fenster der Hülle (`main.js`, `steuernBestaetigt`).
+  Die Seite kann nur darum bitten. Danach schaltet sie frei, aus geht immer sofort.
+- Rückfrage: die Hülle entscheidet aus Name und Rolle des Elements und dem Programm (`steuern/regeln.js`). Die Angabe des
+  Modells kann eine Frage auslösen, nie eine wegnehmen. Grenze: ein «OK» oder «Weiter» sagt nicht, was es auslöst.
+- Platte: alle Züge starten Claude Code mit `--no-session-persistence`. Gemessen mit Claude Code 2.1.358 und Attrappen für
+  Modell und Werkzeug: ohne den Schalter bleiben Bild und Texte im Sitzungsordner, mit ihm bleibt nichts, auch nicht
+  mitten im Zug und nach hartem Abbruch. Ein Test hält den Schalter fest.
+
+S5 STIMME
+Strg rechts mit Umschalt halten und sprechen, oder «Auftrag sprechen» im Menü des Pets. Beides nur, wenn «Computer steuern»
+an ist. Aufnahme, Pille, Modell auf dem Gerät und Füllwörter sind dieselben wie beim Diktat. Der Satz geht als Nachricht an
+den Bot des offenen Chats, das App-Fenster bleibt hinten. Er wird nie eingefügt und nicht als letztes Diktat gemerkt.
+
+S6 MAC (beschrieben, nichts gebaut oder geprüft)
+- Gleich bleiben: `ablauf.js`, `regeln.js`, `eingabe.js`, Leiste und Marken, der Kanal zum Connector.
+- Neu: ein Helfer in Swift mit demselben Vertrag, eine JSON-Zeile je Frage und Antwort: start, begrenzen, fenster, vorne,
+  holen, baum, fokus, bild, druecken, setzen, klicken, scrollen, tippen, taste, dazu dieselben Absagen (`HelferFehler`).
+  Baum und Drücken über AXUIElement, Eingaben über CGEvent, Bild eines Fensters über ScreenCaptureKit.
+- Rechte: Bedienungshilfen und Bildschirmaufnahme. Beide gibt die Person selbst in den Systemeinstellungen, der Helfer muss
+  mit unserem Zertifikat signiert sein, sonst fragt macOS nach jedem Update neu.
+- Anzupassen: Tastennummern (heute die von Windows), Programmnamen in `regeln.js` (Bundle-ID statt Prozessname), App-Liste,
+  Ort des Helfers (`helferPfad`), `computerErlaubt` im Web (heute nur `win32`). Die Insel läuft heute nur unter Windows;
+  Leiste, Schalter und Tastenhaken brauchen auf dem Mac ihren eigenen Start.
+
+S7 JEDER BOT, JEDES MODELL (beschrieben, nicht gebaut)
+Ziel: ein Zug in der Cloud (Welt, Europa, «Nur Schweiz») steuert denselben Computer, solange die Desktop-App offen ist.
+1. Weg: das Werkzeug läuft im Server als App-Werkzeug. Es stellt eine Anfrage an den Connector dieses Computers. Der Connector
+   fragt heute schon dauernd nach Arbeit (`jobs/claim`); er bekommt dort zusätzlich «Steuer-Anfrage» und gibt sie über
+   denselben Kanal an die Hülle. Helfer, Leiste, Rückfrage, Stopp und Schalter bleiben, wie sie sind.
+2. Datenbank: nur Kennung, Zug, Computer, Zustand und Zeit. Nie Schritte, Text oder Bild.
+3. Inhalt: Schritte und Ergebnis gehen verschlüsselt durch einen Speicher mit Ablauf (Redis, höchstens 60 Sekunden, nach dem
+   Lesen gelöscht). Den Schlüssel gibt es je Zug: der Connector erzeugt ein Paar und schickt den öffentlichen Teil, der
+   Server ebenso; der geheime Teil bleibt je im Arbeitsspeicher. Im Speicher liegt so nur Unlesbares.
+   Folge: ein Zug, der den Server-Prozess wechselt, verliert den Schlüssel und muss neu schauen. Das ist gewollt.
+4. Modell: das Bild geht nur an das Modell, das die Person gewählt hat. Es wird vor dem Speichern des Zugs entfernt und durch
+   «Schritt ausgeführt» ersetzt, auch in Sitzungen der Cloud-Maschine und im Verlauf eines wiederaufgenommenen Zugs. Genau
+   das ist der schwierige Teil: die Maschine behält heute ihre Sitzung, und Läufe in Workflows speichern ihre Schritte.
+   Vorschlag: zuerst nur Chat-Züge ohne Maschine und ohne Workflow, Maschine erst mit einem Test wie dem zur Platte oben.
+5. Grösse: Vercel nimmt höchstens 4,5 MB je Anfrage. Das Bild muss klein genug bleiben, und nur das letzte bleibt im Zug.
+6. Rechte: wie heute nur der Computer, an dem die Person sitzt (`hier`), nie Hintergrund, nie Kollegen-Bots, nie vom Handy.
+7. Offen für den Entscheid: Redis steht geteilt zwischen Live und Staging, und «Nur Schweiz» braucht einen Speicher in der
+   Schweiz oder den Verzicht auf diesen Weg.

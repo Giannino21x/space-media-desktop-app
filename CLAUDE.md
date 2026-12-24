@@ -30,6 +30,14 @@ insel/             → Die Insel (Desktop, Windows): SPACE oben am Bildschirmran
                      gesicht.js zeichnet darauf Augen und Visierrand in der Farbe des Bots (Geometrie KOPF);
                      pet.js = SPACE Pet (Main: Fenster unten rechts, Ziehen, Verstecken, Zähler, Wurf), ui/pet.html/-ui.js/.css
                      (der Kopf der Insel über gesicht.js) + ui/wurf.html/-ui.js/.css (Wurf-Overlay)
+steuern/           → «Computer steuern» (nur Windows, Standard aus): der Bot sieht, zeigt, klickt und tippt am Computer der Person.
+                     steuern.js = Host (Leiste unten, Marken, Hook: Esc stoppt), ablauf.js = Lauf eines Aufrufs, regeln.js =
+                     Rückfragen und Verbote (rein), eingabe.js = Eingabe der Person oder des Bots, helfer.js + helfer/ =
+                     Windows-Helfer in C# (`node steuern/helfer/bauen.cjs`, liegt neben dem Archiv und muss signiert sein).
+                     Weg: Claude Code → Relais des Connectors → IPC (`SME_COMPUTER=1`) → Host. Nie über stdout, nichts vom
+                     Bildschirm in Log, Platte oder Fehler. Die Rückfrage hängt nie allein an der Angabe des Modells.
+                     Das erste Einschalten bestätigt die Person im Fenster der Hülle. Stimme: Strg rechts mit Umschalt.
+                     Echte Eingabe nur mit `--echte-eingabe` und dem Ja der Person. Plan `docs/plans/2026-12-24-computer-steuern.md`
 connector.js       → SPACE Connector im Hintergrund: Bundle von <App>/connector/space-connector.mjs laden, mit
                      Electrons Node (ELECTRON_RUN_AS_NODE) `pair`/`run` starten, beim Beenden stoppen;
                      reine Teile in connector.test.js (`npm test`)

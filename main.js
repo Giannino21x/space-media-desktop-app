@@ -526,6 +526,13 @@ ipcMain.handle('insel:app-einstellungen', (event) => {
 ipcMain.handle('insel:app-einstellung', (event, input) => {
   if (!insel || !appSenderOrigin(event) || !input || typeof input.schluessel !== 'string') return null;
   const { schluessel, wert } = input;
+  // «Computer steuern» for the first time on this computer: the page comes from the network and may only ask. The person
+  // says yes in a window of the shell; from then on the page switches freely. Off always works at once. The page does not
+  // wait for the window (it gives up after a few seconds): it hears «still off» now, and a yes as every other change.
+  if (schluessel === 'steuern' && wert === true && !insel.steuernBestaetigt) {
+    aufDiesemPcBestaetigen({ art: 'steuern' }).then((ja) => { if (ja && insel) insel.steuernSchalten(true); }, () => {});
+    return insel.einstellungenFuerApp();
+  }
   // petName is text, taste one of a few words (checked in insel.js); every other setting is a switch
   return insel.einstellungSetzen(schluessel, schluessel === 'petName' || schluessel === 'taste' ? String(wert == null ? '' : wert) : !!wert);
 });
@@ -595,8 +602,8 @@ let pcFrageOffen = false;
 const PC_FRAGE_MS = 55_000;
 
 /**
- * The person's own yes on this PC (security review 02.11.2026): before a bot opens something, and once per folder before
- * the bot may work in it (Scheibe 4). Runs in the main process, so a page cannot answer it, only someone at this computer
+ * The person's own yes on this PC (security review 02.11.2026): before a bot opens something, once per folder before the
+ * bot may work in it (Scheibe 4), and once per computer before «Computer steuern» goes on. Runs in the main process, so a page cannot answer it, only someone at this computer
  * can. One question at a time, the careful answer is the default, no answer within 55 s is a no. No parent window: the
  * main window may be hidden in the tray.
  */
@@ -607,16 +614,17 @@ const aufDiesemPcBestaetigen = async (frage) => {
   const zeit = setTimeout(() => abbruch.abort(), PC_FRAGE_MS);
   try {
     const arbeit = frage.art === 'arbeit';
+    const steuert = frage.art === 'steuern';
     const { response } = await dialog.showMessageBox({
       type: 'question',
       title: APP_NAME,
-      message: arbeit
+      message: steuert ? 'Darf dein Bot diesen Computer steuern?' : arbeit
         ? `Darf ${APP_NAME} in «${frage.name}» arbeiten?`
         : (frage.ordner ? 'Ein Bot möchte diesen Ordner auf diesem PC öffnen.' : 'Ein Bot möchte diese Datei auf diesem PC öffnen.'),
-      detail: arbeit
+      detail: steuert ? 'Er klickt und tippt hier, du siehst jeden Schritt, und Esc stoppt ihn sofort.' : arbeit
         ? [frage.ort, '', 'Der Bot legt Ordner an, verschiebt Dateien und schreibt neue Dateien. Gelöscht wird nichts. Jede Änderung lässt sich zurücknehmen.'].join('\n')
         : frage.ort,
-      buttons: arbeit ? ['Nur lesen', 'Arbeiten lassen'] : ['Abbrechen', 'Öffnen'],
+      buttons: steuert ? ['Nicht jetzt', 'Einschalten'] : arbeit ? ['Nur lesen', 'Arbeiten lassen'] : ['Abbrechen', 'Öffnen'],
       defaultId: 0,
       cancelId: 0,
       noLink: true,

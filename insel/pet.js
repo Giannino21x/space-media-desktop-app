@@ -303,6 +303,7 @@ function createPet(d) {
       tooltip: petTooltip(s.petZaehler, s.petName),
       zaehler: s.petZaehler || null,
       letztes: !!(d.letztes && d.letztes()),
+      steuern: d.einstellungen().steuern === true,
       aussehen: d.aussehen ? d.aussehen() : 'dunkel',
     });
   }

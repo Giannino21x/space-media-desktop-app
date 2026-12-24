@@ -26,6 +26,8 @@ test('input of our own is not the person', () => {
 
 test('the dictation key is not a take-over', () => {
   assert.equal(deuten({ art: 'taste', code: STRG_RECHTS }, null), null);
+  assert.equal(deuten({ art: 'taste', code: 0x2a }, null), null); // Shift with it: words for the bot
+  assert.equal(deuten({ art: 'taste', code: 0x36 }, null), null);
 });
 
 test('own input counts a moment longer, then no more', () => {

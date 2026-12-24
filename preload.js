@@ -170,7 +170,8 @@ ipcRenderer.on('insel:datei-bereit', () => window.dispatchEvent(new Event('insel
 contextBridge.exposeInMainWorld('spaceInselApp', {
   version: 6,
   einstellungen: () => ipcRenderer.invoke('insel:app-einstellungen'),
-  // «Computer steuern» goes on only right after a click of the person, never by the page alone
+  // «Computer steuern»: without a click the page cannot even bring up the question. The protection is the shell's own window
+  // the first time (main.js), not this line
   setzen: (schluessel, wert) => (schluessel === 'steuern' && wert && !navigator.userActivation?.isActive)
     ? ipcRenderer.invoke('insel:app-einstellungen') : ipcRenderer.invoke('insel:app-einstellung', {
     schluessel: String(schluessel),

@@ -51,6 +51,8 @@ const STANDARD = {
   lokalDiktat: true,
   // «Computer steuern» (steuern/steuern.js): off until the person switches it on
   steuern: false,
+  // the person confirmed the first switching on in a window of the shell (never by a page: einstellungSetzen, main.js)
+  steuernBestaetigt: false,
   // where the island sits along the top edge (S5): { aufbau, x } — dragged on this screen set-up; null = the middle
   inselLage: null,
   // S7: size, look («app» = like the app: appAussehen is the app page's data-theme), what the island shows, microphone
@@ -58,7 +60,7 @@ const STANDARD = {
 };
 /** What the app's settings (Einstellungen → Bot → Insel) may read and change — never the internal flags. */
 // v4 (Desktop 1.0.13): lokalDiktat (dictation through the model on this PC) plus the read-only lokalBereit.
-// v6: `steuern` («Computer steuern»); the page switches it on only right after a click (preload.js).
+// v6: `steuern` («Computer steuern»); the first time on this computer only a window of the shell can switch it on (main.js).
 const FUER_APP = ['an', 'diktat', 'toene', 'hoverOeffnen', 'pet', 'lokalDiktat', 'steuern'];
 // v5 (Desktop 1.0.16): `taste` ('strgRechts' | 'aus') read and set; `diktat` and `hoverOeffnen` stay for the page of 1.0.15.
 const fuerApp = (e, lokalBereit) => ({
@@ -516,8 +518,9 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
   const taste = diktatTaste();
   let hook = null;
   let taktTimer = null;
-  let aufnahme = null;          // { id, zweck } while the pill records; zweck 'diktat' (paste) or 'notiz' (Notiz an mich)
-  let naechsterZweck = null;    // set by «Notiz an mich» for the next take
+  // { id, zweck } while the pill records; zweck 'diktat' (paste), 'notiz' (Notiz an mich) or 'steuern' (the text goes to the bot)
+  let aufnahme = null;
+  let naechsterZweck = null;    // set for the next take by the menu, or by Shift held with the dictation key
   let rechtsGedrueckt = false;
   // the last dictation: in memory only, LETZTES_MS long (regeln.js), then gone — «Letztes Diktat einfügen»
   let letztesDiktat = null; // { text, zeit }
@@ -581,9 +584,10 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
     }
   }
 
-  // A «Notiz an mich» runs on the same state machine as hands-free dictation, also when the dictation key is off:
+  // A take with a purpose of its own (a note, words for the bot) runs on the same state machine as hands-free dictation,
+  // also when the dictation key is off:
   // ✓, ✕, Esc and the 6-minute limit must end it.
-  const notizLaeuft = () => !!(aufnahme && aufnahme.zweck === 'notiz');
+  const notizLaeuft = () => !!(aufnahme && aufnahme.zweck !== 'diktat');
   const tasteAn = () => einstellungen.diktat || notizLaeuft();
 
   function tasteEreignis(art) {
@@ -604,7 +608,13 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
     try {
       const { uIOhook, UiohookKey, loslassen } = hookNehmen();
       const runter = (e) => {
-        if (e.keycode === UiohookKey.CtrlRight) { rechtsGedrueckt = true; tasteEreignis('diktatRunter'); return; }
+        if (e.keycode === UiohookKey.CtrlRight) {
+          rechtsGedrueckt = true;
+          // Shift held with the dictation key: the words are for the bot, not for the text field («Computer steuern» on)
+          if (e.shiftKey && einstellungen.steuern && !aufnahme) naechsterZweck = 'steuern';
+          try { tasteEreignis('diktatRunter'); } finally { naechsterZweck = null; }
+          return;
+        }
         if (Date.now() < eigeneTastenBis) return; // the Ctrl+V we just sent
         if (e.keycode === UiohookKey.Escape) {
           // Esc while the text is being written: nothing gets pasted
@@ -1000,9 +1010,9 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
    * «Notiz an mich» (Pet-Menü, Insel): eine freihändige Aufnahme, deren Text nicht eingefügt, sondern als Notiz in der
    * App abgelegt wird (Plan «Treffen vor Ort», Teil 4). Geht auch, wenn die Diktat-Taste aus ist.
    */
-  function notizStarten() {
+  function notizStarten(zweck = 'notiz') {
     if (aufnahme || transkription || notizAblage) return;
-    naechsterZweck = 'notiz';
+    naechsterZweck = zweck;
     try {
       for (const a of taste.freihand(Date.now())) diktatAktion(a);
     } finally {
@@ -1022,8 +1032,21 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
     }, ms);
   }
 
+  /**
+   * Spoken words for the bot of the open chat: they go out at once as a message, like a sentence asked at the island. The
+   * app window stays where it is, or it would stand in front of what the bot should steer; the bar shows the work.
+   */
+  function anDenBot(text) {
+    navigieren('/chat?sagen=1', { sagen: { botId: aktiverBot ? aktiverBot.id : null, text: text.slice(0, 2000) } });
+    const meldung = `Geht an ${aktiverBot ? aktiverBot.name : 'SPACE Bot'}`;
+    senden(insel, 'insel:diktat', { zustand: 'aus' });
+    pet.diktat('meldung', { text: meldung, art: 'info' });
+    return { ok: true, gesagt: meldung };
+  }
+
   function pillenTaste(was) {
     if (was === 'notiz') { notizStarten(); return; }
+    if (was === 'steuern') { if (einstellungen.steuern) notizStarten('steuern'); return; }
     if (!tasteAn()) return;
     let aktionen = [];
     if (was === 'freihand') aktionen = taste.freihand(Date.now());
@@ -1074,6 +1097,7 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
         pet.diktat('aus');
         return { ok: false, still: true };
       }
+      if (zweck === 'steuern') return anDenBot(text);
       letztesMerken(text);
       const woerter = text.split(/\s+/).filter(Boolean).length;
       // The text goes in at once; the pet's throw (0.4 s) runs alongside and never holds the paste (Entscheid Chief
@@ -1089,6 +1113,8 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
       senden(insel, 'insel:diktat', { zustand: 'aus' });
       pet.diktat('fehler', { text: err.message });
       return { ok: false, meldung: err.message };
+    } finally {
+      if (zweck === 'steuern') pilleNachNotiz(PILLE_MELDUNG_MS);
     }
   });
   kanal('pille:leer', 'pille', (_e, input) => {
@@ -1152,7 +1178,7 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
     // «Zurück in die Mitte» (or a new spot): the window follows at once
     if (keys.includes('inselLage') && insel && !insel.isDestroyed()) { if (eingeklappt) streifenSetzen(); else insel.setBounds(panelRahmen()); }
     if (keys.some((k) => k === 'zeigtLaeufe' || k === 'zeigtFreigaben')) { lageSenden(); if (keys.includes('zeigtFreigaben')) lagePlanen(true); }
-    if (keys.some((k) => k === 'inselAussehen' || k === 'appAussehen')) pet.zustand();
+    if (keys.some((k) => k === 'inselAussehen' || k === 'appAussehen' || k === 'steuern')) pet.zustand();
     if (einstellungen.an && keys.some((k) => k === 'pet' || k === 'petName' || k === 'petVersteckt')) pet.einstellungen();
     senden(insel, 'insel:einstellungen', fuerFenster());
     senden(pille, 'insel:einstellungen', fuerFenster());
@@ -1209,7 +1235,9 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
     diktatSchalten(an) { einstellungsAenderung('diktat', !!an); },
     get lokalDiktat() { return einstellungen.lokalDiktat; },
     get steuern() { return einstellungen.steuern === true; },
-    steuernSchalten(an) { einstellungsAenderung('steuern', !!an); },
+    /** From the shell itself (tray, bar, its question): a yes here also counts as the confirmation of this computer. */
+    steuernSchalten(an) { aendern(an ? { steuern: true, steuernBestaetigt: true } : { steuern: false }); },
+    get steuernBestaetigt() { return einstellungen.steuernBestaetigt === true; },
     get aussehen() { return aussehenJetzt(); },
     get bot() { return aktiverBot ? { name: aktiverBot.name, farbe: petFarbe({ aktiverBot }) } : { name: 'SPACE Bot', farbe: null }; },
     lokalDiktatSchalten(an) { einstellungsAenderung('lokalDiktat', !!an); },
@@ -1228,6 +1256,10 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
         if (n !== einstellungen.petName) aendern({ petName: n });
       } else if (schluessel === 'pet') {
         if (!!wert !== (!!einstellungen.pet && pet.aktiv())) aendern(wert ? { pet: true, petVersteckt: 0 } : { pet: false });
+      } else if (schluessel === 'steuern') {
+        // A page may switch it off at any time, on only once the person confirmed it on this computer (main.js asks)
+        const neu = !!wert;
+        if (neu !== einstellungen.steuern && (!neu || einstellungen.steuernBestaetigt === true)) aendern({ steuern: neu });
       } else if (schluessel === 'taste' || FUER_APP.includes(schluessel)) {
         const patch = einstellungPruefen(schluessel, wert);
         if (patch && Object.keys(patch).some((k) => einstellungen[k] !== patch[k])) aendern(patch);

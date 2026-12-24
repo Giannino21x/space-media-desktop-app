@@ -53,6 +53,30 @@ test('Notiz an mich: der Zweck bleibt nie für das nächste Diktat liegen (Prüf
   assert.match(start, /finally \{\s*naechsterZweck = null;/);
 });
 
+test('Computer steuern: a page never switches it on for the first time, only a window of the shell does (Chief 24.12.2026)', () => {
+  const setzen = quelle.slice(quelle.indexOf('einstellungSetzen(schluessel, wert) {'));
+  assert.match(setzen, /schluessel === 'steuern'[\s\S]{0,260}\(!neu \|\| einstellungen\.steuernBestaetigt === true\)/);
+  // no other way in for a page or a window: the shared check does not know the switch
+  assert.equal(require('./regeln').einstellungPruefen('steuern', true), null);
+  assert.equal(require('./regeln').einstellungPruefen('steuernBestaetigt', true), null);
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const kanal = main.slice(main.indexOf("ipcMain.handle('insel:app-einstellung', (event, input)"));
+  const frage = kanal.indexOf("aufDiesemPcBestaetigen({ art: 'steuern' }).then((ja) => { if (ja && insel) insel.steuernSchalten(true); }");
+  assert.ok(frage > 0 && frage < kanal.indexOf('insel.einstellungSetzen('));
+  assert.ok(kanal.lastIndexOf('!insel.steuernBestaetigt', frage) > 0);
+});
+
+test('Computer steuern: spoken words go to the bot, are never pasted or kept, and the app window stays back', () => {
+  const audio = quelle.slice(quelle.indexOf("kanal('pille:audio'"), quelle.indexOf("kanal('pille:leer'"));
+  const ab = audio.indexOf("if (zweck === 'steuern') return anDenBot(text);");
+  assert.ok(ab > 0 && ab < audio.indexOf('letztesMerken(') && ab < audio.indexOf('einfuegen('));
+  const an = quelle.slice(quelle.indexOf('function anDenBot('), quelle.indexOf('function pillenTaste('));
+  assert.ok(an.includes("navigieren('/chat?sagen=1'"));
+  assert.doesNotMatch(an, /\bzeigen\(|einfuegen\(|\blog\(/);
+  // the purpose never stays for the next dictation, also when the key goes down with Shift
+  assert.match(quelle, /if \(e\.shiftKey && einstellungen\.steuern && !aufnahme\) naechsterZweck = 'steuern';\s*try \{ tasteEreignis\('diktatRunter'\); \} finally \{ naechsterZweck = null; \}/);
+});
+
 test('Notiz an mich: nach dem Hochladen wird nie mehr gelöscht (Prüfer F)', () => {
   const quelle = fs.readFileSync(path.join(__dirname, 'insel.js'), 'utf8');
   const ablegen = quelle.slice(quelle.indexOf('async function notizAblegen('), quelle.indexOf('async function notizAblegenMelden('));

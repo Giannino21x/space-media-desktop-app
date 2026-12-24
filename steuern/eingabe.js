@@ -4,6 +4,7 @@
 
 const ESC = 0x0001;
 const STRG_RECHTS = 0x0e1d; // the dictation key: speaking to the bot is not taking over
+const UMSCHALT = [0x002a, 0x0036]; // held with it, the words go to the bot; alone it types nothing
 const NACHLAUF_MS = 120;    // the hook reports a little after the input happened
 
 /**
@@ -16,7 +17,7 @@ function deuten(e, eigene) {
   if (e.art === 'maus') return befehl === 'klicken' ? null : 'eingriff';
   if (e.art === 'rad') return befehl === 'scrollen' ? null : 'eingriff';
   // Text of our own comes as Unicode packets, which carry no key
-  if (!e.code || e.code === STRG_RECHTS) return null;
+  if (!e.code || e.code === STRG_RECHTS || UMSCHALT.includes(e.code)) return null;
   if (e.code === ESC) return befehl === 'taste' && (eigene.tasten || []).includes(27) ? null : 'stopp';
   // Windows itself may send a key to bring a button's window forward
   return befehl === 'taste' || befehl === 'druecken' ? null : 'eingriff';

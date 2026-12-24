@@ -33,11 +33,37 @@ test('das Modell kann eine Rückfrage auslösen, nie eine wegnehmen', () => {
   assert.equal(rueckfrage(klick({ wirkung: 'senden' }), { element: el({ name: 'Bezahlen' }) }), 'zahlen');
 });
 
-test('«unbekannt» ist eng: nur ohne lesbares Element und ohne «keine», in Nachrichten-Apps immer', () => {
-  assert.equal(rueckfrage(klick(), { element: null, programm: 'chrome' }), 'unbekannt');
-  assert.equal(rueckfrage(klick({ wirkung: 'keine' }), { element: null, programm: 'chrome' }), null);
-  assert.equal(rueckfrage(klick({ wirkung: 'keine' }), { element: el({ name: '' }), programm: 'whatsapp' }), 'unbekannt');
+test('sagt das Modell «keine», erkennt die Hülle die Wirkung selbst: am Knopf, an der Taste, am Programm', () => {
+  const k = (name, programm = 'chrome', o = {}, e = {}) => rueckfrage(klick({ wirkung: 'keine', ...o }), { element: el({ name, ...e }), programm });
+  const t = (taste, feld, programm) => rueckfrage({ art: 'taste', taste: tasteLesen(taste), wirkung: 'keine' }, { feld: el(feld), programm });
+  // send, pay, delete, install, run: by the name of the control
+  assert.equal(k('Senden'), 'senden');
+  assert.equal(k('Jetzt bezahlen'), 'zahlen');
+  assert.equal(k('Löschen'), 'loeschen');
+  assert.equal(k('Installieren'), 'zustimmen');
+  assert.equal(k('Als Administrator ausführen', 'explorer', {}, { rolle: 'menue' }), 'befehl');
+  assert.equal(k('Ja'), 'zustimmen');
+  // by the program and the control with the keyboard
+  assert.equal(t('enter', { rolle: 'feld', name: '' }, 'windowsterminal'), 'befehl');
+  assert.equal(t('enter', { rolle: 'feld', name: '' }, 'whatsapp'), 'senden');
+  assert.equal(t('entf', { rolle: 'eintrag', name: 'Offerte.docx' }, 'explorer'), 'loeschen');
+  assert.equal(t('enter', { rolle: 'feld', name: 'Adresse: C:' }, 'explorer'), 'befehl');
+  assert.equal(t('enter', { rolle: 'eintrag', name: 'setup.exe' }, 'explorer'), 'befehl');
+  assert.equal(t('enter', { rolle: 'feld', name: 'Suchfeld' }, 'searchhost'), 'befehl');
+  assert.equal(k('setup.exe', 'explorer', { doppelt: true }, { rolle: 'eintrag' }), 'befehl');
+  assert.equal(k('Text', 'windowsterminal', { rechts: true }, { rolle: 'feld' }), 'befehl');
+  // a button nobody can name
+  assert.equal(k(''), 'unbekannt');
+  assert.equal(t('leertaste', { name: '' }, 'chrome'), 'unbekannt');
+  assert.equal(rueckfrage(klick({ wirkung: 'keine' }), { element: null, programm: 'chrome' }), 'unbekannt');
+});
+
+test('«unbekannt» ist eng: Felder, Einträge und Zeichenflächen fragen nicht, Ordner und Dokumente öffnen auch nicht', () => {
   assert.equal(rueckfrage(klick(), { element: el({ rolle: 'feld', name: '' }), programm: 'whatsapp' }), null);
+  assert.equal(rueckfrage(klick(), { element: el({ rolle: 'eintrag', name: '' }), programm: 'excel' }), null);
+  assert.equal(rueckfrage(klick(), { element: null, programm: 'mspaint' }), null);
+  assert.equal(rueckfrage(klick({ doppelt: true }), { element: el({ rolle: 'eintrag', name: 'Offerte.docx' }), programm: 'explorer' }), null);
+  assert.equal(rueckfrage({ art: 'taste', taste: tasteLesen('enter') }, { feld: el({ rolle: 'eintrag', name: 'Projekte' }), programm: 'explorer' }), null);
 });
 
 test('Enter sendet in Nachrichten-Apps, führt im Terminal aus und fragt sonst nicht', () => {

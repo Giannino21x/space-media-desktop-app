@@ -21,6 +21,7 @@ const WORTE = {
     'delete', 'remove', 'erase', 'discard', 'uninstall', 'wipe', 'don[’\']?t save', 'empty (?:trash|recycle bin)', 'reset', 'format (?:disk|drive|card)',
     'supprimer', 'effacer', 'elimina',
   ],
+  befehl: ['ausführen', 'run', 'execute', 'exécuter', 'esegui'],
   senden: [
     'senden', 'absenden', 'abschicken', 'einreichen', 'veröffentlichen', 'posten', 'teilen', 'freigeben', 'einladen', 'übermitteln',
     'send', 'post', 'publish', 'share', 'submit', 'tweet', 'invite', 'envoyer', 'publier', 'partager', 'invia', 'pubblica', 'condividi',
@@ -33,6 +34,8 @@ const WORTE = {
 };
 const MUSTER = Object.entries(WORTE).map(([art, worte]) => [art, new RegExp(`(?<![\\p{L}\\p{N}])(?:${worte.join('|')})(?![\\p{L}\\p{N}])`, 'iu')]);
 // Sound like it, but only open a page, sort a list, fetch mail or divide numbers
+// The yes of a dialog: what it confirms stands beside it, where the shell cannot read it
+const JA = /^(?:ja|yes|bestätigen|confirm|oui|sì)$/i;
 const HARMLOS = /^(?:senden[ /]+empfangen|senden und empfangen|send[ /]+receive|(?:geteilt|teilen|dividieren) durch|eingabe löschen|filter (?:löschen|entfernen|zurücksetzen)|formatierung? (?:löschen|entfernen)|zoom zurücksetzen|reset zoom|signatur$|sign in|order (?:by|history))/i;
 // A list row, a field or a tab carries content as its name («Bitte senden», subject of a mail), not what a click does
 const ROLLEN_MIT_WIRKUNG = new Set(['knopf', 'link', 'menue', 'haken']);
@@ -40,6 +43,7 @@ const ROLLEN_MIT_WIRKUNG = new Set(['knopf', 'link', 'menue', 'haken']);
 /** What a click on this control costs by its own name, or null. */
 function wirkungAusName(rolle, name) {
   if (!name || !ROLLEN_MIT_WIRKUNG.has(rolle) || HARMLOS.test(name)) return null;
+  if (rolle === 'knopf' && JA.test(name.trim())) return 'zustimmen';
   // A long link is a headline: only its first words say what it does
   const text = rolle === 'link' && name.split(/\s+/).length > 5 ? name.split(/\s+/).slice(0, 2).join(' ') : name;
   for (const [art, muster] of MUSTER) if (muster.test(text)) return art;
@@ -52,6 +56,12 @@ const TERMINALS = /^(?:cmd|powershell|pwsh|conhost|openconsole|windowsterminal|w
 const NACHRICHTEN = /^(?:whatsapp(?:\.root)?|telegram|signal|slack|discord|(?:ms-?)?teams|threema(?:web)?|skype|zoom|messenger|element)$/i;
 const MAIL = /^(?:outlook|olk|thunderbird|hxoutlook)$/i;
 const DATEIEN = /^explorer$/i;
+// A right click pastes here, and a pasted line break runs
+const KONSOLEN = /^(?:cmd|powershell|pwsh|conhost|openconsole|windowsterminal|wsl|bash|mintty|putty)$/i;
+const STARTMENUE = /^(?:searchhost|searchapp|startmenuexperiencehost)$/i;
+const PROGRAMMDATEI = /\.(?:exe|msi|msix|appx|bat|cmd|com|ps1|vbs|vbe|js|jse|wsf|hta|scr|reg|lnk)$/i;
+// Drawn surfaces without controls, where a click only draws
+const ZEICHENFLAECHEN = /^mspaint$/i;
 // Never seen, never touched: password safes and the system's own questions
 const GESPERRT = /^(?:1password|bitwarden|keepass(?:xc)?|lastpass|dashlane|enpass|protonpass|credentialuibroker|consent|lockapp|logonui|securityhealth(?:host|systray|ui))$/i;
 
@@ -100,8 +110,11 @@ const NACHRICHTEN_FELD = /nachricht|message|kommentar|comment|chat|antwort(?:en)
 
 function wirkungDerTaste(name, programm, feld) {
   if (name === 'enter' || name === 'leertaste') {
+    if (feld && !feld.name && ROLLEN_MIT_WIRKUNG.has(feld.rolle)) return 'unbekannt';
     if (name === 'leertaste') return feld && feld.rolle !== 'feld' ? wirkungAusName(feld.rolle, feld.name) : null;
-    if (TERMINALS.test(programm)) return 'befehl';
+    if (TERMINALS.test(programm) || STARTMENUE.test(programm)) return 'befehl';
+    // The address bar of the Explorer and its «Ausführen» box take a command, a program in the list starts
+    if (DATEIEN.test(programm) && feld && (feld.rolle === 'feld' ? /adress|öffnen|open/i.test(feld.name || '') : PROGRAMMDATEI.test(feld.name || ''))) return 'befehl';
     if (NACHRICHTEN.test(programm)) return 'senden';
     if (feld && feld.rolle === 'feld' && NACHRICHTEN_FELD.test(feld.name || '') && !MAIL.test(programm)) return 'senden';
     return feld ? wirkungAusName(feld.rolle, feld.name) : null;
@@ -116,9 +129,9 @@ function wirkungDerTaste(name, programm, feld) {
 }
 
 /**
- * Why the person is asked before this step, or null. What the control says counts first; what the model declares
- * (`wirkung`) can add a question, never take one away. «unbekannt» is narrow (Chief 24.12.2026): only a click at a place
- * without a readable control, and only while the model does not say that nothing happens — or in a messenger.
+ * Why the person is asked before this step, or null. The shell decides by itself, from the control (name, role) and the
+ * program; what the model declares (`wirkung`) can add a question, never take one away (Chief 24.12.2026). «unbekannt» is
+ * narrow: a button without a name, or a place where no control can be read. A click on a named ordinary control never asks.
  * @param schritt   a step of schritteLesen
  * @param ort.element   the control the step presses, if one is there
  * @param ort.feld      the control with the keyboard (keys)
@@ -129,7 +142,9 @@ function rueckfrage(schritt, { element = null, feld = null, programm = '' } = {}
   if (schritt.wirkung && schritt.wirkung !== 'keine') funde.push(schritt.wirkung);
   if (schritt.art === 'klicken') {
     if (element && element.name) funde.push(wirkungAusName(element.rolle, element.name));
-    else if (!(element && element.rolle === 'feld') && (schritt.wirkung !== 'keine' || NACHRICHTEN.test(programm))) funde.push('unbekannt');
+    else if (element ? ROLLEN_MIT_WIRKUNG.has(element.rolle) : !ZEICHENFLAECHEN.test(programm)) funde.push('unbekannt');
+    if (schritt.rechts && KONSOLEN.test(programm)) funde.push('befehl');
+    if (schritt.doppelt && DATEIEN.test(programm) && element && PROGRAMMDATEI.test(element.name || '')) funde.push('befehl');
   }
   if (schritt.art === 'taste') funde.push(wirkungDerTaste(schritt.taste.name, programm, feld));
   return REIHENFOLGE.find((art) => funde.includes(art)) || null;
