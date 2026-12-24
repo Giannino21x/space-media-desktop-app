@@ -1,5 +1,6 @@
 // Pictures of the bar, the question and the marks, drawn offscreen: nothing appears on the person's screen.
-// npx electron steuern/probe/bilder.cjs <folder>
+// node steuern/probe/nebenan.cjs steuern/probe/bilder.cjs <folder>
+require('./nebenan.cjs').nurNebenan();
 const { app, BrowserWindow, ipcMain } = require('electron');
 const fs = require('node:fs');
 const os = require('node:os');

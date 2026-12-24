@@ -2,7 +2,8 @@
 // a button brings its window forward), so only with --echte-eingabe and only when the person at this computer agreed.
 // The bar's buttons are pressed from inside its page. About 20 seconds.
 // Pictures come from our own windows only (never the screen); film.json + frames → film (see docs/abnahme).
-// npx electron steuern/probe/host-lauf.cjs --echte-eingabe <empty folder for the frames>
+// node steuern/probe/nebenan.cjs steuern/probe/host-lauf.cjs --echte-eingabe <empty folder for the frames>
+require('./nebenan.cjs').nurNebenan();
 const { app, BrowserWindow, screen } = require('electron');
 const assert = require('node:assert/strict');
 const { execFileSync, spawn } = require('node:child_process');
