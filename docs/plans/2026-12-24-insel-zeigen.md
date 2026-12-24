@@ -523,6 +523,40 @@ Marken. In der Cloud steuert das Chat-Fenster weiter nicht (Entscheid Chief, off
 Reihenfolge (Chief 24.12.2026): 5, 8, 2, 3, dann 1 (Hülle und Web), dann 4, 6, 7, 9; 10 nur nach seinem Wort. Was sich davon
 im Gebrauch wirklich als Bruch anfühlt, zeigt erst der echte Lauf.
 
+KORREKTUR «NEIN, DAS ANDERE» (Punkt 1, Plan vom 24.12.2026; gebaut erst nach dem Ja von Chief)
+Was die Person erlebt: Der Bot antwortet oder arbeitet. Sie hält Umschalt + Strg rechts (oder drückt Strg+Alt+Z), zeigt und sagt «Nein, das
+andere». Der alte Zug hört auf, der neue Satz steht über dem Zug, und es geht im selben Gespräch weiter. Kein neuer Knopf.
+Ablauf
+- Taste drücken, solange ein Zug läuft: Rahmen und «Ich höre zu» kommen wie sonst. Steuert der Bot gerade, hält er sofort an und macht
+  keinen weiteren Schritt. Schreibt er nur, schreibt er im Hintergrund weiter.
+- Kommt ein Satz: der alte Zug wird gestoppt, der neue geht an denselben Bot im selben Gespräch.
+- Kommt nichts (losgelassen ohne Wort, leeres Feld geschlossen): der alte Zug läuft weiter, als wäre nichts gewesen. Das Steuern wartet
+  auf «Weiter», wie heute nach einem Eingriff.
+- Esc, Rechtsklick und Stopp behalten eine Bedeutung: alles hört auf, auch der alte Zug.
+- Steht eine Rückfrage da («Soll ich das senden?»), gilt die Korrektur als Nein. Nichts wird gesendet.
+- Endet der alte Zug, während sie spricht, ist ihr Satz eine gewöhnliche Nachfrage.
+Hülle
+- `zustand.js`: «zeigt» und «tippt» tragen den laufenden Zug mit (`daneben`). Was von ihm noch kommt, wird dort nachgeführt; beim Satz
+  kommen die Wirkungen «stoppen» (alter Zug) und «senden» (neuer), ohne Satz kehrt er zurück. Die Absage mit dem Hüpfen fällt weg.
+- `zeigen.js`: der Stopp des alten Zugs darf das neu Gezeigte nicht wegwerfen, heute leert er die Ablage.
+- `steuern.js`: ein Halt ohne Ende (`halten`), den der Zeige-Beginn auslöst. `regeln.js` und der Helfer bleiben, wie sie sind.
+Web
+- `lib/insel/zug.ts`: ein neuer Zug wartet, bis der Stopp des vorigen beim Server angekommen und dessen Zeile gespeichert ist, höchstens 4 s
+  (die Frist gibt es schon). Sonst stünde der neue Satz im Gespräch vor der alten Antwort. Keine neue Methode an der Brücke, keine
+  Änderung am Server: er schreibt den Stopp heute schon so in den Verlauf, dass das Modell die abgebrochene Frage nicht mitbeantwortet.
+- Eine Seite ohne diese Änderung geht auch, dann kann nur die Reihenfolge im Gespräch vertauscht sein.
+Zu entscheiden
+a) Tippt oder sagt sie die Korrektur, ohne neu zu zeigen («kürzer bitte»), kennt der neue Zug das zuvor Gezeigte nicht: es galt für genau
+   einen Zug. Vorschlag: bei einer Korrektur ohne neues Zeigen geht dasselbe noch einmal mit, aus dem Speicher der Hülle, und ist
+   nach diesem Zug weg. Das weitet die Regel «nur dieser eine Zug» um die Korrektur aus, darum nur mit ausdrücklichem Ja. Ohne das
+   Ja muss sie neu zeigen.
+b) Was der Bot am Computer schon getan hat, bleibt getan. Vorschlag: nichts zurücknehmen, der neue Zug schaut zuerst neu hin.
+Prüfen: Zustände und Ablage als Test; auf dem unsichtbaren Desktop mit nachgestellter Seite: Korrektur beim Schreiben, beim Steuern, bei
+der Rückfrage, ohne Satz, mit Esc, und dass nach dem Beginn des Zeigens kein Schritt mehr läuft. Reihenfolge im Gespräch als Web-Test. Ob
+ein echtes Modell die Korrektur richtig versteht, kann erst Betrieb auf Staging zeigen.
+Schnitte: 1. Web (klein, allein nützlich, weil auch «Stopp» und gleich neu fragen davon profitiert), eigener Zweig auf 84cd878b9. 2. Hülle
+beim Schreiben. 3. Hülle beim Steuern. Je ein Bereich zum Lesen.
+
 PRÜFEN
 - Rein: jede Zeile der Tabelle, Esc aus jedem Zustand, Vorrang, Mindestzeit.
 - Dass Text, Bild und Name nie in Log, Fehler, Ereignis oder Datei stehen: je ein Test mit einem Kennwort im Testinhalt.
