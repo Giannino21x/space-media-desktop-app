@@ -169,7 +169,7 @@ ipcRenderer.on('insel:datei-bereit', () => window.dispatchEvent(new Event('insel
 // v8: a turn may carry `abgeben`, the page then passes the server's request for what she pointed at on ({ art: 'abholen' }).
 // v9: a turn may carry `steuern`, the page then passes the slip of the bot's steps on ({ art: 'schritte' }); it never sees them.
 // v10: every turn carries `huelle`, the hash of a value only the main process knows (insel/huelle.js); the page sends it with the turn.
-// v11: `zeigen` (switch) and the read-only `steuernFragt`: «Computer steuern» for the first time is a question at the island,
+// v11: `zeigen` (switch) and the read-only `steuernFragt`, `steuernWartet`: «Computer steuern» for the first time is a question at the island,
 // the page hears «still off» and later the answer.
 // Web: lib/insel/desktop.ts.
 contextBridge.exposeInMainWorld('spaceInselApp', {

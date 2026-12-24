@@ -75,7 +75,8 @@ const STANDARD = {
 /** What the app's settings (Einstellungen → Bot → Insel) may read and change — never the internal flags. */
 // v4 (Desktop 1.0.13): lokalDiktat (dictation through the model on this PC) plus the read-only lokalBereit.
 // v6: `steuern` («Computer steuern»); the first time on this computer only a click at the island switches it on.
-// v11: `zeigen` («Auf etwas zeigen») and the read-only `steuernFragt` (that question stands at the island now).
+// v11: `zeigen` («Auf etwas zeigen») and the read-only `steuernFragt` (that question stands at the island now) and
+// `steuernWartet` (after a no the app cannot bring it up for a minute, only the sheet at the island can).
 const FUER_APP = ['an', 'diktat', 'toene', 'hoverOeffnen', 'pet', 'lokalDiktat', 'zeigen', 'steuern'];
 // v5 (Desktop 1.0.16): `taste` ('strgRechts' | 'aus') read and set; `diktat` and `hoverOeffnen` stay for the page of 1.0.15.
 const fuerApp = (e, lokalBereit) => ({
@@ -127,6 +128,7 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
   let insel = null;
   let pille = null;
   let beendet = false;
+  let wartetUhr = null;
   let steuernFragt = false; // the question whether the bot may work at this computer stands at the island (steuernWaehlen)
 
   // island state
@@ -182,7 +184,8 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
   // lokalBereit: the model on this PC (lokal.js) is there → the pill sends WAV when lokalDiktat is on
   const fuerFenster = () => ({ ...einstellungen, inselVerschoben: anteil() !== 0.5, taste: tasteVon(einstellungen), letztesDiktat: letztesDa(), antwortHier: seite.da(), aussehen: aussehenJetzt(), groesse: faktor(), lokalBereit: !!(lokalKi && lokalKi.bereit()), petAktiv: !!(pet && pet.aktiv()), testDiktat: !!testText });
   /** The app's settings page: the switches plus whether the model on this PC is there (lokalBereit). */
-  const fuerAppJetzt = () => ({ ...fuerApp(einstellungen, lokalKi && lokalKi.bereit()), steuernFragt });
+  const steuernWartetMs = () => { const host = einstellungen.steuernBestaetigt === true ? null : steuern(); return host ? host.seiteWartetMs() : 0; };
+  const fuerAppJetzt = () => ({ ...fuerApp(einstellungen, lokalKi && lokalKi.bereit()), steuernFragt, steuernWartet: steuernWartetMs() > 0 });
 
   // ---- windows ----
 
@@ -1144,13 +1147,19 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
    * «Computer steuern» from the app's settings or the sheet: off always works at once, on too once she confirmed it on this
    * computer. The first time the island asks: the app's page comes from the network and may only bring the question up.
    */
-  const fragtMelden = (an) => { steuernFragt = an; if (beiEinstellungen) beiEinstellungen(fuerAppJetzt()); };
+  const fragtMelden = (an) => {
+    steuernFragt = an;
+    if (beiEinstellungen) beiEinstellungen(fuerAppJetzt());
+    clearTimeout(wartetUhr);
+    const ms = an ? 0 : steuernWartetMs();
+    if (ms) wartetUhr = setTimeout(() => fragtMelden(steuernFragt), ms + 50); // the app hears when its switch asks again
+  };
   function steuernWaehlen(an, vonSeite = false) {
     if (!an || einstellungen.steuernBestaetigt === true) { if (an !== einstellungen.steuern) aendern({ steuern: an }); return; }
     const host = steuern();
     const wolke = !!lage && lage.steuernCloud === true;
     const antwort = host && host.einschaltenFragen({ wolke, vonSeite });
-    if (!antwort) return;
+    if (!antwort) { if (!steuernFragt) fragtMelden(false); return; }
     fragtMelden(true);
     void antwort.then((ja) => { if (beendet) return; if (ja) steuernSchalten(true, { wolke }); fragtMelden(false); });
   }
@@ -1513,6 +1522,7 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
       nativeTheme.removeListener('updated', themaGeaendert);
       if (letztesTimer) clearTimeout(letztesTimer);
       clearTimeout(antwortTimer);
+      clearTimeout(wartetUhr);
       letzteAntwort = null;
       stoppen();
       zug.aus();

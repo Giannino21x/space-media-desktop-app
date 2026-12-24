@@ -56,9 +56,15 @@ app.whenReady().then(async () => {
       await js(`document.getElementById('${knopf}').click()`);
       await warten(50);
     };
+    // The minute after a no is not waited for here: what the shell does at its end is caught and run by hand
+    const uhr = global.setTimeout;
+    let minuteUm = null;
+    global.setTimeout = (f, ms, ...a) => { if (ms > 59_000 && ms < 61_000) minuteUm = f; return uhr(f, ms, ...a); };
+    pruefen('vor der ersten Frage wartet nichts', insel.einstellungenFuerApp().steuernWartet === false);
     insel.einstellungSetzen('steuern', true); // as the app's settings do
     await einschalten('z-nein');
     pruefen('Nein lässt es aus, die App erfährt es', !insel.steuern && app.at(-1).steuern === false && app.at(-1).steuernFragt === false);
+    pruefen('sie erfährt auch, dass die Frage jetzt nur an der Insel zu holen ist', app.at(-1).steuernWartet === true && insel.einstellungSetzen('steuern', true).steuernWartet === true);
     if (an) {
       await bis(async () => (await js("document.getElementById('insel').dataset.modus")) !== 'zug');
       await js("document.querySelector('.kompakt').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))");
@@ -70,12 +76,15 @@ app.whenReady().then(async () => {
       pruefen('gleich nach dem Nein bringt die App die Frage nicht wieder', insel.einstellungenFuerApp().steuernFragt === false);
       const jetzt = Date.now;
       Date.now = () => jetzt() + 61_000; // a minute later, for good
+      minuteUm();
+      pruefen('nach der Minute erfährt sie von selbst, dass der Schalter wieder fragt', app.at(-1).steuernWartet === false);
       insel.einstellungSetzen('steuern', true);
     }
     await einschalten('z-ja');
-    pruefen(`Ja ${an ? 'aus dem Blatt «Anpassen»' : 'aus der App'} schaltet ein`, insel.steuern && app.at(-1).steuern === true && await bis(async () => (await satz()) === 'Eingeschaltet', 1500));
+    pruefen(`Ja ${an ? 'aus dem Blatt «Anpassen»' : 'aus der App'} schaltet ein`, insel.steuern && app.at(-1).steuern === true && app.at(-1).steuernWartet === false && await bis(async () => (await satz()) === 'Eingeschaltet', 1500));
     if (an) pruefen('danach steht das Blatt wieder da, mit dem Schalter an', await bis(async () => (await js("document.getElementById('insel').dataset.modus")) === 'offen' && (await js("document.querySelector('[aria-label=\"Computer steuern\"]').getAttribute('aria-checked')")) === 'true', 4000));
     pruefen('für die Cloud gilt dieses Ja nicht', insel.steuernInCloud === false);
+    global.setTimeout = uhr;
     insel.einstellungSetzen('steuern', false);
     insel.einstellungSetzen('steuern', true);
     pruefen('danach schaltet die App frei', insel.steuern);

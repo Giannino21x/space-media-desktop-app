@@ -170,6 +170,7 @@ test('after a no a page may bring the question up again only after a minute, the
     assert.deepEqual([w.lage().zustand, w.hakenAn], ['ruhe', 0]);
     vor = 59_000;
     assert.equal(w.host.einschaltenFragen({ vonSeite: true }), null);
+    assert.ok(w.host.seiteWartetMs() > 0 && w.host.seiteWartetMs() <= 1000);
     await nein(w.host.einschaltenFragen({})); // she clicks the sheet: at once, and her no there holds the page back too
     vor = 118_000;
     assert.equal(w.host.einschaltenFragen({ vonSeite: true }), null);
@@ -180,6 +181,7 @@ test('after a no a page may bring the question up again only after a minute, the
     w.da = true;
     assert.equal(w.host.einschaltenFragen({ vonSeite: true }), null);
     vor = 181_000;
+    assert.equal(w.host.seiteWartetMs(), 0);
     await nein(w.host.einschaltenFragen({ vonSeite: true }));
   } finally { w.zu(); }
 });

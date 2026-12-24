@@ -189,13 +189,16 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
     abgang();
   }
 
+  /** How long a page of the app may not bring the question up again; 0 = it may */
+  const seiteWartetMs = () => Math.max(0, neinUm + SEITE_WIEDER_MS - Date.now());
+
   /**
    * Her switch goes on for the first time, outside a turn (the app's settings, the sheet at the island): the island asks, and
    * only a click there is a yes. null = not now (a turn is on, a question stands there); else a promise of her answer.
    * `vonSeite`: the app's page brought it up. A foreign script there must not make it pop up again and again.
    */
   function einschaltenFragen({ wolke = false, vonSeite = false } = {}) {
-    if (vonSeite && Date.now() - neinUm < SEITE_WIEDER_MS) return null;
+    if (vonSeite && seiteWartetMs()) return null;
     if (zu || gesperrt || zug !== null || frage || !anzeige.frei()) return null;
     const uhr = new AbortController();
     const timer = setTimeout(() => uhr.abort(), EINSCHALTEN_MS);
@@ -246,6 +249,7 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
     zugEnde(id) { gestoppteZuege.delete(String(id)); zugEnde(id); wolken.delete(String(id)); },
     stopp,
     einschaltenFragen,
+    seiteWartetMs,
     weiter() { ablauf.weiter(); },
     /** She points while the bot works: nothing of it goes on underneath, until she let it go again */
     halten() { markenWeg(); ablauf.halten(); },
