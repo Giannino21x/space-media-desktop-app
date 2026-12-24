@@ -129,6 +129,11 @@ Z5 Web und Connector: Kennung, Abruf, Marke, Antwort in der Insel. Diff an Chief
    Geprüft von Anfang bis Ende auf dem unsichtbaren Desktop, die Seite der App nachgestellt. Ungeprüft: die echte Seite in
    der echten Hülle, mit Server und Modell.
 Z6 Ein Lauf-Skript für alles mit echter Maus und Taste, Bilder und Film. Läuft erst mit Chiefs Fenster.
+   Gebaut (24.12.2026): `steuern/probe/ein-lauf.cjs` mit `Hand.cs` (die Hand der Person: sie fragt vor jedem Druck, welches
+   Fenster ihn bekäme, und drückt nur in eigene; die erste echte Eingabe der Person beendet alles) und `film.cjs`. A misst
+   Word, Excel, Chrome und Edge mit eigenen Testdateien, B zeigt, C geht vom Zeigen zum Steuern am Rechner. Trocken auf dem
+   unsichtbaren Desktop in rund 35 s durchgelaufen, Chrome dort echt gelesen (Absatz, erstes `unter` 0,6 bis 0,8 s, danach rund
+   0,1 s). Ungeprüft bis zum echten Lauf: alles mit echter Eingabe, Word, Excel. Edge ist auf diesem Rechner nicht installiert.
 Z7 Weg B (Cloud). Zuerst der fertige Plan als Diff an Chief, dann der Bau.
 Danach frei: mehrere Dinge zeigen, Mac.
 

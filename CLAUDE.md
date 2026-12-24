@@ -39,7 +39,8 @@ insel/             → Die Insel (Desktop, Windows): SPACE oben am Bildschirmran
                      buehne.js (wann er zu sehen ist), zug.js (Fenster, Ausweichen, Stopp), ui/zug-ui.js + ui/fragen.js (Ansicht
                      `zug`, liegt über allem anderen der Insel); das Pet zeigt dasselbe Gesicht. Keine zweite Leiste. Insel aus =
                      das Fenster kommt nur für den Zug. Proben mit Fenstern NUR über `node steuern/probe/nebenan.cjs …`
-                     (unsichtbarer Desktop): `insel-bilder.cjs <Ordner>` (Bilder, nichts springt), `insel-lauf.cjs` (Insel + Host), `zeigen-insel-lauf.cjs` (Zeigen)
+                     (unsichtbarer Desktop): `insel-bilder.cjs <Ordner>` (Bilder, nichts springt), `insel-lauf.cjs` (Insel + Host), `zeigen-insel-lauf.cjs` (Zeigen);
+                     alles mit echter Maus und Taste nur in `ein-lauf.cjs --echte-eingabe` und nur mit dem Ja der Person, `film.cjs` macht den Film
 steuern/           → «Computer steuern» (nur Windows, Standard aus): der Bot sieht, zeigt, klickt und tippt am Computer der Person.
                      steuern.js = Host (zeigt sich nur an der Insel über `anzeige`, Marken, Hook: Esc stoppt), ablauf.js = Lauf eines Aufrufs, regeln.js =
                      Rückfragen und Verbote (rein), eingabe.js = Eingabe der Person oder des Bots, helfer.js + helfer/ =

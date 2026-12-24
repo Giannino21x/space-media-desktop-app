@@ -21,18 +21,17 @@ function scheinAblage(clipboard) {
   for (const n of namen) if (n !== 'constructor' && (schein[n] || typeof clipboard[n] === 'function')) Object.defineProperty(clipboard, n, { value: schein[n] || nein, configurable: true });
 }
 
-/** The hook hears nobody and presses nothing; a probe may still `emit` what it wants to pretend */
-function scheinHaken(uIOhook) {
-  uIOhook.start = () => {};
-  uIOhook.stop = () => {};
+/** The hook hears nobody and presses nothing; a probe may still `emit` what it wants to pretend. `hoeren`: it listens (ein-lauf.cjs) */
+function scheinHaken(uIOhook, hoeren = false) {
+  if (!hoeren) { uIOhook.start = () => {}; uIOhook.stop = () => {}; }
   for (const n of ['keyTap', 'keyToggle']) uIOhook[n] = () => { throw new Error('Probe: keine echten Tasten'); };
 }
 
-function nurScheingeraete() {
+function nurScheingeraete({ hoeren = false } = {}) {
   const laden = Module._load;
   Module._load = function schein(name, ...rest) {
     const m = laden.call(this, name, ...rest);
-    if (name === 'uiohook-napi' && !m.uIOhook.schein) { scheinHaken(m.uIOhook); m.uIOhook.schein = true; }
+    if (name === 'uiohook-napi' && !m.uIOhook.schein) { scheinHaken(m.uIOhook, hoeren); m.uIOhook.schein = true; }
     return m;
   };
   if (!process.versions.electron) return;

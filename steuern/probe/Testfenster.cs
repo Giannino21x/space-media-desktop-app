@@ -1,5 +1,5 @@
 // A window of our own for test runs: a small calculator, a password field and «Senden». It opens at the very back and
-// does not take the focus by itself, so a person can go on working. Every click is written to stdout; it ends with its stdin.
+// does not take the focus by itself, so a person can go on working («vorne»: like any window, for ein-lauf.cjs). Every click is written to stdout; it ends with its stdin.
 using System;
 using System.Drawing;
 using System.Runtime.InteropServices;
@@ -8,15 +8,17 @@ using System.Windows.Forms;
 
 sealed class Testfenster : Form {
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr nach, int x, int y, int b, int ho, uint f);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int wie);
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [StructLayout(LayoutKind.Sequential)] struct Eingabe { public uint Groesse, Zeit; }
   [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref Eingabe e);
   /// How long ago the person last touched mouse or keyboard: tells their own click from a focus taken by a test
   static uint Ruhe() { var e = new Eingabe { Groesse = 8 }; GetLastInputInfo(ref e); return unchecked((uint)Environment.TickCount - e.Zeit); }
-  protected override bool ShowWithoutActivation { get { return true; } }
+  static bool vorne;
+  protected override bool ShowWithoutActivation { get { return !vorne; } }
   // WS_EX_NOACTIVATE
-  protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x08000000; return p; } }
+  protected override CreateParams CreateParams { get { var p = base.CreateParams; if (!vorne) p.ExStyle |= 0x08000000; return p; } }
 
   /// Every attempt to make this window active, also where nothing can come to the front (nebenan.exe)
   protected override void WndProc(ref Message m) {
@@ -111,10 +113,11 @@ sealed class Testfenster : Form {
   }
 
   protected override void OnShown(EventArgs e) {
+    Console.WriteLine("fenster " + Handle.ToInt64()); // before the windows it opens itself
     base.OnShown(e);
     // HWND_BOTTOM, not moved, not sized, not activated
-    SetWindowPos(Handle, new IntPtr(1), 0, 0, 0, 0, 0x13);
-    Console.WriteLine("fenster " + Handle.ToInt64());
+    if (vorne) ShowWindow(Handle, 5); // its first showing follows the hidden start (starten.cjs)
+    if (!vorne) SetWindowPos(Handle, new IntPtr(1), 0, 0, 0, 0, 0x13);
     var uhr = new System.Windows.Forms.Timer { Interval = 100 };
     uhr.Tick += (s, a) => { if (GetForegroundWindow() == Handle) { Console.WriteLine("vorne"); Console.WriteLine("ruhe " + Ruhe()); } };
     uhr.Start();
@@ -123,6 +126,7 @@ sealed class Testfenster : Form {
   [STAThread]
   static void Main(string[] args) {
     SetProcessDPIAware();
+    vorne = Array.IndexOf(args, "vorne") > 0;
     bool dokumente = args.Length > 0 && args[0] == "dokumente";
     var f = dokumente ? new Testfenster(true) : args.Length > 0 && args[0] == "zeigen" ? Zeigen() : new Testfenster();
     if (dokumente) f.Load += (s, e) => {

@@ -111,7 +111,7 @@ passt die Prüfsumme in `latest.yml` nicht mehr, und das Update schlägt bei all
 Release-Job entfernen oder den Lauf sofort abbrechen (so war es bei 1.0.15 bis 1.0.18 und 1.0.21). Betrieb entscheidet.
 
 Vorher, in dieser Reihenfolge:
-1. Lauf mit echter Eingabe (`ein-zug.cjs --echte-eingabe`), wenn Giannino das Fenster freigibt. Danach Bilder und Film in `docs/abnahme/computer-steuern/` ersetzen.
+1. Lauf mit echter Eingabe (`ein-lauf.cjs --echte-eingabe`), wenn Giannino das Fenster freigibt. Danach Bilder und Film in `docs/abnahme/computer-steuern/` ersetzen.
 2. Web-Teil mit Connector 0.33.0 auf dev. Dann ein erster Zug mit echtem Modell auf Staging, mit einer unverpackten Hülle.
    Dabei prüfen: Frage der Hülle beim ersten Einschalten, Zeile in den Einstellungen, Auftrag mit echter Stimme.
 3. Web-Teil auf Produktion, bevor die neue Hülle verteilt wird. Ohne ihn hat der Schalter keine Seite.

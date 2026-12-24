@@ -4,6 +4,7 @@
     explorer: 'Explorer', chrome: 'Chrome', msedge: 'Edge', firefox: 'Firefox', outlook: 'Outlook', olk: 'Outlook', winword: 'Word', excel: 'Excel', powerpnt: 'PowerPoint',
     'ms-teams': 'Teams', teams: 'Teams', 'whatsapp.root': 'WhatsApp', whatsapp: 'WhatsApp', windowsterminal: 'Terminal', cmd: 'Eingabeaufforderung', powershell: 'PowerShell', pwsh: 'PowerShell',
     calculatorapp: 'Rechner', notepad: 'Editor', mspaint: 'Paint',
+    applicationframehost: '', // the frame of Windows round an app of the Store: says nothing about the app
   };
   // [question, the word on the button]: the button says what happens
   const ART = {
@@ -19,7 +20,7 @@
 
   function programmName(p) {
     const n = String(p || '');
-    return PROGRAMM[n.toLowerCase()] || (n ? n[0].toUpperCase() + n.slice(1) : '');
+    return PROGRAMM[n.toLowerCase()] ?? (n ? n[0].toUpperCase() + n.slice(1) : '');
   }
 
   /** → { frage, ort, text, ja, nein } */

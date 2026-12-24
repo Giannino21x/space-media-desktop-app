@@ -3,6 +3,8 @@
 //   node steuern/probe/nebenan.cjs [--sekunden 60] <script.cjs> [arguments]     (Electron)
 //   node steuern/probe/nebenan.cjs --node <script.cjs> [arguments]              (Node)
 // A probe calls `nurNebenan()` before anything else.
+// The one exception is ein-lauf.cjs with --echte-eingabe, on the person's own desktop in the time she agreed to: it calls
+// `nurLauf()`. Its devices stay pretended; only the key and mouse hook listens for real.
 const { abwarten, ausfuehren } = require('./starten.cjs');
 const { SCHALTER, nurScheingeraete } = require('./geraete.cjs');
 const fs = require('node:fs');
@@ -23,17 +25,35 @@ function bauen(ziel, quellen, extra = []) {
   return aus;
 }
 
+const LAUF = path.join(__dirname, 'ein-lauf.cjs');
+const ECHT = '--echte-eingabe';
+const wo = () => { try { return ausfuehren(exe, ['wo'], { encoding: 'utf8' }).trim(); } catch { return ''; /* not built: not there */ } };
+
+/** For ein-lauf.cjs alone → { trocken }: true on the invisible desktop, false on the person's own with the word for it */
+function nurLauf() {
+  const i = process.argv.indexOf(ECHT);
+  if (i < 0) { nurNebenan(); return { trocken: true }; }
+  if (require.main.filename !== LAUF || wo() !== 'Default') { console.error('Echte Eingabe gibt es nur für ein-lauf.cjs.'); process.exit(2); }
+  process.argv.splice(i, 1);
+  nurScheingeraete({ hoeren: true });
+  return { trocken: false };
+}
+
 /** Ends the process unless it really runs on such a desktop and with pretended devices (geraete.cjs): Windows is asked, a variable could be left over. */
 function nurNebenan() {
-  let name = '';
-  try { name = ausfuehren(exe, ['wo'], { encoding: 'utf8' }).trim(); } catch { /* not built: not there */ }
-  if (/^space-probe-\d+$/.test(name)) { nurScheingeraete(); return; }
+  if (/^space-probe-\d+$/.test(wo())) { nurScheingeraete(); return; }
   console.error('Nur auf dem eigenen Desktop: node steuern/probe/nebenan.cjs <skript>');
   process.exit(2);
 }
 
 if (require.main === module) {
   const a = process.argv.slice(2);
+  if (a[0] === ECHT) {
+    if (path.resolve(a[1] || '') !== LAUF) { console.error('Echte Eingabe gibt es nur für ein-lauf.cjs.'); process.exit(2); }
+    bauen('nebenan.exe', ['Nebenan.cs']);
+    const r = abwarten(require('electron'), [...SCHALTER.map((s) => `--${s}`), LAUF, ECHT, ...a.slice(2)], { stdio: 'inherit' });
+    process.exit(r.status === null ? 1 : r.status);
+  }
   const knoten = a[0] === '--node' && !!a.shift();
   const sekunden = a[0] === '--sekunden' ? Number(a.splice(0, 2)[1]) : 60;
   bauen('nebenan.exe', ['Nebenan.cs']);
@@ -44,4 +64,4 @@ if (require.main === module) {
   process.exit(r.status === null ? 1 : r.status);
 }
 
-module.exports = { bauen, nurNebenan };
+module.exports = { bauen, nurLauf, nurNebenan };

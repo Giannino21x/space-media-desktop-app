@@ -1,0 +1,482 @@
+// The one run with real mouse and real keys, for everything that cannot be checked on the invisible desktop:
+//   A  Word, Excel, Chrome and Edge with test files of our own: does pointing read them, how fast, and does no window come
+//      to the front while it reads?
+//   B  pointing with the real pointer at a test window: shortcut, click, typing, area, Esc, held keys (with a pretended voice)
+//   C  one turn from pointing to steering on the calculator: offer, mark, 2+2, a question with «Nein», the island steps
+//      aside for the bot's mouse, Esc in the middle of typing
+// TAKES MOUSE, KEYBOARD AND FOCUS for about a minute and a half, at most two. Only in the time the person agreed to; her
+// first own click, key or movement ends it at once (Hand.cs). It opens its own windows, closes only those, and presses
+// nothing outside them. Microphone, speakers and what is copied stay pretended here too (geraete.cjs).
+//
+//   node steuern/probe/nebenan.cjs --echte-eingabe steuern/probe/ein-lauf.cjs <new folder>   the run
+//   node steuern/probe/nebenan.cjs --sekunden 120 steuern/probe/ein-lauf.cjs <new folder>    the same steps on the invisible
+//        desktop, nothing real: hand, Word, Excel and calculator are pretended, Chrome is read for real
+// Then film.cjs makes the film from <new folder>.
+const { bauen, nurLauf } = require('./nebenan.cjs');
+const { trocken } = nurLauf();
+const { starten } = require('./starten.cjs');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const readline = require('node:readline');
+const { app, BrowserWindow, globalShortcut, screen } = require('electron');
+const { uIOhook, UiohookKey } = require('uiohook-napi');
+const { createHelfer, helferPfad } = require('../helfer');
+const { FELD_MUSTER } = require('../regeln');
+const { createSteuernHost, eigenePids } = require('../steuern');
+const { papier } = require('./papier.cjs');
+
+const FRIST_MS = 120_000;
+const ZEICHEN = `SPACE-Probe-${crypto.randomBytes(3).toString('hex')}`; // in the title of every test file: only such windows are ours
+const SATZ = 'Die Offerte Muster ist bis Freitag gueltig.';
+const LANG = '1+'.repeat(300); // seconds of typing: long enough to stop in the middle
+const VK = { esc: 0x1b, enter: 0x0d, strg: 0x11, alt: 0x12, z: 0x5a, umschalt: 0xa0, strgRechts: 0xa3 };
+
+const ordner = path.resolve(process.argv[2] || '');
+if (!process.argv[2] || fs.existsSync(ordner)) { console.error('Ein neuer Ordner fehlt.'); process.exit(1); }
+fs.mkdirSync(path.join(ordner, 'bilder'), { recursive: true });
+const daten = path.join(ordner, 'profil');
+fs.mkdirSync(daten);
+app.setPath('userData', daten);
+app.on('window-all-closed', () => {});
+// A page's own <title> replaces the window title: remember the one it was given
+app.on('browser-window-created', (_e, f) => { f.__titel = f.getTitle(); });
+
+const start = Date.now();
+const warten = (ms) => new Promise((r) => setTimeout(r, ms));
+const bis = async (f, ms = 4000) => { for (const ende = Date.now() + ms; Date.now() < ende;) { const w = await f(); if (w) return w; await warten(20); } return null; };
+const ergebnis = { trocken, belege: [], fehlt: [], messung: {}, nichtGemessen: {} };
+const beleg = (satz, ok) => { (ok ? ergebnis.belege : ergebnis.fehlt).push(satz); console.log(`${((Date.now() - start) / 1000).toFixed(1).padStart(5)} s  ${ok ? 'ok   ' : 'FEHLT'} ${satz}`); return !!ok; };
+/** For what the next step stands on: without it nothing more is pressed */
+const muss = (satz, ok) => { if (!beleg(satz, ok)) throw new Error(satz); };
+
+// ---- the hand ----
+
+let hand = null;
+let gedacht = null;   // the pretended pointer, DIP
+let person = () => {};
+let vorneWechsel = 0;
+
+function handStarten() {
+  const netz = path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'WPF');
+  const exe = bauen('hand.exe', ['Hand.cs'], ['/platform:x64', `/lib:${netz}`, '/r:UIAutomationClient.dll', '/r:UIAutomationTypes.dll', '/r:WindowsBase.dll', `/win32manifest:${path.join(__dirname, '..', 'helfer', 'SpaceComputer.manifest')}`]);
+  const kind = starten(exe, trocken ? ['trocken'] : [], { stdio: ['pipe', 'pipe', 'ignore'] });
+  const offen = new Map();
+  let nr = 0;
+  let zu = false;
+  readline.createInterface({ input: kind.stdout }).on('line', (z) => {
+    const [a, wie, ...rest] = z.split(' ');
+    if (a === 'person') { person(); return; }
+    if (a === 'vorne') { vorneWechsel++; return; }
+    const o = offen.get(a);
+    offen.delete(a);
+    if (o) { if (wie === 'ja') o.ja(rest.join(' ')); else o.nein(new Error(`Hand: ${rest.join(' ')}`)); }
+  });
+  kind.on('exit', () => { zu = true; for (const o of offen.values()) o.nein(new Error('Hand: weg')); });
+  kind.stdin.on('error', () => {});
+  const ruf = (...a) => new Promise((ja, nein) => { if (zu) { nein(new Error('Hand: weg')); return; } offen.set(String(++nr), { ja, nein }); kind.stdin.write(`${nr} ${a.join(' ')}\n`); });
+  return { ruf, ende() { zu = true; kind.stdin.end(); } };
+}
+const griff = (f) => f.getNativeWindowHandle().readBigInt64LE().toString();
+const fensterVon = (h) => BrowserWindow.getAllWindows().find((f) => !f.isDestroyed() && griff(f) === h);
+const seite = (titel) => BrowserWindow.getAllWindows().find((f) => !f.isDestroyed() && f.__titel === titel);
+
+/** The pointer goes to a place in physical pixels */
+async function zu(p, ms = 450) {
+  const ziel = { x: Math.round(p.x), y: Math.round(p.y) };
+  if (trocken) {
+    const nach = screen.screenToDipPoint(ziel);
+    const von = gedacht;
+    for (let i = 1; i <= 10; i++) { gedacht = { x: Math.round(von.x + ((nach.x - von.x) * i) / 10), y: Math.round(von.y + ((nach.y - von.y) * i) / 10) }; await warten(ms / 20); }
+  }
+  await hand.ruf('maus', ziel.x, ziel.y, trocken ? 8 : ms);
+}
+/** In the dry run a press arrives as the hook and the page would get it */
+function scheinDruck(h, runter) {
+  uIOhook.emit(runter ? 'mousedown' : 'mouseup', { button: 1 });
+  const f = fensterVon(h);
+  if (!f) return;
+  const b = f.getBounds();
+  f.webContents.sendInputEvent({ type: runter ? 'mouseDown' : 'mouseUp', button: 'left', clickCount: 1, x: Math.round(gedacht.x - b.x), y: Math.round(gedacht.y - b.y) });
+}
+let unterDruck = '0';
+async function runter() { unterDruck = await hand.ruf('runter'); if (trocken) scheinDruck(unterDruck, true); return unterDruck; }
+async function hoch() { await hand.ruf('hoch'); if (trocken) scheinDruck(unterDruck, false); }
+async function klick() { const h = await runter(); await warten(60); await hoch(); return h; }
+async function taste(...namen) {
+  await hand.ruf('tasten', ...namen.map((n) => VK[n]));
+  if (!trocken) return;
+  if (namen.at(-1) === 'z') void seite('SPACE Pet').webContents.executeJavaScript("window.spaceInsel.petTaste('zeigen')");
+  if (namen[0] === 'esc') uIOhook.emit('keydown', { keycode: UiohookKey.Escape });
+  if (namen[0] === 'enter') void inselJs("document.getElementById('z-form').requestSubmit()");
+}
+async function schreiben(text) {
+  await hand.ruf('text', Buffer.from(text).toString('base64'));
+  if (trocken) await inselJs(`(() => { const e = document.getElementById('z-eingabe'); e.value = ${JSON.stringify(text)}; e.dispatchEvent(new Event('input')); })()`);
+}
+
+// ---- the island ----
+
+const inselJs = (code) => seite('SPACE Insel').webContents.executeJavaScript(code);
+const text = (id) => inselJs(`document.getElementById('${id}').textContent`);
+const satzIst = (s, ms = 2500) => bis(async () => (await text('z-satz')) === s, ms);
+const schildIst = (re, ms = 3000) => bis(async () => re.test(await text('z-schild')), ms);
+const sichtbar = (id) => inselJs(`(() => { const r = document.getElementById('${id}').getBoundingClientRect(); return r.width > 0 && r.height > 0; })()`);
+/** The middle of something on the island, physical pixels */
+async function stelle(id) {
+  const r = await inselJs(`(() => { const r = document.getElementById('${id}').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const b = seite('SPACE Insel').getBounds();
+  return screen.dipToScreenPoint({ x: Math.round(b.x + r.x), y: Math.round(b.y + r.y) });
+}
+/** A real click on a button of the island, once it stands still */
+async function inselKlick(id, lesezeit = 900) {
+  muss(`der Knopf «${id}» steht auf der Insel`, await bis(() => sichtbar(id)));
+  await warten(trocken ? 450 : lesezeit);
+  await zu(await stelle(id));
+  await warten(60); // the island takes the mouse within one tick of its poll
+  const h = await klick();
+  assert.equal(h, griff(seite('SPACE Insel')), 'Der Klick ging nicht auf die Insel.');
+}
+
+// ---- the pictures ----
+
+/** Our own windows only: the island, the frame and the marks from their pages, the others through the helper */
+function kamera(buehne, fremde) {
+  const film = [];
+  let laeuft = true;
+  const rund = (r) => ({ x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) });
+  const schnitt = (a, b) => { const x = Math.max(a.x, b.x); const y = Math.max(a.y, b.y); return { x, y, width: Math.min(a.x + a.width, b.x + b.width) - x, height: Math.min(a.y + a.height, b.y + b.height) - y }; };
+  const fertig = (async () => {
+    for (let n = 0; laeuft; n++) {
+      const lagen = [];
+      const t = Date.now() - start;
+      for (const f of await fremde()) if (f.daten) { const name = `${n}-${lagen.length}.png`; fs.writeFileSync(path.join(ordner, 'bilder', name), Buffer.from(f.daten, 'base64')); lagen.push({ name, ...rund(screen.screenToDipRect(null, { x: f.x, y: f.y, width: Math.round(f.breite / f.faktor), height: Math.round(f.hoehe / f.faktor) })) }); }
+      for (const titel of ['SPACE Marken', 'SPACE Zeigen', 'SPACE Insel']) {
+        const f = seite(titel);
+        if (!f || !f.isVisible()) continue;
+        const b = f.getBounds();
+        const s = schnitt(b, buehne);
+        if (s.width < 1 || s.height < 1) continue;
+        const bild = await f.webContents.capturePage({ ...s, x: s.x - b.x, y: s.y - b.y }).catch(() => null);
+        if (!bild || bild.isEmpty()) continue;
+        const name = `${n}-${lagen.length}.png`;
+        fs.writeFileSync(path.join(ordner, 'bilder', name), bild.toPNG());
+        lagen.push({ name, ...s });
+      }
+      film.push({ t, zeiger: screen.getCursorScreenPoint(), lagen });
+      fs.writeFileSync(path.join(ordner, 'film.json'), JSON.stringify({ buehne, film }));
+      await warten(40);
+    }
+  })().catch((err) => console.error(`Kamera: ${err.message}`));
+  return { async aus() { laeuft = false; await Promise.race([fertig, warten(1500)]); } };
+}
+
+// ---- A: Word, Excel, Chrome, Edge ----
+
+function programme() {
+  const p = (...o) => o.find((x) => fs.existsSync(x)) || null;
+  const pf = process.env.ProgramFiles;
+  const pf86 = process.env['ProgramFiles(x86)'];
+  const brief = path.join(ordner, `${ZEICHEN}.rtf`);
+  const liste = path.join(ordner, `${ZEICHEN}.csv`);
+  const web = path.join(ordner, `${ZEICHEN}.html`);
+  const absatz = `${SATZ} `.repeat(6).trim();
+  fs.writeFileSync(brief, `{\\rtf1\\ansi\\margl500\\margr500\\margt300{\\fonttbl{\\f0 Calibri;}}\\f0\\fs28 ${`${absatz}\\par `.repeat(8)}}`);
+  fs.writeFileSync(liste, `${`${`${SATZ};`.repeat(8)}\r\n`.repeat(40)}`);
+  fs.writeFileSync(web, `<!doctype html><meta charset="utf-8"><title>${ZEICHEN}</title><style>body{font:18px sans-serif;margin:16px}</style>${`<p>${absatz}</p>`.repeat(8)}`);
+  const browser = (name) => [`--user-data-dir=${path.join(ordner, name)}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--disable-component-update', '--mute-audio', '--use-fake-device-for-media-stream', '--new-window', `file:///${web.replace(/\\/g, '/')}`];
+  return [
+    { name: 'Word', prozess: 'WINWORD', exe: p(`${pf}\\Microsoft Office\\root\\Office16\\WINWORD.EXE`), args: ['/q', brief], alleine: true, rolle: /absatz/ },
+    { name: 'Excel', prozess: 'EXCEL', exe: p(`${pf}\\Microsoft Office\\root\\Office16\\EXCEL.EXE`), args: ['/e', liste], alleine: true, rolle: /eintrag|feld/ },
+    { name: 'Chrome', prozess: 'chrome', exe: p(`${pf}\\Google\\Chrome\\Application\\chrome.exe`, `${pf86}\\Google\\Chrome\\Application\\chrome.exe`), args: browser('chrome'), rolle: /absatz|text/ },
+    { name: 'Edge', prozess: 'msedge', exe: p(`${pf86}\\Microsoft\\Edge\\Application\\msedge.exe`, `${pf}\\Microsoft\\Edge\\Application\\msedge.exe`), args: browser('edge'), rolle: /absatz|text/ },
+  ];
+}
+
+async function messen(test, flaeche, fremde) {
+  const offen = [];
+  await Promise.all(programme().map(async (p, i) => {
+    const nicht = (grund) => { ergebnis.nichtGemessen[p.name] = grund; console.log(`         ${p.name}: nicht gemessen, ${grund}`); };
+    if (!p.exe) { nicht('nicht installiert'); return; }
+    if (trocken && p.alleine) { nicht('nur im Lauf mit echter Eingabe'); return; }
+    // Word and Excel hand a file to the one that is already open: that one belongs to the person
+    if (p.alleine && (await hand.ruf('laeuft', p.prozess)) === '1') { nicht('die Person hat es selbst offen'); return; }
+    starten(p.exe, p.args, { stdio: 'ignore' });
+    const h = await bis(async () => (await hand.ruf('suchen', p.prozess, ZEICHEN)).split(' ').find(Boolean), 15_000);
+    if (!h) { nicht('es ging in 15 s nicht auf'); return; }
+    await hand.ruf('darf', h);
+    fremde.push(h);
+    offen.push({ ...p, h, i });
+  }));
+  if (!offen.length) return;
+  const b = Math.floor(flaeche.width / 2);
+  const ho = Math.floor(flaeche.height / 2);
+  for (const p of offen) { p.x = flaeche.x + (p.i % 2) * b; p.y = flaeche.y + Math.floor(p.i / 2) * ho; await hand.ruf('legen', p.h, p.x, p.y, b, ho); }
+  // The test window in front, in the middle: what is read lies behind it, as in the worst case
+  await hand.ruf('legen', test, flaeche.x + b - 310, flaeche.y + ho - 230, 0, 0);
+  await zu({ x: flaeche.x + b, y: flaeche.y + ho - 215 }, 300);
+  await klick();
+  await warten(1200);
+  if (!trocken) muss('das eigene Testfenster ist vorne', (await hand.ruf('vorne')) === test);
+  const helfer = createHelfer({ pfad: helferPfad(), eigene: eigenePids, nurFenster: [...offen.map((p) => p.h), test], nurMuster: true });
+  try {
+    for (const p of offen) {
+      const m = { unter: [], gezeigtes: null, rolle: null, gelesen: false, wechsel: 0 };
+      const vorher = vorneWechsel;
+      const x = Math.round(p.x + b * (p.i % 2 ? 0.75 : 0.25));
+      for (let y = p.y + Math.round(ho * 0.45); y < p.y + ho - 60 && !m.gelesen; y += 45) {
+        const angaben = { x, y, maske: '', feldMuster: FELD_MUSTER, frist: 1000 };
+        let ab = Date.now();
+        const u = await helfer.ruf('unter', angaben).catch(() => null);
+        m.unter.push(Date.now() - ab);
+        if (!u || !u.element || !p.rolle.test(u.element.rolle)) continue;
+        ab = Date.now();
+        const g = await helfer.ruf('gezeigtes', { ...angaben, fenster: u.fenster.id, element: u.element.id }).catch(() => null);
+        m.gezeigtes = Date.now() - ab;
+        m.rolle = u.element.rolle;
+        m.gelesen = !!g && g.text.includes(SATZ) && !!g.bild;
+      }
+      await warten(250);
+      m.wechsel = vorneWechsel - vorher;
+      ergebnis.messung[p.name] = m;
+      beleg(`${p.name}: gelesen als ${m.rolle}, unter ${m.unter.join('/')} ms, gezeigtes ${m.gezeigtes} ms`, m.gelesen);
+      beleg(`${p.name}: kein Fenster kam nach vorne`, m.wechsel === 0 && (trocken || (await hand.ruf('vorne')) === test));
+    }
+  } finally {
+    helfer.beenden();
+    for (const p of offen) await hand.ruf('schliessen', p.h).catch(() => {});
+  }
+  const zuGemacht = await bis(async () => (await Promise.all(offen.map((p) => hand.ruf('suchen', p.prozess, ZEICHEN)))).every((s) => !s), 6000);
+  beleg('die Testdateien sind wieder zu', !!zuGemacht);
+}
+
+// ---- B and C ----
+
+async function lauf(merken) {
+  hand = merken.hand = handStarten();
+  await hand.ruf('prozesse', ...eigenePids());
+  if (!trocken && (await hand.ruf('laeuft', 'SPACE Media Engine')) === '1') throw new Error('SPACE Media Engine läuft noch: im Infobereich «Beenden». Es wurde nichts gedrückt.');
+
+  const kind = merken.kind = starten(bauen('testfenster.exe', ['Testfenster.cs']), ['zeigen', 'vorne'], { stdio: ['pipe', 'pipe', 'ignore'] });
+  const griffe = await new Promise((ja, nein) => {
+    const alle = [];
+    setTimeout(() => nein(new Error('Die Testfenster kamen nicht.')), 10_000).unref();
+    readline.createInterface({ input: kind.stdout }).on('line', (z) => { if (z.startsWith('fenster ') && alle.push(z.slice(8)) === 2) ja(alle); });
+  });
+  await hand.ruf('darf', ...griffe);
+  const test = griffe[0];
+  const d = screen.getPrimaryDisplay();
+  const flaeche = screen.dipToScreenRect(null, d.workArea);
+  if (trocken) gedacht = { x: d.bounds.x + 700, y: d.bounds.y + 600 };
+
+  console.log('--- A: Word, Excel, Chrome, Edge');
+  await messen(test, flaeche, merken.fremde);
+
+  console.log('--- B: zeigen');
+  const buehne = { x: Math.round(d.bounds.x + d.bounds.width / 2 - 560), y: d.bounds.y, width: 1120, height: Math.min(760, d.workArea.height) };
+  const links = screen.dipToScreenPoint({ x: buehne.x + 20, y: buehne.y + 250 });
+  await hand.ruf('legen', test, links.x, links.y, 0, 0);
+  let rechner = null;
+  if (!trocken) {
+    const vorher = new Set((await hand.ruf('suchen', 'CalculatorApp')).split(' '));
+    starten('calc.exe', [], { stdio: 'ignore' });
+    rechner = await bis(async () => (await hand.ruf('suchen', 'CalculatorApp')).split(' ').find((h) => h && !vorher.has(h)), 8000);
+    muss('ein eigener Rechner ist offen', rechner);
+    await hand.ruf('darf', rechner);
+    merken.fremde.push(rechner);
+    const rechts = screen.dipToScreenPoint({ x: buehne.x + 740, y: buehne.y + 200 });
+    await hand.ruf('legen', rechner, rechts.x, rechts.y, Math.round(340 * d.scaleFactor), Math.round(540 * d.scaleFactor));
+  }
+  const nur = [...griffe, ...(rechner ? [rechner] : [])];
+  const lesend = () => createHelfer({ pfad: helferPfad(), eigene: eigenePids, nurFenster: nur, nurMuster: true });
+  const linse = merken.linse = lesend();
+  const alle = await linse.ruf('fenster');
+  const f = alle.find((w) => w.id.startsWith(`${test}:`));
+  const r = rechner && alle.find((w) => w.id.startsWith(`${rechner}:`));
+  // Inside the test window: its client area is 620 x 420 at the size it was made for
+  const rand = { x: f.x + (f.breite - 620) / 2, y: f.y + f.hoehe - 420 - (f.breite - 620) / 2 };
+  const ort = (x, y) => ({ x: rand.x + x, y: rand.y + y });
+
+  fs.writeFileSync(path.join(daten, 'insel.json'), JSON.stringify({ an: true, diktat: false, pet: true, begruesst: true, toene: false, steuern: true }));
+  const log = []; const zuege = []; const stopps = [];
+  let an = false;
+  let host = null;
+  const { createInselHost } = require('../../insel/insel');
+  const insel = merken.insel = createInselHost({ steuern: () => host, helferBauen: lesend, testText: 'Was steht hier?', appUrl: 'http://127.0.0.1:9', appPartition: 'probe', userDataDir: daten, isDev: true, zeigen() {}, navigieren() {}, dateiZumChat() {}, log: (z) => log.push(z), appFokussiert: () => false,
+    seite: { da: () => true, zug: (a) => zuege.push(a), stopp: (n) => stopps.push(n) } });
+  const papierHelfer = trocken ? papier() : null;
+  host = merken.host = createSteuernHost({ an: () => an, einschalten: () => { an = true; }, anzeige: insel.anzeige, gezeigtes: (k) => { const x = insel.gezeigtes(k); if (x && papierHelfer) papierHelfer.stelle(x.ort); return x; }, log: (z) => log.push(z), ...(papierHelfer ? { helfer: papierHelfer } : { helferBauen: ({ pfad, eigene }) => createHelfer({ pfad, eigene, nurFenster: [rechner] }) }) });
+  insel.starten();
+  muss('die Insel ist da', await bis(() => seite('SPACE Insel') && seite('SPACE Zeigen') && seite('SPACE Pet'), 5000));
+  await warten(1500);
+  await hand.ruf('prozesse', ...eigenePids());
+  merken.kamera = kamera(buehne, async () => Promise.all([f, r].filter(Boolean).map((w) => linse.ruf('bild', { fenster: w.id }).catch(() => ({})))));
+
+  // The test window in front: a click on its title bar
+  const nachVorne = async (w) => { await zu({ x: w.x + w.breite * 0.4, y: w.y + 14 }); await klick(); await warten(150); };
+  await nachVorne(f);
+
+  const antworten = async (zug, worte) => {
+    insel.zugVonSeite({ zug, art: 'schritt', satz: 'Liest nach' });
+    await warten(500);
+    const teile = worte.split(' ');
+    for (let i = 1; i <= teile.length; i++) { insel.zugVonSeite({ zug, art: 'teil', text: teile.slice(0, i).join(' ') }); await warten(70); }
+    insel.zugVonSeite({ zug, art: 'ende', faden: '11111111-2222-4333-8444-555555555555', imChat: false });
+  };
+  /** Shortcut, real way to the place, click, type, Enter → the turn as the app's page gets it */
+  const zeigenUndFragen = async (wo, schild, frage) => {
+    await taste('strg', 'alt', 'z');
+    await zu(wo, 700);
+    muss(`das Schild sagt ${schild}`, await schildIst(schild));
+    await warten(500);
+    const h = await klick();
+    muss('der Klick traf nur den Rahmen, nie das Programm', h === griff(seite('SPACE Zeigen')));
+    muss('das Feld für die Frage steht da', await bis(() => sichtbar('z-form')));
+    if (!trocken) muss('und hat die Tastatur', await bis(async () => (await hand.ruf('vorne')) === griff(seite('SPACE Insel')), 2000));
+    const vorher = zuege.length;
+    await schreiben(frage);
+    await warten(200);
+    await taste('enter');
+    muss('der Satz geht mit einer Kennung los', await bis(() => zuege.length > vorher && zuege.at(-1).text === frage && /^[0-9a-f-]{36}$/.test(zuege.at(-1).gezeigt || '')));
+    return zuege.at(-1);
+  };
+
+  const eins = await zeigenUndFragen(ort(100, 62), /^Feld in Testfenster$/, 'Was heisst das?');
+  const g = host.gezeigtes('eins', eins.gezeigt);
+  beleg('das Gezeigte: Feld, Name, Text und Bild', g.ok && g.gezeigt.rolle === 'feld' && /Offerte/.test(g.gezeigt.text) && !!g.bild);
+  await antworten(eins.zug, 'Das ist der Betreff deiner Offerte an Muster.');
+  beleg('die Antwort steht auf der Insel', await bis(async () => (await text('z-antwort')) === 'Das ist der Betreff deiner Offerte an Muster.'));
+  await warten(1500);
+  await inselKlick('z-zu', 200);
+
+  // An area, then Esc
+  await nachVorne(f);
+  await taste('strg', 'alt', 'z');
+  await zu(ort(10, 214), 600);
+  await bis(async () => (await text('z-schild')) !== '', 2000);
+  await runter();
+  await zu(ort(424, 316), 600);
+  const rahmen = await bis(() => seite('SPACE Zeigen').webContents.executeJavaScript("(() => { const e = document.getElementById('rahmen'); return e.classList.contains('an') && e.dataset.art === 'bereich' && e.getBoundingClientRect().width; })()"), 1500);
+  beleg('gezogen: der Bereich ist markiert', rahmen > 200);
+  await taste('esc');
+  beleg('Esc räumt den Rahmen weg', await bis(() => !seite('SPACE Zeigen').isVisible(), 1500));
+  await hoch();
+  beleg('und nichts ging los', zuege.length === 1);
+  beleg('Esc ist wieder frei', !globalShortcut.isRegistered('Escape'));
+
+  // Held: Shift + right Ctrl, a pretended voice
+  await nachVorne(f);
+  await zu(ort(120, 240), 300);
+  await hand.ruf('halten', VK.umschalt, VK.strgRechts);
+  if (trocken) uIOhook.emit('keydown', { keycode: UiohookKey.CtrlRight, shiftKey: true });
+  beleg('gehalten: die Insel hört zu', await satzIst('Ich höre zu'));
+  await zu(ort(140, 240), 500);
+  await warten(700);
+  await hand.ruf('loslassen');
+  if (trocken) uIOhook.emit('keyup', { keycode: UiohookKey.CtrlRight });
+  if (beleg('losgelassen: der gesprochene Satz geht mit dem Gezeigten los', await bis(() => zuege.length === 2 && zuege[1].text === 'Was steht hier?' && zuege[1].gezeigt, 5000))) {
+    host.gezeigtes('zwei', zuege[1].gezeigt);
+    await taste('esc');
+    beleg('Esc stoppt den Zug, während er denkt', await bis(() => stopps.includes(zuege[1].zug), 1500));
+  }
+  await bis(async () => (await inselJs("document.getElementById('insel').dataset.modus")) !== 'zug', 4000);
+
+  console.log('--- C: vom Zeigen zum Steuern');
+  let gleich = ort(60, 188);
+  if (r) {
+    await nachVorne(r);
+    const { elemente } = await linse.ruf('baum', { fenster: r.id });
+    const e = elemente.find((x) => /^(Ist gleich|Equals)$/.test(x.name));
+    muss('der Rechner zeigt «Ist gleich»', e);
+    gleich = { x: e.x + e.breite / 2, y: e.y + e.hoehe / 2 };
+  }
+  const drei = await zeigenUndFragen(gleich, /^Knopf/, 'Rechne hier 2+2');
+  assert.equal(host.gezeigtes('zug', drei.gezeigt).ok, true);
+  const rufen = async (schritte, ok = true) => { const a = await host.aufruf('zug', schritte ? { schritte } : {}); assert.equal(a.ok, ok, ok ? a.text.split('\n')[0] : 'Der Schritt hätte nicht laufen dürfen.'); return a; };
+  const nummer = (a, name) => { const t = new RegExp(`^(\\d+) \\S+ «(?:${name})»`, 'm').exec(a.text); if (!t) throw new Error(`Kein Knopf ${name}.`); return Number(t[1]); };
+  const anzeige = async () => (/-?[\d.,’' ]*\d/.exec(papierHelfer ? papierHelfer.anzeige() : await hand.ruf('rechner', rechner)) || [''])[0].trim();
+
+  const erster = rufen();
+  await inselKlick('z-ja');
+  let a = await erster;
+  beleg('Angebot zum Einschalten, ein Klick auf der Insel, der Bot sieht den Rechner', an);
+  beleg('das Gezeigte ist im ersten Blick Nummer 1', /Auf Nummer 1 hat die Person gezeigt/.test(a.text) && nummer(a, 'Ist gleich|Equals') === 1);
+  await rufen([{ art: 'zeigen', nummer: 1, text: 'Hier rechne ich aus' }]);
+  beleg('Marke am Knopf', seite('SPACE Marken').isVisible());
+  await warten(1200);
+  a = await rufen([{ art: 'tippen', text: '2+2' }]);
+  await rufen([{ art: 'klicken', nummer: nummer(a, 'Ist gleich|Equals') }]);
+  beleg('2+2 getippt, «Ist gleich» gedrückt, die Anzeige zeigt 4', (await anzeige()) === '4');
+  await warten(500);
+
+  a = await rufen();
+  const frage = rufen([{ art: 'klicken', nummer: nummer(a, 'Löschen|Clear') }], false);
+  await inselKlick('z-nein');
+  beleg('Rückfrage vor «Löschen», Nein gilt, die 4 steht noch da', /Nein gesagt/.test((await frage).text) && (await anzeige()) === '4');
+
+  // The display of the calculator under the island: the bot's mouse needs the place
+  const weg = seite('SPACE Insel').getBounds();
+  if (r) {
+    const oben = screen.dipToScreenPoint({ x: weg.x + Math.round(weg.width / 2) - 170, y: d.bounds.y });
+    await hand.ruf('legen', rechner, oben.x, oben.y, Math.round(340 * d.scaleFactor), Math.round(540 * d.scaleFactor));
+    await warten(300);
+  } else papierHelfer.unterDieInsel(screen.dipToScreenRect(null, { x: weg.x + Math.round(weg.width / 2) - 170, y: d.bounds.y, width: 340, height: 540 }));
+  a = await rufen();
+  const jetzt = papierHelfer ? await papierHelfer.ruf('vorne') : (await linse.ruf('fenster')).find((w) => w.id === r.id);
+  const faktor = Math.min(1, 1400 / Math.max(jetzt.breite, jetzt.hoehe));
+  const klicken = host.aufruf('zug', { schritte: [{ art: 'klicken', x: Math.round((jetzt.breite / 2) * faktor), y: Math.round(20 * d.scaleFactor * faktor) }] });
+  let weiteste = 0;
+  let schaut = true;
+  const blick = (async () => { while (schaut) { weiteste = Math.max(weiteste, Math.abs(seite('SPACE Insel').getBounds().x - weg.x)); await warten(15); } })();
+  if (await bis(() => sichtbar('z-ja'), 1500)) await inselKlick('z-ja');
+  const k = await klicken;
+  schaut = false; await blick;
+  beleg(`die Insel weicht der Maus des Bots aus (${weiteste} px), der Klick kommt an`, k.ok && weiteste > 20);
+  await warten(400);
+
+  const tippen = host.aufruf('zug', { schritte: [{ art: 'tippen', text: LANG }] }).then((x) => ({ x, um: Date.now() }));
+  await warten(900);
+  if (!trocken) muss('der Rechner ist vorne', (await hand.ruf('vorne')) === rechner);
+  const ab = Date.now();
+  await taste('esc');
+  const { x, um } = await tippen;
+  const nachher = await anzeige();
+  await warten(700);
+  beleg(`Esc mitten im Tippen: nach ${um - ab} ms Schluss, keine Taste mehr`, !x.ok && /gestoppt/.test(x.text) && (await anzeige()) === nachher);
+  beleg('ein weiterer Aufruf läuft nicht', !(await host.aufruf('zug', {})).ok);
+  beleg('die Insel sagt «Gestoppt»', await satzIst('Gestoppt', 1500));
+  beleg('und geht von selbst an ihren Platz zurück', await bis(async () => (await inselJs("document.getElementById('insel').dataset.modus")) !== 'zug' && Math.abs(seite('SPACE Insel').getBounds().x - weg.x) <= 1, 6000));
+  beleg('nichts Gelesenes im Protokoll', !/Offerte|Betreff|GEHEIM|Löschen|gleich/i.test(JSON.stringify([log, zuege.map((z) => ({ ...z, text: '' }))])));
+}
+
+app.whenReady().then(async () => {
+  const merken = { fremde: [] };
+  let uhr;
+  if (trocken) screen.getCursorScreenPoint = () => ({ ...(gedacht || { x: 0, y: 0 }) });
+  try {
+    await Promise.race([
+      lauf(merken),
+      new Promise((_, nein) => { person = () => nein(new Error('Die Person hat selbst Maus oder Tastatur berührt.')); uhr = setTimeout(() => nein(new Error('Zeit um.')), FRIST_MS); }),
+    ]);
+  } catch (err) {
+    ergebnis.abbruch = err.message;
+    console.error(`Abbruch: ${err.message}`);
+  }
+  clearTimeout(uhr);
+  // First everything that could still press a key, then pictures and windows
+  const still = (f) => { try { return f(); } catch { return null; } };
+  if (merken.host) still(() => merken.host.shutdown());
+  // What this run opened, no other window. One that is gone already says no
+  if (merken.hand) await Promise.race([Promise.all(merken.fremde.map((h) => merken.hand.ruf('schliessen', h).catch(() => {}))), warten(800)]);
+  if (merken.hand) still(() => merken.hand.ende());
+  if (merken.kamera) await merken.kamera.aus();
+  if (merken.linse) still(() => merken.linse.beenden());
+  if (merken.insel) still(() => merken.insel.shutdown());
+  if (merken.kind) still(() => merken.kind.stdin.end());
+  ergebnis.sekunden = Math.round((Date.now() - start) / 100) / 10;
+  fs.writeFileSync(path.join(ordner, 'ergebnis.json'), JSON.stringify(ergebnis, null, 2));
+  const gut = !ergebnis.abbruch && !ergebnis.fehlt.length;
+  console.log(`${gut ? 'Alles belegt' : `Nicht alles belegt (${ergebnis.fehlt.length} offen)`}, ${ergebnis.sekunden} s.`);
+  app.exit(gut ? 0 : 1);
+});

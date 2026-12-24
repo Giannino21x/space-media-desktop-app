@@ -28,8 +28,8 @@ test('starten.cjs cannot be talked into a window', () => {
 
 test('every probe with a window asks first whether it runs on the invisible desktop', () => {
   for (const [name, text] of skripte) {
-    if (['starten.cjs', 'nebenan.cjs', 'geraete.cjs'].includes(name)) continue;
-    const frage = text.indexOf('nurNebenan();');
+    if (['starten.cjs', 'nebenan.cjs', 'geraete.cjs', 'papier.cjs', 'film.cjs'].includes(name)) continue;
+    const frage = text.indexOf(name === 'ein-lauf.cjs' ? 'nurLauf();' : 'nurNebenan();');
     assert.ok(frage > 0, name);
     for (const tun of ["require('electron')", 'starten(', "require('../helfer')"]) { const n = text.indexOf(tun); assert.ok(n < 0 || n > frage, `${name}: ${tun}`); }
   }
@@ -39,7 +39,7 @@ test('no probe reaches a real device: the one way to start gives pretended ones,
   const g = require('./probe/geraete.cjs');
   const nebenan = skripte.find(([n]) => n === 'nebenan.cjs')[1];
   assert.match(nebenan, /knoten \? \[\] : SCHALTER\.map/);
-  assert.match(nebenan, /test\(name\)\) \{ nurScheingeraete\(\); return; \}/);
+  assert.match(nebenan, /test\(wo\(\)\)\) \{ nurScheingeraete\(\); return; \}/);
   assert.deepEqual(g.fehlende({ hasSwitch: (s) => s === 'mute-audio' }), ['use-fake-device-for-media-stream', 'use-fake-ui-for-media-stream']);
   // the clipboard is one in memory, and what it does not know fails instead of reaching the real one
   let echt = 0;
@@ -58,4 +58,29 @@ test('no probe reaches a real device: the one way to start gives pretended ones,
   assert.equal(echt, 0);
   // Nobody switches the pretended devices off again
   for (const [name, text] of skripte) if (name !== 'geraete.cjs') assert.doesNotMatch(text, /removeSwitch|desktopCapturer|clipboard/, name);
+});
+
+test('real input is for one script only, and its devices stay pretended', () => {
+  const { spawnSync } = require('node:child_process');
+  const r = spawnSync(process.execPath, [path.join(ordner, 'nebenan.cjs'), '--echte-eingabe', path.join(ordner, 'insel-lauf.cjs')], { windowsHide: true, encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /nur für ein-lauf\.cjs/);
+  for (const [name, text] of skripte) if (!['ein-lauf.cjs', 'nebenan.cjs'].includes(name)) assert.doesNotMatch(text, /echte-eingabe|nurLauf|hand\.exe/, name);
+  const g = require('./probe/geraete.cjs');
+  let echt = 0;
+  const h = { start: () => { echt++; }, stop: () => {}, keyTap: () => { echt += 10; }, keyToggle: () => { echt += 10; } };
+  g.scheinHaken(h, true);
+  h.start();
+  assert.throws(() => h.keyTap(1), /Tasten/);
+  assert.equal(echt, 1);
+});
+
+test('the hand presses only where a window of the run is, and the person ends it', () => {
+  const hand = fs.readFileSync(path.join(ordner, 'Hand.cs'), 'utf8');
+  // Input leaves the program in two places: one asks for the person first, the other only lets go
+  assert.equal(hand.split('SendInput((uint)').length, 3);
+  assert.match(hand, /static void Senden\(params Eingabe\[\] e\) \{\s+Frei\(\);\s+if \(trocken\) return;/);
+  for (const art of ['klick', 'runter']) assert.match(hand, new RegExp(`case "${art}": \\{ var h = Unter\\(\\);`));
+  for (const art of ['halten', 'tasten']) assert.match(hand, new RegExp(`case "${art}":( \\{)?\\s+Vorne\\(\\);`));
+  assert.match(hand, /case "text": foreach .*\{ Vorne\(\); Senden/);
 });
