@@ -1,7 +1,9 @@
 // Read-only run of `umgebung`: the real helper on windows of our own at the back (Testfenster.cs). Only «fenster», «baum»
-// and «umgebung» are used: no mouse, no keyboard, no focus. node steuern/probe/umgebung-lauf.cjs
+// and «umgebung» are used: no mouse, no keyboard, no focus. node steuern/probe/nebenan.cjs --node steuern/probe/umgebung-lauf.cjs
 const assert = require('node:assert/strict');
-const { execFileSync, spawn } = require('node:child_process');
+const { bauen, nurNebenan } = require('./nebenan.cjs');
+nurNebenan();
+const { spawn } = require('node:child_process');
 const path = require('node:path');
 const readline = require('node:readline');
 const { createHelfer, helferPfad } = require('../helfer');
@@ -12,7 +14,7 @@ const SATZ = 'Die Datei wird gelöscht.';
 
 /** Starts the test window and hands the helper, limited to its windows, to `pruefen`. */
 async function mit(art, anzahl, pruefen) {
-  const kind = spawn(exe, [art], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const kind = spawn(exe, [art], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
   let helfer = null;
   let vorne = false;
   try {
@@ -46,8 +48,7 @@ async function lesen(helfer, f, feld, ok) {
 }
 
 async function main() {
-  const csc = path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
-  execFileSync(csc, ['/nologo', '/target:winexe', '/codepage:65001', `/out:${exe}`, path.join(__dirname, 'Testfenster.cs')], { stdio: 'inherit' });
+  bauen('testfenster.exe', ['Testfenster.cs']);
 
   await mit('dialoge', 3, async (helfer, liste) => {
     assert.equal(liste.length, 3);

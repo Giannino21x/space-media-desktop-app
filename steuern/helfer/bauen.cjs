@@ -13,5 +13,5 @@ execFileSync(path.join(netz, 'csc.exe'), [
   `/lib:${path.join(netz, 'WPF')}`,
   '/r:UIAutomationClient.dll', '/r:UIAutomationTypes.dll', '/r:WindowsBase.dll', '/r:System.Web.Extensions.dll', '/r:System.Drawing.dll', '/r:System.Core.dll',
   `/win32manifest:${path.join(__dirname, 'SpaceComputer.manifest')}`, `/out:${ausgabe}`, path.join(__dirname, 'SpaceComputer.cs'),
-], { stdio: 'inherit' });
+], { stdio: 'inherit', windowsHide: true });
 console.log(ausgabe);

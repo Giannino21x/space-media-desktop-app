@@ -2,11 +2,11 @@
 // a web page in an Electron window (as in Chrome and Edge). Only «fenster», «unter» and «gezeigtes» are used: no mouse,
 // no keyboard, no focus. The person's pointer is not read, the places come from here.
 // With a second helper (built from an older state) «bild» of both is compared: steering has to see the same as before.
-// It runs on a desktop nobody sees (Nebenan.cs): on the person's own one a test window came to the front (24.12.2026, cause open).
-// nebenan.exe 40 out.txt node_modules/electron/dist/electron.exe steuern/probe/zeigen-lauf.cjs [new folder for the pictures] [older helper.exe]
-// The paragraph of an editor is not found there; on the visible desktop (--sichtbar, only with the person's yes) it is.
+// node steuern/probe/nebenan.cjs steuern/probe/zeigen-lauf.cjs [new folder for the pictures] [older helper.exe]
 const assert = require('node:assert/strict');
-const { execFileSync, spawn } = require('node:child_process');
+const { bauen, nurNebenan } = require('./nebenan.cjs');
+nurNebenan();
+const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -15,8 +15,6 @@ const { app, BrowserWindow, nativeImage, screen } = require('electron');
 const { createHelfer, helferPfad } = require('../helfer');
 const { createZeiger } = require('../zeiger');
 
-const sichtbar = process.argv.includes('--sichtbar');
-if (!process.env.SPACE_NEBENAN && !sichtbar) { console.error('Nur mit nebenan.exe.'); app.exit(2); process.exit(2); }
 const ordner = process.argv[2] ? path.resolve(process.argv[2]) : null;
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'space-zeigen-')));
 app.on('window-all-closed', () => {});
@@ -62,9 +60,8 @@ function schwarzBei(bild, ort) {
 }
 
 async function main() {
-  const exe = path.join(__dirname, '..', 'helfer', 'bin', 'testfenster.exe');
-  execFileSync(path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['/nologo', '/target:winexe', '/codepage:65001', `/out:${exe}`, path.join(__dirname, 'Testfenster.cs')], { stdio: 'inherit', windowsHide: true });
-  const kind = spawn(exe, ['zeigen'], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const exe = bauen('testfenster.exe', ['Testfenster.cs']);
+  const kind = spawn(exe, ['zeigen'], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
   let helfer = null; let frueher = null; let seite = null; let breite = null; let vorne = false; let rufe = 0; let schritt = 'öffnen';
   const zeiten = { unter: [], gezeigtes: [] };
   const ablegen = (name, bild) => { if (ordner) { fs.mkdirSync(ordner, { recursive: true }); fs.writeFileSync(path.join(ordner, `${name}.png`), Buffer.from(bild.daten, 'base64')); } };
@@ -105,8 +102,7 @@ async function main() {
     assert.deepEqual([doppelt.wert.rolle, doppelt.wert.name, doppelt.wert.text], ['feld', '', 'Muster AG']);
     const abs = await zeiger.nehmen({ punkt: alsPunkt.absatz });
     assert.equal(abs.ok, true);
-    console.log('Absatz im Editor:', JSON.stringify([abs.wert.rolle, abs.wert.text]));
-    if (sichtbar) assert.deepEqual([abs.wert.rolle, abs.wert.text], ['absatz', 'Zweiter Absatz mit Preis.']);
+    assert.deepEqual([abs.wert.rolle, abs.wert.text.replace(/\r\n?/g, '\n')], ['feld', 'Erster Absatz mit Gruss.\nZweiter Absatz mit Preis.'], 'Editor');
     // Under another window: that window is meant, never what it hides
     const unten = await zeiger.nehmen({ punkt: alsPunkt.verdeckt });
     assert.ok(sauber(unten.wert), 'Verdecktes');

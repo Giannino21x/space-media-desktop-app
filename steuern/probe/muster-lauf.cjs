@@ -1,8 +1,10 @@
 // Test run without mouse, keyboard or focus: the real helper on a window of our own that stays at the back (Testfenster.cs).
 // The whole run logic works as in the app; only «the window in front» is replaced by the test window.
-// node steuern/probe/muster-lauf.cjs [folder for the picture of the test window]
+// node steuern/probe/nebenan.cjs --node steuern/probe/muster-lauf.cjs [folder for the picture of the test window]
 const assert = require('node:assert/strict');
-const { execFileSync, spawn } = require('node:child_process');
+const { bauen, nurNebenan } = require('./nebenan.cjs');
+nurNebenan();
+const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
@@ -12,10 +14,9 @@ const { createHelfer, helferPfad } = require('../helfer');
 async function main() {
   const bin = path.join(__dirname, '..', 'helfer', 'bin');
   const exe = path.join(bin, 'testfenster.exe');
-  const csc = path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
-  execFileSync(csc, ['/nologo', '/target:winexe', '/codepage:65001', `/out:${exe}`, path.join(__dirname, 'Testfenster.cs')], { stdio: 'inherit' });
+  bauen('testfenster.exe', ['Testfenster.cs']);
 
-  const fenster = spawn(exe, [], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const fenster = spawn(exe, [], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
   const zeilen = [];
   let bereit;
   const hwnd = new Promise((r) => { bereit = r; });

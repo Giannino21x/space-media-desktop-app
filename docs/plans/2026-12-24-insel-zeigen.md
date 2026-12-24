@@ -120,6 +120,17 @@ PRÜFEN
 - Zielwerte, noch nicht gemessen: Rahmen höchstens 100 ms nach der Haltezeit, danach höchstens 50 ms je Wechsel.
 - Vom Laptop aus nicht prüfbar: ein Zug mit echtem Modell, echte Stimme.
 
+VORFALL FOKUS (24.12.2026) UND REGEL FÜR ALLE LÄUFE
+- Der Lauf von Z2 holte auf Gianninos Bildschirm ein Testfenster nach vorne. Schuld war der Helfer: Beim Zeigen in ein klassisches
+  Textfeld (Edit, RichEdit) bestimmte er den Absatz mit `ExpandToEnclosingUnit`, und die Bibliothek von Windows macht dafür das
+  Fenster aktiv. Das hätte auch das fertige Zeigen getan. Klassische Felder gelten jetzt als Ganzes, der Aufruf kommt dort nie vor.
+- Noch offen: derselbe Aufruf bei Word und auf Webseiten. Dort beantwortet ihn das Programm selbst. Prüfen im Lauf nach Z6.
+- Jedes Skript, das ein Fenster öffnet, läuft über `steuern/probe/nebenan.cjs` auf einem eigenen, unsichtbaren Desktop und bricht
+  sonst ab. Konsolenprogramme starten ohne Fenster. Befehle mit Wirkung nur dort, nur gegen eigene Testfenster.
+- `steuern/probe/vordergrund-lauf.cjs` hält fest, dass kein lesender Befehl ein Fenster aktiv macht. Einen Vordergrund gibt es auf
+  dem unsichtbaren Desktop nicht, darum läuft der Helfer dort im Prozess des Testfensters, wo Windows jede Aktivierung meldet. Als
+  Gegenprobe muss «holen» bemerkt werden.
+
 DESIGN
 Die Skills frontend-design, interface-design und better-typography sind hier nicht installiert. Ich nehme emil-design-eng und
 frontend-ui-engineering und das bestehende Aussehen der Insel. Keine neuen Farben: der Rahmen trägt die Farbe des Bots mit

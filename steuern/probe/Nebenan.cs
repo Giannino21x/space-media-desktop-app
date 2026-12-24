@@ -1,6 +1,7 @@
 // Runs a program on a Windows desktop of its own that nobody sees: its windows have their own foreground and focus there and
 // cannot take them from the person at the computer. The desktop goes with the last process on it.
 // nebenan.exe <seconds> <output file> <program> [arguments]: ends with the exit code of the program, 124 = time is up.
+// nebenan.exe wo: the name of the desktop it runs on. Started and guarded by nebenan.cjs.
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -21,10 +22,20 @@ static class Nebenan {
   [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr h, uint ms);
   [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr h, out uint code);
 
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll")] static extern IntPtr GetThreadDesktop(uint faden);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformationW(IntPtr h, int was, StringBuilder name, int bytes, out int noetig);
+
   static int Main(string[] a) {
+    if (a.Length == 1 && a[0] == "wo") {
+      var n = new StringBuilder(128);
+      int noetig;
+      GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()), 2 /* name */, n, 256, out noetig);
+      Console.WriteLine(n);
+      return 0;
+    }
     string name = "space-probe-" + System.Diagnostics.Process.GetCurrentProcess().Id;
     if (CreateDesktopW(name, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000 /* GENERIC_ALL */, IntPtr.Zero) == IntPtr.Zero) { Console.Error.WriteLine("Desktop: " + Marshal.GetLastWin32Error()); return 2; }
-    Environment.SetEnvironmentVariable("SPACE_NEBENAN", "1"); // probes look for it before they open a window
     var zeile = new StringBuilder();
     for (int i = 2; i < a.Length; i++) zeile.Append(i > 2 ? " " : "").Append('"').Append(a[i]).Append('"');
     var erben = new Sicherheit { Groesse = Marshal.SizeOf(typeof(Sicherheit)), Erben = 1 };

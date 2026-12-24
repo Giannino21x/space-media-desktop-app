@@ -58,6 +58,7 @@ static class Win {
   [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
   [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint was);
   [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Punkt p);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern uint RealGetWindowClassW(IntPtr h, StringBuilder name, uint zeichen);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
   [DllImport("user32.dll")] public static extern uint SendInput(uint n, Eingabe[] e, int size);
@@ -653,7 +654,7 @@ static class Programm {
       var p = Absatz(ziel, x, y, out text);
       if (p != null) { flaeche = p.Value; absatz = true; }
       // A whole page is no element: then the surroundings of the pointer count
-      else if (ziel.Cached.ControlType == ControlType.Document) return new { fenster = Beschreiben(f), element = (object)null, geschuetzt = false };
+      else if (ziel.Cached.ControlType == ControlType.Document && !Klassisch(ziel)) return new { fenster = Beschreiben(f), element = (object)null, geschuetzt = false };
     }
     gezeigt = ziel; gezeigtId = IdVon(ziel); gezeigtIn = f.Id;
     return new {
@@ -662,11 +663,22 @@ static class Programm {
     };
   }
 
-  /// The paragraph at a point of a larger text (Word, an editor); null = none there
+  /// An edit field of Windows itself (Edit, RichEdit and what is built on them). For those the UI Automation library asks
+  /// for a paragraph by ACTIVATING the window (ExpandToEnclosingUnit, measured 24.12.2026): never there. The field counts
+  /// as a whole; reading its text and its visible part does not activate anything (steuern/probe/vordergrund-lauf.cjs).
+  static bool Klassisch(AutomationElement e) {
+    int h = e.Current.NativeWindowHandle;
+    if (h == 0) return false;
+    var n = new StringBuilder(256);
+    Win.RealGetWindowClassW(new IntPtr(h), n, 256);
+    return n.ToString().IndexOf("edit", StringComparison.OrdinalIgnoreCase) >= 0 || e.Current.ClassName.IndexOf("edit", StringComparison.OrdinalIgnoreCase) >= 0;
+  }
+
+  /// The paragraph at a point of a larger text (Word, a web page); null = none there
   static Rectangle? Absatz(AutomationElement e, int x, int y, out string text) {
     text = "";
     object m;
-    if (Rolle(e.Cached.ControlType) != "feld" || e.Cached.BoundingRectangle.Height < 60 || !e.TryGetCurrentPattern(TextPattern.Pattern, out m)) return null;
+    if (Klassisch(e) || Rolle(e.Cached.ControlType) != "feld" || e.Cached.BoundingRectangle.Height < 60 || !e.TryGetCurrentPattern(TextPattern.Pattern, out m)) return null;
     try {
       var r = ((TextPattern)m).RangeFromPoint(new System.Windows.Point(x, y));
       if (r == null) return null;
@@ -701,8 +713,12 @@ static class Programm {
 
   static string WertVon(AutomationElement e) {
     object m;
-    if (!e.TryGetCurrentPattern(ValuePattern.Pattern, out m)) return "";
-    return (((ValuePattern)m).Current.Value ?? "").Trim();
+    if (e.TryGetCurrentPattern(ValuePattern.Pattern, out m)) return (((ValuePattern)m).Current.Value ?? "").Trim();
+    // A field with several lines: what is scrolled out of sight is not shown
+    if (!e.TryGetCurrentPattern(TextPattern.Pattern, out m)) return "";
+    var text = new StringBuilder();
+    foreach (var r in ((TextPattern)m).GetVisibleRanges()) if (text.Length < MaxGezeigtText) text.Append(r.GetText(MaxGezeigtText - text.Length));
+    return text.ToString().Trim();
   }
 
   /// The labels and the contents of fields inside `flaeche`, as a person reads them. Nothing that touches a black field.
@@ -710,14 +726,15 @@ static class Programm {
     AutomationElementCollection alle;
     var bedingung = new OrCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
       new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Hyperlink),
-      new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.DataItem), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem));
+      new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.DataItem), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem));
     using (Cache.Activate()) alle = wurzel.FindAll(TreeScope.Subtree, bedingung);
     var funde = new List<KeyValuePair<Rectangle, string>>();
     foreach (AutomationElement e in alle) {
       var c = e.Cached;
       var r = Ganz(c.BoundingRectangle);
       if (c.IsPassword || c.IsOffscreen || Eigene.Contains(c.ProcessId) || r.Width < 1 || r.Height < 1 || !r.IntersectsWith(flaeche) || Beruehrt(r, schwarz) || Beruehrt(r, verdeckt)) continue;
-      var t = c.ControlType == ControlType.Edit ? WertVon(e) : (c.Name ?? "").Trim();
+      if (c.ControlType == ControlType.Document && !Klassisch(e)) continue; // a whole page: its parts come by themselves
+      var t = c.ControlType == ControlType.Edit || c.ControlType == ControlType.Document ? WertVon(e) : (c.Name ?? "").Trim();
       if (t.Length > 0) funde.Add(new KeyValuePair<Rectangle, string>(r, t));
       if (funde.Count >= 400) break;
     }
@@ -755,7 +772,7 @@ static class Programm {
       if (!Beruehrt(flaeche, schwarz) && !Beruehrt(flaeche, verdeckt) && !(IstFeld(e.Cached.ControlType) && (e.Cached.Name ?? "").Trim() == WertVon(e))) name = Kurz(e.Cached.Name);
       var absatz = Absatz(e, x, y, out text);
       if (absatz != null) { flaeche = absatz.Value; rolle = "absatz"; }
-      else if (e.Cached.ControlType == ControlType.Document) throw new Nein("element-weg"); // its value would be the address of the page
+      else if (e.Cached.ControlType == ControlType.Document && !Klassisch(e)) throw new Nein("element-weg"); // its value would be the address of the page
       else text = rolle == "feld" ? WertVon(e) : TexteIn(e, flaeche, schwarz, verdeckt);
       if (Beruehrt(flaeche, schwarz) && (rolle == "absatz" || rolle == "feld")) throw new Nein("geschuetzt");
       ausschnitt = flaeche; ausschnitt.Inflate(24, 24);

@@ -72,7 +72,7 @@ sealed class Testfenster : Form {
   }
 
   /// Things to point at, some of them never to be shown, and a second window over the lower edge (zeigen-lauf.cjs)
-  static Testfenster Zeigen() {
+  internal static Testfenster Zeigen() {
     var f = new Testfenster("SPACE Testfenster", "Die Offerte ist bis Freitag gültig.", 80);
     f.Controls.Clear();
     f.FormBorderStyle = FormBorderStyle.FixedSingle;
