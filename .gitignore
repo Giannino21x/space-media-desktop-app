@@ -21,3 +21,6 @@ Thumbs.db
 
 # Build artefacts (APK/AAB) — too large for git
 downloads/
+
+# Built helper of «Computer steuern» (steuern/helfer/bauen.cjs)
+steuern/helfer/bin/

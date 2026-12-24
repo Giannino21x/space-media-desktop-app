@@ -1,0 +1,573 @@
+// The Windows helper of «Computer steuern»: reads the controls of one window through UI Automation, takes a picture of that
+// window and sends clicks and keys to it. A process of its own, because one app that does not answer can block UI
+// Automation for good; stopping it ends every step at once.
+//
+// Reading the controls and checking them again before a press follow Opensky's windows-helper.cs (MIT, Copyright (c) 2026
+// Saad Kamal and Opensky contributors, LIZENZEN-DRITTE.md).
+//
+// One JSON request per line on stdin, one answer per line on stdout, ends with stdin. It opens no file and no connection
+// and writes no log; an error answers a fixed code, never the text of another app. Held here, whatever the caller asks:
+//   - never a window of the app itself (the bot could press its own approval) and never one outside `begrenzen`
+//   - real input only while the target window is in front, checked before every single event
+//   - never a key or a value into a password field, and no key while the focused control cannot be read
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+using System.Windows.Automation;
+
+[assembly: AssemblyTitle("SPACE Computer steuern")]
+[assembly: AssemblyProduct("SPACE Engine")]
+[assembly: AssemblyCompany("SPACE Media")]
+[assembly: AssemblyVersion("1.0.0.0")]
+
+/// A refusal with a code the shell knows (steuern/helfer.js); never carries text from the screen.
+public sealed class Nein : Exception {
+  public readonly string Grund;
+  public Nein(string grund) { Grund = grund; }
+}
+
+static class Win {
+  public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] public struct Rect { public int L, T, R, B; }
+  [StructLayout(LayoutKind.Sequential)] public struct Punkt { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] public struct Maus { public int dx, dy; public uint data, flags, time; public IntPtr extra; }
+  [StructLayout(LayoutKind.Sequential)] public struct Taste { public ushort vk, scan; public uint flags, time; public IntPtr extra; }
+  [StructLayout(LayoutKind.Explicit)] public struct Teil { [FieldOffset(0)] public Maus m; [FieldOffset(0)] public Taste t; }
+  [StructLayout(LayoutKind.Sequential)] public struct Eingabe { public uint art; public Teil u; }
+
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] public static extern int GetWindowLongW(IntPtr h, int i);
+  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Punkt p);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
+  [DllImport("user32.dll")] public static extern uint SendInput(uint n, Eingabe[] e, int size);
+  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
+  [DllImport("user32.dll")] public static extern bool GetCursorPos(out Punkt p);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern IntPtr GetKeyboardLayout(uint thread);
+  [DllImport("user32.dll")] public static extern uint MapVirtualKeyExW(uint c, uint t, IntPtr layout);
+  [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
+  [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr c);
+  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out Rect r, int size);
+  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int size);
+}
+
+/// One top-level window, named by handle, process and the start of that process: a reused handle is another window.
+sealed class Fenster {
+  public readonly IntPtr H;
+  public readonly int Pid;
+  public readonly string Id, Programm;
+
+  Fenster(IntPtr h, int pid, string programm, long start) {
+    H = h; Pid = pid; Programm = programm;
+    Id = h.ToInt64() + ":" + pid + ":" + start;
+  }
+
+  /// null = no usable window (gone, hidden, blocked by a dialog, or its process may not be read)
+  public static Fenster Von(IntPtr h) {
+    int pid;
+    if (h == IntPtr.Zero || !Win.IsWindow(h) || !Win.IsWindowVisible(h) || Win.IsIconic(h)) return null;
+    if (Win.GetWindowThreadProcessId(h, out pid) == 0 || pid <= 0) return null;
+    try {
+      using (var p = Process.GetProcessById(pid)) {
+        long start;
+        // The start time of an elevated process cannot be read: such a window takes no input from us anyway
+        try { start = p.StartTime.Ticks; } catch (Exception) { return null; }
+        return new Fenster(h, pid, p.ProcessName.ToLowerInvariant(), start);
+      }
+    } catch (Exception) { return null; }
+  }
+
+  public bool Vorne { get { return Win.GetForegroundWindow() == H; } }
+
+  /// The visible frame in physical pixels (without the invisible resize border)
+  public Rectangle Rahmen() {
+    Win.Rect r;
+    if (Win.DwmGetWindowAttribute(H, 9, out r, Marshal.SizeOf(typeof(Win.Rect))) != 0 && !Win.GetWindowRect(H, out r)) throw new Nein("fenster-weg");
+    return Rectangle.FromLTRB(r.L, r.T, r.R, r.B);
+  }
+}
+
+sealed class Element {
+  public string id, rolle, name;
+  public int x, y, breite, hoehe;
+  public bool? zustand;
+  public bool drueckbar, setzbar, geschuetzt;
+
+  public bool Gleich(Element o) {
+    return o != null && id == o.id && rolle == o.rolle && name == o.name && x == o.x && y == o.y &&
+      breite == o.breite && hoehe == o.hoehe && zustand == o.zustand && geschuetzt == o.geschuetzt;
+  }
+}
+
+static class Programm {
+  const int MaxElemente = 160, MaxKnoten = 2500, MaxTiefe = 40, MaxBaumMs = 1500, MaxName = 120, MaxBildKante = 1400;
+  // Marks our own events for anyone who hooks the input
+  static readonly IntPtr Marke = new IntPtr(0x53504345);
+  static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 32 * 1024 * 1024 };
+  static readonly TreeWalker Weg = TreeWalker.ControlViewWalker;
+  static readonly CacheRequest Cache = CacheAnlegen();
+  // The controls of the last `baum`, by id, and the window they belong to
+  static readonly Dictionary<string, KeyValuePair<AutomationElement, Element>> Gesehen = new Dictionary<string, KeyValuePair<AutomationElement, Element>>();
+  static string gesehenIn = "";
+  static readonly HashSet<int> Eigene = new HashSet<int>();
+  // `begrenzen`: from then on only these windows; it can never be widened again in this process
+  static HashSet<long> nur;
+
+  static CacheRequest CacheAnlegen() {
+    var c = new CacheRequest();
+    foreach (var p in new AutomationProperty[] {
+      AutomationElement.ControlTypeProperty, AutomationElement.ProcessIdProperty, AutomationElement.IsPasswordProperty,
+      AutomationElement.IsOffscreenProperty, AutomationElement.IsEnabledProperty, AutomationElement.BoundingRectangleProperty,
+      AutomationElement.NameProperty, AutomationElement.IsTogglePatternAvailableProperty,
+      AutomationElement.IsInvokePatternAvailableProperty, AutomationElement.IsSelectionItemPatternAvailableProperty,
+      AutomationElement.IsExpandCollapsePatternAvailableProperty, AutomationElement.IsValuePatternAvailableProperty,
+    }) c.Add(p);
+    return c;
+  }
+
+  [MTAThread]
+  static int Main() {
+    // PER_MONITOR_AWARE_V2: UI Automation, pictures and input all in physical pixels
+    if (!Win.SetProcessDpiAwarenessContext(new IntPtr(-4))) return 2;
+    var aus = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
+    var ein = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
+    string zeile;
+    while ((zeile = ein.ReadLine()) != null) {
+      object id = null;
+      var antwort = new Dictionary<string, object>();
+      try {
+        var a = Json.Deserialize<Dictionary<string, object>>(zeile);
+        a.TryGetValue("id", out id);
+        antwort["wert"] = Ausfuehren(a);
+        antwort["ok"] = true;
+      } catch (Nein n) {
+        antwort.Clear(); antwort["ok"] = false; antwort["grund"] = n.Grund;
+      } catch (ElementNotAvailableException) {
+        antwort.Clear(); antwort["ok"] = false; antwort["grund"] = "element-weg";
+      } catch (Exception) {
+        // The reason could quote another app: only that it failed
+        antwort.Clear(); antwort["ok"] = false; antwort["grund"] = "fehler";
+      }
+      antwort["id"] = id;
+      aus.WriteLine(Json.Serialize(antwort));
+    }
+    return 0;
+  }
+
+  static object Ausfuehren(Dictionary<string, object> a) {
+    switch (Text(a, "befehl")) {
+      case "start": return Start(a);
+      case "begrenzen": return Begrenzen(a);
+      case "fenster": return FensterListe();
+      case "vorne": return Vorne();
+      case "fokus": return Fokus(Ziel(a));
+      case "baum": return Baum(Ziel(a));
+      case "bild": return Bild(Ziel(a));
+      case "druecken": return Druecken(Ziel(a), a);
+      case "setzen": return Setzen(Ziel(a), a);
+      case "holen": return Holen(Ziel(a));
+      case "klicken": return Klicken(Ziel(a), a);
+      case "scrollen": return Scrollen(Ziel(a), a);
+      case "tippen": return Tippen(Ziel(a), a);
+      case "taste": return Tasten(Ziel(a), a);
+      default: throw new Nein("unbekannt");
+    }
+  }
+
+  // ---- arguments ----
+
+  static string Text(Dictionary<string, object> a, string k) {
+    object v;
+    return a.TryGetValue(k, out v) ? v as string ?? "" : "";
+  }
+  static int Zahl(Dictionary<string, object> a, string k) {
+    object v;
+    if (!a.TryGetValue(k, out v) || !(v is int)) throw new Nein("angaben");
+    return (int)v;
+  }
+  static bool Ja(Dictionary<string, object> a, string k) {
+    object v;
+    return a.TryGetValue(k, out v) && v is bool && (bool)v;
+  }
+
+  // ---- windows ----
+
+  /// First request: the process ids of the app itself. Without it nothing else runs.
+  static object Start(Dictionary<string, object> a) {
+    object v;
+    if (Eigene.Count > 0) throw new Nein("schon-gestartet");
+    var liste = a.TryGetValue("eigene", out v) ? v as System.Collections.ArrayList : null;
+    if (liste == null || liste.Count == 0) throw new Nein("angaben");
+    foreach (var p in liste) if (p is int && (int)p > 0) Eigene.Add((int)p);
+    if (Eigene.Count != liste.Count) { Eigene.Clear(); throw new Nein("angaben"); }
+    return true;
+  }
+
+  static object Begrenzen(Dictionary<string, object> a) {
+    var neu = new HashSet<long>();
+    foreach (var teil in Text(a, "fenster").Split(',')) {
+      long h;
+      if (!long.TryParse(teil, out h) || h == 0) throw new Nein("angaben");
+      neu.Add(h);
+    }
+    if (nur == null) nur = neu; else nur.IntersectWith(neu);
+    return true;
+  }
+
+  static bool Erlaubt(Fenster f) {
+    return f != null && Eigene.Count > 0 && !Eigene.Contains(f.Pid) && (nur == null || nur.Contains(f.H.ToInt64()));
+  }
+
+  static Fenster Ziel(Dictionary<string, object> a) {
+    string id = Text(a, "fenster");
+    long h;
+    if (Eigene.Count == 0 || !long.TryParse(id.Split(':')[0], out h)) throw new Nein("angaben");
+    var f = Fenster.Von(new IntPtr(h));
+    if (f == null || f.Id != id) throw new Nein("fenster-weg");
+    if (!Erlaubt(f)) throw new Nein("nicht-erlaubt");
+    return f;
+  }
+
+  static object Beschreiben(Fenster f) {
+    var r = f.Rahmen();
+    return new { id = f.Id, programm = f.Programm, x = r.X, y = r.Y, breite = r.Width, hoehe = r.Height, vorne = f.Vorne };
+  }
+
+  /// The windows a person sees as windows. No titles: they are content.
+  static object FensterListe() {
+    var liste = new List<object>();
+    Win.EnumWindows((h, l) => {
+      if (!Win.IsWindowVisible(h) || (Win.GetWindowLongW(h, -20) & 0x80) != 0) return true;
+      int verhuellt;
+      if (Win.DwmGetWindowAttribute(h, 14, out verhuellt, 4) == 0 && verhuellt != 0) return true;
+      var f = Fenster.Von(h);
+      if (!Erlaubt(f)) return true;
+      // No exception may leave a callback of Windows: a window that just closed is left out
+      try { var r = f.Rahmen(); if (r.Width > 0 && r.Height > 0) liste.Add(Beschreiben(f)); } catch (Nein) { }
+      return liste.Count < 100;
+    }, IntPtr.Zero);
+    return liste;
+  }
+
+  /// The window in front; null = none we may use (our own, the lock screen, an elevated one)
+  static object Vorne() {
+    var f = Fenster.Von(Win.GetForegroundWindow());
+    return Erlaubt(f) ? Beschreiben(f) : null;
+  }
+
+  static object Holen(Fenster f) {
+    if (f.Vorne) return true;
+    Win.SetForegroundWindow(f.H);
+    for (int i = 0; i < 20 && !f.Vorne; i++) Thread.Sleep(15);
+    if (!f.Vorne) throw new Nein("nicht-vorne");
+    return true;
+  }
+
+  // ---- reading controls ----
+
+  static string Rolle(ControlType t) {
+    if (t == ControlType.Button || t == ControlType.SplitButton) return "knopf";
+    if (t == ControlType.Hyperlink) return "link";
+    if (t == ControlType.CheckBox) return "haken";
+    if (t == ControlType.RadioButton) return "wahl";
+    if (t == ControlType.TabItem) return "reiter";
+    if (t == ControlType.MenuItem) return "menue";
+    if (t == ControlType.ListItem || t == ControlType.TreeItem || t == ControlType.DataItem) return "eintrag";
+    if (t == ControlType.ComboBox) return "auswahl";
+    if (t == ControlType.Edit || t == ControlType.Document || t == ControlType.Spinner) return "feld";
+    return null;
+  }
+
+  static string IdVon(AutomationElement e) {
+    var id = e.GetRuntimeId();
+    if (id == null || id.Length == 0) throw new Nein("element-weg");
+    return String.Join(".", id);
+  }
+
+  static bool Kann(AutomationElement e, AutomationProperty p) { return e.GetCachedPropertyValue(p) as bool? == true; }
+
+  static bool? Zustand(AutomationElement e, string rolle) {
+    if (Kann(e, AutomationElement.IsTogglePatternAvailableProperty)) {
+      var v = e.GetCurrentPropertyValue(TogglePattern.ToggleStateProperty, true);
+      if (v is ToggleState) return (ToggleState)v == ToggleState.On ? true : (ToggleState)v == ToggleState.Off ? false : (bool?)null;
+    }
+    if ((rolle == "wahl" || rolle == "reiter" || rolle == "eintrag") && Kann(e, AutomationElement.IsSelectionItemPatternAvailableProperty))
+      return e.GetCurrentPropertyValue(SelectionItemPattern.IsSelectedProperty, true) as bool?;
+    return null;
+  }
+
+  /// `e` with fresh cache. Never its value: what stands in a field reaches the bot only in the picture.
+  static Element Lesen(AutomationElement e) {
+    var c = e.Cached;
+    string rolle = Rolle(c.ControlType);
+    var b = c.BoundingRectangle;
+    if (rolle == null || !c.IsEnabled || c.IsOffscreen || b.IsEmpty || b.Width < 1 || b.Height < 1) return null;
+    string name = (c.Name ?? "").Trim();
+    if (name.Length > MaxName) name = name.Substring(0, MaxName);
+    return new Element {
+      id = IdVon(e), rolle = rolle, name = name, zustand = Zustand(e, rolle), geschuetzt = c.IsPassword,
+      x = (int)Math.Round(b.X), y = (int)Math.Round(b.Y), breite = (int)Math.Round(b.Width), hoehe = (int)Math.Round(b.Height),
+      drueckbar = rolle != "feld" && (Kann(e, AutomationElement.IsInvokePatternAvailableProperty) || Kann(e, AutomationElement.IsTogglePatternAvailableProperty) ||
+        Kann(e, AutomationElement.IsSelectionItemPatternAvailableProperty) || Kann(e, AutomationElement.IsExpandCollapsePatternAvailableProperty)),
+      setzbar = rolle == "feld" && !c.IsPassword && Kann(e, AutomationElement.IsValuePatternAvailableProperty),
+    };
+  }
+
+  static object Baum(Fenster f) {
+    Gesehen.Clear();
+    gesehenIn = f.Id;
+    var liste = new List<Element>();
+    var uhr = Stopwatch.StartNew();
+    int knoten = 0;
+    bool gekuerzt = false;
+    Besuchen(AutomationElement.FromHandle(f.H), 0, liste, uhr, ref knoten, ref gekuerzt);
+    return new { fenster = Beschreiben(f), elemente = liste, gekuerzt = gekuerzt };
+  }
+
+  static void Besuchen(AutomationElement eltern, int tiefe, List<Element> liste, Stopwatch uhr, ref int knoten, ref bool gekuerzt) {
+    if (tiefe >= MaxTiefe) { gekuerzt = true; return; }
+    for (var e = Weg.GetFirstChild(eltern, Cache); e != null; e = Weg.GetNextSibling(e, Cache)) {
+      if (++knoten > MaxKnoten || liste.Count >= MaxElemente || uhr.ElapsedMilliseconds > MaxBaumMs) gekuerzt = true;
+      if (gekuerzt) return;
+      if (Eigene.Contains(e.Cached.ProcessId)) continue;
+      var g = Lesen(e);
+      if (g != null && !Gesehen.ContainsKey(g.id)) { liste.Add(g); Gesehen[g.id] = new KeyValuePair<AutomationElement, Element>(e, g); }
+      Besuchen(e, tiefe + 1, liste, uhr, ref knoten, ref gekuerzt);
+      if (gekuerzt) return;
+    }
+  }
+
+  /// The control with the keyboard in this window; null = none that can be read
+  static Element FokusElement(Fenster f) {
+    if (!f.Vorne) return null;
+    var e = AutomationElement.FocusedElement;
+    if (e == null) return null;
+    e = e.GetUpdatedCache(Cache);
+    var c = e.Cached;
+    // It must sit in this window, not in one that just came up
+    var oben = e;
+    for (int i = 0; i < MaxTiefe + 20 && oben != null; i++) {
+      if (oben.Current.NativeWindowHandle != 0 && Win.GetAncestor(new IntPtr(oben.Current.NativeWindowHandle), 2) == f.H) {
+        var b = c.BoundingRectangle;
+        if (b.IsEmpty) b = new System.Windows.Rect(0, 0, 0, 0);
+        return new Element {
+          id = IdVon(e), rolle = Rolle(c.ControlType) ?? "", name = Kurz(c.Name), geschuetzt = c.IsPassword,
+          x = (int)Math.Round(b.X), y = (int)Math.Round(b.Y), breite = (int)Math.Round(b.Width), hoehe = (int)Math.Round(b.Height),
+        };
+      }
+      oben = Weg.GetParent(oben);
+    }
+    return null;
+  }
+  static string Kurz(string s) { s = (s ?? "").Trim(); return s.Length > MaxName ? s.Substring(0, MaxName) : s; }
+  static object Fokus(Fenster f) { return FokusElement(f); }
+
+  // ---- the picture: this window only, never what lies over or beside it; only over stdout, never a file ----
+
+  static object Bild(Fenster f) {
+    Win.Rect aussen;
+    if (!Win.GetWindowRect(f.H, out aussen)) throw new Nein("fenster-weg");
+    int b = aussen.R - aussen.L, h = aussen.B - aussen.T;
+    if (b < 1 || h < 1 || (long)b * h > 64L * 1000 * 1000) throw new Nein("bild");
+    using (var voll = new Bitmap(b, h, PixelFormat.Format32bppRgb)) {
+      using (var g = Graphics.FromImage(voll)) {
+        var dc = g.GetHdc();
+        bool ok;
+        try { ok = Win.PrintWindow(f.H, dc, 2 /* PW_RENDERFULLCONTENT */); } finally { g.ReleaseHdc(dc); }
+        if (!ok) throw new Nein("bild");
+      }
+      double faktor = Math.Min(1.0, (double)MaxBildKante / Math.Max(b, h));
+      int kb = Math.Max(1, (int)Math.Round(b * faktor)), kh = Math.Max(1, (int)Math.Round(h * faktor));
+      using (var klein = new Bitmap(kb, kh, PixelFormat.Format24bppRgb)) {
+        using (var g = Graphics.FromImage(klein)) {
+          g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+          g.DrawImage(voll, 0, 0, kb, kh);
+        }
+        using (var s = new MemoryStream()) {
+          klein.Save(s, ImageFormat.Png);
+          // x/y/faktor: a point of the picture is x + px / faktor on the screen
+          return new { mime = "image/png", daten = Convert.ToBase64String(s.ToArray()), breite = kb, hoehe = kh, x = aussen.L, y = aussen.T, faktor = faktor };
+        }
+      }
+    }
+  }
+
+  // ---- without mouse and keyboard: UI Automation patterns ----
+
+  /// The control of the last `baum`, checked again: same control, same name, same place, same state
+  static AutomationElement Nochmals(Fenster f, Dictionary<string, object> a, out Element jetzt) {
+    KeyValuePair<AutomationElement, Element> gesehen;
+    if (gesehenIn != f.Id || !Gesehen.TryGetValue(Text(a, "element"), out gesehen)) throw new Nein("element-weg");
+    var e = gesehen.Key.GetUpdatedCache(Cache);
+    jetzt = Lesen(e);
+    if (jetzt == null) throw new Nein("element-weg");
+    // `name` is what the shell checked and showed in the question
+    if (!jetzt.Gleich(gesehen.Value) || jetzt.name != Text(a, "name")) throw new Nein("element-anders");
+    return e;
+  }
+
+  static object Druecken(Fenster f, Dictionary<string, object> a) {
+    Element jetzt;
+    var e = Nochmals(f, a, out jetzt);
+    if (!jetzt.drueckbar || jetzt.geschuetzt) throw new Nein("nicht-drueckbar");
+    if (!Win.IsWindowEnabled(f.H)) throw new Nein("fenster-gesperrt");
+    object p;
+    if (e.TryGetCurrentPattern(InvokePattern.Pattern, out p)) ((InvokePattern)p).Invoke();
+    else if (e.TryGetCurrentPattern(TogglePattern.Pattern, out p)) ((TogglePattern)p).Toggle();
+    else if (e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out p)) ((SelectionItemPattern)p).Select();
+    else if (e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out p)) {
+      var x = (ExpandCollapsePattern)p;
+      if (x.Current.ExpandCollapseState == ExpandCollapseState.Expanded) x.Collapse(); else x.Expand();
+    } else throw new Nein("nicht-drueckbar");
+    return true;
+  }
+
+  static object Setzen(Fenster f, Dictionary<string, object> a) {
+    Element jetzt;
+    var e = Nochmals(f, a, out jetzt);
+    if (jetzt.geschuetzt) throw new Nein("geschuetzt");
+    object p;
+    if (!jetzt.setzbar || !e.TryGetCurrentPattern(ValuePattern.Pattern, out p) || ((ValuePattern)p).Current.IsReadOnly) throw new Nein("nicht-setzbar");
+    ((ValuePattern)p).SetValue(Text(a, "text"));
+    return true;
+  }
+
+  // ---- real input: only while the window is in front ----
+
+  static void VorneOderNein(Fenster f) { if (!f.Vorne || !Win.IsWindowEnabled(f.H)) throw new Nein("nicht-vorne"); }
+
+  static void Senden(params Win.Eingabe[] e) {
+    if (Win.SendInput((uint)e.Length, e, Marshal.SizeOf(typeof(Win.Eingabe))) != e.Length) throw new Nein("eingabe-gesperrt");
+  }
+
+  static Win.Eingabe MausEreignis(int x, int y, uint flags, int data) {
+    // Absolute place on the virtual desktop, so the click carries its own position
+    int l = Win.GetSystemMetrics(76), o = Win.GetSystemMetrics(77), b = Win.GetSystemMetrics(78), h = Win.GetSystemMetrics(79);
+    var e = new Win.Eingabe { art = 0 };
+    e.u.m = new Win.Maus {
+      dx = (int)Math.Ceiling((x - l) * 65536.0 / b), dy = (int)Math.Ceiling((y - o) * 65536.0 / h),
+      data = unchecked((uint)data), flags = flags | 0x0001 | 0x8000 | 0x4000, extra = Marke,
+    };
+    return e;
+  }
+
+  /// The point lies on this window and nothing (our pill, a notification) covers it there
+  static void PunktPruefen(Fenster f, int x, int y) {
+    VorneOderNein(f);
+    if (Win.GetAncestor(Win.WindowFromPoint(new Win.Punkt { X = x, Y = y }), 2) != f.H) throw new Nein("verdeckt");
+  }
+
+  static object Klicken(Fenster f, Dictionary<string, object> a) {
+    int x = Zahl(a, "x"), y = Zahl(a, "y");
+    // Windows swaps the buttons for left-handed people after SendInput
+    bool rechts = Ja(a, "rechts") != (Win.GetSystemMetrics(23) != 0);
+    KeineTasteGehalten();
+    Win.Punkt vorher;
+    bool zurueck = Win.GetCursorPos(out vorher);
+    PunktPruefen(f, x, y);
+    uint runter = rechts ? 0x0008u : 0x0002u, hoch = rechts ? 0x0010u : 0x0004u;
+    var l = new List<Win.Eingabe>();
+    for (int i = 0; i < (Ja(a, "doppelt") ? 2 : 1); i++) { l.Add(MausEreignis(x, y, runter, 0)); l.Add(MausEreignis(x, y, hoch, 0)); }
+    Senden(l.ToArray());
+    // The person's pointer goes back once the app has taken the click
+    Thread.Sleep(40);
+    if (zurueck) Win.SetCursorPos(vorher.X, vorher.Y);
+    return true;
+  }
+
+  static object Scrollen(Fenster f, Dictionary<string, object> a) {
+    int x = Zahl(a, "x"), y = Zahl(a, "y"), rasten = Zahl(a, "rasten");
+    if (rasten == 0 || Math.Abs(rasten) > 20) throw new Nein("angaben");
+    for (int i = 0; i < Math.Abs(rasten); i++) {
+      PunktPruefen(f, x, y);
+      Senden(MausEreignis(x, y, 0x0800, rasten > 0 ? -120 : 120));
+      Thread.Sleep(15);
+    }
+    return true;
+  }
+
+  static Win.Eingabe TastenEreignis(ushort vk, ushort scan, uint flags) {
+    var e = new Win.Eingabe { art = 1 };
+    e.u.t = new Win.Taste { vk = vk, scan = scan, flags = flags, extra = Marke };
+    return e;
+  }
+
+  /// A person holding Ctrl, Alt, Shift or Windows would turn our keys into a shortcut
+  static void KeineTasteGehalten() {
+    foreach (int vk in new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }) if ((Win.GetAsyncKeyState(vk) & 0x8000) != 0) throw new Nein("taste-gehalten");
+  }
+
+  static string FeldPruefen(Fenster f) {
+    VorneOderNein(f);
+    var e = FokusElement(f);
+    if (e == null) throw new Nein("kein-feld");
+    if (e.geschuetzt) throw new Nein("geschuetzt");
+    return e.id;
+  }
+
+  /// `element`: the focused control the shell checked; the text stops as soon as the keyboard goes anywhere else
+  static object Tippen(Fenster f, Dictionary<string, object> a) {
+    string text = Text(a, "text"), feld = Text(a, "element");
+    if (text.Length == 0 || text.Length > 4000) throw new Nein("angaben");
+    KeineTasteGehalten();
+    for (int i = 0; i < text.Length; i++) {
+      // The control every 8 characters (UI Automation takes milliseconds), the window in front before each one
+      if (i % 8 == 0 && FeldPruefen(f) != feld) throw new Nein("feld-anders");
+      VorneOderNein(f);
+      char c = text[i];
+      if (c == '\r') continue;
+      if (c == '\n') throw new Nein("angaben"); // a line break is a key of its own (`taste`), checked as one
+      if (Char.IsHighSurrogate(c) && i + 1 < text.Length) {
+        char d = text[++i];
+        Senden(TastenEreignis(0, c, 4), TastenEreignis(0, d, 4), TastenEreignis(0, c, 6), TastenEreignis(0, d, 6));
+      } else Senden(TastenEreignis(0, c, 4), TastenEreignis(0, c, 6));
+      Thread.Sleep(4);
+    }
+    return true;
+  }
+
+  static readonly HashSet<int> Erweitert = new HashSet<int> { 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2E, 0x5B };
+
+  /// `tasten`: virtual key codes, modifiers first, sent in one piece so a stop never leaves one held down
+  static object Tasten(Fenster f, Dictionary<string, object> a) {
+    object v;
+    var liste = a.TryGetValue("tasten", out v) ? v as System.Collections.ArrayList : null;
+    if (liste == null || liste.Count < 1 || liste.Count > 4) throw new Nein("angaben");
+    KeineTasteGehalten();
+    if (FeldPruefen(f) != Text(a, "element")) throw new Nein("feld-anders");
+    int pid;
+    var layout = Win.GetKeyboardLayout(Win.GetWindowThreadProcessId(f.H, out pid));
+    var runter = new List<Win.Eingabe>();
+    var hoch = new List<Win.Eingabe>();
+    foreach (var t in liste) {
+      if (!(t is int) || (int)t < 1 || (int)t > 254) throw new Nein("angaben");
+      int vk = (int)t;
+      ushort scan = (ushort)(Win.MapVirtualKeyExW((uint)vk, 0, layout) & 0xFF);
+      uint fl = Erweitert.Contains(vk) ? 1u : 0u;
+      runter.Add(TastenEreignis((ushort)vk, scan, fl));
+      hoch.Insert(0, TastenEreignis((ushort)vk, scan, fl | 2u));
+    }
+    runter.AddRange(hoch);
+    VorneOderNein(f);
+    Senden(runter.ToArray());
+    return true;
+  }
+}
