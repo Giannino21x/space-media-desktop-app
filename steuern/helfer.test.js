@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
+const fs = require('node:fs');
+const path = require('node:path');
 const { PassThrough } = require('node:stream');
 const { createHelfer } = require('./helfer');
 
@@ -35,6 +37,7 @@ test('zuerst «start» mit den eigenen Prozessen, dann «begrenzen», dann der B
   assert.deepEqual(w.anfragen.map((a) => a.befehl), ['start', 'begrenzen', 'vorne']);
   assert.deepEqual(w.anfragen[0].eigene, [42]);
   assert.equal(w.anfragen[1].fenster, '7,8');
+  assert.ok(!('hinten' in w.anfragen[1]));
   assert.deepEqual(Object.keys(w.starts[0].optionen.env).sort(), ['SystemRoot', 'WINDIR']);
 });
 
@@ -74,6 +77,12 @@ test('Ablehnung trägt nur den Code; Unlesbares wird nie weitergegeben', async (
   await assert.rejects(bauen(w).ruf('klicken', { text: 'geheim' }), (e) => e.grund === 'verdeckt' && !e.message.includes('geheim'));
   const v = attrappe((a) => (a.befehl === 'start' ? { ok: true } : 'geheimer Text\n'));
   await assert.rejects(bauen(v).ruf('baum'), (e) => e.grund === 'fehler' && !e.message.includes('geheim'));
+});
+
+test('«setzen» prüft im Helfer selbst, dass das Fenster vorne ist; die Ausnahme steht nur in Proben', () => {
+  const lesen = (p) => fs.readFileSync(path.join(__dirname, p), 'utf8');
+  assert.match(lesen('helfer/SpaceComputer.cs'), /static object Setzen\([^)]*\) \{\s*if \(!hinten\) VorneOderNein\(f\);/);
+  for (const p of ['steuern.js', 'zeiger.js', 'ablauf.js', '../main.js', '../insel/insel.js', '../insel/zeigen.js']) assert.ok(!/\bhinten\b/.test(lesen(p)), p);
 });
 
 test('nurMuster: echte Eingabe erreicht den Prozess nie', async () => {

@@ -12,7 +12,7 @@ const FRIST_MS = 5000;
 /**
  * Commands that take the person's keyboard, mouse or focus («druecken» too: Windows brings the window forward for it). Not
  * «setzen»: it takes no key and no mouse, but the window of the field becomes active (WM_ACTIVATE measured 24.12.2026 on a
- * test window, faelle-lauf.cjs). The run calls it only for the window that is in front anyway (ablauf.js zielFenster).
+ * test window, faelle-lauf.cjs). The helper refuses it for a window that is not in front, like «druecken».
  */
 const ECHTE_EINGABE = new Set(['druecken', 'klicken', 'scrollen', 'tippen', 'taste', 'holen']);
 
@@ -32,8 +32,9 @@ function helferPfad({ verpackt, ressourcen } = {}) {
  * @param {number[] | (() => number[])} o.eigene  process ids whose windows the helper never touches (the app itself, all its processes)
  * @param {string[]} [o.nurFenster] window handles: the helper works with these only
  * @param {boolean} [o.nurMuster]   no real input (tests while a person works at the computer)
+ * @param {boolean} [o.hinten]      «setzen» also behind other windows; probes on the invisible desktop, only with `nurFenster`
  */
-function createHelfer({ pfad, eigene, nurFenster, nurMuster = false, start = spawn, da = fs.existsSync }) {
+function createHelfer({ pfad, eigene, nurFenster, nurMuster = false, hinten = false, start = spawn, da = fs.existsSync }) {
   let prozess = null;
   let naechste = 1;
   let fehlstarts = 0;
@@ -95,7 +96,7 @@ function createHelfer({ pfad, eigene, nurFenster, nurMuster = false, start = spa
     });
     p.start = (async () => {
       await anfrage(p, 'start', { eigene: typeof eigene === 'function' ? eigene() : eigene }, 15_000);
-      if (nurFenster) await anfrage(p, 'begrenzen', { fenster: nurFenster.join(',') }, FRIST_MS);
+      if (nurFenster) await anfrage(p, 'begrenzen', { fenster: nurFenster.join(','), ...(hinten ? { hinten } : {}) }, FRIST_MS);
       p.bereit = true;
       fehlstarts = 0;
     })();

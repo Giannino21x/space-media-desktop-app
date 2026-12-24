@@ -47,7 +47,7 @@ async function testfenster() {
 
 /** The real helper, bound to the test window */
 function helferFuer({ griff, zeilen }, gedrueckt) {
-  const echt = createHelfer({ pfad: helferPfad(), eigene: eigenePids, nurFenster: [griff], nurMuster: true });
+  const echt = createHelfer({ pfad: helferPfad(), eigene: eigenePids, nurFenster: [griff], nurMuster: true, hinten: true });
   return {
     async ruf(befehl, angaben, ms) {
       if (befehl !== 'vorne') zeilen.push(`helfer ${befehl}`); // beside what the window says, to see which one did what

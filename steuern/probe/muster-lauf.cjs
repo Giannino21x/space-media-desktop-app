@@ -24,7 +24,7 @@ async function main() {
   let helfer = null;
   try {
     const h = await Promise.race([hwnd, new Promise((_, n) => setTimeout(() => n(new Error('Testfenster kam nicht')), 10_000))]);
-    helfer = createHelfer({ pfad: helferPfad(), eigene: [process.pid], nurFenster: [h], nurMuster: true });
+    helfer = createHelfer({ pfad: helferPfad(), eigene: [process.pid], nurFenster: [h], nurMuster: true, hinten: true });
     const zeiten = {};
     const vomTestfenster = {
       async ruf(befehl, a, ms) {
@@ -56,6 +56,15 @@ async function main() {
     r = await ablauf.aufruf('probe', { schritte: [{ art: 'tippen', nummer: betreff, text: 'Grüsse' }] });
     assert.equal(r.ok, true, r.text);
     assert.equal(zeilen.at(-1), 'betreff 6');
+    // As the app starts it, the helper writes only into the window in front; no window is that on this desktop
+    const streng = createHelfer({ pfad: helferPfad(), eigene: [process.pid], nurFenster: [h], nurMuster: true });
+    try {
+      const f1 = (await streng.ruf('fenster'))[0];
+      const feld = (await streng.ruf('baum', { fenster: f1.id })).elemente.find((x) => x.name === 'Betreff');
+      const davor = zeilen.length;
+      await assert.rejects(streng.ruf('setzen', { fenster: f1.id, element: feld.id, name: feld.name, text: 'nie' }), { grund: 'nicht-vorne' });
+      assert.equal(zeilen.length, davor);
+    } finally { streng.beenden(); }
     r = await ablauf.aufruf('probe', { schritte: [{ art: 'klicken', nummer: senden }] });
     assert.equal(r.ok, false);
     assert.deepEqual(fragen, [{ art: 'senden', ziel: 'Senden', programm: 'testfenster', text: 'Grüsse' }]);

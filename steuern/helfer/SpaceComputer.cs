@@ -139,6 +139,9 @@ static class Programm {
   static readonly HashSet<int> Eigene = new HashSet<int>();
   // `begrenzen`: from then on only these windows; it can never be widened again in this process
   static HashSet<long> nur;
+  // `hinten` of the first `begrenzen` (probes with their own window on a desktop where none can be in front): `setzen` works
+  // behind too. Without a limit to named windows it does not exist; the app never sends it.
+  static bool hinten;
 
   static CacheRequest CacheAnlegen(params AutomationProperty[] dazu) {
     var c = new CacheRequest();
@@ -241,7 +244,7 @@ static class Programm {
       if (!long.TryParse(teil, out h) || h == 0) throw new Nein("angaben");
       neu.Add(h);
     }
-    if (nur == null) nur = neu; else nur.IntersectWith(neu);
+    if (nur == null) { nur = neu; hinten = Ja(a, "hinten"); } else nur.IntersectWith(neu);
     return true;
   }
 
@@ -828,7 +831,9 @@ static class Programm {
     return true;
   }
 
+  /// No key and no mouse, but the window of the field becomes active: only in the window in front as well
   static object Setzen(Fenster f, Dictionary<string, object> a) {
+    if (!hinten) VorneOderNein(f);
     Element jetzt;
     var e = Nochmals(f, a, out jetzt);
     if (jetzt.geschuetzt) throw new Nein("geschuetzt");
