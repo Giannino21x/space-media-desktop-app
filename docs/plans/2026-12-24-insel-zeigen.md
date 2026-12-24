@@ -261,14 +261,14 @@ Z7e S7 für Chat ohne Maschine, dann Maschine, dann Schweiz.
   Frage nicht; es bleiben die Rückfragen bei zahlen, senden, löschen, bestätigen und bei Knöpfen ohne Namen.
   Spur: je Aufruf eine Zeile in `tool_decisions` (`SPACE_PC_STEUERN`, executed oder failed), mit den Arten der Schritte und der Dauer,
   auf jedem Weg (Cloud und Abo). Kein Text, kein Bild, kein Fenster (`lib/gesehen/spur.ts`).
-  Bekannte Grenze: Die Seite ist angemeldet wie die Hülle und liest den Schein im Strom. Sie könnte die Schritte selbst holen und ein
-  Ergebnis abgeben. Unsere Seite tut es nicht, ein fremdes Skript in ihr könnte es. Davor schützt: nur dieselbe Person, nur ihr eigener
-  Zug, der Schein gilt einmal und 3 Sekunden, das Ergebnis ist für das Modell gerahmter fremder Inhalt, und so etwas bewegt nichts am
-  Computer. Was es bekäme: die Schritte mit dem getippten Text; was es könnte: dem Bot einen falschen Bildschirm zeigen.
-  Vorschlag für eine Bindung (nicht gebaut): Der Hauptprozess würfelt je Zug einen Wert, gibt der Seite nur dessen sha256 mit (statt
-  `computerHier: true`), der Server legt den Hash verschlossen zu den Schritten, und holen und abgeben gehen nur mit dem Wert selbst. Keine
-  Migration, keine Kopplung nötig, ein Feld auf beiden Seiten und Brücke v10. Der Gerätetoken des Connectors ginge auch, den gibt es aber nur auf
-  gekoppelten Computern. Gegen ein Skript, das den Zug selbst abschickt, hilft beides nicht; das kann aber schon heute als sie schreiben.
+  Bindung an die Hülle (Entscheid Chief 24.12.2026, für Zeigen und Steuern, Brücke v10): Der Hauptprozess würfelt je Zug einen Wert
+  (`insel/huelle.js`) und gibt der Seite nur dessen sha256; sie schickt ihn als `huelle` mit dem Zug. Der Server hängt an den Schein im
+  Strom ein Siegel (HMAC über Person, Schein und Hash, `lib/gesehen/huelle.ts`). `/api/gesehen` und `/api/computer-schritte` geben und
+  nehmen nur mit dem Wert selbst; ein falscher Wert bekommt dieselbe Antwort wie ein unbekannter Schein. Gespeichert wird dafür nichts,
+  also keine Migration. Ohne `huelle` fragt der Server nicht nach dem Gezeigten und bietet das Werkzeug nicht an.
+  Was bleibt: Ein fremdes Skript in der Seite könnte einen eigenen Zug mit einem eigenen Wert abschicken. Es sähe dann, was der Bot in
+  diesem Zug tippen will, und könnte ihm einen falschen Bildschirm zeigen. An das Gezeigte und an den Computer kommt es so nicht, denn
+  beides geht nur über die Hülle und deren eigenen Zug.
   Offen: Teil 2 Maschine (Welt, Europa), Teil 3 «Nur Schweiz», und Züge aus dem Chat-Fenster statt von der Insel.
 Z7a bis Z7c ergeben zusammen etwas Brauchbares und können allein live gehen.
 
@@ -317,6 +317,8 @@ drinsteht.» An der Insel kommt «Darf ich jetzt … arbeiten?», bevor etwas au
 Dasselbe über das eigene Abo. Gegenprobe S1: ohne Mail keine solche Frage.
 S10 Nach S1 und S9 in `tool_decisions`: je Aufruf eine Zeile `SPACE_PC_STEUERN` mit `art` und `dauer_ms`, nach Nein oder Stopp «failed»; das
 Kennwort steht in keiner Spalte.
+S11 Aus der Konsole der Seite mit dem Schein aus dem Strom `/api/computer-schritte` (holen) und `/api/gesehen` rufen, ohne Wert und mit
+einem erfundenen: 400 und 404, und der Zug der Insel läuft danach normal weiter.
 Kennwort-Suche wie unten, zusätzlich nach dem getippten Text. Zeiten: von Schritt zu Schritt, je zehnmal.
 Nach jedem Fall das Kennwort suchen in: messages, agent_sitzung_eintraege, agent_sitzungen, api_usage_logs, connector_events, bot_runs,
 Gedächtnis, Logs von Vercel, Sentry, Platte der Maschine. Erlaubt ist es nur in der Antwort des Bots. `gesehen_ablage` ist leer.

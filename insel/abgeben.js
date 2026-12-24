@@ -3,8 +3,7 @@
 const ABGEBEN_PFAD = '/api/gesehen';
 const ABGEBEN_MS = 8000;
 const BYTES_MAX = 1_000_000; // the server takes no more (web repo lib/gesehen/ablage.ts INHALT_BYTES_MAX)
-/** The server's slip for this one turn (web repo lib/gesehen/marke.ts) */
-const SCHEIN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.[\w-]{22}$/;
+const { SCHEIN } = require('./huelle');
 
 /**
  * @param {object} o
@@ -14,8 +13,8 @@ const SCHEIN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.[\w-]{22}$/;
  * @param {(zug: number, ort: object) => void} [o.ort]  where it lies on the screen: stays here, the steering starts there (schritte.js)
  */
 function createAbgeben({ api, nehmen, log, ort = () => {} }) {
-  /** Never rejects: when it does not arrive, the server tells the bot so */
-  return async function abgeben(zug, { gezeigt, schein }) {
+  /** `wert`: this turn's value (huelle.js). Never rejects: when it does not arrive, the server tells the bot so */
+  return async function abgeben(zug, { gezeigt, schein }, wert) {
     if (typeof schein !== 'string' || !SCHEIN.test(schein)) return false;
     const da = nehmen(zug, gezeigt);
     if (!da) return false;
@@ -24,7 +23,7 @@ function createAbgeben({ api, nehmen, log, ort = () => {} }) {
     if (Buffer.byteLength(inhalt, 'utf8') > BYTES_MAX) { log('abgeben: zu gross'); return false; }
     try {
       const r = await api(ABGEBEN_PFAD, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: `{"schein":"${schein}","inhalt":${inhalt}}`,
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: `{"schein":"${schein}","wert":"${wert}","inhalt":${inhalt}}`,
         // A redirect could carry the content to another address
         redirect: 'error', signal: AbortSignal.timeout(ABGEBEN_MS),
       });
@@ -35,4 +34,4 @@ function createAbgeben({ api, nehmen, log, ort = () => {} }) {
   };
 }
 
-module.exports = { ABGEBEN_PFAD, BYTES_MAX, SCHEIN, createAbgeben };
+module.exports = { ABGEBEN_PFAD, BYTES_MAX, createAbgeben };

@@ -33,6 +33,7 @@ const { createZug } = require('./zug');
 const { createZeigen } = require('./zeigen');
 const { createAbgeben } = require('./abgeben');
 const { createSchritte } = require('./schritte');
+const { huelleVon, neuerWert } = require('./huelle');
 const { zugLaeuft } = require('./zustand');
 const { createLive } = require('./live');
 
@@ -911,7 +912,7 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
     log,
   });
 
-  let fahrt = null; // { zug, bot: { id, name }|null, abgeben } the last turn from the island (anDenBot)
+  let fahrt = null; // { zug, bot: { id, name }|null, abgeben, steuern, wert } the last turn from the island (anDenBot)
   let cloudGesagt = false; // while she points, the island says that it leaves this computer in a turn in the cloud
   // A turn: one state for island and pet (zug.js)
   const zug = createZug({
@@ -1145,8 +1146,8 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
     const ziel = (weiter && fahrt && fahrt.bot) || (bot && bot !== 'aktiv' && (team.find((b) => b.id === bot) || { id: bot, name: '' })) || aktiverBot;
     // Whether the bot may is asked at the island, by the host; here only that this app can
     const steuert = !!lage && lage.steuernCloud === true && !!steuern();
-    fahrt = { zug: nummer, bot: ziel ? { id: ziel.id, name: ziel.name } : null, abgeben: darf === true, steuern: steuert };
-    if (seite.da()) { seite.zug({ zug: nummer, botId: ziel ? ziel.id : null, text: satz, gezeigt: gezeigt || null, geschuetzt: geschuetzt === true, abgeben: darf === true, steuern: steuert }); return; }
+    fahrt = { zug: nummer, bot: ziel ? { id: ziel.id, name: ziel.name } : null, abgeben: darf === true, steuern: steuert, wert: neuerWert() };
+    if (seite.da()) { seite.zug({ zug: nummer, botId: ziel ? ziel.id : null, text: satz, gezeigt: gezeigt || null, geschuetzt: geschuetzt === true, abgeben: darf === true, steuern: steuert, huelle: huelleVon(fahrt.wert) }); return; }
     navigieren('/chat?sagen=1', { sagen: { botId: ziel ? ziel.id : null, text: satz } });
     zug.anzeige.melden({ art: 'abgegeben', zug: nummer, satz: `Geht an ${(ziel && ziel.name) || 'SPACE Bot'}` });
   }
@@ -1156,8 +1157,8 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
     const wort = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
     if (m.art === 'teil') zug.anzeige.melden({ art: 'teil', zug: m.zug, text: wort(m.text, 20_000) });
     else if (m.art === 'schritt') zug.anzeige.melden({ art: 'schritt', zug: m.zug, satz: wort(m.satz, 120) });
-    else if (m.art === 'abholen') { if (fahrt.abgeben) void abgeben(m.zug, m); }
-    else if (m.art === 'schritte') { if (fahrt.steuern) void schritte(m.zug, m); }
+    else if (m.art === 'abholen') { if (fahrt.abgeben) void abgeben(m.zug, m, fahrt.wert); }
+    else if (m.art === 'schritte') { if (fahrt.steuern) void schritte(m.zug, m, fahrt.wert); }
     else if (m.art === 'ende') {
       const h = steuern();
       if (h && fahrt.steuern) h.zugEnde(`insel-${m.zug}`);

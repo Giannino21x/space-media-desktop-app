@@ -168,9 +168,10 @@ ipcRenderer.on('insel:datei-bereit', () => window.dispatchEvent(new Event('insel
 // setzen('taste', …); `diktat` and `hoverOeffnen` stay for the page of 1.0.15 (hoverOeffnen has no effect any more).
 // v8: a turn may carry `abgeben`, the page then passes the server's request for what she pointed at on ({ art: 'abholen' }).
 // v9: a turn may carry `steuern`, the page then passes the slip of the bot's steps on ({ art: 'schritte' }); it never sees them.
+// v10: every turn carries `huelle`, the hash of a value only the main process knows (insel/huelle.js); the page sends it with the turn.
 // Web: lib/insel/desktop.ts.
 contextBridge.exposeInMainWorld('spaceInselApp', {
-  version: 9,
+  version: 10,
   einstellungen: () => ipcRenderer.invoke('insel:app-einstellungen'),
   // «Computer steuern»: without a click the page cannot even bring up the question. The protection is the shell's own window
   // the first time (main.js), not this line

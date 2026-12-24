@@ -9,7 +9,7 @@ const BILD_MAX = 850_000;    // base64; the server takes 1 MB for text and pictu
 const TEXT_MAX = 60_000;
 const ZU_GROSS = '\n(Das Bild war zu gross und fehlt. Es gilt die Liste.)';
 
-const { SCHEIN } = require('./abgeben');
+const { SCHEIN } = require('./huelle');
 
 /**
  * @param {object} o
@@ -20,8 +20,8 @@ const { SCHEIN } = require('./abgeben');
  * @param {(zeile: string) => void} o.log                kinds and codes only
  */
 function createSchritte({ api, host, laeuft, verkleinern, log, taktMs = TAKT_MS, jetzt = Date.now }) {
-  const ruf = (schein, art, mehr = '') => api(SCHRITTE_PFAD, {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: `{"schein":"${schein}","art":"${art}"${mehr}}`,
+  const rufMit = (schein, wert) => (art, mehr = '') => api(SCHRITTE_PFAD, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: `{"schein":"${schein}","wert":"${wert}","art":"${art}"${mehr}}`,
     // A redirect could carry the screen to another address
     redirect: 'error', signal: AbortSignal.timeout(FRIST_MS),
   });
@@ -33,14 +33,15 @@ function createSchritte({ api, host, laeuft, verkleinern, log, taktMs = TAKT_MS,
     return b ? { ok, text: t, bild: { data: b.data, mimeType: b.mimeType } } : { ok, text: t + ZU_GROSS };
   }
 
-  /** Never rejects: when nothing arrives, the server tells the bot so */
-  return async function schritte(zug, { schein }) {
+  /** `wert`: this turn's value (huelle.js). Never rejects: when nothing arrives, the server tells the bot so */
+  return async function schritte(zug, { schein }, wert) {
     const h = host();
     if (!h || typeof schein !== 'string' || !SCHEIN.test(schein)) return false;
+    const ruf = rufMit(schein, wert);
     const id = `insel-${zug}`;
     let uhr = null;
     try {
-      const auftrag = await ruf(schein, 'holen');
+      const auftrag = await ruf('holen');
       if (auftrag.status !== 200 || !auftrag.daten || typeof auftrag.daten !== 'object') { log(`schritte holen: ${auftrag.status}`); return false; }
       // Stopped while they were on their way
       if (!laeuft(zug)) return false;
@@ -49,7 +50,7 @@ function createSchritte({ api, host, laeuft, verkleinern, log, taktMs = TAKT_MS,
       uhr = setInterval(async () => {
         if (fragt) return;
         fragt = true;
-        const r = await ruf(schein, 'laeuft').catch(() => null);
+        const r = await ruf('laeuft').catch(() => null);
         fragt = false;
         if (!uhr) return;
         if (r && r.status === 204) { gehoert = jetzt(); return; }
@@ -62,7 +63,7 @@ function createSchritte({ api, host, laeuft, verkleinern, log, taktMs = TAKT_MS,
       if (!uhr) return false;
       clearInterval(uhr);
       uhr = null;
-      const r = await ruf(schein, 'ergebnis', `,"ergebnis":${JSON.stringify(ergebnis)}`);
+      const r = await ruf('ergebnis', `,"ergebnis":${JSON.stringify(ergebnis)}`);
       if (r.status === 204) return true;
       log(`schritte abgeben: ${r.status}`);
     } catch { log('schritte: keine Antwort'); } finally { if (uhr) clearInterval(uhr); uhr = null; }

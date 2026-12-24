@@ -5,7 +5,8 @@ const fs = require('fs');
 const path = require('path');
 const { BILD_MAX, SCHRITTE_PFAD, createSchritte } = require('./schritte');
 
-const SCHEIN = '11111111-1111-4111-8111-111111111111.abcdefghijklmnopqrstuv';
+const SCHEIN = `11111111-1111-4111-8111-111111111111.abcdefghijklmnopqrstuv.${'s'.repeat(43)}`;
+const WERT = 'w'.repeat(43);
 const SCHRITTE = [{ art: 'tippen', text: 'KENNWORT-7319' }];
 const ERGEBNIS = { ok: true, text: 'Fenster vorne: KENNWORT-7319', bild: { data: 'QUJD', mimeType: 'image/png' } };
 
@@ -32,22 +33,22 @@ function aufbau(o = {}) {
   return w;
 }
 const arten = (w) => w.rufe.map((r) => r.body.art);
-const sauber = (w) => assert.doesNotMatch(w.log.join(), /KENNWORT|QUJD|abcdefg/);
+const sauber = (w) => assert.doesNotMatch(w.log.join(), /KENNWORT|QUJD|abcdefg|www/);
 
 test('holt die Schritte selbst, führt sie über den Host aus und gibt das Ergebnis ab, nur an den festen Pfad', async () => {
   const w = aufbau();
-  assert.equal(await w.schritte(4, { schein: SCHEIN, pfad: 'https://fremd.example', schritte: [{ art: 'taste', taste: 'enter' }] }), true);
+  assert.equal(await w.schritte(4, { schein: SCHEIN, pfad: 'https://fremd.example', schritte: [{ art: 'taste', taste: 'enter' }] }, WERT), true);
   assert.deepEqual(w.host, [['aufruf', 'insel-4', { schritte: SCHRITTE }, { wolke: true, fremd: true }]]);
   assert.deepEqual(arten(w), ['holen', 'ergebnis']);
   assert.deepEqual(w.rufe[1].body.ergebnis, ERGEBNIS);
-  for (const r of w.rufe) assert.deepEqual([r.pfad, r.redirect, r.method, r.body.schein], [SCHRITTE_PFAD, 'error', 'POST', SCHEIN]);
+  for (const r of w.rufe) assert.deepEqual([r.pfad, r.redirect, r.method, r.body.schein, r.body.wert], [SCHRITTE_PFAD, 'error', 'POST', SCHEIN, WERT]);
   sauber(w);
 });
 
 test('«fremd» sagt der Server mit den Schritten; nur ein klares Nein von ihm ist ein Nein', async () => {
   for (const [fremd, soll] of [[false, false], [true, true], [undefined, true], ['false', true]]) {
     const w = aufbau({ holen: { status: 200, daten: { schritte: SCHRITTE, fremd } } });
-    await w.schritte(4, { schein: SCHEIN, fremd: false });
+    await w.schritte(4, { schein: SCHEIN, fremd: false }, WERT);
     assert.deepEqual(w.host[0][3], { wolke: true, fremd: soll });
   }
 });
@@ -55,7 +56,7 @@ test('«fremd» sagt der Server mit den Schritten; nur ein klares Nein von ihm i
 test('ohne Host, mit kaputtem Schein, ohne Schritte beim Server, nach einem Stopp: am Computer läuft nichts', async () => {
   for (const [o, m] of [[{ ohneHost: true }, {}], [{}, { schein: `${SCHEIN}"` }], [{}, { schein: 5 }], [{ holen: { status: 404, daten: null } }, {}], [{ holen: { status: 200, daten: null } }, {}], [{ wirft: true }, {}], [{ beimHolen: (w) => { w.an = false; } }, {}]]) {
     const w = aufbau(o);
-    assert.equal(await w.schritte(4, { schein: SCHEIN, ...m }), false);
+    assert.equal(await w.schritte(4, { schein: SCHEIN, ...m }, WERT), false);
     assert.deepEqual(w.host, []);
     sauber(w);
   }
@@ -63,14 +64,14 @@ test('ohne Host, mit kaputtem Schein, ohne Schritte beim Server, nach einem Stop
 
 test('schaut nur: ohne Schritte geht ein leerer Aufruf an den Host', async () => {
   const w = aufbau({ holen: { status: 200, daten: { schritte: null } } });
-  await w.schritte(4, { schein: SCHEIN });
+  await w.schritte(4, { schein: SCHEIN }, WERT);
   assert.deepEqual(w.host[0][2], {});
 });
 
 test('während einer Rückfrage meldet sie sich; wartet beim Server niemand mehr, hört auch der Computer auf', async () => {
   const w = aufbau();
   w.warten = new Promise((r) => { w.weiter = r; });
-  const lauf = w.schritte(4, { schein: SCHEIN });
+  const lauf = w.schritte(4, { schein: SCHEIN }, WERT);
   while (arten(w).filter((a) => a === 'laeuft').length < 3) await new Promise((r) => setTimeout(r, 2));
   assert.equal(w.host.length, 1);
   w.laeuft = { status: 404 };
@@ -82,7 +83,7 @@ test('während einer Rückfrage meldet sie sich; wartet beim Server niemand mehr
 test('ein kurzer Aussetzer der Leitung stört nicht, zwanzig Sekunden Stille beenden den Lauf', async () => {
   const w = aufbau();
   w.warten = new Promise((r) => { w.weiter = r; });
-  const lauf = w.schritte(4, { schein: SCHEIN });
+  const lauf = w.schritte(4, { schein: SCHEIN }, WERT);
   w.laeuft = null;
   while (arten(w).filter((a) => a === 'laeuft').length < 3) await new Promise((r) => setTimeout(r, 2));
   assert.equal(w.host.length, 1);
@@ -94,10 +95,10 @@ test('ein kurzer Aussetzer der Leitung stört nicht, zwanzig Sekunden Stille bee
 test('ein grosses Bild wird kleiner; geht das nicht, fehlt es, und der Text sagt es', async () => {
   const gross = { ...ERGEBNIS, bild: { data: 'A'.repeat(BILD_MAX + 1), mimeType: 'image/png' } };
   const klein = aufbau({ ergebnis: gross, klein: () => ({ data: 'QQ==', mimeType: 'image/jpeg' }) });
-  await klein.schritte(4, { schein: SCHEIN });
+  await klein.schritte(4, { schein: SCHEIN }, WERT);
   assert.deepEqual(klein.rufe[1].body.ergebnis.bild, { data: 'QQ==', mimeType: 'image/jpeg' });
   const ohne = aufbau({ ergebnis: gross });
-  await ohne.schritte(4, { schein: SCHEIN });
+  await ohne.schritte(4, { schein: SCHEIN }, WERT);
   assert.equal(ohne.rufe[1].body.ergebnis.bild, undefined);
   assert.match(ohne.rufe[1].body.ergebnis.text, /Bild war zu gross/);
 });
@@ -105,7 +106,7 @@ test('ein grosses Bild wird kleiner; geht das nicht, fehlt es, und der Text sagt
 test('nur ein Zug, dem die Hülle es anbot, und die Seite sieht die Schritte nie', () => {
   const quelle = fs.readFileSync(path.join(__dirname, 'insel.js'), 'utf8');
   assert.match(quelle, /const steuert = !!lage && lage\.steuernCloud === true && !!steuern\(\);/);
-  assert.match(quelle, /else if \(m\.art === 'schritte'\) \{ if \(fahrt\.steuern\) void schritte\(m\.zug, m\); \}/);
+  assert.match(quelle, /else if \(m\.art === 'schritte'\) \{ if \(fahrt\.steuern\) void schritte\(m\.zug, m, fahrt\.wert\); \}/);
   // The sentence where the screen goes: before the first call in the cloud, in the question and in the shell's window
   assert.match(quelle, /get steuernInCloud\(\) \{ return einstellungen\.steuern === true && einstellungen\.steuernCloudGesehen === true; \}/);
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');

@@ -131,8 +131,8 @@ app.whenReady().then(async () => {
       return zuege.at(-1);
     };
     const eins = await frag('Was heisst das?');
-    pruefen('die Seite bekommt Satz und Kennung, sonst nichts', !!eins && eins.text === 'Was heisst das?' && /^[0-9a-f-]{36}$/.test(eins.gezeigt) && Object.keys(eins).sort().join() === 'abgeben,botId,geschuetzt,gezeigt,steuern,text,zug' && eins.abgeben === false && eins.steuern === false);
-    const schein = `11111111-2222-4333-8444-555555555555.${'a'.repeat(22)}`;
+    pruefen('die Seite bekommt Satz und Kennung, sonst nichts', !!eins && eins.text === 'Was heisst das?' && /^[0-9a-f-]{36}$/.test(eins.gezeigt) && Object.keys(eins).sort().join() === 'abgeben,botId,geschuetzt,gezeigt,huelle,steuern,text,zug' && eins.abgeben === false && eins.steuern === false);
+    const schein = `11111111-2222-4333-8444-555555555555.${'a'.repeat(22)}.${'b'.repeat(43)}`;
     insel.zugVonSeite({ zug: eins.zug, art: 'abholen', gezeigt: eins.gezeigt, schein });
     await warten(300);
     pruefen('ohne den Satz zur Cloud geht nichts hinaus, auch wenn der Server fragt', abgegeben.length === 0);
@@ -176,7 +176,7 @@ app.whenReady().then(async () => {
     pruefen('der Connector hatte es schon', !!insel.gezeigtes(fuenf.gezeigt));
     insel.zugVonSeite({ zug: fuenf.zug, art: 'abholen', gezeigt: fuenf.gezeigt, schein });
     insel.zugVonSeite({ zug: fuenf.zug, art: 'abholen', gezeigt: fuenf.gezeigt, schein });
-    pruefen('weiter in der Cloud: die Hülle gibt es einmal ab', await bis(() => abgegeben.length > 0, 2000) && (await warten(300), abgegeben.length === 1) && abgegeben[0].weg === 'POST' && abgegeben[0].schein === schein && abgegeben[0].inhalt.gezeigt.programm === 'Testfenster' && !!abgegeben[0].inhalt.bild);
+    pruefen('weiter in der Cloud: die Hülle gibt es einmal ab', await bis(() => abgegeben.length > 0, 2000) && (await warten(300), abgegeben.length === 1) && abgegeben[0].weg === 'POST' && abgegeben[0].schein === schein && require('crypto').createHash('sha256').update(abgegeben[0].wert).digest('hex') === fuenf.huelle && fuenf.huelle !== eins.huelle && abgegeben[0].inhalt.gezeigt.programm === 'Testfenster' && !!abgegeben[0].inhalt.bild);
     insel.zugVonSeite({ zug: fuenf.zug, art: 'teil', text: 'Das ist der Betreff.' });
     insel.zugVonSeite({ zug: fuenf.zug, art: 'ende', faden, imChat: false });
     pruefen('danach sagt die Insel nicht, es sei hier geblieben', await bis(async () => (await js("document.getElementById('z-dazu').hidden")) === true && (await text('z-antwort')) === 'Das ist der Betreff.', 1500));
