@@ -168,9 +168,11 @@ ipcRenderer.on('insel:datei-bereit', () => window.dispatchEvent(new Event('insel
 // setzen('taste', …); `diktat` and `hoverOeffnen` stay for the page of 1.0.15 (hoverOeffnen has no effect any more).
 // Web: lib/insel/desktop.ts.
 contextBridge.exposeInMainWorld('spaceInselApp', {
-  version: 5,
+  version: 6,
   einstellungen: () => ipcRenderer.invoke('insel:app-einstellungen'),
-  setzen: (schluessel, wert) => ipcRenderer.invoke('insel:app-einstellung', {
+  // «Computer steuern» goes on only right after a click of the person, never by the page alone
+  setzen: (schluessel, wert) => (schluessel === 'steuern' && wert && !navigator.userActivation?.isActive)
+    ? ipcRenderer.invoke('insel:app-einstellungen') : ipcRenderer.invoke('insel:app-einstellung', {
     schluessel: String(schluessel),
     // petName is text, taste one of a few words (1.0.16 turned it into a boolean: «Aus» arrived as true); the rest are switches
     wert: schluessel === 'petName' ? String(wert == null ? '' : wert).slice(0, 24)

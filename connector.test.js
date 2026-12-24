@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
 const {
-  anmeldeAdresse, anmeldungGeklappt, claudeEnv, claudeLoginArgs, claudeSearchDirs, connectorEnv, connectorEvent, connectorOrigin, isPairingCode,
+  anmeldeAdresse, anmeldungGeklappt, claudeEnv, claudeLoginArgs, claudeSearchDirs, computerAnschliessen, connectorEnv, connectorEvent, connectorOrigin, isPairingCode,
   looksLikeConnector, parseAuthStatus, resolveClaudeBin, restartDelay, HOST_SCRIPT,
 } = require('./connector');
 
@@ -185,4 +185,48 @@ test('codexInstalled: Codex alone is enough to run the connector (since 0.3.0)',
 
 test('connector strips and sets exactly the names of the app\'s tools (laufzeit-regeln.js UMGEBUNG)', () => {
   assert.deepEqual([...require('./connector').LAUFZEIT_NAMEN].sort(), Object.values(require('./laufzeit-regeln').UMGEBUNG).sort());
+});
+
+// ── «Computer steuern» over the IPC channel ──
+
+test('computer: a call goes in, its result back to the same id, the end of the turn only once', async () => {
+  const { EventEmitter } = require('node:events');
+  const proc = Object.assign(new EventEmitter(), { connected: true, gesendet: [], send(n) { this.gesendet.push(n); } });
+  const rufe = [];
+  computerAnschliessen(proc, {
+    aufruf: async (zug, a) => { rufe.push([zug, a]); if (zug === 'kaputt') throw new Error('Kontostand 4711'); return { ok: true, text: 'da' }; },
+    zugEnde: (zug) => rufe.push(['ende', zug]),
+  });
+  proc.emit('message', { typ: 'computer', id: 1, zug: 'a', angaben: { schritte: [{ art: 'zeigen' }], mehr: 'x' } });
+  proc.emit('message', { typ: 'computer', id: 2, zug: 'kaputt' });
+  for (const falsch of [null, 'x', { typ: 'computer', id: 'x', zug: 'a' }, { typ: 'computer', id: 3 }, { typ: 'anderes', id: 4, zug: 'a' }, { typ: 'computer-ende', zug: 'nie' }]) proc.emit('message', falsch);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(rufe, [['a', { schritte: [{ art: 'zeigen' }] }], ['kaputt', {}]]);
+  assert.deepEqual(proc.gesendet[0], { typ: 'computer', id: 1, ergebnis: { ok: true, text: 'da' } });
+  assert.equal(proc.gesendet[1].ergebnis.ok, false);
+  assert.doesNotMatch(JSON.stringify(proc.gesendet), /4711/);
+  proc.emit('message', { typ: 'computer-ende', zug: 'a' });
+  proc.emit('exit', 0);
+  assert.deepEqual(rufe.slice(2), [['ende', 'a'], ['ende', 'kaputt']]);
+});
+
+test('computer: only the app sets the mark for the connector, claude never gets it', () => {
+  const o = { platform: 'win32', home: 'C:\\Users\\anna', connectorHome: 'C:\\h', bundle: 'C:\\b' };
+  assert.equal(connectorEnv({ SME_COMPUTER: '1' }, o).SME_COMPUTER, undefined);
+  assert.equal(connectorEnv({}, { ...o, computer: true }).SME_COMPUTER, '1');
+  assert.equal(claudeEnv({}, { ...o, computer: true }).SME_COMPUTER, undefined);
+});
+
+test('computer: a real child with Node, text and picture go over the channel and never over stdout', async () => {
+  const { spawn } = require('node:child_process');
+  const kind = `process.on('message', (n) => { process.stdout.write(n.ergebnis.bild.data === 'QklMRA==' ? 'angekommen' : 'falsch'); process.disconnect(); });
+    process.send({ typ: 'computer', id: 7, zug: 'a', angaben: {} });`;
+  const proc = spawn(process.execPath, ['-e', kind], { stdio: ['pipe', 'pipe', 'pipe', 'ipc'], windowsHide: true });
+  let aus = '';
+  proc.stdout.on('data', (d) => { aus += d; });
+  const enden = [];
+  computerAnschliessen(proc, { aufruf: async () => ({ ok: true, text: 'Kontostand', bild: { data: 'QklMRA==', mimeType: 'image/jpeg' } }), zugEnde: (z) => enden.push(z) });
+  await new Promise((r) => proc.once('close', r));
+  assert.equal(aus, 'angekommen');
+  assert.deepEqual(enden, ['a']);
 });

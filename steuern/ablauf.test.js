@@ -234,3 +234,16 @@ test('zwei Aufrufe zugleich laufen nacheinander', async () => {
   await Promise.all([w.schauen(), w.schauen(), w.schauen()]);
   assert.equal(hoechstens, 1);
 });
+
+test('Ende des Zugs (Stopp im Chat): der laufende Schritt hört auf, ein wartender Aufruf beginnt nie', async () => {
+  const w = aufbau();
+  await w.schauen();
+  w.vor = async (b) => { if (b === 'druecken') { w.vor = null; w.ablauf.zugEnde('z'); throw new HelferFehler('gestoppt'); } };
+  const laeuft = w.tun({ art: 'klicken', nummer: 1 }, { art: 'taste', taste: 'tab' });
+  const wartet = w.tun({ art: 'taste', taste: 'tab' });
+  assert.equal((await laeuft).ok, false);
+  assert.match((await wartet).text, new RegExp(SATZ.gestoppt));
+  assert.equal(w.beendet, 1);
+  assert.deepEqual(w.getan(), ['druecken']);
+  assert.equal((await w.schauen()).ok, true);
+});

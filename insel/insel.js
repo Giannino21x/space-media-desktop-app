@@ -58,7 +58,8 @@ const STANDARD = {
 };
 /** What the app's settings (Einstellungen → Bot → Insel) may read and change — never the internal flags. */
 // v4 (Desktop 1.0.13): lokalDiktat (dictation through the model on this PC) plus the read-only lokalBereit.
-const FUER_APP = ['an', 'diktat', 'toene', 'hoverOeffnen', 'pet', 'lokalDiktat'];
+// v6: `steuern` («Computer steuern»); the page switches it on only right after a click (preload.js).
+const FUER_APP = ['an', 'diktat', 'toene', 'hoverOeffnen', 'pet', 'lokalDiktat', 'steuern'];
 // v5 (Desktop 1.0.16): `taste` ('strgRechts' | 'aus') read and set; `diktat` and `hoverOeffnen` stay for the page of 1.0.15.
 const fuerApp = (e, lokalBereit) => ({
   ...Object.fromEntries(FUER_APP.map((k) => [k, !!e[k]])),

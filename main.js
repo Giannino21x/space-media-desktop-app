@@ -771,6 +771,7 @@ app.on('ready', () => {
   });
   connector = createConnectorHost({
     laufzeit,
+    computer: () => steuern,
     userDataDir: app.getPath('userData'),
     isDev,
     allowedOrigins: APP_ORIGINS,

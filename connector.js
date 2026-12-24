@@ -121,7 +121,7 @@ const LAUFZEIT_NAMEN = ['SME_CLAUDE_LAUFZEIT', 'SME_PYTHON_ORDNER', 'SME_POPPLER
  * Environment of the connector process. Uses the PATH key the platform already has (Windows: «Path»). `laufzeit`: the
  * ready tools of laufzeit.js ({ SME_…: absolute path }); one that is not ready is missing, the turn then runs in the cloud.
  */
-function connectorEnv(base, { platform, home, connectorHome, bundle, claudeBin, laufzeit }) {
+function connectorEnv(base, { platform, home, connectorHome, bundle, claudeBin, laufzeit, computer }) {
   const env = { ...base };
   for (const name of LAUFZEIT_NAMEN) delete env[name];
   for (const name of LAUFZEIT_NAMEN) if (laufzeit && laufzeit[name]) env[name] = laufzeit[name];
@@ -134,6 +134,9 @@ function connectorEnv(base, { platform, home, connectorHome, bundle, claudeBin, 
   env.ELECTRON_RUN_AS_NODE = '1';
   env.SPACE_CONNECTOR_HOME = connectorHome;
   env.SPACE_CONNECTOR_BUNDLE = bundle;
+  // Only the app says that it opened the channel for «Computer steuern» (computerAnschliessen)
+  delete env.SME_COMPUTER;
+  if (computer) env.SME_COMPUTER = '1';
   if (claudeBin) env.CLAUDE_BIN = claudeBin;
   // An API key would bill the API instead of the subscription (the connector strips it too).
   delete env.ANTHROPIC_API_KEY;
@@ -146,6 +149,7 @@ function claudeEnv(base, opts) {
   const env = connectorEnv(base, opts);
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.SPACE_CONNECTOR_BUNDLE;
+  delete env.SME_COMPUTER;
   return env;
 }
 
@@ -200,6 +204,32 @@ function connectorEvent(line) {
   return null;
 }
 
+/**
+ * «Computer steuern» (steuern/steuern.js) for the bot's turns in this connector: calls come in over the child's IPC
+ * channel and go back there. Never over stdout or stderr: every line of them is written to connector.log. Nothing here is
+ * logged. When the connector ends, every turn it had ends too, so nothing goes on without the chat.
+ *   in   { typ: 'computer', id, zug, angaben: { schritte? } }  ·  { typ: 'computer-ende', zug }
+ *   out  { typ: 'computer', id, ergebnis: { ok, text, bild? } }
+ */
+function computerAnschliessen(proc, computer) {
+  const zuege = new Set();
+  proc.on('message', (n) => {
+    if (!n || typeof n !== 'object' || typeof n.zug !== 'string' || !n.zug || n.zug.length > 80) return;
+    if (n.typ === 'computer-ende') {
+      if (zuege.delete(n.zug)) computer.zugEnde(n.zug);
+      return;
+    }
+    if (n.typ !== 'computer' || !Number.isSafeInteger(n.id)) return;
+    zuege.add(n.zug);
+    const schritte = n.angaben && typeof n.angaben === 'object' ? n.angaben.schritte : undefined;
+    Promise.resolve().then(() => computer.aufruf(n.zug, schritte === undefined ? {} : { schritte }))
+      .catch(() => ({ ok: false, text: 'Am Computer ging etwas schief. Es lief nichts weiter.' }))
+      .then((ergebnis) => { if (proc.connected) proc.send({ typ: 'computer', id: n.id, ergebnis }, () => {}); })
+      .catch(() => { /* the connector is gone */ });
+  });
+  proc.once('exit', () => { for (const z of zuege) computer.zugEnde(z); zuege.clear(); });
+}
+
 /** Back-off after an unexpected exit: 5 s, 10 s, 20 s, 40 s, then every 60 s. */
 function restartDelay(failures) {
   return Math.min(60_000, 5_000 * 2 ** Math.max(0, Math.min(failures - 1, 4)));
@@ -238,6 +268,7 @@ await import(pathToFileURL(process.env.SPACE_CONNECTOR_BUNDLE).href)
  * @param {string} o.home          os.homedir()
  * @param {string} o.deviceName
  * @param {(status: object) => void} o.onChange
+ * @param {() => object|null} [o.computer]  «Computer steuern» (steuern/steuern.js), null where there is none
  */
 function createConnectorHost(o) {
   const platform = o.platform ?? process.platform;
@@ -350,15 +381,18 @@ function createConnectorHost(o) {
 
   const spawnConnector = (args) => {
     const laufzeit = laufzeitUmgebung();
-    if (args[0] === 'run') gestartetMit = JSON.stringify(laufzeit);
+    const laeuft = args[0] === 'run';
+    if (laeuft) gestartetMit = JSON.stringify(laufzeit);
+    const computer = laeuft && o.computer ? o.computer() : null;
     const proc = spawn(o.execPath, [files.host, ...args], {
       cwd: dir,
-      env: connectorEnv(baseEnv, { platform, home: o.home, connectorHome: dir, bundle: files.bundle, claudeBin: claude.bin, laufzeit }),
-      stdio: ['pipe', 'pipe', 'pipe'],
+      env: connectorEnv(baseEnv, { platform, home: o.home, connectorHome: dir, bundle: files.bundle, claudeBin: claude.bin, laufzeit, computer: Boolean(computer) }),
+      stdio: computer ? ['pipe', 'pipe', 'pipe', 'ipc'] : ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
       // POSIX: own process group, so stopping also ends a running `claude` job
       detached: platform !== 'win32',
     });
+    if (computer) computerAnschliessen(proc, computer);
     const onLine = (handler) => (line) => { log(line); handler?.(line); };
     return { proc, lines: (handler) => {
       readline.createInterface({ input: proc.stdout }).on('line', onLine(handler));
@@ -627,6 +661,7 @@ module.exports = {
   claudeLoginArgs,
   codexInstalled,
   claudeSearchDirs,
+  computerAnschliessen,
   connectorEnv,
   connectorEvent,
   connectorOrigin,

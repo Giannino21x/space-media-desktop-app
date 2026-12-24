@@ -67,6 +67,7 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
   const frist = { frage: FRAGE_MS, pause: PAUSE_MS, app: APP_MS, ruhe: RUHE_MS, druecken: DRUECKEN_MS, ...fristen };
   let kette = Promise.resolve();   // one call after the other
   let lauf = null;                 // { zug, abbruch, eingriff } while a call works
+  const rufe = new Set();          // calls waiting or running, each { zug, aus }
   let blick = null;                // { zug, fenster, nummern, bild } the last look; numbers and points belong to it
   let pause = false;
   let weiterRufe = [];
@@ -339,7 +340,9 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
   return {
     /** One call of the tool in the turn `zug`: { schritte? } → { ok, text, bild? }. Never throws. */
     aufruf(zug, angaben) {
-      const r = kette.then(() => ausfuehren(String(zug), angaben));
+      const ruf = { zug: String(zug), aus: false };
+      rufe.add(ruf);
+      const r = kette.then(() => (ruf.aus ? { ok: false, text: SATZ.gestoppt } : ausfuehren(ruf.zug, angaben))).finally(() => rufe.delete(ruf));
       kette = r.catch(() => {});
       return r;
     },
@@ -371,8 +374,11 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
       stand('ruhe');
     },
     /** The turn is over: nothing of the screen or the text stays. */
+    /** The turn is over, or was stopped in the chat: a step that still runs stops, a waiting call never starts. */
     zugEnde(zug) {
       gestoppt.delete(String(zug));
+      for (const r of rufe) if (r.zug === String(zug)) r.aus = true;
+      if (lauf && lauf.zug === String(zug)) { lauf.abbruch.abort(); helfer.beenden(); }
       if (String(zug) !== aktuellerZug) return;
       aktuellerZug = null;
       blick = null;
