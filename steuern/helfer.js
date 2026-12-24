@@ -11,8 +11,8 @@ const MAX_FEHLSTARTS = 3;
 const FRIST_MS = 5000;
 /**
  * Commands that take the person's keyboard, mouse or focus («druecken» too: Windows brings the window forward for it). Not
- * «setzen»: for a classic edit field (WindowsEditBox) SetValue only sends window messages, read in the library 24.12.2026;
- * a field of another framework is served by its own app and may behave differently.
+ * «setzen»: it takes no key and no mouse, but the window of the field becomes active (WM_ACTIVATE measured 24.12.2026 on a
+ * test window, faelle-lauf.cjs). The run calls it only for the window that is in front anyway (ablauf.js zielFenster).
  */
 const ECHTE_EINGABE = new Set(['druecken', 'klicken', 'scrollen', 'tippen', 'taste', 'holen']);
 

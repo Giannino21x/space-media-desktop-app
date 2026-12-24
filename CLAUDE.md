@@ -43,7 +43,7 @@ insel/             → Die Insel (Desktop, Windows): SPACE oben am Bildschirmran
                      buehne.js (wann er zu sehen ist), zug.js (Fenster, Ausweichen, Stopp), ui/zug-ui.js + ui/fragen.js (Ansicht
                      `zug`, liegt über allem anderen der Insel); das Pet zeigt dasselbe Gesicht. Keine zweite Leiste. Insel aus =
                      das Fenster kommt nur für den Zug. Proben mit Fenstern NUR über `node steuern/probe/nebenan.cjs …`
-                     (unsichtbarer Desktop): `insel-bilder.cjs <Ordner>` (Bilder, nichts springt), `insel-lauf.cjs` (Insel + Host), `zeigen-insel-lauf.cjs` (Zeigen);
+                     (unsichtbarer Desktop): `insel-bilder.cjs <Ordner>` (Bilder, nichts springt), `insel-lauf.cjs` (Insel + Host), `zeigen-insel-lauf.cjs` (Zeigen), `faelle-lauf.cjs cloud|fenster|abo` (Fälle S1 bis S5 und S9 des Plans);
                      alles mit echter Maus und Taste nur in `ein-lauf.cjs --echte-eingabe` und nur mit dem Ja der Person, `film.cjs` macht den Film
 steuern/           → «Computer steuern» (nur Windows, Standard aus): der Bot sieht, zeigt, klickt und tippt am Computer der Person.
                      steuern.js = Host (zeigt sich nur an der Insel über `anzeige`, Marken, Hook: Esc stoppt), ablauf.js = Lauf eines Aufrufs, regeln.js =
@@ -58,6 +58,8 @@ connector.js       → SPACE Connector im Hintergrund: Bundle von <App>/connecto
                      reine Teile in connector.test.js (`npm test`)
 dateien.js         → PC-Ordner für «Dateien» (nur Lesen): Freigaben in <userData>/dateien.json (Dev: dateien-dev.json),
                      Pfadprüfung, liste/alle/lesen, fs.watch; dateien.test.js (`npm test`)
+pc-frage.js        → Das Ja der Person in einem Fenster der Hülle (Computer steuern, Arbeiten in einem Ordner, Öffnen): keine Seite kann es geben,
+                     ohne Antwort in 55 s ist es ein Nein
 fenster.js         → Was im App-Fenster laden darf (window.open + will-navigate), exakte Herkunft wie bei den
                      Brücken; fenster.test.js (`npm test`)
 lokal.js           → «KI auf dem Gerät» auf dem PC (Windows): Brücke `window.spaceLokal` v1 wie in der Handy-App — LFM3-Omni-2B

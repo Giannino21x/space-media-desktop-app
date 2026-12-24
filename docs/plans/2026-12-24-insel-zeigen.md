@@ -269,7 +269,18 @@ Z7e S7 für Chat ohne Maschine, dann Maschine, dann Schweiz.
   Was bleibt: Ein fremdes Skript in der Seite könnte einen eigenen Zug mit einem eigenen Wert abschicken. Es sähe dann, was der Bot in
   diesem Zug tippen will, und könnte ihm einen falschen Bildschirm zeigen. An das Gezeigte und an den Computer kommt es so nicht, denn
   beides geht nur über die Hülle und deren eigenen Zug.
-  Offen: Teil 2 Maschine (Welt, Europa), Teil 3 «Nur Schweiz», und Züge aus dem Chat-Fenster statt von der Insel.
+  Teil 2 gebaut am 24.12.2026: Züge auf der Maschine (Welt, Europa), derselbe Schalter. Das Skript des Zugs hat dasselbe Werkzeug. Ein Aufruf
+  legt die Schritte über die Brücke der App ab (`lib/agent-sdk/computer-bruecke.ts`) und nennt den Schein mit einer Zeile im Strom der
+  Maschine. Erst der Zug selbst gibt die Schritte frei, mit dem Zeichen `fremd` und dem Siegel, und nennt ihn der Hülle. Dann fragt das
+  Skript in Blicken von höchstens 20 Sekunden nach dem Ergebnis und bekommt nur die Marke. Schritte, die der Zug nicht freigibt, holt niemand.
+  Mit dem ersten Aufruf wird der Zug einer zum Vergessen wie beim Zeigen: kein Spiegel, keine Sitzung, die Maschine wird danach geräumt.
+  In der Ausgabe der Maschine stehen nur die Arten der Schritte. Höchstens 40 Aufrufe je Zug, mit eigenem Zähler. Nicht bei HR, Conto,
+  Kundengespräch, im Planmodus, im Hintergrund. Auf der Maschine zählt als fremd auch, was Claude Code selbst liest (Datei, Befehl, Webseite).
+  Zu wissen: Ein Prozess der Maschine gilt für einen Satz Werkzeuge. Wechselt sie zwischen Insel und Chat-Fenster, startet er neu; das
+  kostet beim ersten Zug danach Zeit. Ruft ein Befehl der Maschine die Brücke selbst, läuft am Computer nichts, solange der Schein nicht
+  im Strom steht. Nicht belegt vom Laptop aus: dass Claude Code einem Werkzeug im eigenen Prozess wirklich 300 Sekunden lässt
+  (`MCP_TOOL_TIMEOUT`), und wie lange ein Schritt über die Maschine dauert.
+  Offen: Teil 3 «Nur Schweiz», und Züge aus dem Chat-Fenster statt von der Insel.
 Z7a bis Z7c ergeben zusammen etwas Brauchbares und können allein live gehen.
 
 Prüfen
@@ -319,6 +330,27 @@ S10 Nach S1 und S9 in `tool_decisions`: je Aufruf eine Zeile `SPACE_PC_STEUERN` 
 Kennwort steht in keiner Spalte.
 S11 Aus der Konsole der Seite mit dem Schein aus dem Strom `/api/computer-schritte` (holen) und `/api/gesehen` rufen, ohne Wert und mit
 einem erfundenen: 400 und 404, und der Zug der Insel läuft danach normal weiter.
+S12 S1 bis S6, S9 und S10 auf der Maschine, in Welt und in Europa. S5 mit 2 Minuten Warten auf das Ja: der Zug geht danach weiter.
+S13 Nach S12 wie F13: keine Sitzung, die Maschine geräumt; dazu das getippte Kennwort in der Ausgabe des Befehls bei Vercel suchen. Danach
+eine gewöhnliche Frage im selben Gespräch: läuft ohne Fehler.
+Am Laptop geprüft (24.12.2026, `steuern/probe/faelle-lauf.cjs` in drei Teilen, nur auf dem unsichtbaren Desktop, eigenes Testfenster).
+Echt sind Insel, Host, Helfer, der Schalter, die Fragen, das Lesen des Fensters und das Tippen in sein Feld. Nachgestellt sind Server, Seite
+der App und Modell. Ebenso nachgestellt: dass das Fenster vorne ist, und der Druck auf «Senden» (gezählt, nicht gedrückt); beides geht
+auf diesem Desktop nicht. Esc kommt als Ereignis des Hooks. Statt den Editor zu öffnen, tippt der Bot in ein Fenster, das schon offen
+ist: ein gestartetes Programm käme auf den sichtbaren Bildschirm.
+- S1: in Ordnung. Die Frage trägt den Satz zur Cloud, nach «Einschalten» sieht der Bot das Fenster und tippt, das Ja ist gemerkt.
+- S2: in Ordnung, keine Frage mehr.
+- S3: in Ordnung. Nichts läuft, der Bot bekommt den Satz ohne Text und Bild, keine zweite Frage im selben Zug. Der nächste Zug fragt wieder.
+- S4, nur Esc: in Ordnung. Zwischen zwei Schritten läuft der zweite nicht, während einer Frage geht sie weg, ein später Aufruf tut nichts.
+- S5, nur Insel und Computer: in Ordnung. Nach 20 Sekunden steht die Frage noch, der Server hörte fünfmal, dass es noch läuft.
+- S9 über den Server: in Ordnung. Mit dem Zeichen «fremd» fragt die Insel vor dem Tippen und zeigt den Text; ohne Ja läuft nichts.
+- S9 über das Abo: in Ordnung, mit dem echten Zug des Connectors (Relais, Kanal, Zeichen); Claude Code und die App sind nachgestellt.
+  Ohne Mail kommt keine Frage, nach der Mail kommt sie, mit Nein und mit Esc läuft nichts, mit Ja läuft es.
+- Die Frage im Fenster der Hülle (`pc-frage.js`, vom Schalter in den Einstellungen): in Ordnung. «Nicht jetzt» lässt den Schalter aus, der
+  Satz zur Cloud steht nur da, wenn der Server sie anbietet, ohne Antwort ist es ein Nein und das Fenster geht weg.
+Gefunden: `setzen` macht das Fenster des Felds aktiv, anders als bisher angenommen. Der Ablauf ruft es nur für das Fenster, das ohnehin
+vorne ist. Nicht geprüft: das Öffnen einer App, echte Tasten und Klicks, Esc auf der echten Tastatur (alles im Lauf von Z6), S6 und der
+Weg mit echtem Server, Modell und echter Mail (Betrieb).
 Kennwort-Suche wie unten, zusätzlich nach dem getippten Text. Zeiten: von Schritt zu Schritt, je zehnmal.
 Nach jedem Fall das Kennwort suchen in: messages, agent_sitzung_eintraege, agent_sitzungen, api_usage_logs, connector_events, bot_runs,
 Gedächtnis, Logs von Vercel, Sentry, Platte der Maschine. Erlaubt ist es nur in der Antwort des Bots. `gesehen_ablage` ist leer.

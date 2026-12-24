@@ -111,7 +111,8 @@ test('nur ein Zug, dem die Hülle es anbot, und die Seite sieht die Schritte nie
   assert.match(quelle, /get steuernInCloud\(\) \{ return einstellungen\.steuern === true && einstellungen\.steuernCloudGesehen === true; \}/);
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
   assert.match(main, /an: \(wolke\) => \(wolke \? insel\.steuernInCloud : insel\.steuern\)/);
-  assert.match(main, /frage\.wolke \? \['', WOLKE\] : \[\]/);
+  assert.match(main, /createPcFrage\(\{ dialog, name: APP_NAME \}\)/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'pc-frage.js'), 'utf8'), /frage\.wolke \? \['', WOLKE\] : \[\]/);
   const { WOLKE, worte } = require('./ui/fragen');
   assert.match(WOLKE, /Cloud.*unseren Server.*KI-Modell/);
   assert.ok(worte({ art: 'einschalten', wolke: true }).ort.endsWith(WOLKE));

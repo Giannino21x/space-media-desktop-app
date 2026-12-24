@@ -34,6 +34,7 @@
       "befehle-regeln.js",
       "dateien.js",
       "fenster.js",
+      "pc-frage.js",
       "herunterladen.js",
       "ton.js",
       "update-text.js",
