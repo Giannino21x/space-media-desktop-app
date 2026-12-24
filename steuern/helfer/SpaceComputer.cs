@@ -20,9 +20,11 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Automation;
+using System.Windows.Automation.Text;
 
 [assembly: AssemblyTitle("SPACE Computer steuern")]
 [assembly: AssemblyProduct("SPACE Engine")]
@@ -120,7 +122,8 @@ sealed class Element {
 }
 
 static class Programm {
-  const int MaxElemente = 160, MaxKnoten = 2500, MaxTiefe = 40, MaxBaumMs = 1500, MaxName = 120, MaxText = 600, MaxBildKante = 1400;
+  const int MaxElemente = 160, MaxKnoten = 2500, MaxTiefe = 40, MaxBaumMs = 1500, MaxName = 120, MaxText = 600, MaxBildKante = 1400,
+    MaxUnterMs = 250, MaxGezeigtText = 2000, MaxAusschnittKante = 1024;
   // Marks our own events for anyone who hooks the input
   static readonly IntPtr Marke = new IntPtr(0x53504345);
   static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 32 * 1024 * 1024 };
@@ -184,6 +187,8 @@ static class Programm {
       case "baum": return Baum(Ziel(a));
       case "umgebung": return Umgebung(Ziel(a), a);
       case "bild": return Bild(Ziel(a));
+      case "unter": return Unter(a);
+      case "gezeigtes": return Gezeigtes(Ziel(a), a);
       case "druecken": return Druecken(Ziel(a), a);
       case "setzen": return Setzen(Ziel(a), a);
       case "holen": return Holen(Ziel(a));
@@ -447,32 +452,273 @@ static class Programm {
 
   // ---- the picture: this window only, never what lies over or beside it; only over stdout, never a file ----
 
-  static object Bild(Fenster f) {
+  static object Bild(Fenster f) { return Aufnehmen(f, null, null, MaxBildKante); }
+
+  /// `ausschnitt` and `schwarz` in places on the screen; null = all of the window, nothing blackened
+  static object Aufnehmen(Fenster f, Rectangle? ausschnitt, List<Rectangle> schwarz, int maxKante) {
     Win.Rect aussen;
     if (!Win.GetWindowRect(f.H, out aussen)) throw new Nein("fenster-weg");
     int b = aussen.R - aussen.L, h = aussen.B - aussen.T;
     if (b < 1 || h < 1 || (long)b * h > 64L * 1000 * 1000) throw new Nein("bild");
+    var teil = Rectangle.Intersect(ausschnitt ?? new Rectangle(aussen.L, aussen.T, b, h), new Rectangle(aussen.L, aussen.T, b, h));
+    if (teil.Width < 1 || teil.Height < 1) throw new Nein("bild");
     using (var voll = new Bitmap(b, h, PixelFormat.Format32bppRgb)) {
       using (var g = Graphics.FromImage(voll)) {
         var dc = g.GetHdc();
         bool ok;
         try { ok = Win.PrintWindow(f.H, dc, 2 /* PW_RENDERFULLCONTENT */); } finally { g.ReleaseHdc(dc); }
         if (!ok) throw new Nein("bild");
+        // Before it is made smaller: nothing of the field may run into its neighbours
+        if (schwarz != null) foreach (var r in schwarz) g.FillRectangle(Brushes.Black, r.X - aussen.L - 3, r.Y - aussen.T - 3, r.Width + 6, r.Height + 6);
       }
-      double faktor = Math.Min(1.0, (double)MaxBildKante / Math.Max(b, h));
-      int kb = Math.Max(1, (int)Math.Round(b * faktor)), kh = Math.Max(1, (int)Math.Round(h * faktor));
+      double faktor = Math.Min(1.0, (double)maxKante / Math.Max(teil.Width, teil.Height));
+      int kb = Math.Max(1, (int)Math.Round(teil.Width * faktor)), kh = Math.Max(1, (int)Math.Round(teil.Height * faktor));
       using (var klein = new Bitmap(kb, kh, PixelFormat.Format24bppRgb)) {
         using (var g = Graphics.FromImage(klein)) {
           g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-          g.DrawImage(voll, 0, 0, kb, kh);
+          g.DrawImage(voll, new Rectangle(0, 0, kb, kh), new Rectangle(teil.X - aussen.L, teil.Y - aussen.T, teil.Width, teil.Height), GraphicsUnit.Pixel);
         }
         using (var s = new MemoryStream()) {
           klein.Save(s, ImageFormat.Png);
           // x/y/faktor: a point of the picture is x + px / faktor on the screen
-          return new { mime = "image/png", daten = Convert.ToBase64String(s.ToArray()), breite = kb, hoehe = kh, x = aussen.L, y = aussen.T, faktor = faktor };
+          return new { mime = "image/png", daten = Convert.ToBase64String(s.ToArray()), breite = kb, hoehe = kh, x = teil.X, y = teil.Y, faktor = faktor };
         }
       }
     }
+  }
+
+  // ---- what the person points at (read only) ----
+
+  // The element of the last `unter`: `gezeigtes` reads this one and no other
+  static AutomationElement gezeigt;
+  static string gezeigtId = "", gezeigtIn = "";
+
+  /// The window a person sees at this point. `maske`: our own see-through windows, they are looked past. Any other window
+  /// of ours, one of an elevated program or one we may not use ends the search: never what lies hidden behind it.
+  static Fenster FensterBei(int x, int y, Dictionary<string, object> a) {
+    foreach (var w in VonOben(a)) {
+      if (!w.Value.Contains(x, y)) continue;
+      var f = Fenster.Von(w.Key);
+      return Erlaubt(f) ? f : null;
+    }
+    return null;
+  }
+
+  /// The windows on the screen from the top down, without the masks and what lets every click through. After `begrenzen`
+  /// only the allowed ones: a test window is looked at as if nothing lay over it.
+  static List<KeyValuePair<IntPtr, Rectangle>> VonOben(Dictionary<string, object> a) {
+    var maske = new HashSet<string>(Text(a, "maske").Split(','));
+    var liste = new List<KeyValuePair<IntPtr, Rectangle>>();
+    Win.EnumWindows((h, l) => {
+      if (!Win.IsWindowVisible(h) || Win.IsIconic(h) || (nur != null && !nur.Contains(h.ToInt64()))) return true;
+      int verhuellt;
+      if (Win.DwmGetWindowAttribute(h, 14, out verhuellt, 4) == 0 && verhuellt != 0) return true;
+      Win.Rect r;
+      if (Win.DwmGetWindowAttribute(h, 9, out r, Marshal.SizeOf(typeof(Win.Rect))) != 0 && !Win.GetWindowRect(h, out r)) return true;
+      if (r.R <= r.L || r.B <= r.T) return true;
+      int pid;
+      Win.GetWindowThreadProcessId(h, out pid);
+      if (Eigene.Contains(pid) ? maske.Contains(h.ToInt64().ToString()) : (Win.GetWindowLongW(h, -20) & 0x20 /* click-through */) != 0) return true;
+      liste.Add(new KeyValuePair<IntPtr, Rectangle>(h, Rectangle.FromLTRB(r.L, r.T, r.R, r.B)));
+      return true;
+    }, IntPtr.Zero);
+    return liste;
+  }
+
+  /// What lies over this window: the person does not see what is under it, so it is not shown either
+  static List<Rectangle> Verdeckt(Fenster f, Dictionary<string, object> a) {
+    var liste = new List<Rectangle>();
+    foreach (var w in VonOben(a)) { if (w.Key == f.H) return liste; liste.Add(w.Value); }
+    throw new Nein("fenster-weg");
+  }
+
+  static Rectangle Ganz(System.Windows.Rect r) {
+    return r.IsEmpty ? Rectangle.Empty : new Rectangle((int)Math.Round(r.X), (int)Math.Round(r.Y), (int)Math.Round(r.Width), (int)Math.Round(r.Height));
+  }
+
+  /// Fields whose content never leaves the helper: password fields, and those the shell names (`feldMuster`, regeln.js)
+  static Regex Feldmuster(Dictionary<string, object> a) {
+    var m = Text(a, "feldMuster");
+    if (m == "" || m.Length > 4000) throw new Nein("angaben");
+    return new Regex(m, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+  }
+  static bool IstFeld(ControlType t) { return Rolle(t) == "feld" || t == ControlType.ComboBox; }
+  static bool Geschuetzt(AutomationElement.AutomationElementInformation c, Regex muster) {
+    return c.IsPassword || (IstFeld(c.ControlType) && c.ControlType != ControlType.Document && muster.IsMatch(c.Name ?? ""));
+  }
+
+  static string ZeigeRolle(ControlType t) {
+    return t == ControlType.Text ? "text" : t == ControlType.Image ? "bild" : Rolle(t);
+  }
+
+  /// The element at a point: { fenster, element } or null. Walks down from the window, because the topmost thing at the
+  /// point is our own mask. No text here: only what the frame and its label need.
+  static object Unter(Dictionary<string, object> a) {
+    int x = Zahl(a, "x"), y = Zahl(a, "y");
+    var muster = Feldmuster(a);
+    gezeigt = null; gezeigtId = gezeigtIn = "";
+    var f = FensterBei(x, y, a);
+    if (f == null) return null;
+    var punkt = new System.Windows.Point(x, y);
+    var pfad = new List<AutomationElement>();
+    var uhr = Stopwatch.StartNew();
+    int knoten = 0;
+    bool geschuetzt = false;
+    var e = AutomationElement.FromHandle(f.H);
+    while (e != null && pfad.Count < MaxTiefe) {
+      AutomationElement naechstes = null, ohneFlaeche = null;
+      double kleinste = Double.MaxValue;
+      for (var k = Weg.GetFirstChild(e, Cache); k != null; k = Weg.GetNextSibling(k, Cache)) {
+        if (++knoten > MaxKnoten || uhr.ElapsedMilliseconds > MaxUnterMs) break;
+        var c = k.Cached;
+        if (Eigene.Contains(c.ProcessId) || c.IsOffscreen) continue;
+        var r = c.BoundingRectangle;
+        // Some containers of web pages have no area of their own
+        if (r.IsEmpty || r.Width < 1 || r.Height < 1) { if (ohneFlaeche == null) ohneFlaeche = k; continue; }
+        if (!r.Contains(punkt)) continue;
+        if (r.Width * r.Height <= kleinste) { kleinste = r.Width * r.Height; naechstes = k; }
+      }
+      e = naechstes ?? ohneFlaeche;
+      if (e == null || knoten > MaxKnoten || uhr.ElapsedMilliseconds > MaxUnterMs) break;
+      pfad.Add(e);
+      if (Geschuetzt(e.Cached, muster)) geschuetzt = true;
+    }
+    // The word inside a button means the button
+    int w = pfad.Count - 1;
+    while (w >= 0 && pfad[w].Cached.BoundingRectangle.IsEmpty) w--;
+    if (w >= 0 && (pfad[w].Cached.ControlType == ControlType.Text || pfad[w].Cached.ControlType == ControlType.Image))
+      for (int i = w - 1; i >= 0 && i >= w - 3; i--) { var r = Rolle(pfad[i].Cached.ControlType); if (r != null && r != "feld") { w = i; break; } }
+    if (w < 0 || ZeigeRolle(pfad[w].Cached.ControlType) == null) return new { fenster = Beschreiben(f), element = (object)null, geschuetzt = geschuetzt };
+
+    var ziel = pfad[w];
+    var flaeche = Ganz(ziel.Cached.BoundingRectangle);
+    bool absatz = false;
+    if (!geschuetzt) {
+      string text;
+      var p = Absatz(ziel, x, y, out text);
+      if (p != null) { flaeche = p.Value; absatz = true; }
+      // A whole page is no element: then the surroundings of the pointer count
+      else if (ziel.Cached.ControlType == ControlType.Document) return new { fenster = Beschreiben(f), element = (object)null, geschuetzt = false };
+    }
+    gezeigt = ziel; gezeigtId = IdVon(ziel); gezeigtIn = f.Id;
+    return new {
+      fenster = Beschreiben(f), geschuetzt = geschuetzt,
+      element = (object)new { id = gezeigtId, rolle = absatz ? "absatz" : ZeigeRolle(ziel.Cached.ControlType), x = flaeche.X, y = flaeche.Y, breite = flaeche.Width, hoehe = flaeche.Height },
+    };
+  }
+
+  /// The paragraph at a point of a larger text (Word, an editor); null = none there
+  static Rectangle? Absatz(AutomationElement e, int x, int y, out string text) {
+    text = "";
+    object m;
+    if (Rolle(e.Cached.ControlType) != "feld" || e.Cached.BoundingRectangle.Height < 60 || !e.TryGetCurrentPattern(TextPattern.Pattern, out m)) return null;
+    try {
+      var r = ((TextPattern)m).RangeFromPoint(new System.Windows.Point(x, y));
+      if (r == null) return null;
+      r.ExpandToEnclosingUnit(TextUnit.Paragraph);
+      var flaeche = Rectangle.Empty;
+      foreach (var z in r.GetBoundingRectangles()) { var q = Ganz(z); if (q.Width > 0 && q.Height > 0) flaeche = flaeche.IsEmpty ? q : Rectangle.Union(flaeche, q); }
+      if (flaeche.IsEmpty) return null;
+      flaeche = Rectangle.Intersect(flaeche, Ganz(e.Cached.BoundingRectangle));
+      var nah = flaeche; nah.Inflate(12, 12);
+      if (!nah.Contains(x, y)) return null;
+      text = (r.GetText(MaxGezeigtText) ?? "").Trim();
+      return text == "" ? (Rectangle?)null : flaeche;
+    } catch (Exception) { return null; }
+  }
+
+  static readonly Condition FelderBedingung = new OrCondition(
+    new PropertyCondition(AutomationElement.IsPasswordProperty, true), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
+    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Spinner), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ComboBox));
+
+  /// Every protected field of the window, wherever it stands. Fails it, nothing is shown at all.
+  static List<Rectangle> SchwarzeFelder(Fenster f, Regex muster) {
+    var liste = new List<Rectangle>();
+    AutomationElementCollection alle;
+    using (Cache.Activate()) alle = AutomationElement.FromHandle(f.H).FindAll(TreeScope.Descendants, FelderBedingung);
+    foreach (AutomationElement e in alle) {
+      if (!Geschuetzt(e.Cached, muster)) continue;
+      var r = Ganz(e.Cached.BoundingRectangle);
+      if (r.Width > 0 && r.Height > 0) liste.Add(r);
+    }
+    return liste;
+  }
+
+  static string WertVon(AutomationElement e) {
+    object m;
+    if (!e.TryGetCurrentPattern(ValuePattern.Pattern, out m)) return "";
+    return (((ValuePattern)m).Current.Value ?? "").Trim();
+  }
+
+  /// The labels and the contents of fields inside `flaeche`, as a person reads them. Nothing that touches a black field.
+  static string TexteIn(AutomationElement wurzel, Rectangle flaeche, List<Rectangle> schwarz, List<Rectangle> verdeckt) {
+    AutomationElementCollection alle;
+    var bedingung = new OrCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
+      new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Hyperlink),
+      new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.DataItem), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem));
+    using (Cache.Activate()) alle = wurzel.FindAll(TreeScope.Subtree, bedingung);
+    var funde = new List<KeyValuePair<Rectangle, string>>();
+    foreach (AutomationElement e in alle) {
+      var c = e.Cached;
+      var r = Ganz(c.BoundingRectangle);
+      if (c.IsPassword || c.IsOffscreen || Eigene.Contains(c.ProcessId) || r.Width < 1 || r.Height < 1 || !r.IntersectsWith(flaeche) || Beruehrt(r, schwarz) || Beruehrt(r, verdeckt)) continue;
+      var t = c.ControlType == ControlType.Edit ? WertVon(e) : (c.Name ?? "").Trim();
+      if (t.Length > 0) funde.Add(new KeyValuePair<Rectangle, string>(r, t));
+      if (funde.Count >= 400) break;
+    }
+    funde.Sort((p, q) => Math.Abs(p.Key.Y - q.Key.Y) > 6 ? p.Key.Y.CompareTo(q.Key.Y) : p.Key.X.CompareTo(q.Key.X));
+    var text = new StringBuilder();
+    string davor = "";
+    foreach (var z in funde) {
+      if (text.Length >= MaxGezeigtText) break;
+      if (z.Value == davor) continue; // a button and the word on it
+      text.Append(z.Value).Append('\n');
+      davor = z.Value;
+    }
+    return text.ToString().Trim();
+  }
+  static bool Beruehrt(Rectangle r, List<Rectangle> schwarz) { foreach (var s in schwarz) if (s.IntersectsWith(r)) return true; return false; }
+
+  /// What the person chose: the element of the last `unter`, a `bereich`, or (neither) the surroundings of the point.
+  /// → { programm, rolle, name, text, bild }. Protected fields are black in the picture and missing in the text.
+  static object Gezeigtes(Fenster f, Dictionary<string, object> a) {
+    int x = Zahl(a, "x"), y = Zahl(a, "y");
+    var muster = Feldmuster(a);
+    string id = Text(a, "element"), rolle = "", name = "", text;
+    var schwarz = SchwarzeFelder(f, muster);
+    var verdeckt = Verdeckt(f, a);
+    Rectangle flaeche, ausschnitt;
+    var wurzel = AutomationElement.FromHandle(f.H);
+    if (id != "") {
+      if (gezeigt == null || gezeigtId != id || gezeigtIn != f.Id) throw new Nein("element-weg");
+      var e = gezeigt.GetUpdatedCache(Cache);
+      if (Geschuetzt(e.Cached, muster)) throw new Nein("geschuetzt");
+      flaeche = Ganz(e.Cached.BoundingRectangle);
+      rolle = ZeigeRolle(e.Cached.ControlType) ?? "";
+      name = Kurz(e.Cached.Name);
+      var absatz = Absatz(e, x, y, out text);
+      if (absatz != null) { flaeche = absatz.Value; rolle = "absatz"; }
+      else if (e.Cached.ControlType == ControlType.Document) throw new Nein("element-weg"); // its value would be the address of the page
+      else text = rolle == "feld" ? WertVon(e) : TexteIn(e, flaeche, schwarz, verdeckt);
+      if (Beruehrt(flaeche, schwarz) && (rolle == "absatz" || rolle == "feld")) throw new Nein("geschuetzt");
+      ausschnitt = flaeche; ausschnitt.Inflate(24, 24);
+      if (ausschnitt.Width < 480) ausschnitt.Inflate((480 - ausschnitt.Width) / 2, 0);
+      if (ausschnitt.Height < 300) ausschnitt.Inflate(0, (300 - ausschnitt.Height) / 2);
+    } else {
+      flaeche = a.ContainsKey("breite") ? new Rectangle(Zahl(a, "links"), Zahl(a, "oben"), Zahl(a, "breite"), Zahl(a, "hoehe")) : new Rectangle(x - 320, y - 200, 640, 400);
+      if (flaeche.Width < 1 || flaeche.Height < 1) throw new Nein("angaben");
+      ausschnitt = flaeche;
+      text = TexteIn(wurzel, flaeche, schwarz, verdeckt);
+    }
+    var allesSchwarz = new List<Rectangle>(schwarz);
+    allesSchwarz.AddRange(verdeckt);
+    var bild = Aufnehmen(f, ausschnitt, allesSchwarz, MaxAusschnittKante);
+    // Scrolled in between: the black would lie beside the field
+    var danach = SchwarzeFelder(f, muster);
+    if (danach.Count != schwarz.Count) throw new Nein("bewegt");
+    for (int i = 0; i < danach.Count; i++) if (danach[i] != schwarz[i]) throw new Nein("bewegt");
+    if (text.Length > MaxGezeigtText) text = text.Substring(0, MaxGezeigtText);
+    return new { programm = f.Programm, rolle = rolle, name = name, text = text, bild = bild };
   }
 
   // ---- UI Automation patterns: no mouse ----

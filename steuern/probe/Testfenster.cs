@@ -61,6 +61,29 @@ sealed class Testfenster : Form {
     Location = new Point(80, 80);
   }
 
+  /// Things to point at, some of them never to be shown, and a second window over the lower edge (zeigen-lauf.cjs)
+  static Testfenster Zeigen() {
+    var f = new Testfenster("SPACE Testfenster", "Die Offerte ist bis Freitag gültig.", 80);
+    f.Controls.Clear();
+    f.FormBorderStyle = FormBorderStyle.FixedSingle;
+    f.ClientSize = new Size(620, 420);
+    f.Controls.Add(new Label { Text = "Die Offerte ist bis Freitag gültig.", Left = 16, Top = 16, Width = 400 });
+    f.Controls.Add(new TextBox { AccessibleName = "Betreff", Text = "Offerte Muster", Left = 16, Top = 50, Width = 300 });
+    f.Controls.Add(new TextBox { AccessibleName = "Zugang", Text = "GEHEIM-1", UseSystemPasswordChar = true, Left = 16, Top = 90, Width = 300 });
+    f.Controls.Add(new TextBox { AccessibleName = "IBAN", Text = "GEHEIM-2", Left = 16, Top = 130, Width = 300 });
+    f.Controls.Add(new Button { Text = "Senden", Left = 16, Top = 170, Width = 150, Height = 36 });
+    f.Controls.Add(new RichTextBox { AccessibleName = "Brief", Text = "Erster Absatz mit Gruss.\nZweiter Absatz mit Preis.", Left = 16, Top = 220, Width = 400, Height = 90, BorderStyle = BorderStyle.FixedSingle });
+    f.Controls.Add(new Label { Text = "GEHEIM-3 verdeckt", Left = 16, Top = 370, Width = 300 });
+    f.Shown += (s, e) => {
+      var d = new Testfenster("Darüber", "Darüber", 80);
+      d.Controls.Clear();
+      d.Location = new Point(80, f.Top + f.Height - 90);
+      d.ClientSize = new Size(400, 60);
+      d.Show(f);
+    };
+    return f;
+  }
+
   void Taste(string name, string zeichen, int x, int y) {
     var k = new Button { Text = zeichen, AccessibleName = name, Left = x, Top = y, Width = 104, Height = 48 };
     k.Click += (s, e) => {
@@ -86,7 +109,7 @@ sealed class Testfenster : Form {
   static void Main(string[] args) {
     SetProcessDPIAware();
     bool dokumente = args.Length > 0 && args[0] == "dokumente";
-    var f = dokumente ? new Testfenster(true) : new Testfenster();
+    var f = dokumente ? new Testfenster(true) : args.Length > 0 && args[0] == "zeigen" ? Zeigen() : new Testfenster();
     if (dokumente) f.Load += (s, e) => {
       new Testfenster("Testdokument", "Die Datei wird gelöscht.", 10) { MdiParent = f, FormBorderStyle = FormBorderStyle.Sizable, MaximizeBox = true, MinimizeBox = true }.Show();
       new Testfenster("Testdialog innen", "Die Datei wird gelöscht.", 400) { MdiParent = f }.Show();

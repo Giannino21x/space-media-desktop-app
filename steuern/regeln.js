@@ -105,6 +105,9 @@ const FELD_GESPERRT = new RegExp([
   'gültig bis', 'ablauf(?:datum)?', 'expir(?:y|ation)', 'konto(?:nummer|inhaber)', 'account number', 'secret', 'api[ -]?key', 'seed phrase', 'wiederherstellungs(?:schlüssel|code)', 'recovery (?:key|code)',
 ].join('|'), 'iu');
 
+/** The same words for the helper, which blackens such fields in what the person shows (`gezeigtes`) */
+const FELD_MUSTER = FELD_GESPERRT.source;
+
 /** Password and payment fields: never, not even with a yes. */
 const feldGesperrt = (feld) => !!feld && (!!feld.geschuetzt || FELD_GESPERRT.test(String(feld.name || '')));
 
@@ -298,5 +301,5 @@ function amPunkt(elemente, x, y) {
 }
 
 module.exports = {
-  APPS, MAX_SCHRITTE, WIRKUNGEN, amPunkt, appFinden, bisZumBlick, enterImFeld, feldGesperrt, gedrueckt, neutralesJa, nummerieren, programmGesperrt, rueckfrage, schritteLesen, tasteLesen, wirkungAusName,
+  APPS, FELD_MUSTER, MAX_SCHRITTE, WIRKUNGEN, amPunkt, appFinden, bisZumBlick, enterImFeld, feldGesperrt, gedrueckt, neutralesJa, nummerieren, programmGesperrt, rueckfrage, schritteLesen, tasteLesen, wirkungAusName,
 };
