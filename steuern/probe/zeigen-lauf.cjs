@@ -6,7 +6,7 @@
 const assert = require('node:assert/strict');
 const { bauen, nurNebenan } = require('./nebenan.cjs');
 nurNebenan();
-const { spawn } = require('node:child_process');
+const { starten } = require('./starten.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -61,7 +61,7 @@ function schwarzBei(bild, ort) {
 
 async function main() {
   const exe = bauen('testfenster.exe', ['Testfenster.cs']);
-  const kind = spawn(exe, ['zeigen'], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
+  const kind = starten(exe, ['zeigen'], { stdio: ['pipe', 'pipe', 'inherit'] });
   let helfer = null; let frueher = null; let seite = null; let breite = null; let vorne = false; let rufe = 0; let schritt = 'öffnen';
   const zeiten = { unter: [], gezeigtes: [] };
   const ablegen = (name, bild) => { if (ordner) { fs.mkdirSync(ordner, { recursive: true }); fs.writeFileSync(path.join(ordner, `${name}.png`), Buffer.from(bild.daten, 'base64')); } };

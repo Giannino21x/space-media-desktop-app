@@ -4,7 +4,7 @@
 const assert = require('node:assert/strict');
 const { bauen, nurNebenan } = require('./nebenan.cjs');
 nurNebenan();
-const { spawn } = require('node:child_process');
+const { starten } = require('./starten.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
@@ -16,7 +16,7 @@ async function main() {
   const exe = path.join(bin, 'testfenster.exe');
   bauen('testfenster.exe', ['Testfenster.cs']);
 
-  const fenster = spawn(exe, [], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
+  const fenster = starten(exe, [], { stdio: ['pipe', 'pipe', 'inherit'] });
   const zeilen = [];
   let bereit;
   const hwnd = new Promise((r) => { bereit = r; });

@@ -124,7 +124,8 @@ VORFALL FOKUS (24.12.2026) UND REGEL FÜR ALLE LÄUFE
 - Der Lauf von Z2 holte auf Gianninos Bildschirm ein Testfenster nach vorne. Schuld war der Helfer: Beim Zeigen in ein klassisches
   Textfeld (Edit, RichEdit) bestimmte er den Absatz mit `ExpandToEnclosingUnit`, und die Bibliothek von Windows macht dafür das
   Fenster aktiv. Das hätte auch das fertige Zeigen getan. Klassische Felder gelten jetzt als Ganzes, der Aufruf kommt dort nie vor.
-- Noch offen: derselbe Aufruf bei Word und auf Webseiten. Dort beantwortet ihn das Programm selbst. Prüfen im Lauf nach Z6.
+- UNGEPRÜFT: derselbe Aufruf bei Word und auf Webseiten in Chrome und Edge. Dort beantwortet ihn das Programm selbst. Im Lauf nach
+  Z6: Word, Excel, Chrome und Edge je einmal mit `unter` und `gezeigtes`, mit Zeiten und mit der Prüfung des Vordergrunds.
 - Jedes Skript, das ein Fenster öffnet, läuft über `steuern/probe/nebenan.cjs` auf einem eigenen, unsichtbaren Desktop und bricht
   sonst ab. Konsolenprogramme starten ohne Fenster. Befehle mit Wirkung nur dort, nur gegen eigene Testfenster.
 - `steuern/probe/vordergrund-lauf.cjs` hält fest, dass kein lesender Befehl ein Fenster aktiv macht. Einen Vordergrund gibt es auf

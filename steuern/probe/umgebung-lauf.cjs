@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { bauen, nurNebenan } = require('./nebenan.cjs');
 nurNebenan();
-const { spawn } = require('node:child_process');
+const { starten } = require('./starten.cjs');
 const path = require('node:path');
 const readline = require('node:readline');
 const { createHelfer, helferPfad } = require('../helfer');
@@ -14,7 +14,7 @@ const SATZ = 'Die Datei wird gelöscht.';
 
 /** Starts the test window and hands the helper, limited to its windows, to `pruefen`. */
 async function mit(art, anzahl, pruefen) {
-  const kind = spawn(exe, [art], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
+  const kind = starten(exe, [art], { stdio: ['pipe', 'pipe', 'inherit'] });
   let helfer = null;
   let vorne = false;
   try {

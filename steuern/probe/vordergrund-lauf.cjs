@@ -1,17 +1,17 @@
 // The reading commands of the helper never change which window is active. The counter-check comes last: «holen», which is
 // meant to, must be noticed, or the run says nothing. node steuern/probe/nebenan.cjs --node steuern/probe/vordergrund-lauf.cjs
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
 const path = require('node:path');
 const readline = require('node:readline');
 const { bauen, nurNebenan } = require('./nebenan.cjs');
 nurNebenan();
+const { starten } = require('./starten.cjs');
 const { createHelfer, helferPfad } = require('../helfer');
 const { FELD_MUSTER } = require('../regeln');
 
 async function main() {
   const exe = bauen('vordergrund.exe', ['Vordergrund.cs', 'Testfenster.cs'], ['/main:Vordergrund', '/platform:x64', `/win32manifest:${path.join(__dirname, '..', 'helfer', 'SpaceComputer.manifest')}`]);
-  const kind = spawn(exe, [helferPfad()], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  const kind = starten(exe, [helferPfad()], { stdio: ['pipe', 'pipe', 'pipe'] });
   let wechsel = 0;
   const griffe = [];
   const da = new Promise((ja, nein) => {
