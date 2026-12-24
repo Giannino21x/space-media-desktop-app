@@ -1,9 +1,11 @@
 // The one run with real mouse and real keys, for everything that cannot be checked on the invisible desktop:
 //   A  Word, Excel, Chrome and Edge with test files of our own: does pointing read them, how fast, and does no window come
 //      to the front while it reads?
-//   B  pointing with the real pointer at a test window: shortcut, click, typing, area, Esc, held keys (with a pretended voice)
-//   C  one turn from pointing to steering on the calculator: offer, mark, 2+2, a question with «Nein», the island steps
-//      aside for the bot's mouse, Esc in the middle of typing
+//   B  pointing with the real pointer at a test window: shortcut, click, typing, the last answer in the overview, area, Esc,
+//      held keys (with a pretended voice), «Nein, das andere» while the answer grows, a second display if there is one
+//   C  the first yes to «Computer steuern» at the island, then one turn from pointing to steering on the calculator: mark,
+//      2+2, a question with «Nein», the island steps aside for the bot's mouse, Esc in the middle of typing
+// The bot, its answers and the app's page are played here: no server, no model.
 // TAKES MOUSE, KEYBOARD AND FOCUS for about a minute and a half, at most two. Only in the time the person agreed to; her
 // first own click, key or movement ends it at once (Hand.cs). It opens its own windows, closes only those, and presses
 // nothing outside them. Microphone, speakers and what is copied stay pretended here too (geraete.cjs).
@@ -18,6 +20,7 @@ const { starten } = require('./starten.cjs');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const http = require('node:http');
 const path = require('node:path');
 const readline = require('node:readline');
 const { app, BrowserWindow, globalShortcut, screen } = require('electron');
@@ -298,15 +301,17 @@ async function lauf(merken) {
   const rand = { x: f.x + (f.breite - 620) / 2, y: f.y + f.hoehe - 420 - (f.breite - 620) / 2 };
   const ort = (x, y) => ({ x: rand.x + x, y: rand.y + y });
 
-  fs.writeFileSync(path.join(daten, 'insel.json'), JSON.stringify({ an: true, diktat: false, pet: true, begruesst: true, toene: false, steuern: true }));
+  fs.writeFileSync(path.join(daten, 'insel.json'), JSON.stringify({ an: true, diktat: false, pet: true, begruesst: true, toene: false }));
+  // Signed in, nothing else: without a profile the overview only says «Melde dich an»
+  const dienst = merken.dienst = http.createServer((q, a) => { const da = { '/api/profile': { id: 'u', first_name: 'Test' }, '/api/runs/laufend': {} }[q.url]; a.writeHead(da ? 200 : 404, { 'content-type': 'application/json' }).end(JSON.stringify(da || {})); });
+  await new Promise((ja) => dienst.listen(0, '127.0.0.1', ja));
   const log = []; const zuege = []; const stopps = [];
-  let an = false;
   let host = null;
   const { createInselHost } = require('../../insel/insel');
-  const insel = merken.insel = createInselHost({ steuern: () => host, helferBauen: lesend, testText: 'Was steht hier?', appUrl: 'http://127.0.0.1:9', appPartition: 'probe', userDataDir: daten, isDev: true, zeigen() {}, navigieren() {}, dateiZumChat() {}, log: (z) => log.push(z), appFokussiert: () => false,
+  const insel = merken.insel = createInselHost({ steuern: () => host, beiEinstellungen: () => { if (host) host.schalterGeaendert(); }, helferBauen: lesend, testText: 'Was steht hier?', appUrl: `http://127.0.0.1:${dienst.address().port}`, appPartition: 'probe', userDataDir: daten, isDev: true, zeigen() {}, navigieren() {}, dateiZumChat() {}, log: (z) => log.push(z), appFokussiert: () => false,
     seite: { da: () => true, zug: (a) => zuege.push(a), stopp: (n) => stopps.push(n) } });
   const papierHelfer = trocken ? papier() : null;
-  host = merken.host = createSteuernHost({ an: () => an, einschalten: () => { an = true; }, anzeige: insel.anzeige, gezeigtes: (k) => { const x = insel.gezeigtes(k); if (x && papierHelfer) papierHelfer.stelle(x.ort); return x; }, log: (z) => log.push(z), ...(papierHelfer ? { helfer: papierHelfer } : { helferBauen: ({ pfad, eigene }) => createHelfer({ pfad, eigene, nurFenster: [rechner] }) }) });
+  host = merken.host = createSteuernHost({ an: () => insel.steuern, einschalten: () => insel.steuernSchalten(true), anzeige: insel.anzeige, gezeigtes: (k) => { const x = insel.gezeigtes(k); if (x && papierHelfer) papierHelfer.stelle(x.ort); return x; }, log: (z) => log.push(z), ...(papierHelfer ? { helfer: papierHelfer } : { helferBauen: ({ pfad, eigene }) => createHelfer({ pfad, eigene, nurFenster: [rechner] }) }) });
   insel.starten();
   muss('die Insel ist da', await bis(() => seite('SPACE Insel') && seite('SPACE Zeigen') && seite('SPACE Pet'), 5000));
   await warten(1500);
@@ -342,6 +347,8 @@ async function lauf(merken) {
     return zuege.at(-1);
   };
 
+  const imRuhe = () => bis(async () => (await inselJs("document.getElementById('insel').dataset.modus")) !== 'zug', 4000);
+
   const eins = await zeigenUndFragen(ort(100, 62), /^Feld in Testfenster$/, 'Was heisst das?');
   const g = host.gezeigtes('eins', eins.gezeigt);
   beleg('das Gezeigte: Feld, Name, Text und Bild', g.ok && g.gezeigt.rolle === 'feld' && /Offerte/.test(g.gezeigt.text) && !!g.bild);
@@ -349,6 +356,14 @@ async function lauf(merken) {
   beleg('die Antwort steht auf der Insel', await bis(async () => (await text('z-antwort')) === 'Das ist der Betreff deiner Offerte an Muster.'));
   await warten(1500);
   await inselKlick('z-zu', 200);
+  await imRuhe();
+
+  // The answer she closed: a click on the island at the edge of the screen
+  await zu(screen.dipToScreenPoint({ x: Math.round(d.bounds.x + d.bounds.width / 2), y: d.bounds.y + 4 }), 500);
+  await warten(500);
+  assert.equal(await klick(), griff(seite('SPACE Insel')), 'Der Klick ging nicht auf die Insel.');
+  beleg('die letzte Antwort steht in der Übersicht der Insel', await bis(async () => (await text('u-titel')) === 'Das ist der Betreff deiner Offerte an Muster.' && (await text('u-rolle')) === 'letzte Antwort', 2500));
+  await warten(1200);
 
   // An area, then Esc
   await nachVorne(f);
@@ -377,12 +392,50 @@ async function lauf(merken) {
   if (trocken) uIOhook.emit('keyup', { keycode: UiohookKey.CtrlRight });
   if (beleg('losgelassen: der gesprochene Satz geht mit dem Gezeigten los', await bis(() => zuege.length === 2 && zuege[1].text === 'Was steht hier?' && zuege[1].gezeigt, 5000))) {
     host.gezeigtes('zwei', zuege[1].gezeigt);
+    // It answers about the wrong thing: she points again, and her sentence takes its place
+    insel.zugVonSeite({ zug: zuege[1].zug, art: 'teil', text: 'Das hier ist' });
+    await warten(700);
+    const statt = await zeigenUndFragen(ort(100, 62), /^Feld in Testfenster$/, 'Nein, das andere');
+    beleg('«Nein, das andere»: der alte Zug ist gestoppt, der neue läuft mit dem neu Gezeigten', stopps.includes(zuege[1].zug) && statt.gezeigt !== zuege[1].gezeigt && host.gezeigtes('drei', statt.gezeigt).ok);
+    insel.zugVonSeite({ zug: zuege[1].zug, art: 'teil', text: 'zu spät' });
+    beleg('vom alten erscheint nichts mehr', await bis(async () => (await text('z-gefragt')) === 'Nein, das andere' && (await text('z-satz')) === 'Überlegt', 1500) && (await text('z-antwort')) !== 'zu spät');
+    await warten(700);
     await taste('esc');
-    beleg('Esc stoppt den Zug, während er denkt', await bis(() => stopps.includes(zuege[1].zug), 1500));
+    beleg('Esc stoppt den Zug, während er denkt', await bis(() => stopps.includes(statt.zug), 1500));
   }
-  await bis(async () => (await inselJs("document.getElementById('insel').dataset.modus")) !== 'zug', 4000);
+  await imRuhe();
+
+  // A second display. In the dry run it is an invented section of the first
+  const echte = { alle: screen.getAllDisplays, naechster: screen.getDisplayNearestPoint };
+  if (trocken) {
+    const erfunden = { ...d, id: 99, bounds: { x: d.bounds.x + 300, y: d.bounds.y + 80, width: d.bounds.width - 300, height: d.bounds.height - 80 } };
+    screen.getAllDisplays = () => [d, erfunden];
+    screen.getDisplayNearestPoint = () => erfunden;
+  }
+  const drueben = screen.getAllDisplays().find((x) => x.id !== d.id);
+  if (!drueben) { ergebnis.nichtGemessen['zweiter Bildschirm'] = 'keiner angeschlossen'; console.log('         zweiter Bildschirm: nicht gemessen, keiner angeschlossen'); } else {
+    const daheim = seite('SPACE Insel').getBounds();
+    const dort = trocken ? links : screen.dipToScreenPoint({ x: drueben.workArea.x + 40, y: drueben.workArea.y + 250 });
+    await hand.ruf('legen', test, dort.x, dort.y, 0, 0);
+    await warten(300);
+    const g2 = (await linse.ruf('fenster')).find((w) => w.id.startsWith(`${test}:`));
+    await nachVorne(g2);
+    const vier = await zeigenUndFragen({ x: g2.x + (g2.breite - 620) / 2 + 100, y: g2.y + g2.hoehe - 420 - (g2.breite - 620) / 2 + 62 }, /^Feld in Testfenster$/, 'Und hier drüben?');
+    const oben = (b, s) => Math.abs(b.y - s.bounds.y) <= 1 && Math.abs(b.x + b.width / 2 - (s.bounds.x + s.bounds.width / 2)) <= 1;
+    beleg(`zweiter Bildschirm (Skalierung ${d.scaleFactor} und ${drueben.scaleFactor}): die Insel steht dort, wo gezeigt wurde`, oben(seite('SPACE Insel').getBounds(), drueben));
+    await antworten(vier.zug, 'Hier steht dasselbe Feld.');
+    await warten(700);
+    await inselKlick('z-zu', 200);
+    beleg('danach ist sie wieder an ihrem Platz', await bis(() => { const b = seite('SPACE Insel').getBounds(); return Math.abs(b.x + b.width / 2 - (daheim.x + daheim.width / 2)) <= 1 && Math.abs(b.y - daheim.y) <= 1; }, 3000));
+    Object.assign(screen, { getAllDisplays: echte.alle, getDisplayNearestPoint: echte.naechster });
+    await hand.ruf('legen', test, links.x, links.y, 0, 0);
+  }
 
   console.log('--- C: vom Zeigen zum Steuern');
+  insel.einstellungSetzen('steuern', true); // as the switch in the app's settings does
+  await inselKlick('z-ja');
+  beleg('das erste Ja: der Schalter der App holt nur die Frage, der Klick auf der Insel schaltet ein', await bis(async () => insel.steuern && (await text('z-satz')) === 'Eingeschaltet', 1500));
+  await imRuhe();
   let gleich = ort(60, 188);
   if (r) {
     await nachVorne(r);
@@ -397,10 +450,7 @@ async function lauf(merken) {
   const nummer = (a, name) => { const t = new RegExp(`^(\\d+) \\S+ «(?:${name})»`, 'm').exec(a.text); if (!t) throw new Error(`Kein Knopf ${name}.`); return Number(t[1]); };
   const anzeige = async () => (/-?[\d.,’' ]*\d/.exec(papierHelfer ? papierHelfer.anzeige() : await hand.ruf('rechner', rechner)) || [''])[0].trim();
 
-  const erster = rufen();
-  await inselKlick('z-ja');
-  let a = await erster;
-  beleg('Angebot zum Einschalten, ein Klick auf der Insel, der Bot sieht den Rechner', an);
+  let a = await rufen();
   beleg('das Gezeigte ist im ersten Blick Nummer 1', /Auf Nummer 1 hat die Person gezeigt/.test(a.text) && nummer(a, 'Ist gleich|Equals') === 1);
   await rufen([{ art: 'zeigen', nummer: 1, text: 'Hier rechne ich aus' }]);
   beleg('Marke am Knopf', seite('SPACE Marken').isVisible());
@@ -473,6 +523,7 @@ app.whenReady().then(async () => {
   if (merken.kamera) await merken.kamera.aus();
   if (merken.linse) still(() => merken.linse.beenden());
   if (merken.insel) still(() => merken.insel.shutdown());
+  if (merken.dienst) still(() => merken.dienst.close());
   if (merken.kind) still(() => merken.kind.stdin.end());
   ergebnis.sekunden = Math.round((Date.now() - start) / 100) / 10;
   fs.writeFileSync(path.join(ordner, 'ergebnis.json'), JSON.stringify(ergebnis, null, 2));
