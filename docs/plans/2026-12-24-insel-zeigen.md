@@ -486,6 +486,37 @@ Zeigen in der Cloud sagt ein Satz am Ort des bestehenden Hinweises, dass das Gez
 das Modell geht. Der Zähl-Test der Wege kommt zuerst. Diff an Chief vor jedem Push, der modell-proxy.ts, europa/proxy.ts,
 schweiz-agent.ts, deckel.ts oder die neue Route berührt.
 
+SICHTBARE BRÜCHE (Stand 24.12.2026, Vorschläge; gebaut wird erst nach dem Wort von Chief)
+Beurteilt nach dem Code und den Bildern vom unsichtbaren Desktop, nicht nach echtem Gebrauch. Nach Gewicht geordnet.
+1. Während der Bot arbeitet, kann man ihn nicht korrigieren. Wer zeigt, spricht oder tippt, sieht das Gesicht nur kurz hüpfen, ohne
+   Wort. Vorschlag: «Nein, das andere» hält den laufenden Zug an und geht im selben Gespräch als nächster Satz weiter.
+2. Man sieht nicht, was verstanden wurde. Nach dem Sprechen steht «Einen Moment» da, ein Hörfehler fällt erst an der Antwort auf, und
+   beim Steuern ist dann schon etwas geschehen. Vorschlag: der eigene Satz steht klein über dem Zug, bis die Antwort fertig ist.
+   Die Wörter schon beim Sprechen zeigen (wie beim Diktat) wäre ein zweiter Schritt: er hängt am Server-Schalter für Live-Text.
+3. Die fertige Antwort klappt nach 20 Sekunden zu und ist an der Insel nicht mehr zu holen, nur im Chat. Vorschlag: «Letzte Antwort» in
+   der Übersicht, 10 Minuten, nur im Speicher, wie «Letztes Diktat».
+4. Die Einstellungen liegen an zwei Orten: «Computer steuern» nur in der App, «Auf etwas zeigen» nur im Blatt «Anpassen». Dazu sieht das
+   erste Einschalten zweimal verschieden aus: Fenster der Hülle von der App her, Zeile an der Insel im Zug. Vorschlag: an beiden Orten
+   dieselbe Gruppe «Bot am Computer» mit beiden Schaltern und der Geste; das erste Ja immer an der Insel. Die Frage bleibt in
+   der Hülle, keine Seite kann sie beantworten.
+5. Falscher Satz im Reiter «Fragen»: «die Antwort kommt im Chat». Nimmt die Seite Züge an, kommt sie an der Insel. Vorschlag: der Satz
+   richtet sich danach. Klein, ohne Risiko.
+6. Ist die App-Seite nicht geladen, springt das Chat-Fenster nach vorn; lädt sie mitten im Zug neu, heisst es «Die Antwort steht im
+   Chat». Vorschlag: die Insel wartet einige Sekunden auf die Seite und schickt dann, erst danach öffnet sie den Chat.
+7. Braucht die Antwort eine Karte, einen Entwurf oder ein Dokument, geht es im Chat weiter, und Listen und Fettes werden an der Insel zu
+   blankem Text. Vorschlag: einfache Gliederung an der Insel zeigen; Karten bleiben im Chat, der Knopf öffnet genau diese Stelle.
+8. Der erste Rahmen beim Zeigen braucht 0,6 bis 0,8 Sekunden (gemessen), weil der Helfer startet; nach einer Minute schläft er wieder.
+   Vorschlag: der Helfer startet, sobald Umschalt + Strg rechts unten sind, noch vor der Haltezeit.
+9. Auf dem zweiten Bildschirm stehen Rahmen und Marken am richtigen Ort, die Insel mit Schritt, Rückfrage und Antwort bleibt aber auf dem
+   Hauptbildschirm. Vorschlag: für die Dauer des Zugs kommt sie auf den Bildschirm, auf dem gezeigt wurde.
+10. Wer fragt, bekommt die Antwort nur als Text. Vorschlag: vorlesen als Schalter, ab Werk aus. Neue Fähigkeit, kein Fehler; zuletzt.
+Bleibt, wie es ist: beim Halten der Tasten bricht nur der Rechtsklick ab (Umschalt + Strg + Esc gehört Windows), sonst Rechtsklick oder
+Esc. Die Insel schreibt jeweils an, was gilt.
+OpenSky: an der Insel ist davon nichts Fremdes zu sehen, das Steuern ist unser eigener Teil und zeigt sich nur über die Insel und die
+Marken. In der Cloud steuert das Chat-Fenster weiter nicht (Entscheid Chief, offener Punkt oben).
+Reihenfolge, die ich nähme: 2, 5, 3 und 8 zuerst (klein, nur Hülle), dann 1 (Hülle und Web), dann 4, dann der Rest. Was sich davon
+im Gebrauch wirklich als Bruch anfühlt, zeigt erst der echte Lauf.
+
 PRÜFEN
 - Rein: jede Zeile der Tabelle, Esc aus jedem Zustand, Vorrang, Mindestzeit.
 - Dass Text, Bild und Name nie in Log, Fehler, Ereignis oder Datei stehen: je ein Test mit einem Kennwort im Testinhalt.
