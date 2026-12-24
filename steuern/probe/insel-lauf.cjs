@@ -35,11 +35,12 @@ app.whenReady().then(async () => {
   for (const an of [false, true]) {
     const ordner = path.join(daten, String(an));
     fs.mkdirSync(ordner);
-    fs.writeFileSync(path.join(ordner, 'insel.json'), JSON.stringify({ an, diktat: false, pet: true, begruesst: true, steuern: true, steuernBestaetigt: true, toene: false }));
+    fs.writeFileSync(path.join(ordner, 'insel.json'), JSON.stringify({ an, diktat: false, pet: true, begruesst: true, toene: false }));
     let steuern = null;
     const log = [];
-    const insel = createInselHost({ steuern: () => steuern, appUrl: 'http://127.0.0.1:9', appPartition: 'probe', userDataDir: ordner, isDev: true, zeigen() {}, navigieren() {}, dateiZumChat() {}, log: (z) => log.push(z), appFokussiert: () => false });
-    steuern = createSteuernHost({ an: () => true, einschalten() {}, anzeige: insel.anzeige, helfer, log: (z) => log.push(z) });
+    const app = [];
+    const insel = createInselHost({ beiEinstellungen: (e) => app.push(e), steuern: () => steuern, appUrl: 'http://127.0.0.1:9', appPartition: 'probe', userDataDir: ordner, isDev: true, zeigen() {}, navigieren() {}, dateiZumChat() {}, log: (z) => log.push(z), appFokussiert: () => false });
+    steuern = createSteuernHost({ an: () => insel.steuern, einschalten: () => insel.steuernSchalten(true), anzeige: insel.anzeige, helfer, log: (z) => log.push(z) });
     insel.starten();
     await warten(an ? 2500 : 100);
     const fenster = () => BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'SPACE Insel');
@@ -47,6 +48,28 @@ app.whenReady().then(async () => {
     const satz = () => js("document.getElementById('z-satz').textContent");
     console.log(`--- Insel ${an ? 'an' : 'aus'}`);
     pruefen(an ? 'Fenster da' : 'kein Fenster ohne Zug', !!fenster() === an);
+    const fragt = () => js("!document.getElementById('z-ja').closest('[hidden]') && document.getElementById('z-frage').textContent");
+    const einschalten = async (knopf) => {
+      pruefen('die Insel fragt, bevor es an ist', await bis(async () => /Computer steuern\?$/.test(await fragt())) && !insel.steuern && insel.einstellungenFuerApp().steuernFragt === true);
+      await warten(450);
+      await js(`document.getElementById('${knopf}').click()`);
+      await warten(50);
+    };
+    insel.einstellungSetzen('steuern', true); // as the app's settings do
+    await einschalten('z-nein');
+    pruefen('Nein lässt es aus, die App erfährt es', !insel.steuern && app.at(-1).steuern === false && app.at(-1).steuernFragt === false);
+    if (an) {
+      await bis(async () => (await js("document.getElementById('insel').dataset.modus")) !== 'zug');
+      await js("document.querySelector('.kompakt').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))");
+      await bis(async () => (await js("document.getElementById('insel').dataset.modus")) === 'offen', 2000);
+      await js("document.querySelector('[data-tab=\"einstellungen\"]').click(); [...document.querySelectorAll('.e-gruppen button')].at(-1).click(); document.querySelector('[aria-label=\"Computer steuern\"]').click()");
+    } else insel.einstellungSetzen('steuern', true);
+    await einschalten('z-ja');
+    pruefen(`Ja ${an ? 'aus dem Blatt «Anpassen»' : 'aus der App'} schaltet ein`, insel.steuern && app.at(-1).steuern === true && await bis(async () => (await satz()) === 'Eingeschaltet', 1500));
+    if (an) pruefen('danach steht das Blatt wieder da, mit dem Schalter an', await bis(async () => (await js("document.getElementById('insel').dataset.modus")) === 'offen' && (await js("document.querySelector('[aria-label=\"Computer steuern\"]').getAttribute('aria-checked')")) === 'true', 4000));
+    insel.einstellungSetzen('steuern', false);
+    insel.einstellungSetzen('steuern', true);
+    pruefen('danach schaltet die App frei', insel.steuern);
     const start = Date.now();
     const r = await steuern.aufruf('z', {});
     pruefen(`der erste Aufruf läuft (${Date.now() - start} ms)`, r.ok === true);

@@ -55,7 +55,7 @@ const VOM_ZUG = new Set(['teil', 'schritt', 'zugEnde', 'abgegeben', 'handelt', '
  *         from the voice     satz { text } ('' = nothing was said), hoert { an }
  *         from the island    eingabe { text }, frage { text, bot } (asked in the open island), stopp, weiter, zu, drin { an }
  *         from the turn      teil { zug, text }, schritt { zug, satz }, zugEnde { zug, fehler?, faden?, imChat?, hinweis? }, abgegeben { zug, satz } (the answer comes elsewhere)
- *         from the steering  handelt { satz }, fragt { frage }, frageWeg, pause, steuernEnde
+ *         from the steering  handelt { satz }, fragt { frage }, frageWeg, pause, steuernEnde { satz? }
  *         nochmals { antwort, gefragt, faden, imChat } the last answer again, from the overview (insel.js keeps it)
  *         takt { zeit }
  * Every event carries `zeit`. A turn of the island has a number: what still comes from an older one is ignored. A turn
@@ -156,7 +156,7 @@ function uebergang(s, e) {
     // connection is gone, nobody knows how it ended
     case 'steuernEnde':
       if (!laeuft || s.gesendet || haeltGezeigtes(s)) return nur(s);
-      return nur(e.still ? { ...RUHE, zug: s.zug } : { ...meldung('Fertig', 'gut', e.zeit), zug: s.zug });
+      return nur(e.still ? { ...RUHE, zug: s.zug } : { ...meldung(e.satz || 'Fertig', 'gut', e.zeit), zug: s.zug });
 
     case 'zugEnde': {
       if (e.zug !== s.zug || !laeuft || !s.gesendet) return nur(s);

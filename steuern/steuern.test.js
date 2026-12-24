@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const Module = require('node:module');
 const { EventEmitter } = require('node:events');
 const { createBuehne } = require('../insel/buehne');
+const { haeltGezeigtes, zugLaeuft } = require('../insel/zustand');
 
 function aufbau(o = {}) {
   const w = { da: true, zeiger: false, fenster: [], rufe: [], an: true, hakenAn: 0, log: [] };
@@ -50,7 +51,7 @@ function aufbau(o = {}) {
   };
   // The island: its states are the real ones, its window is `w.da`
   const buehne = createBuehne({ zeichnen() {}, wirkung: (e) => { if (e.art === 'stoppen') w.host.stopp(e); if (['weiter', 'halten', 'loslassen'].includes(e.art)) w.host[e.art](); } });
-  const anzeige = { melden: buehne.ereignis, auftreten: async () => {}, sichtbar: () => w.da, ueber: () => w.zeiger, ausweichen: async (p) => { w.rufe.push('ausweichen'); w.weg = p; } };
+  const anzeige = { melden: buehne.ereignis, auftreten: async () => {}, sichtbar: () => w.da, ueber: () => w.zeiger, frei: () => !zugLaeuft(buehne.stand) && !haeltGezeigtes(buehne.stand), ausweichen: async (p) => { w.rufe.push('ausweichen'); w.weg = p; } };
   w.host = createSteuernHost({ anzeige, gezeigtes: (k) => (w.gezeigt && w.gezeigt[k]) || null, an: (wolke) => w.an && (!wolke || w.wolke === true), einschalten: (wolke) => { w.an = true; if (wolke) w.wolke = true; }, helferBauen: (a) => { w.helferAngaben = a; return helfer; }, log: (z) => w.log.push(z) });
   w.hook = hook;
   w.power = power;
@@ -118,6 +119,40 @@ test('she points in the middle of a step: it ends there, the next call waits, Es
     w.hook.emit('keydown', { keycode: 1 });
     assert.match((await naechster).text, /gestoppt/);
     assert.deepEqual([w.rufe.length, w.lage().satz], [vorher, 'Gestoppt']);
+  } finally { w.zu(); }
+});
+
+test('switched on for the first time outside a turn: the island asks, only a click there is a yes', async () => {
+  const w = aufbau();
+  try {
+    let p = w.host.einschaltenFragen({ wolke: true });
+    assert.deepEqual([w.lage().zustand, w.lage().frage.art, w.lage().frage.wolke], ['fragt', 'einschalten', true]);
+    assert.equal(w.host.einschaltenFragen({}), null); // one question at a time
+    w.host.antwort(w.lage().frage.id, true); // in its first moment nothing counts
+    assert.equal(w.lage().zustand, 'fragt');
+    await nachSchonfrist();
+    w.host.antwort(w.lage().frage.id, true);
+    assert.equal(await p, true);
+    assert.deepEqual([w.lage().satz, w.hakenAn], ['Eingeschaltet', 0]);
+    p = w.host.einschaltenFragen({});
+    w.hook.emit('mousedown', { button: 1 }); // somewhere else: no answer
+    assert.equal(w.lage().zustand, 'fragt');
+    w.hook.emit('keydown', { keycode: 1 });
+    assert.deepEqual([await p, w.lage().zustand], [false, 'ruhe']);
+    p = w.host.einschaltenFragen({});
+    w.buehne.ereignis({ art: 'stopp' });
+    assert.deepEqual([await p, w.lage().satz], [false, 'Gestoppt']);
+    // a turn that begins takes its place; while one is on there is none; unseen it is a no
+    p = w.host.einschaltenFragen({});
+    const erster = w.host.aufruf('z', {});
+    assert.equal(await p, false);
+    assert.equal((await erster).ok, true);
+    assert.equal(w.lage().zustand, 'handelt');
+    assert.equal(w.host.einschaltenFragen({}), null);
+    w.host.zugEnde('z');
+    w.da = false;
+    assert.equal(await w.host.einschaltenFragen({}), false);
+    assert.deepEqual([w.lage().zustand, w.hakenAn], ['ruhe', 0]);
   } finally { w.zu(); }
 });
 

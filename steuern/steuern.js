@@ -15,6 +15,7 @@ const { createStarter } = require('./starten');
 
 const SCHONFRIST_MS = 400;    // a click already on its way when the question appears is no answer
 const MARKEN_MS = 6_000;
+const EINSCHALTEN_MS = 55_000; // the question outside a turn: she may still be looking at the app's settings
 const ZUG_STILL_MS = 90_000;  // no call and no end of the turn: the connection is gone, the display goes too
 
 /** Every process of the app: main, renderers (app window, island, pill, pet, marks), GPU and services */
@@ -24,7 +25,7 @@ const eigenePids = () => [...new Set([process.pid, ...app.getAppMetrics().map((p
  * @param {object} o
  * @param {(wolke: boolean) => boolean} o.an       the person's switch; `wolke`: for a turn in the cloud she was told where the screen goes
  * @param {(wolke: boolean) => void} o.einschalten
- * @param {object} o.anzeige                       the island: melden(ereignis of zustand.js), auftreten(), sichtbar(), ueber(), ausweichen(punkt)
+ * @param {object} o.anzeige                       the island: melden(ereignis of zustand.js), auftreten(), sichtbar(), ueber(), frei(), ausweichen(punkt)
  * @param {(id: string) => { ergebnis: object, ort: object }|null} [o.gezeigtes]  what the person pointed at, once (insel/zeigen.js)
  * @param {(zeile: string) => void} [o.log]        kinds and codes only, never anything from the screen
  * @param {object} [o.helfer]                      for tests
@@ -102,7 +103,7 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
     else anzeige.melden({ art: 'handelt', satz: zustand === 'arbeitet' ? satz || 'Arbeitet' : 'Überlegt' });
   }
 
-  function fragen({ art, ziel, programm, text }, signal) {
+  function fragen({ art, ziel, programm, text, wolke = wolken.has(zug) }, signal) {
     return new Promise((r) => {
       const id = ++frageNr;
       const fertig = (ja) => {
@@ -114,7 +115,7 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
       };
       frage = { id, ab: Date.now() + SCHONFRIST_MS, antworten: fertig };
       signal.addEventListener('abort', () => fertig(false), { once: true });
-      anzeige.melden({ art: 'fragt', frage: { id, art, ziel, programm, text, wolke: wolken.has(zug) } });
+      anzeige.melden({ art: 'fragt', frage: { id, art, ziel, programm, text, wolke } });
     });
   }
 
@@ -125,10 +126,10 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
     try {
       const { uIOhook, loslassen } = hookNehmen();
       const ereignis = (art) => (e) => {
-        if (zug === null) return;
+        if (zug === null && !frage) return;
         const was = deuten({ art, code: e.keycode }, eigene.jetzt);
         if (was === 'stopp') { stopp(); return; }
-        if (was !== 'eingriff' || (art === 'maus' && anzeige.ueber())) return;
+        if (zug === null || was !== 'eingriff' || (art === 'maus' && anzeige.ueber())) return;
         markenWeg();
         ablauf.eingriff();
       };
@@ -164,7 +165,7 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
 
   /** `ersetzt`: her next sentence took the turn's place, so the island already shows the new one and must not hear of a stop */
   function stopp({ ersetzt = false } = {}) {
-    if (zug === null) return;
+    if (zug === null) { if (frage) frage.antworten(false); return; }
     log('steuern: gestoppt');
     const war = zug;
     // The turn may still call: it gets «gestoppt» and shows nothing (aufruf below)
@@ -185,6 +186,26 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
     abgang();
   }
 
+  /**
+   * Her switch goes on for the first time, outside a turn (the app's settings, the sheet at the island): the island asks, and
+   * only a click there is a yes. null = not now (a turn is on, a question stands there); else a promise of her answer.
+   */
+  function einschaltenFragen({ wolke = false } = {}) {
+    if (zu || gesperrt || zug !== null || frage || !anzeige.frei()) return null;
+    const uhr = new AbortController();
+    const timer = setTimeout(() => uhr.abort(), EINSCHALTEN_MS);
+    hookStarten(); // Esc
+    const antwort = fragen({ art: 'einschalten', ziel: '', programm: '', text: '', wolke }, uhr.signal);
+    void anzeige.auftreten().then(() => { if (!anzeige.sichtbar()) uhr.abort(); });
+    return antwort.then((ja) => {
+      clearTimeout(timer);
+      if (zug !== null) return false; // a turn took its place
+      anzeige.melden({ art: 'steuernEnde', still: !ja, satz: 'Eingeschaltet' });
+      abgang();
+      return ja;
+    });
+  }
+
   const sperre = () => { gesperrt = true; stopp(); };
   const entsperrt = () => { gesperrt = false; };
   powerMonitor.on('lock-screen', sperre);
@@ -199,7 +220,7 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
       if (wolke) wolken.add(z);
       if (zu) return { ok: false, text: SATZ.fehlt };
       if (gestoppteZuege.has(z)) return ablauf.aufruf(z, angaben, { fremd });
-      if (zug !== z) { zug = z; anzeige.melden({ art: 'handelt', satz: 'Schaut' }); }
+      if (zug !== z) { if (zug === null && frage) frage.antworten(false); zug = z; anzeige.melden({ art: 'handelt', satz: 'Schaut' }); }
       stille(0);
       hookStarten();
       await anzeige.auftreten();
@@ -219,6 +240,7 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
     beginntBei(id, ort) { if (!zu) ablauf.beginntBei(id, ort); },
     zugEnde(id) { gestoppteZuege.delete(String(id)); zugEnde(id); wolken.delete(String(id)); },
     stopp,
+    einschaltenFragen,
     weiter() { ablauf.weiter(); },
     /** She points while the bot works: nothing of it goes on underneath, until she let it go again */
     halten() { markenWeg(); ablauf.halten(); },

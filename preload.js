@@ -169,12 +169,14 @@ ipcRenderer.on('insel:datei-bereit', () => window.dispatchEvent(new Event('insel
 // v8: a turn may carry `abgeben`, the page then passes the server's request for what she pointed at on ({ art: 'abholen' }).
 // v9: a turn may carry `steuern`, the page then passes the slip of the bot's steps on ({ art: 'schritte' }); it never sees them.
 // v10: every turn carries `huelle`, the hash of a value only the main process knows (insel/huelle.js); the page sends it with the turn.
+// v11: `zeigen` (switch) and the read-only `steuernFragt`: «Computer steuern» for the first time is a question at the island,
+// the page hears «still off» and later the answer.
 // Web: lib/insel/desktop.ts.
 contextBridge.exposeInMainWorld('spaceInselApp', {
-  version: 10,
+  version: 11,
   einstellungen: () => ipcRenderer.invoke('insel:app-einstellungen'),
-  // «Computer steuern»: without a click the page cannot even bring up the question. The protection is the shell's own window
-  // the first time (main.js), not this line
+  // «Computer steuern»: without a click the page cannot even bring up the question. The protection is that only a click at the
+  // island answers it (insel.js, steuernWaehlen), not this line
   setzen: (schluessel, wert) => (schluessel === 'steuern' && wert && !navigator.userActivation?.isActive)
     ? ipcRenderer.invoke('insel:app-einstellungen') : ipcRenderer.invoke('insel:app-einstellung', {
     schluessel: String(schluessel),

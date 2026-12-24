@@ -905,7 +905,7 @@
     b.addEventListener('click', () => fn(!an));
     return b;
   }
-  // Two groups, one at a time (the panel is 400 px high): «Diktat» and «Insel» (S7); the open microphone list shows alone
+  // Three groups, one at a time (the panel is 400 px high): «Diktat», «Insel» (S7) and «Bot am Computer», the same as in the app; the open microphone list shows alone
   const blattSt = { gruppe: 'diktat', mikrofone: null, mikrofonOffen: false };
   function gruppenZeile() {
     const z = document.createElement('div');
@@ -913,13 +913,15 @@
     z.append(segment('Gruppe', [
       { wert: 'diktat', inhalt: 'Diktat', label: 'Diktat' },
       { wert: 'insel', inhalt: 'Insel', label: 'Insel' },
+      { wert: 'bot', inhalt: 'Bot am Computer', label: 'Bot am Computer' },
     ], blattSt.gruppe, (w) => { blattSt.gruppe = w; blattSt.mikrofonOffen = false; einstellungenZeichnen(); geoZiel(OFFEN_B, hoeheFuer('einstellungen'), 22); }));
     return z;
   }
   /** Rows of the current group (for the panel's height). */
   function blattZeilen() {
     const e = st.einstellungen;
-    if (blattSt.gruppe === 'insel') return 4 + (e.inselVerschoben ? 1 : 0) + (st.lage && st.lage.zeigenCloud === true ? 0.6 : 0);
+    if (blattSt.gruppe === 'insel') return 3 + (e.inselVerschoben ? 1 : 0);
+    if (blattSt.gruppe === 'bot') return 2 + (st.lage && st.lage.zeigenCloud === true ? 0.6 : 0);
     if (blattSt.mikrofonOffen) return 1 + Math.min(5, (blattSt.mikrofone || []).length + 1) * 0.68;
     return 3 + (e.letztesDiktat ? 1 : 0) + (e.lokalBereit ? 1 : 0);
   }
@@ -993,18 +995,6 @@
         { wert: 'hell', inhalt: 'Hell', label: 'Hell' },
         { wert: 'dunkel', inhalt: 'Dunkel', label: 'Dunkel' },
       ], aussehen, (w) => setzen('inselAussehen', w)), aussehen !== 'app' ? () => setzen('inselAussehen', 'app') : null));
-      const zeigen = schalter('Auf etwas zeigen', e.zeigen !== false, (an) => setzen('zeigen', an));
-      liste.append(zeile('Auf etwas zeigen', 'Umschalt und Strg rechts halten, zeigen, sprechen. Oder Strg+Alt+Z',
-        zeigen, e.zeigen === false ? () => setzen('zeigen', true) : null));
-      // What the first hint says once (insel.html #z-cloud) stands here for good, wherever a turn in the cloud may get it
-      if (st.lage && st.lage.zeigenCloud === true) {
-        const satz = document.createElement('p');
-        satz.className = 'e-satz';
-        satz.id = 'e-zeigen-cloud';
-        satz.textContent = 'Arbeitet der Bot in der Cloud, geht das Gezeigte für diese eine Antwort an unseren Server und an das KI-Modell.';
-        zeigen.setAttribute('aria-describedby', satz.id);
-        liste.append(satz);
-      }
       // where it sits: dragged along the top edge (this screen set-up) or the middle
       if (e.inselVerschoben) {
         const mitte = knopf('Zurück in die Mitte', '', () => setzen('inselLage', null));
@@ -1026,6 +1016,21 @@
       const alleAn = petAn && e.zeigtLaeufe !== false && e.zeigtFreigaben !== false;
       liste.append(zeile('Zeigt', petAn ? 'Das Pet unten rechts wirft dein Diktat ins Textfeld' : e.zeigtFreigaben === false ? 'Freigaben siehst du im Symbol unten rechts' : 'Was die Insel dir zeigt', zeigt,
         alleAn ? null : () => { setzen('pet', true); setzen('zeigtLaeufe', true); setzen('zeigtFreigaben', true); }));
+    } else if (blattSt.gruppe === 'bot') {
+      const zeigen = schalter('Auf etwas zeigen', e.zeigen !== false, (an) => setzen('zeigen', an));
+      liste.append(zeile('Auf etwas zeigen', 'Umschalt und Strg rechts halten, zeigen, sprechen. Oder Strg+Alt+Z',
+        zeigen, e.zeigen === false ? () => setzen('zeigen', true) : null));
+      // What the first hint says once (insel.html #z-cloud) stands here for good, wherever a turn in the cloud may get it
+      if (st.lage && st.lage.zeigenCloud === true) {
+        const satz = document.createElement('p');
+        satz.className = 'e-satz';
+        satz.id = 'e-zeigen-cloud';
+        satz.textContent = 'Arbeitet der Bot in der Cloud, geht das Gezeigte für diese eine Antwort an unseren Server und an das KI-Modell.';
+        zeigen.setAttribute('aria-describedby', satz.id);
+        liste.append(satz);
+      }
+      liste.append(zeile('Computer steuern', 'Dein Bot klickt und tippt hier, du siehst zu. Esc stoppt',
+        schalter('Computer steuern', e.steuern === true, (an) => setzen('steuern', an)), null));
     } else if (blattSt.mikrofonOffen) {
       mikrofonZeilen(liste);
     } else {

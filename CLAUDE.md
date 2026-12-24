@@ -54,7 +54,7 @@ steuern/           → «Computer steuern» (nur Windows, Standard aus): der Bot
                      Windows-Helfer in C# (jeder Windows-Bau baut ihn mit und bricht ohne ihn ab, `helfer/paket.cjs`; lokal `node steuern/helfer/bauen.cjs`).
                      Weg: Claude Code → Relais des Connectors → IPC (`SME_COMPUTER=1`) → Host. Nie über stdout, nichts vom
                      Bildschirm in Log, Platte oder Fehler. Die Rückfrage hängt nie allein an der Angabe des Modells.
-                     Das erste Einschalten bestätigt die Person im Fenster der Hülle.
+                     Das erste Einschalten bestätigt die Person an der Insel (`einschaltenFragen`), nie eine Seite.
                      Hülle gegen Staging: nur über `node steuern/probe/staging-tuer.cjs <Adresse>` (localhost, die Hülle nimmt sonst nichts an).
                      Echte Eingabe nur mit `--echte-eingabe` und dem Ja der Person. Plan `docs/plans/2026-12-24-computer-steuern.md`
 connector.js       → SPACE Connector im Hintergrund: Bundle von <App>/connector/space-connector.mjs laden, mit
@@ -62,7 +62,7 @@ connector.js       → SPACE Connector im Hintergrund: Bundle von <App>/connecto
                      reine Teile in connector.test.js (`npm test`)
 dateien.js         → PC-Ordner für «Dateien» (nur Lesen): Freigaben in <userData>/dateien.json (Dev: dateien-dev.json),
                      Pfadprüfung, liste/alle/lesen, fs.watch; dateien.test.js (`npm test`)
-pc-frage.js        → Das Ja der Person in einem Fenster der Hülle (Computer steuern, Arbeiten in einem Ordner, Öffnen): keine Seite kann es geben,
+pc-frage.js        → Das Ja der Person in einem Fenster der Hülle (Arbeiten in einem Ordner, Öffnen): keine Seite kann es geben,
                      ohne Antwort in 55 s ist es ein Nein
 fenster.js         → Was im App-Fenster laden darf (window.open + will-navigate), exakte Herkunft wie bei den
                      Brücken; fenster.test.js (`npm test`)

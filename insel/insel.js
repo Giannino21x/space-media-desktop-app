@@ -62,7 +62,7 @@ const STANDARD = {
   zeigen: true, zeigenGesehen: false, zeigenCloudGesehen: false,
   // «Computer steuern» (steuern/steuern.js): off until the person switches it on
   steuern: false,
-  // the person confirmed the first switching on in a window of the shell (never by a page: einstellungSetzen, main.js)
+  // the person confirmed the first switching on at the island or in the tray (never a page of the app: `steuernWaehlen`)
   steuernBestaetigt: false,
   // The sentence that the screen goes to the server and the model in a turn in the cloud stood in that question (schritte.js)
   steuernCloudGesehen: false,
@@ -73,8 +73,9 @@ const STANDARD = {
 };
 /** What the app's settings (Einstellungen → Bot → Insel) may read and change — never the internal flags. */
 // v4 (Desktop 1.0.13): lokalDiktat (dictation through the model on this PC) plus the read-only lokalBereit.
-// v6: `steuern` («Computer steuern»); the first time on this computer only a window of the shell can switch it on (main.js).
-const FUER_APP = ['an', 'diktat', 'toene', 'hoverOeffnen', 'pet', 'lokalDiktat', 'steuern'];
+// v6: `steuern` («Computer steuern»); the first time on this computer only a click at the island switches it on.
+// v11: `zeigen` («Auf etwas zeigen») and the read-only `steuernFragt` (that question stands at the island now).
+const FUER_APP = ['an', 'diktat', 'toene', 'hoverOeffnen', 'pet', 'lokalDiktat', 'zeigen', 'steuern'];
 // v5 (Desktop 1.0.16): `taste` ('strgRechts' | 'aus') read and set; `diktat` and `hoverOeffnen` stay for the page of 1.0.15.
 const fuerApp = (e, lokalBereit) => ({
   ...Object.fromEntries(FUER_APP.map((k) => [k, !!e[k]])),
@@ -120,6 +121,7 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
   let insel = null;
   let pille = null;
   let beendet = false;
+  let steuernFragt = false; // the question whether the bot may work at this computer stands at the island (steuernWaehlen)
 
   // island state
   let flaechen = [];            // island hit rects, window-local CSS px (from the renderer)
@@ -174,7 +176,7 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
   // lokalBereit: the model on this PC (lokal.js) is there → the pill sends WAV when lokalDiktat is on
   const fuerFenster = () => ({ ...einstellungen, inselVerschoben: anteil() !== 0.5, taste: tasteVon(einstellungen), letztesDiktat: letztesDa(), antwortHier: seite.da(), aussehen: aussehenJetzt(), groesse: faktor(), lokalBereit: !!(lokalKi && lokalKi.bereit()), petAktiv: !!(pet && pet.aktiv()), testDiktat: !!testText });
   /** The app's settings page: the switches plus whether the model on this PC is there (lokalBereit). */
-  const fuerAppJetzt = () => fuerApp(einstellungen, lokalKi && lokalKi.bereit());
+  const fuerAppJetzt = () => ({ ...fuerApp(einstellungen, lokalKi && lokalKi.bereit()), steuernFragt });
 
   // ---- windows ----
 
@@ -1114,10 +1116,28 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
    *  the pill never learned that the model on this PC is there, every dictation went to the app). */
   kanal('insel:hallo', 'beide', (e) => ({ einstellungen: fuerFenster(), lage: lageFuerFenster(), zug: zug.jetzt(), ...(vonInsel(e) ? { letzteAntwort: antwortKurz() } : {}) }));
   kanal('insel:einstellung', 'beide', (_e, input) => {
+    if (input && input.schluessel === 'steuern') { steuernWaehlen(!!input.wert); return fuerFenster(); }
     const patch = input && einstellungPruefen(input.schluessel, input.wert);
     if (patch) aendern(patch);
     return fuerFenster();
   });
+  /**
+   * «Computer steuern» from the app's settings or the sheet: off always works at once, on too once she confirmed it on this
+   * computer. The first time the island asks: the app's page comes from the network and may only bring the question up.
+   */
+  const fragtMelden = (an) => { steuernFragt = an; if (beiEinstellungen) beiEinstellungen(fuerAppJetzt()); };
+  function steuernWaehlen(an) {
+    if (!an || einstellungen.steuernBestaetigt === true) { if (an !== einstellungen.steuern) aendern({ steuern: an }); return; }
+    const host = steuern();
+    const wolke = !!lage && lage.steuernCloud === true;
+    const antwort = host && host.einschaltenFragen({ wolke });
+    if (!antwort) return;
+    fragtMelden(true);
+    void antwort.then((ja) => { if (beendet) return; if (ja) steuernSchalten(true, { wolke }); fragtMelden(false); });
+  }
+  /** A yes in the shell itself (tray, the island's question) also counts as the confirmation of this computer. */
+  function steuernSchalten(an, { wolke = false } = {}) { aendern(an ? { steuern: true, steuernBestaetigt: true, ...(wolke ? { steuernCloudGesehen: true } : {}) } : { steuern: false }); }
+
   /** Right-click on the pill / «Einstellungen…» on the pet: the island opens straight into the sheet «Diktat». */
   function blattZeigen() {
     if (!insel || insel.isDestroyed()) return false;
@@ -1405,13 +1425,9 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
     diktatSchalten(an) { einstellungsAenderung('diktat', !!an); },
     get lokalDiktat() { return einstellungen.lokalDiktat; },
     get steuern() { return einstellungen.steuern === true; },
-    /** From the shell itself (tray, its question): a yes here also counts as the confirmation of this computer. */
-    steuernSchalten(an, { wolke = false } = {}) { aendern(an ? { steuern: true, steuernBestaetigt: true, ...(wolke ? { steuernCloudGesehen: true } : {}) } : { steuern: false }); },
+    steuernSchalten,
     /** In a turn in the cloud: only after the sentence where the screen goes */
     get steuernInCloud() { return einstellungen.steuern === true && einstellungen.steuernCloudGesehen === true; },
-    /** The server lets a bot in the cloud steer: the question then carries that sentence */
-    get steuernCloud() { return !!lage && lage.steuernCloud === true; },
-    get steuernBestaetigt() { return einstellungen.steuernBestaetigt === true; },
     get aussehen() { return aussehenJetzt(); },
     lokalDiktatSchalten(an) { einstellungsAenderung('lokalDiktat', !!an); },
     /** The app page's theme (data-theme: dark | liquid-glass), for «Aussehen: wie die App» (S7). Kept in insel.json. */
@@ -1430,9 +1446,7 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
       } else if (schluessel === 'pet') {
         if (!!wert !== (!!einstellungen.pet && pet.aktiv())) aendern(wert ? { pet: true, petVersteckt: 0 } : { pet: false });
       } else if (schluessel === 'steuern') {
-        // A page may switch it off at any time, on only once the person confirmed it on this computer (main.js asks)
-        const neu = !!wert;
-        if (neu !== einstellungen.steuern && (!neu || einstellungen.steuernBestaetigt === true)) aendern({ steuern: neu });
+        steuernWaehlen(!!wert);
       } else if (schluessel === 'taste' || FUER_APP.includes(schluessel)) {
         const patch = einstellungPruefen(schluessel, wert);
         if (patch && Object.keys(patch).some((k) => einstellungen[k] !== patch[k])) aendern(patch);

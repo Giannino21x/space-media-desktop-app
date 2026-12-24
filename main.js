@@ -540,14 +540,6 @@ ipcMain.handle('insel:app-einstellungen', (event) => {
 ipcMain.handle('insel:app-einstellung', (event, input) => {
   if (!insel || !appSenderOrigin(event) || !input || typeof input.schluessel !== 'string') return null;
   const { schluessel, wert } = input;
-  // «Computer steuern» for the first time on this computer: the page comes from the network and may only ask. The person
-  // says yes in a window of the shell; from then on the page switches freely. Off always works at once. The page does not
-  // wait for the window (it gives up after a few seconds): it hears «still off» now, and a yes as every other change.
-  if (schluessel === 'steuern' && wert === true && !insel.steuernBestaetigt) {
-    const wolke = insel.steuernCloud;
-    aufDiesemPcBestaetigen({ art: 'steuern', wolke }).then((ja) => { if (ja && insel) insel.steuernSchalten(true, { wolke }); }, () => {});
-    return insel.einstellungenFuerApp();
-  }
   // petName is text, taste one of a few words (checked in insel.js); every other setting is a switch
   return insel.einstellungSetzen(schluessel, schluessel === 'petName' || schluessel === 'taste' ? String(wert == null ? '' : wert) : !!wert);
 });

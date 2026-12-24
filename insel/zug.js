@@ -6,7 +6,7 @@
 const { screen } = require('electron');
 const { createBuehne } = require('./buehne');
 const { inselAusweichen } = require('./regeln');
-const { gesichtFuer } = require('./zustand');
+const { gesichtFuer, haeltGezeigtes, zugLaeuft } = require('./zustand');
 
 const AUFTRITT_MS = 4_000;   // a new window has to load first
 const GLEITEN_MS = 180;
@@ -77,6 +77,8 @@ function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden,
       melden: (e) => buehne.ereignis(e),
       sichtbar,
       ueber,
+      /** Nothing of hers or of a turn is on the island: a question from outside a turn may come */
+      frei: () => !zugLaeuft(buehne.stand) && !haeltGezeigtes(buehne.stand),
       /** The island shows the turn, or after a while it does not (then nothing runs: `sichtbar`) */
       async auftreten() {
         if (!lebt()) anlegen();
