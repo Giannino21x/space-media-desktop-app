@@ -162,12 +162,16 @@ app.whenReady().then(async () => {
       await warten(600);
       pruefen('«Nicht jetzt»: der Schalter bleibt aus, und ein zweiter Klick in der App stellt keine zweite Frage dahinter', !insel.steuern && !gemerkt().steuernBestaetigt && !(await fragt()));
       schalten();
+      await warten(400);
+      pruefen('die App bringt die Frage in dieser Minute nicht wieder', !(await fragt()));
+      const amBlatt = () => js("void window.spaceInsel.einstellung('steuern', true)");
+      await amBlatt();
       await frage();
       esc();
       pruefen('Esc ist ein Nein', await bis(async () => !(await fragt())) && !insel.steuern && !gemerkt().steuernBestaetigt);
       cloud = true;
       await neuLaden();
-      schalten();
+      await amBlatt();
       q = await frage();
       pruefen('dann steht der Satz zur Cloud dabei', !!q && q.ort.includes(WOLKE));
       await antworten('ja');

@@ -1145,11 +1145,11 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
    * computer. The first time the island asks: the app's page comes from the network and may only bring the question up.
    */
   const fragtMelden = (an) => { steuernFragt = an; if (beiEinstellungen) beiEinstellungen(fuerAppJetzt()); };
-  function steuernWaehlen(an) {
+  function steuernWaehlen(an, vonSeite = false) {
     if (!an || einstellungen.steuernBestaetigt === true) { if (an !== einstellungen.steuern) aendern({ steuern: an }); return; }
     const host = steuern();
     const wolke = !!lage && lage.steuernCloud === true;
-    const antwort = host && host.einschaltenFragen({ wolke });
+    const antwort = host && host.einschaltenFragen({ wolke, vonSeite });
     if (!antwort) return;
     fragtMelden(true);
     void antwort.then((ja) => { if (beendet) return; if (ja) steuernSchalten(true, { wolke }); fragtMelden(false); });
@@ -1478,7 +1478,7 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
       } else if (schluessel === 'pet') {
         if (!!wert !== (!!einstellungen.pet && pet.aktiv())) aendern(wert ? { pet: true, petVersteckt: 0 } : { pet: false });
       } else if (schluessel === 'steuern') {
-        steuernWaehlen(!!wert);
+        steuernWaehlen(!!wert, true);
       } else if (schluessel === 'taste' || FUER_APP.includes(schluessel)) {
         const patch = einstellungPruefen(schluessel, wert);
         if (patch && Object.keys(patch).some((k) => einstellungen[k] !== patch[k])) aendern(patch);

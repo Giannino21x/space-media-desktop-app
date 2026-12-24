@@ -504,6 +504,7 @@ Beurteilt nach dem Code und den Bildern vom unsichtbaren Desktop, nicht nach ech
    der Hülle, keine Seite kann sie beantworten.
    Gebaut: dritte Gruppe im Blatt und eigene Gruppe in der App (Brücke v11: `zeigen`, `steuernFragt`). Das Windows-Fenster für das erste
    Einschalten ist weg, die Insel fragt (55 s, Esc oder «Nicht jetzt» ist ein Nein). Läuft gerade ein Zug, kommt die Frage nicht.
+   Nach einem Nein oder ohne Antwort bringt eine Seite der App sie frühestens nach 60 s wieder, das Blatt der Insel sofort.
 5. Falscher Satz im Reiter «Fragen»: «die Antwort kommt im Chat». Nimmt die Seite Züge an, kommt sie an der Insel. Vorschlag: der Satz
    richtet sich danach. Klein, ohne Risiko.
 6. Ist die App-Seite nicht geladen, springt das Chat-Fenster nach vorn; lädt sie mitten im Zug neu, heisst es «Die Antwort steht im

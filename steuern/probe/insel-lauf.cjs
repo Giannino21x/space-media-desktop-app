@@ -52,6 +52,7 @@ app.whenReady().then(async () => {
     const einschalten = async (knopf) => {
       pruefen('die Insel fragt, bevor es an ist', await bis(async () => /Computer steuern\?$/.test(await fragt())) && !insel.steuern && insel.einstellungenFuerApp().steuernFragt === true);
       await warten(450);
+      pruefen('nichts liegt über dem Knopf', (await js(`(() => { const r = document.getElementById('${knopf}').getBoundingClientRect(); return [0.1, 0.5, 0.9].every((t) => document.getElementById('${knopf}').contains(document.elementFromPoint(r.x + r.width * t, r.y + r.height / 2))); })()`)) === true);
       await js(`document.getElementById('${knopf}').click()`);
       await warten(50);
     };
@@ -63,7 +64,14 @@ app.whenReady().then(async () => {
       await js("document.querySelector('.kompakt').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))");
       await bis(async () => (await js("document.getElementById('insel').dataset.modus")) === 'offen', 2000);
       await js("document.querySelector('[data-tab=\"einstellungen\"]').click(); [...document.querySelectorAll('.e-gruppen button')].at(-1).click(); document.querySelector('[aria-label=\"Computer steuern\"]').click()");
-    } else insel.einstellungSetzen('steuern', true);
+    } else {
+      insel.einstellungSetzen('steuern', true);
+      await warten(300);
+      pruefen('gleich nach dem Nein bringt die App die Frage nicht wieder', insel.einstellungenFuerApp().steuernFragt === false);
+      const jetzt = Date.now;
+      Date.now = () => jetzt() + 61_000; // a minute later, for good
+      insel.einstellungSetzen('steuern', true);
+    }
     await einschalten('z-ja');
     pruefen(`Ja ${an ? 'aus dem Blatt «Anpassen»' : 'aus der App'} schaltet ein`, insel.steuern && app.at(-1).steuern === true && await bis(async () => (await satz()) === 'Eingeschaltet', 1500));
     if (an) pruefen('danach steht das Blatt wieder da, mit dem Schalter an', await bis(async () => (await js("document.getElementById('insel').dataset.modus")) === 'offen' && (await js("document.querySelector('[aria-label=\"Computer steuern\"]').getAttribute('aria-checked')")) === 'true', 4000));

@@ -55,10 +55,10 @@ test('Notiz an mich: der Zweck bleibt nie für das nächste Diktat liegen (Prüf
 
 test('Computer steuern: a page never switches it on for the first time, only a click at the island does (Chief 24.12.2026)', () => {
   const setzen = quelle.slice(quelle.indexOf('einstellungSetzen(schluessel, wert) {'));
-  assert.match(setzen, /schluessel === 'steuern'\) \{\s*steuernWaehlen\(!!wert\);\s*\}/);
+  assert.match(setzen, /schluessel === 'steuern'\) \{\s*steuernWaehlen\(!!wert, true\);\s*\}/); // true: a page asks
   const waehlen = quelle.slice(quelle.indexOf('function steuernWaehlen('), quelle.indexOf('function steuernSchalten('));
   assert.match(waehlen, /if \(!an \|\| einstellungen\.steuernBestaetigt === true\) \{[^}]*\}[^}]*return; \}/);
-  assert.match(waehlen, /host\.einschaltenFragen\(\{ wolke \}\)[\s\S]*if \(ja\) steuernSchalten\(true, \{ wolke \}\)/);
+  assert.match(waehlen, /host\.einschaltenFragen\(\{ wolke, vonSeite \}\)[\s\S]*if \(ja\) steuernSchalten\(true, \{ wolke \}\)/);
   assert.equal(waehlen.split('steuernSchalten(').length, 2);
   // no other way in for a page or a window: the shared check does not know the switch
   assert.equal(require('./regeln').einstellungPruefen('steuern', true), null);

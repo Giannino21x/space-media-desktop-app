@@ -158,6 +158,32 @@ test('switched on for the first time outside a turn: the island asks, only a cli
   } finally { w.zu(); }
 });
 
+test('after a no a page may bring the question up again only after a minute, the sheet at the island at once', async (t) => {
+  const w = aufbau(); w.an = false;
+  const echt = Date.now;
+  let vor = 0;
+  t.mock.method(Date, 'now', () => echt() + vor);
+  const nein = async (p) => { assert.notEqual(p, null); w.hook.emit('keydown', { keycode: 1 }); assert.equal(await p, false); };
+  try {
+    await nein(w.host.einschaltenFragen({ vonSeite: true }));
+    for (let i = 0; i < 50; i++) assert.equal(w.host.einschaltenFragen({ vonSeite: true }), null);
+    assert.deepEqual([w.lage().zustand, w.hakenAn], ['ruhe', 0]);
+    vor = 59_000;
+    assert.equal(w.host.einschaltenFragen({ vonSeite: true }), null);
+    await nein(w.host.einschaltenFragen({})); // she clicks the sheet: at once, and her no there holds the page back too
+    vor = 118_000;
+    assert.equal(w.host.einschaltenFragen({ vonSeite: true }), null);
+    vor = 120_000;
+    // unanswered counts as a no: here the island never shows it, at the 55 s the same way out
+    w.da = false;
+    assert.equal(await w.host.einschaltenFragen({ vonSeite: true }), false);
+    w.da = true;
+    assert.equal(w.host.einschaltenFragen({ vonSeite: true }), null);
+    vor = 181_000;
+    await nein(w.host.einschaltenFragen({ vonSeite: true }));
+  } finally { w.zu(); }
+});
+
 test('the question: a click counts not in the first moment, and only the question that stands there', async () => {
   const w = aufbau();
   try {

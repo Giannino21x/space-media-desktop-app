@@ -16,6 +16,7 @@ const { createStarter } = require('./starten');
 const SCHONFRIST_MS = 400;    // a click already on its way when the question appears is no answer
 const MARKEN_MS = 6_000;
 const EINSCHALTEN_MS = 55_000; // the question outside a turn: she may still be looking at the app's settings
+const SEITE_WIEDER_MS = 60_000; // after a no, a page of the app may bring that question up again
 const ZUG_STILL_MS = 90_000;  // no call and no end of the turn: the connection is gone, the display goes too
 
 /** Every process of the app: main, renderers (app window, island, pill, pet, marks), GPU and services */
@@ -39,7 +40,8 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
   let zug = null;            // the turn that is steering
   const gestoppteZuege = new Set();
   const wolken = new Set();  // the turns that run in the cloud (insel/schritte.js)
-  let frage = null;          // { id, ab, antworten }
+  let frage = null;          // { id, art, ab, antworten }
+  let neinUm = -Infinity;    // when «Computer steuern» was last refused or left unanswered
   let frageNr = 0;
   let stilleUhr = null;
   let markenUhr = null;
@@ -109,6 +111,7 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
       const fertig = (ja) => {
         if (!frage || frage.id !== id) return;
         frage = null;
+        if (art === 'einschalten' && !ja) neinUm = Date.now();
         // Whoever ended it: a question nobody waits for does not stay on the screen
         if (zug !== null) anzeige.melden({ art: 'frageWeg' });
         r(ja);
@@ -189,8 +192,10 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
   /**
    * Her switch goes on for the first time, outside a turn (the app's settings, the sheet at the island): the island asks, and
    * only a click there is a yes. null = not now (a turn is on, a question stands there); else a promise of her answer.
+   * `vonSeite`: the app's page brought it up. A foreign script there must not make it pop up again and again.
    */
-  function einschaltenFragen({ wolke = false } = {}) {
+  function einschaltenFragen({ wolke = false, vonSeite = false } = {}) {
+    if (vonSeite && Date.now() - neinUm < SEITE_WIEDER_MS) return null;
     if (zu || gesperrt || zug !== null || frage || !anzeige.frei()) return null;
     const uhr = new AbortController();
     const timer = setTimeout(() => uhr.abort(), EINSCHALTEN_MS);
