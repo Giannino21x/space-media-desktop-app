@@ -63,6 +63,7 @@ function createPet(d) {
   let letzteReaktion = null;
   let lage = null;            // the island's state (bot colour, steno)
   let diktat = { zustand: 'aus' };
+  let zugStand = { an: false, gesicht: 'bereit' };
 
   const e = () => d.einstellungen();
   const jetzt = () => Date.now();
@@ -359,7 +360,7 @@ function createPet(d) {
       if (erst) { d.log(`pet: Figur ${Math.round(f.x)},${Math.round(f.y)} ${Math.round(f.width)}×${Math.round(f.height)}`); neuAusrichten(); } // the window clamps to the real body now
     }
   });
-  d.kanal('pet:bereit', 'pet', () => { zustandSenden(); if (diktat.zustand !== 'aus') diktatSenden(diktat.zustand, diktat); });
+  d.kanal('pet:bereit', 'pet', () => { zustandSenden(); if (diktat.zustand !== 'aus') diktatSenden(diktat.zustand, diktat); d.senden(fenster, 'pet:zug', zugStand); });
   d.kanal('pet:ziehen', 'pet', () => ziehStart());
   d.kanal('pet:fokus', 'pet', (_e, an) => {
     if (!fenster || fenster.isDestroyed()) return;
@@ -405,6 +406,12 @@ function createPet(d) {
     /** The island's state changed (bot colour, steno). */
     lage(l) { lage = l; zustandSenden(); },
     /** The dictation: hoert | freihand | denkt | fertig | fehler | meldung | aus. */
+    /** A turn with the bot (zug.js): the face says it too, the words stay on the island */
+    zug(z) {
+      if (z.an) aufwachen();
+      zugStand = z;
+      if (fenster && !fenster.isDestroyed()) d.senden(fenster, 'pet:zug', zugStand);
+    },
     diktat(zustand, extra) {
       if (zustand === 'hoert') aufwachen();
       diktatSenden(zustand, extra);

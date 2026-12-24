@@ -26,7 +26,9 @@
 
   // ---------------------------------------------------------------- state
   const st = {
-    modus: 'versteckt',
+    modus: 'versteckt',      // versteckt | kompakt | offen | zug (a turn, over everything else)
+    zug: null,               // the turn's state while it shows
+    nachZug: 'versteckt',    // the mode after it
     ansicht: 'uebersicht',
     gepinnt: false,
     durchHover: false,
@@ -238,6 +240,8 @@
 
   // ---------------------------------------------------------------- modes and views
   function modusSetzen(neu) {
+    // A turn stays on top: what wants to show meanwhile (an approval, a finished run) comes after it
+    if (st.zug && neu !== 'zug') { st.nachZug = neu; return; }
     if (st.modus === neu) return;
     const vorher = st.modus;
     st.modus = neu;
@@ -263,6 +267,11 @@
       gesichtGross.stoppen();
       fokusAus();
       kompaktZeichnen();
+    } else if (neu === 'zug') {
+      gesichtKlein.starten();
+      gesichtGross.stoppen();
+      fokusAus();
+      countdownAus();
     } else {
       const h = hoeheFuer(st.ansicht);
       geoZiel(OFFEN_B, h, 22);
@@ -274,6 +283,38 @@
       ansichtZeigen(st.ansicht, true);
     }
     minisStarten();
+  }
+
+  const ZUG_B = 440;
+  const zugBild = window.SpaceZug.erstellen({
+    taste: (was, angaben) => api.zug(was, angaben),
+    hoehe: (h) => { if (st.modus === 'zug') geoZiel(ZUG_B, h, 20); },
+    fokus: (feld) => { if (feld) fokusAn(feld); else fokusAus(); },
+  });
+  /** The turn's state from main (insel/zug.js): over whatever shows, and back to it afterwards. */
+  function zugNeu(s) {
+    if (s.zustand !== 'ruhe') {
+      if (!st.zug) {
+        st.nachZug = st.modus;
+        // Not back into a field: that would take the keyboard from the window the person is in by then
+        if (st.ansicht === 'fragen') st.ansicht = 'uebersicht';
+        if (st.ansicht === 'mail') st.ansicht = 'datei';
+      }
+      st.zug = s;
+      modusSetzen('zug');
+      const bot = aktiverBotInfo();
+      zugBild.zeichnen(s, (st.lage && st.lage.steno && 'Steno') || (bot && bot.name) || 'SPACE Bot');
+      gesichtZustand();
+      return;
+    }
+    if (!st.zug) return;
+    st.zug = null;
+    zugBild.zeichnen(s, '');
+    gesichtZustand();
+    const nach = !st.einstellungen.an ? 'versteckt' : st.nachZug === 'versteckt' && etwasZuZeigen() ? 'kompakt' : st.nachZug;
+    modusSetzen(nach);
+    pinnenPruefen();
+    zuPlanen();
   }
 
   function ansichtZeigen(name, sofort) {
@@ -432,7 +473,7 @@
   let letzteHoverPos = null;
   function zeigerNeu(p) {
     st.zeiger = p;
-    if (st.modus === 'kompakt') gesichtKlein.zeiger(zeigerFuer($('gesicht-klein')));
+    if (st.modus === 'kompakt' || st.modus === 'zug') gesichtKlein.zeiger(zeigerFuer($('gesicht-klein')));
     if (st.modus === 'offen') {
       gesichtGross.zeiger(zeigerFuer(grossCanvas));
       // hover on the face → love after 1.9 s (moving > 40 px restarts)
@@ -1032,6 +1073,7 @@
   }
   /** Right-click on the island, the pill or «Einstellungen…» on the pet: open straight into the sheet. */
   function blattOeffnen() {
+    if (st.zug) return;
     blattSt.gruppe = 'diktat';
     st.durchHover = false;
     st.interagiert = true;
@@ -1057,6 +1099,7 @@
     const l = st.lage;
     let z = 'bereit';
     if (st.diktat === 'hoert') z = 'hoert';
+    else if (st.zug) z = st.zug.gesicht;
     else if (st.diktat === 'denkt') z = 'arbeitet';
     else if (l && freigabeOffen()) z = 'wartet';
     else if (l && l.laufend.length) z = 'arbeitet';
@@ -1171,7 +1214,7 @@
   function hatDateien(e) { return !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')); }
 
   document.addEventListener('dragenter', (e) => {
-    if (!hatDateien(e)) return;
+    if (st.zug || !hatDateien(e)) return;
     e.preventDefault();
     ziehenTiefe++;
     if (ziehenTiefe === 1) {
@@ -1525,6 +1568,7 @@
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     e.preventDefault();
+    if (st.zug) { api.zug('stopp'); return; }
     if (st.ansicht === 'freigabe' || st.modus === 'offen') {
       if (st.datei) dateiWeg(); // Esc during the file or the mail = cancel it
       st.gepinnt = false;
@@ -1572,7 +1616,7 @@
   };
   api.onEinstellungen(einstellungenNeu);
   // ask once we listen: what main sent at load may have come before (insel:hallo)
-  if (api.hallo) api.hallo().then((d) => { if (d && d.einstellungen) einstellungenNeu(d.einstellungen); if (d && d.lage) lageNeu(d.lage); }).catch(() => {});
+  if (api.hallo) api.hallo().then((d) => { if (d && d.einstellungen) einstellungenNeu(d.einstellungen); if (d && d.lage) lageNeu(d.lage); if (d && d.zug) zugNeu(d.zug); }).catch(() => {});
   api.onZeiger(zeigerNeu);
   api.onAussenKlick(() => {
     if (st.modus !== 'offen') return;
@@ -1587,6 +1631,7 @@
   if (api.onZiehenEnde) api.onZiehenEnde((d) => { st.zieht = false; if (!d || !d.gezogen) aufklappen(); });
   document.addEventListener('mouseup', (e) => { if (e.button === 0 && st.zieht && api.ziehenLos) api.ziehenLos(); });
   api.onDiktat(diktatNeu);
+  if (api.onZug) api.onZug(zugNeu);
   api.onPegel((p) => { gesichtKlein.pegel(p); gesichtGross.pegel(p); });
 
   tonSymbol();
@@ -1609,7 +1654,7 @@
     return {
       flaechen: log('flaechen'), ansicht: log('ansicht'), fokus: log('fokus'), neuLaden: log('neuLaden'), oeffnen: log('oeffnen'),
       fragen: log('fragen'), freigabe: log('freigabe'), dateiZumChat: log('dateiZumChat'), mail: log('mail'), einstellung: log('einstellung'),
-      woerter: () => Promise.resolve({ ok: true, woerter: ['Huber Treuhand', 'Tremola', 'Gotthard Logistik', 'Brunner-Zehnder', 'Seeblick AG'] }), wort: log('wort'), inselNochmals: log('nochmals'), notiz: log('notiz'),
+      woerter: () => Promise.resolve({ ok: true, woerter: ['Huber Treuhand', 'Tremola', 'Gotthard Logistik', 'Brunner-Zehnder', 'Seeblick AG'] }), wort: log('wort'), inselNochmals: log('nochmals'), notiz: log('notiz'), zug: log('zug'),
       onLage: leer, onEinstellungen: leer, onZeiger: leer, onAussenKlick: leer, onAnzeige: leer, onDiktat: leer, onPegel: leer,
     };
   }
@@ -1622,6 +1667,7 @@
       begruessen,
       datei: (name, groesse) => dateiNehmen(new File([new Uint8Array(groesse || 2000)], name || 'Offerte Huber.pdf', { type: 'application/pdf' }), { x: 500, y: 90 }),
       diktat: diktatNeu,
+      zug: zugNeu,
       st,
     };
   }

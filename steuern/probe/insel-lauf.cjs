@@ -1,0 +1,76 @@
+// The real island and the real steering host together, real windows, a helper made of paper (it touches nothing):
+// the island comes for a turn, also when it is switched off, shows the question, takes the answer, and goes again.
+// node steuern/probe/nebenan.cjs steuern/probe/insel-lauf.cjs
+require('./nebenan.cjs').nurNebenan();
+const { app, BrowserWindow } = require('electron');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const daten = fs.mkdtempSync(path.join(os.tmpdir(), 'space-insel-lauf-'));
+app.setPath('userData', daten);
+app.disableHardwareAcceleration();
+app.on('window-all-closed', () => {});
+const warten = (ms) => new Promise((r) => setTimeout(r, ms));
+let fehler = 0;
+const pruefen = (satz, ok) => { console.log(`${ok ? 'ok  ' : 'FEHLT'} ${satz}`); if (!ok) fehler++; };
+const bis = async (f, ms = 5000) => { for (const ende = Date.now() + ms; Date.now() < ende;) { if (await f()) return true; await warten(20); } return false; };
+
+const f = { id: '7:1:1', programm: 'testfenster', x: 0, y: 0, breite: 400, hoehe: 300 };
+const rufe = [];
+const helfer = {
+  async ruf(b) {
+    rufe.push(b);
+    if (b === 'vorne') return f;
+    if (b === 'baum') return { fenster: f, elemente: [{ id: 'a', rolle: 'knopf', name: 'Senden', x: 0, y: 0, breite: 40, hoehe: 20, drueckbar: true }] };
+    if (b === 'bild') return { daten: 'X', mime: 'image/png', breite: 400, hoehe: 300, x: 0, y: 0, faktor: 1 };
+    return true;
+  },
+  beenden() {},
+};
+
+app.whenReady().then(async () => {
+  const { createInselHost } = require('../../insel/insel');
+  const { createSteuernHost } = require('../steuern');
+  for (const an of [false, true]) {
+    const ordner = path.join(daten, String(an));
+    fs.mkdirSync(ordner);
+    fs.writeFileSync(path.join(ordner, 'insel.json'), JSON.stringify({ an, diktat: false, pet: true, begruesst: true, steuern: true, steuernBestaetigt: true, toene: false }));
+    let steuern = null;
+    const log = [];
+    const insel = createInselHost({ steuern: () => steuern, appUrl: 'http://127.0.0.1:9', appPartition: 'probe', userDataDir: ordner, isDev: true, zeigen() {}, navigieren() {}, dateiZumChat() {}, log: (z) => log.push(z), appFokussiert: () => false });
+    steuern = createSteuernHost({ an: () => true, einschalten() {}, anzeige: insel.anzeige, helfer, log: (z) => log.push(z) });
+    insel.starten();
+    await warten(an ? 2500 : 100);
+    const fenster = () => BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'SPACE Insel');
+    const js = (code) => { const w = fenster(); return w ? w.webContents.executeJavaScript(code) : Promise.resolve(null); };
+    const satz = () => js("document.getElementById('z-satz').textContent");
+    console.log(`--- Insel ${an ? 'an' : 'aus'}`);
+    pruefen(an ? 'Fenster da' : 'kein Fenster ohne Zug', !!fenster() === an);
+    const start = Date.now();
+    const r = await steuern.aufruf('z', {});
+    pruefen(`der erste Aufruf läuft (${Date.now() - start} ms)`, r.ok === true);
+    if (!r.ok) console.log(r.text, log.join(' | '));
+    pruefen('die Seite zeigt den Zug', (await js("document.getElementById('insel').dataset.modus")) === 'zug');
+    const lauf = steuern.aufruf('z', { schritte: [{ art: 'klicken', nummer: 1 }] });
+    pruefen('die Rückfrage steht da', await bis(async () => (await js("!document.getElementById('z-ja').closest('[hidden]') && document.getElementById('z-ja').textContent")) === 'Senden'));
+    await warten(450);
+    await js("document.getElementById('z-ja').click()");
+    pruefen('das Ja von der Insel gilt', (await lauf).ok === true && rufe.includes('druecken'));
+    steuern.zugEnde('z');
+    pruefen('danach «Fertig»', await bis(async () => (await satz()) === 'Fertig', 1500));
+    pruefen(an ? 'und die Insel wie vorher' : 'und das Fenster ist weg', await bis(async () => (an ? (await js("document.getElementById('insel').dataset.modus")) !== 'zug' : !fenster()), 4000));
+    const r2 = await steuern.aufruf('z2', {});
+    pruefen('ein zweiter Zug läuft', r2.ok === true);
+    await js("document.getElementById('z-stopp').click()");
+    pruefen('Stopp auf der Insel hält ihn an', await bis(() => log.includes('steuern: gestoppt'), 1000) && /gestoppt/.test((await steuern.aufruf('z2', {})).text));
+    pruefen('nichts Gelesenes im Protokoll', !/Senden/.test(log.join(' ')));
+    rufe.length = 0;
+    steuern.shutdown();
+    insel.shutdown();
+    await warten(100);
+    pruefen('kein Fenster bleibt', BrowserWindow.getAllWindows().length === 0);
+  }
+  console.log(fehler ? `${fehler} Fehler` : 'Insel-Lauf in Ordnung.');
+  app.exit(fehler ? 1 : 0);
+}).catch((err) => { console.error(err); app.exit(1); });

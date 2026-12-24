@@ -1,4 +1,4 @@
-// The words of the question. Classic script for the bar (window.SpaceSteuernFragen) and a module for the tests.
+// The words of the question. Classic script for the island (window.SpaceSteuernFragen) and a module for the tests.
 (function () {
   const PROGRAMM = {
     explorer: 'Explorer', chrome: 'Chrome', msedge: 'Edge', firefox: 'Firefox', outlook: 'Outlook', olk: 'Outlook', winword: 'Word', excel: 'Excel', powerpnt: 'PowerPoint',

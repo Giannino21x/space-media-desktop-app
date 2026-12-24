@@ -55,15 +55,16 @@ const mitte = (e) => ({ x: Math.floor(e.x + e.breite / 2), y: Math.floor(e.y + e
  * @param {object} o
  * @param {{ ruf(befehl: string, angaben?: object, ms?: number): Promise<any>, beenden(): void }} o.helfer
  * @param {() => boolean} o.an         the person's switch
- * @param {() => boolean} o.sichtbar   can she see it (pill shown, screen not locked)?
+ * @param {() => boolean} o.sichtbar   can she see it (island shown, screen not locked)?
  * @param {(frage: { art, ziel, programm, text }, signal: AbortSignal) => Promise<boolean>} o.fragen
  * @param {(app: { name, ziel }) => Promise<void>} o.starten
  * @param {(stand: { zustand: 'ruhe'|'arbeitet'|'fragt'|'pause', satz: string }) => void} o.melden
  * @param {(marke: { x, y, breite, hoehe, text }) => void} [o.zeigen]
+ * @param {(ort: { x, y }) => Promise<void>} [o.freimachen]  our own island moves away from a place before the mouse goes there
  * @param {(eingabe: { befehl, tasten? } | null) => void} [o.eigeneEingabe]  before mouse or keys of our own, null after
  * @param {() => void} [o.einschalten]  the person said yes to the offer: turn her switch on
  */
-function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}, zeigen = () => {}, eigeneEingabe = () => {}, einschalten = null, log = () => {}, warten = (ms) => new Promise((r) => setTimeout(r, ms)), fristen = {} }) {
+function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}, zeigen = () => {}, freimachen = async () => {}, eigeneEingabe = () => {}, einschalten = null, log = () => {}, warten = (ms) => new Promise((r) => setTimeout(r, ms)), fristen = {} }) {
   const frist = { frage: FRAGE_MS, pause: PAUSE_MS, app: APP_MS, ruhe: RUHE_MS, druecken: DRUECKEN_MS, ...fristen };
   let kette = Promise.resolve();   // one call after the other
   let lauf = null;                 // { zug, abbruch, eingriff } while a call works
@@ -225,6 +226,7 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
       await eingabe(l, 'druecken', elementAngaben(f, o.element), frist.druecken);
       return;
     }
+    await freimachen({ x: o.x, y: o.y });
     await eingabe(l, 'klicken', { fenster: f.id, x: o.x, y: o.y, doppelt: !!s.doppelt, rechts: !!s.rechts });
   }
 
@@ -272,6 +274,7 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
   async function scrollen(l, s) {
     const f = s.x === undefined ? await fensterVorne(l) : await zielFenster(l);
     const o = s.x === undefined ? mitte(f) : ort(s);
+    await freimachen({ x: o.x, y: o.y });
     await eingabe(l, 'scrollen', { fenster: f.id, x: o.x, y: o.y, rasten: s.rasten });
   }
 

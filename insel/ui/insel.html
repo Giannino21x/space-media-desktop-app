@@ -16,6 +16,34 @@
         <div class="kompakt-team" id="k-team"></div>
       </div>
 
+      <!-- a turn: what the bot is doing, its question, its answer (zug-ui.js) -->
+      <div class="zug" id="zug">
+        <div class="z-zeile">
+          <span class="z-art" id="z-art" hidden></span>
+          <span class="z-satz" id="z-satz"></span>
+          <span class="z-schild" id="z-schild" hidden></span>
+          <button type="button" class="knopf z-klein" id="z-weiter" hidden>Weiter</button>
+          <button type="button" class="knopf z-klein" id="z-stopp" aria-label="Stopp, Taste Escape"></button>
+          <button type="button" class="z-rund" id="z-zu" aria-label="Schliessen" title="Schliessen" hidden></button>
+        </div>
+        <div class="z-koerper" id="z-koerper">
+          <div class="z-teil z-fragt" data-teil="fragt" hidden>
+            <span class="titel" id="z-frage"></span>
+            <span class="text" id="z-ort"></span>
+            <div class="z-text" id="z-text"></div>
+            <div class="knoepfe">
+              <button type="button" class="knopf" id="z-nein"></button>
+              <button type="button" class="knopf haupt" id="z-ja"></button>
+            </div>
+          </div>
+          <div class="z-teil z-antwort" data-teil="antwort antwort-feld" id="z-antwort" hidden></div>
+          <form class="z-teil frage-feld z-feld-zeile" data-teil="feld antwort-feld" id="z-form" autocomplete="off" hidden>
+            <input id="z-eingabe" maxlength="2000" aria-label="Nachricht an den Bot">
+            <button type="submit" class="rund senden" id="z-senden" aria-label="Senden" disabled></button>
+          </form>
+        </div>
+      </div>
+
       <div class="offen">
         <canvas class="sterne" id="sterne" hidden aria-hidden="true"></canvas>
         <header class="kopf" id="kopf">
@@ -157,6 +185,8 @@
   <script src="symbole.js"></script>
   <script src="klang.js"></script>
   <script src="gesicht.js"></script>
+  <script src="fragen.js"></script>
+  <script src="zug-ui.js"></script>
   <script src="insel-ui.js"></script>
 </body>
 </html>

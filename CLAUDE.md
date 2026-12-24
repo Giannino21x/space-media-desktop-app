@@ -30,8 +30,13 @@ insel/             → Die Insel (Desktop, Windows): SPACE oben am Bildschirmran
                      gesicht.js zeichnet darauf Augen und Visierrand in der Farbe des Bots (Geometrie KOPF);
                      pet.js = SPACE Pet (Main: Fenster unten rechts, Ziehen, Verstecken, Zähler, Wurf), ui/pet.html/-ui.js/.css
                      (der Kopf der Insel über gesicht.js) + ui/wurf.html/-ui.js/.css (Wurf-Overlay)
+                     Ein Zug mit dem Bot (zeigen, denken, handeln, Rückfrage, Antwort, Stopp) hat EINEN Zustand: zustand.js (rein),
+                     buehne.js (wann er zu sehen ist), zug.js (Fenster, Ausweichen, Stopp), ui/zug-ui.js + ui/fragen.js (Ansicht
+                     `zug`, liegt über allem anderen der Insel); das Pet zeigt dasselbe Gesicht. Keine zweite Leiste. Insel aus =
+                     das Fenster kommt nur für den Zug. Proben mit Fenstern NUR über `node steuern/probe/nebenan.cjs …`
+                     (unsichtbarer Desktop): `insel-bilder.cjs <Ordner>` (Bilder, nichts springt), `insel-lauf.cjs` (Insel + Host)
 steuern/           → «Computer steuern» (nur Windows, Standard aus): der Bot sieht, zeigt, klickt und tippt am Computer der Person.
-                     steuern.js = Host (Leiste unten, Marken, Hook: Esc stoppt), ablauf.js = Lauf eines Aufrufs, regeln.js =
+                     steuern.js = Host (zeigt sich nur an der Insel über `anzeige`, Marken, Hook: Esc stoppt), ablauf.js = Lauf eines Aufrufs, regeln.js =
                      Rückfragen und Verbote (rein), eingabe.js = Eingabe der Person oder des Bots, helfer.js + helfer/ =
                      Windows-Helfer in C# (jeder Windows-Bau baut ihn mit und bricht ohne ihn ab, `helfer/paket.cjs`; lokal `node steuern/helfer/bauen.cjs`).
                      Weg: Claude Code → Relais des Connectors → IPC (`SME_COMPUTER=1`) → Host. Nie über stdout, nichts vom

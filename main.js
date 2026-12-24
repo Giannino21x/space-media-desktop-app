@@ -490,7 +490,7 @@ lokalKanal('lokal:entfernen', (art) => lokal.entfernen(art));
 // The island (insel/insel.js): SPACE at the top edge of the screen, also while this window is closed — Flow
 // dictation (right Ctrl), approvals, a dropped file for the chat. Windows for now.
 let insel = null;
-// «Computer steuern» (steuern/steuern.js): the bar, the question and the helper. Its calls come from the connector.
+// «Computer steuern» (steuern/steuern.js): the run and the helper; the island shows it. Its calls come from the connector.
 let steuern = null;
 // A file dropped on the island, waiting for the chat to take it (once, two minutes).
 let inselDatei = null;
@@ -838,6 +838,7 @@ app.on('ready', () => {
     });
     lokalBereitZuletzt = lokal.bereit();
     insel = createInselHost({
+      steuern: () => steuern,
       lokalKi: lokal,
       appUrl: isDev ? (process.env.SPACE_DEV_URL || 'http://localhost:3000') : APP_URL,
       appPartition: 'persist:spaceapp',
@@ -875,8 +876,7 @@ app.on('ready', () => {
     steuern = createSteuernHost({
       an: () => insel.steuern,
       einschalten: () => insel.steuernSchalten(true),
-      aussehen: () => insel.aussehen,
-      bot: () => insel.bot,
+      anzeige: insel.anzeige,
       log: (zeile) => console.log(`[steuern] ${zeile}`),
     });
     // After the first paint of the app window, so the island never competes with it.

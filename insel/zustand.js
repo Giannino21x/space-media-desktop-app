@@ -95,9 +95,11 @@ function schritt(s, e) {
       if (s.zustand !== 'pause') return nur(s);
       return { stand: { ...s, zustand: 'handelt', satz: 'Arbeitet' }, wirkungen: [{ art: 'weiter' }] };
 
-    // The steering is over. The island's own turn ends with zugEnde, one from the chat window ends here
+    // The steering is over. The island's own turn ends with zugEnde, one from the chat window ends here. `still`: the
+    // connection is gone, nobody knows how it ended
     case 'steuernEnde':
-      return laeuft && !s.gesendet ? nur({ ...meldung('Fertig', 'gut', e.zeit), zug: s.zug }) : nur(s);
+      if (!laeuft || s.gesendet || haeltGezeigtes(s)) return nur(s);
+      return nur(e.still ? { ...RUHE, zug: s.zug } : { ...meldung('Fertig', 'gut', e.zeit), zug: s.zug });
 
     case 'zugEnde':
       if (e.zug !== s.zug || !laeuft || !s.gesendet) return nur(s);
@@ -110,7 +112,8 @@ function schritt(s, e) {
     case 'stopp':
       if (haeltGezeigtes(s)) return { stand: { ...RUHE, zug: s.zug }, wirkungen: [{ art: 'wegwerfen' }] };
       if (laeuft) return { stand: { ...meldung('Gestoppt', 'info', e.zeit), zug: s.zug }, wirkungen: [{ art: 'stoppen', zug: s.gesendet ? s.zug : null }] };
-      return nur(s.zustand === 'ruhe' ? s : { ...RUHE, zug: s.zug });
+      // A message goes by itself: Esc may arrive twice, from the steering and from the island
+      return nur(s.zustand === 'ruhe' || s.zustand === 'meldung' ? s : { ...RUHE, zug: s.zug });
 
     case 'zu':
       return s.zustand === 'antwortet' && !s.laeuft ? nur({ ...RUHE, zug: s.zug }) : nur(s);
@@ -136,4 +139,19 @@ function wannZeigen(alt, neu, seit, jetzt) {
   return Math.max(0, MINDESTENS_MS - (jetzt - seit));
 }
 
-module.exports = { ANTWORT_MS, MELDUNG_MS, MINDESTENS_MS, RUHE, haeltGezeigtes, schritt, wannZeigen, zugLaeuft };
+/** The face of island and pet for a state; the names are those of ui/gesicht.js. */
+function gesichtFuer(s) {
+  switch (s.zustand) {
+    case 'zeigt':
+    case 'tippt': return s.hoert ? 'hoert' : 'bereit';
+    case 'denkt':
+    case 'handelt': return 'arbeitet';
+    case 'antwortet': return s.laeuft ? 'arbeitet' : 'bereit';
+    case 'fragt':
+    case 'pause': return 'wartet';
+    case 'meldung': return s.art === 'gut' ? 'fertig' : s.art === 'fehler' ? 'fehler' : 'bereit';
+    default: return 'bereit';
+  }
+}
+
+module.exports = { ANTWORT_MS, MELDUNG_MS, MINDESTENS_MS, RUHE, gesichtFuer, haeltGezeigtes, schritt, wannZeigen, zugLaeuft };

@@ -54,7 +54,7 @@
 
   const z = {
     farbe: '51,170,255', name: '', steno: false, tooltip: '', wachheit: 'wach',
-    diktat: 'aus',
+    diktat: 'aus', zug: { an: false, gesicht: 'bereit' },
     hover: false, menueOffen: null, nameOffen: false, druck: null,
     pegel: new Array(BAENDER).fill(0), ziel: new Array(BAENDER).fill(0),
   };
@@ -293,7 +293,12 @@
     else if (d.zustand === 'meldung') pilleLook('meldung', { text: d.text, art: d.art });
     else if (d.zustand === 'fehler') pilleLook('meldung', { text: d.text || 'Das Diktat liess sich nicht lesen.', art: 'fehler' });
     else pilleLook('aus');
+    if (z.zug.an) zugZeigen();
   });
+
+  // A turn with the bot: the island has the words, the head shows the same state. A dictation in progress goes first.
+  function zugZeigen() { if (z.diktat === 'aus') kopf.zustand(z.zug.gesicht); }
+  if (api.onPetZug) api.onPetZug((s) => { if (s) { z.zug = s; zugZeigen(); } });
 
   if (api.onPetLive) api.onPetLive((d) => {
     if (!d) return;

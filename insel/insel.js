@@ -11,6 +11,8 @@
 //          events in such a small window. Visible it is a 720×320 panel, click-through outside the island's shape. The cursor poll decides click-through in the
 //          same tick it reads the cursor (an IPC round trip loses clicks); while the left button is held inside the
 //          panel it takes the mouse, so a file dragged from Explorer finds a drop target.
+//          A turn with the bot (zug.js: pointing, thinking, steering, its question, its answer) shows here too, over
+//          whatever the island showed; with the island switched off the window comes for the turn only.
 //   pille  bottom centre above the taskbar: the resting capsule, the toolbar on hover, the listening face.
 //   pet    bottom right (pet.js): the island's head on its own; while it is on, the pill records unseen and the
 //          pet shows the listening pill next to the figure and throws the words to the pointer before the paste.
@@ -27,6 +29,7 @@ const {
 } = require('./regeln');
 const { diktatWeg } = require('../lokal-regeln');
 const { createPet } = require('./pet');
+const { createZug } = require('./zug');
 const { createLive } = require('./live');
 
 // 400 high since S7: the sheet «Anpassen» has up to five rows plus the group switch (transparent, click-through outside)
@@ -70,7 +73,7 @@ const fuerApp = (e, lokalBereit) => ({
   lokalBereit: !!lokalBereit,
 });
 
-function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, navigieren, dateiZumChat, log, testText, demo, beiLage, beiEinstellungen, appFokussiert, lokalKi, liveTest }) {
+function createInselHost({ steuern = () => null, appUrl, appPartition, userDataDir, isDev, zeigen, navigieren, dateiZumChat, log, testText, demo, beiLage, beiEinstellungen, appFokussiert, lokalKi, liveTest }) {
   const datei = path.join(userDataDir, 'insel.json');
   let einstellungen = { ...STANDARD };
   try { einstellungen = { ...STANDARD, ...JSON.parse(fs.readFileSync(datei, 'utf8')) }; } catch { /* first start */ }
@@ -95,7 +98,7 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
 
   // island state
   let flaechen = [];            // island hit rects, window-local CSS px (from the renderer)
-  let ansicht = 'versteckt';    // versteckt | kompakt | offen
+  let ansicht = 'versteckt';    // versteckt | kompakt | offen | zug
   let eingeklappt = true;       // window is the wake strip
   let durchklick = null;        // cached setIgnoreMouseEvents state
   let fokussiert = false;
@@ -227,8 +230,9 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
       insel = null;
       if (ziehen) { ziehen = null; linksGedrueckt = false; }
       inselZustandZurueck();
+      zug.fensterWeg();
       try { if (alt && !alt.isDestroyed()) alt.destroy(); } catch { /* gone */ }
-      if (!beendet) setTimeout(inselAnlegen, 1500);
+      if (!beendet && einstellungen.an) setTimeout(inselAnlegen, 1500);
     });
   }
 
@@ -358,6 +362,15 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
       letzterZeiger = p;
       senden(insel, 'insel:zeiger', { x: lx, y: ly, drin: ueberInsel });
     }
+    zug.zeigerDrin(ueberInsel);
+  }
+
+  /** The pointer is where the island takes the mouse */
+  function ueberInselJetzt() {
+    if (!insel || insel.isDestroyed() || eingeklappt) return false;
+    const p = screen.getCursorScreenPoint();
+    const b = insel.getBounds();
+    return flaechen.some((f) => imRechteck({ x: p.x - b.x, y: p.y - b.y }, f, TREFFER_RAND));
   }
 
   function pollStarten(ms) {
@@ -617,6 +630,7 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
         }
         if (Date.now() < eigeneTastenBis) return; // the Ctrl+V we just sent
         if (e.keycode === UiohookKey.Escape) {
+          if (zug.esc()) return;
           // Esc while the text is being written: nothing gets pasted
           if (taste.zustand === 'ruhe' && transkription) { transkription.abgebrochen = true; return; }
           tasteEreignis('esc');
@@ -639,11 +653,8 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
           return;
         }
         // A click outside the open island folds it (the window has no focus to lose).
-        if (insel && !insel.isDestroyed() && ansicht === 'offen') {
-          const b = insel.getBounds();
-          const p = screen.getCursorScreenPoint();
-          const drin = flaechen.some((f) => imRechteck({ x: p.x - b.x, y: p.y - b.y }, f, TREFFER_RAND));
-          if (!drin) senden(insel, 'insel:aussen-klick', null);
+        if ((ansicht === 'offen' || ansicht === 'zug') && !ueberInselJetzt()) {
+          if (ansicht === 'zug') zug.aussenKlick(); else senden(insel, 'insel:aussen-klick', null);
         }
       };
       const mausHoch = (e) => { if (e.button === 1) { linksGedrueckt = false; pet.linksLos(); } };
@@ -872,6 +883,21 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
     log,
   });
 
+  // A turn: one state for island and pet (zug.js)
+  const zug = createZug({
+    fenster: () => insel,
+    ansicht: () => ansicht,
+    flaechen: () => flaechen,
+    rahmen: panelRahmen,
+    ueber: ueberInselJetzt,
+    anlegen: inselAnlegen,
+    senden: (name, daten) => senden(insel, name, daten),
+    pet: (z) => pet.zug(z),
+    steuern,
+    log,
+  });
+  kanal('insel:zug', 'insel', (_e, input) => { if (input) zug.taste(input.was, input); });
+
   kanal('insel:flaechen', 'insel', (_e, rects) => {
     flaechen = Array.isArray(rects)
       ? rects.slice(0, 8).filter((r) => r && [r.x, r.y, r.width, r.height].every(Number.isFinite))
@@ -890,12 +916,15 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
   kanal('insel:ziehen-los', 'insel', () => { if (ziehen) linksGedrueckt = false; });
   kanal('insel:ansicht', 'insel', (_e, neu) => {
     const vorher = ansicht;
-    ansicht = ['versteckt', 'kompakt', 'offen'].includes(neu) ? neu : 'versteckt';
+    ansicht = ['versteckt', 'kompakt', 'offen', 'zug'].includes(neu) ? neu : 'versteckt';
     if (ansicht === 'versteckt') {
       flaechen = [];
       einklappen(true);
+      // The island is switched off and came for the turn only
+      if (!einstellungen.an) { const f = insel; insel = null; inselZustandZurueck(); f.destroy(); return; }
     } else {
       einklappen(false);
+      if (vorher === 'zug' && ansicht !== 'zug') zug.heim();
     }
     if (ansicht === 'offen' && vorher !== 'offen') lagePlanen(true);
   });
@@ -981,7 +1010,7 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
   });
   /** The page asks once it listens: what main sends at ready-to-show can arrive before that and is lost (25.11.2026:
    *  the pill never learned that the model on this PC is there, every dictation went to the app). */
-  kanal('insel:hallo', 'beide', () => ({ einstellungen: fuerFenster(), lage: lageFuerFenster() }));
+  kanal('insel:hallo', 'beide', () => ({ einstellungen: fuerFenster(), lage: lageFuerFenster(), zug: zug.jetzt() }));
   kanal('insel:einstellung', 'beide', (_e, input) => {
     const patch = input && einstellungPruefen(input.schluessel, input.wert);
     if (patch) aendern(patch);
@@ -1034,7 +1063,7 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
 
   /**
    * Spoken words for the bot of the open chat: they go out at once as a message, like a sentence asked at the island. The
-   * app window stays where it is, or it would stand in front of what the bot should steer; the bar shows the work.
+   * app window stays where it is, or it would stand in front of what the bot should steer; the island shows the work.
    */
   function anDenBot(text) {
     navigieren('/chat?sagen=1', { sagen: { botId: aktiverBot ? aktiverBot.id : null, text: text.slice(0, 2000) } });
@@ -1207,6 +1236,7 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
     lageTimer = null;
     hookStoppen();
     if (aufnahme) diktatAktion('abbrechen');
+    zug.fensterWeg();
     pet.zerstoeren();
     for (const f of [insel, pille]) if (f && !f.isDestroyed()) f.destroy();
     insel = null;
@@ -1226,6 +1256,8 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
 
   return {
     starten,
+    /** Where «Computer steuern» shows itself */
+    anzeige: zug.anzeige,
     get an() { return einstellungen.an; },
     get diktat() { return einstellungen.diktat; },
     /** The pet switch is on and the pet is not hidden for a while. */
@@ -1235,11 +1267,10 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
     diktatSchalten(an) { einstellungsAenderung('diktat', !!an); },
     get lokalDiktat() { return einstellungen.lokalDiktat; },
     get steuern() { return einstellungen.steuern === true; },
-    /** From the shell itself (tray, bar, its question): a yes here also counts as the confirmation of this computer. */
+    /** From the shell itself (tray, its question): a yes here also counts as the confirmation of this computer. */
     steuernSchalten(an) { aendern(an ? { steuern: true, steuernBestaetigt: true } : { steuern: false }); },
     get steuernBestaetigt() { return einstellungen.steuernBestaetigt === true; },
     get aussehen() { return aussehenJetzt(); },
-    get bot() { return aktiverBot ? { name: aktiverBot.name, farbe: petFarbe({ aktiverBot }) } : { name: 'SPACE Bot', farbe: null }; },
     lokalDiktatSchalten(an) { einstellungsAenderung('lokalDiktat', !!an); },
     /** The app page's theme (data-theme: dark | liquid-glass), for «Aussehen: wie die App» (S7). Kept in insel.json. */
     appAussehen(wert) {
@@ -1293,6 +1324,7 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
       nativeTheme.removeListener('updated', themaGeaendert);
       if (letztesTimer) clearTimeout(letztesTimer);
       stoppen();
+      zug.aus();
       pet.shutdown();
       for (const k of kanaele) ipcMain.removeHandler(k);
       ipcMain.removeListener('pille:pcm', pcmKanal);

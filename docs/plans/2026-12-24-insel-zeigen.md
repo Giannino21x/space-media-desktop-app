@@ -107,6 +107,10 @@ SCHEIBEN (je Commit mit Test)
 Z1 Geste und Zustandsmaschine, rein. Noch nichts sichtbar.
 Z2 Helfer: `unter`, Ausschnitt mit Schwärzen. Diff an Chief vor dem ersten Lauf, dann nur lesend auf eigene Testfenster, mit Zeiten.
 Z3 Insel: Handeln, Pause, Rückfrage, Antwort, Tippen. Die Steuer-Leiste fällt weg.
+   Gebaut (24.12.2026): `insel/buehne.js`, `insel/zug.js`, `insel/ui/zug-ui.js`. Die Zeile mit Stopp steht in jedem Bild an
+   derselben Stelle (gemessen: höchstens 0,2 px, `insel-bilder.cjs`), Insel und Steuer-Host laufen zusammen mit echten
+   Fenstern auf dem unsichtbaren Desktop (`insel-lauf.cjs`, Insel an und aus). Ungeprüft bis zum Lauf nach Z6: das Ausweichen
+   unter der echten Maus und Esc auf der echten Tastatur.
 Z4 Rahmen, Ziehen und Schild, mit Z1 und Z2 verbunden. Bis hier geht der Satz noch ohne Gezeigtes.
 Z5 Web und Connector: Kennung, Abruf, Marke, Antwort in der Insel. Diff an Chief vor dem Push.
 Z6 Ein Lauf-Skript für alles mit echter Maus und Taste, Bilder und Film. Läuft erst mit Chiefs Fenster.

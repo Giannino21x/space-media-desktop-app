@@ -158,6 +158,53 @@ html[data-streifen] .griff { opacity: 1; }
 }
 .kompakt-team .mini[data-badge="fertig"]::after { background: var(--gruen); }
 
+/* ---- a turn (440 wide): one row that stays still, below it what the bot asks, says or wants to know ---- */
+.zug {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 440px;
+  transform: translateX(-50%);
+  opacity: 0;
+  transition: opacity 0.16s ease-in;
+  pointer-events: none;
+}
+#insel[data-modus="zug"] .zug { opacity: 1; transition: opacity 0.2s ease-out 0.05s; pointer-events: auto; }
+/* the same small face in both: it glides from its place in the compact island into the row */
+.kompakt-gesicht { transition: transform 0.34s cubic-bezier(0.23, 1, 0.32, 1); }
+.kompakt-mitte, .kompakt-team { transition: opacity 0.16s ease-out; }
+#insel[data-modus="zug"] .kompakt { opacity: 1; }
+#insel[data-modus="zug"] .kompakt-gesicht { transform: translate(-90px, 4px); }
+#insel[data-modus="zug"] :is(.kompakt-mitte, .kompakt-team) { opacity: 0; }
+.z-zeile { height: 40px; padding: 0 6px 0 46px; display: flex; align-items: center; gap: 8px; }
+.z-satz { flex: 1; min-width: 0; font-size: 13px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.z-schild { flex: none; max-width: 180px; height: 22px; padding: 0 9px; border-radius: 11px; font-size: 12px; line-height: 22px; color: var(--akzent); background: rgb(var(--ueber) / 0.07); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.z-art { flex: none; display: inline-flex; width: 16px; height: 16px; border-radius: 8px; align-items: center; justify-content: center; color: #05070b; }
+.z-art svg { width: 11px; height: 11px; }
+.z-art[data-art="gut"] { background: var(--gruen); }
+.z-art[data-art="fehler"] { background: var(--rot); }
+.z-klein { height: 28px; padding: 0 10px 0 12px; font-size: 12.5px; flex: none; }
+.z-klein kbd { font: 10.5px var(--font); color: var(--dim); }
+.z-rund { flex: none; width: 28px; height: 28px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; color: var(--dim); }
+.z-rund:hover { color: var(--ink); background: rgb(var(--ueber) / 0.09); }
+.z-rund svg { width: 14px; height: 14px; }
+.zug :is(.knopf, .z-rund, .rund):active { scale: 0.97; }
+.z-koerper { padding: 0 10px 10px; }
+.z-koerper.neu > * { animation: z-neu 0.2s ease-out both; }
+@keyframes z-neu { from { opacity: 0; translate: 0 -4px; } }
+.z-fragt { padding: 2px 6px 2px 36px; display: flex; flex-direction: column; gap: 6px; }
+.z-fragt .knoepfe { justify-content: flex-end; margin-top: 4px; }
+.z-text { max-height: 110px; overflow-y: auto; padding: 7px 10px; border-radius: 10px; background: rgb(var(--ueber) / 0.07); font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.z-antwort { max-height: 240px; overflow-y: auto; padding: 0 6px 4px 36px; font-size: 13.5px; line-height: 1.5; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.zug .z-feld-zeile { position: static; background: rgb(var(--ueber) / 0.07); }
+.z-antwort + .z-feld-zeile { margin-top: 6px; }
+:is(.z-text, .z-antwort) { scrollbar-width: thin; scrollbar-color: rgb(var(--ueber) / 0.25) transparent; }
+.z-teil[hidden], .zug [hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .kompakt-gesicht { transition: none; }
+  .z-koerper.neu > * { animation: none; }
+}
+
 /* ---- expanded (640 × view height) ---- */
 .offen {
   position: absolute;

@@ -1,0 +1,116 @@
+// The turn on the island: one row with what the bot is doing (Stopp always in the same place), below it the question,
+// the answer or the field to type into. insel.js sends the state, this draws it and decides nothing.
+(function () {
+  const F = window.SpaceSteuernFragen;
+  const S = window.SpaceSymbole;
+  const $ = (id) => document.getElementById(id);
+  const KOPF_HOEHE = 40;
+  const MIT_STOPP = new Set(['zeigt', 'tippt', 'denkt', 'handelt', 'fragt', 'pause']);
+
+  function satzFuer(s, bot) {
+    switch (s.zustand) {
+      case 'zeigt': return s.hoert ? 'Ich höre zu' : 'Zeig, was du meinst';
+      case 'tippt': return s.hoert ? 'Ich höre zu' : 'Was soll ich damit tun?';
+      case 'fragt': return 'Wartet auf dein Ja';
+      case 'pause': return 'Pausiert, du bist dran';
+      case 'antwortet': return bot;
+      default: return s.satz || '';
+    }
+  }
+
+  /**
+   * @param {object} o
+   * @param {(was: string, angaben?: object) => void} o.taste
+   * @param {(hoehe: number) => void} o.hoehe      the island's height for what is shown now
+   * @param {(feld: HTMLElement|null) => void} o.fokus  the keyboard for a field, null gives it back
+   */
+  function erstellen({ taste, hoehe, fokus }) {
+    let s = { zustand: 'ruhe' };
+    let teil = '';
+
+    $('z-stopp').innerHTML = '<span>Stopp</span><kbd>Esc</kbd>';
+    $('z-zu').innerHTML = S.kreuz;
+    $('z-senden').innerHTML = S.senden;
+
+    function teilZeigen(name) {
+      for (const t of document.querySelectorAll('.z-teil')) t.hidden = !t.dataset.teil.split(' ').includes(name);
+      if (name !== teil) {
+        teil = name;
+        const k = $('z-koerper');
+        // The new part comes in below the row, the row itself stays still
+        k.classList.remove('neu');
+        void k.offsetWidth;
+        k.classList.add('neu');
+      }
+    }
+
+    function zeichnen(neu, bot) {
+      const vorher = s;
+      s = neu;
+      const satz = satzFuer(s, bot);
+      $('z-satz').textContent = satz;
+      $('z-satz').title = satz;
+      $('z-schild').textContent = s.schild || '';
+      $('z-schild').hidden = !s.schild;
+      $('z-art').hidden = s.zustand !== 'meldung';
+      $('z-art').dataset.art = s.art || '';
+      $('z-art').innerHTML = s.art === 'gut' ? S.check : s.art === 'fehler' ? S.kreuz : '';
+      if (!s.art || s.art === 'info') $('z-art').hidden = true;
+      $('z-weiter').hidden = s.zustand !== 'pause';
+      const laeuft = MIT_STOPP.has(s.zustand) || (s.zustand === 'antwortet' && s.laeuft);
+      $('z-stopp').hidden = !laeuft;
+      $('z-zu').hidden = laeuft || s.zustand !== 'antwortet';
+
+      if (s.zustand === 'fragt') {
+        const w = F.worte(s.frage, bot);
+        $('z-frage').textContent = w.frage;
+        $('z-ort').textContent = w.ort;
+        $('z-ort').hidden = !w.ort;
+        $('z-text').textContent = w.text;
+        $('z-text').hidden = !w.text;
+        $('z-text').scrollTop = 0;
+        $('z-ja').textContent = w.ja;
+        $('z-nein').textContent = w.nein;
+        $('ansage').textContent = `${w.frage} ${w.ort}`;
+      } else if (satz !== $('ansage').textContent) $('ansage').textContent = s.zustand === 'antwortet' && !s.laeuft ? s.antwort : satz;
+
+      if (s.zustand === 'antwortet') {
+        const a = $('z-antwort');
+        const unten = a.scrollHeight - a.scrollTop - a.clientHeight < 8;
+        if (a.textContent !== s.antwort) a.textContent = s.antwort;
+        // While it writes, the newest line stays in sight, unless she scrolled up
+        if (s.laeuft && unten) a.scrollTop = a.scrollHeight;
+      }
+      const feld = s.zustand === 'tippt' || (s.zustand === 'antwortet' && !s.laeuft);
+      teilZeigen(s.zustand === 'fragt' ? 'fragt' : s.zustand === 'antwortet' ? (feld ? 'antwort-feld' : 'antwort') : feld ? 'feld' : '');
+      $('z-eingabe').placeholder = s.zustand === 'tippt' ? 'Schreib oder sprich' : 'Nachfragen';
+      if (s.zustand !== vorher.zustand) {
+        if (!feld) { $('z-eingabe').value = ''; $('z-senden').disabled = true; fokus(null); }
+        // She asked for the field herself; under an answer it waits for her click
+        if (s.zustand === 'tippt') fokus($('z-eingabe'));
+      }
+      messen();
+    }
+
+    /** The row plus whatever is below it */
+    function messen() { hoehe(KOPF_HOEHE + (teil ? $('z-koerper').offsetHeight : 0)); }
+
+    $('z-stopp').addEventListener('click', () => taste('stopp'));
+    $('z-zu').addEventListener('click', () => taste('zu'));
+    $('z-weiter').addEventListener('click', () => taste('weiter'));
+    for (const was of ['ja', 'nein']) $(`z-${was}`).addEventListener('click', () => { if (s.frage) taste(was, { id: s.frage.id }); });
+    $('z-eingabe').addEventListener('mousedown', () => fokus($('z-eingabe')));
+    $('z-eingabe').addEventListener('input', () => { $('z-senden').disabled = !$('z-eingabe').value.trim(); });
+    $('z-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = $('z-eingabe').value.trim();
+      if (text) taste('eingabe', { text });
+    });
+    // A button never takes the keyboard from the window the bot works in
+    $('zug').addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
+
+    return { zeichnen, messen };
+  }
+
+  window.SpaceZug = { erstellen };
+})();

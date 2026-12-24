@@ -1,5 +1,5 @@
 // Every probe that opens a window runs on a Windows desktop of its own that nobody sees (Nebenan.cs), never on the
-// person's (rule of 24.12.2026: a test window had taken her focus). Exception: ein-zug.cjs, only with her yes.
+// person's (rule of 24.12.2026: a test window had taken her focus).
 //   node steuern/probe/nebenan.cjs [--sekunden 60] <script.cjs> [arguments]     (Electron)
 //   node steuern/probe/nebenan.cjs --node <script.cjs> [arguments]              (Node)
 // A probe calls `nurNebenan()` before anything else.
