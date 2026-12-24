@@ -34,9 +34,11 @@ insel/             → Die Insel (Desktop, Windows): SPACE oben am Bildschirmran
                      zeigen.js + geste.js = «Zeigen» (Standard an, Schalter `zeigen`): Umschalt + Strg rechts halten oder Strg+Alt+Z,
                      auf etwas zeigen, sprechen oder tippen; ui/maske.* = Rahmen-Fenster (nimmt die Maus, nie den Fokus). Das
                      Gezeigte bleibt im Speicher, einmal abholbar für den Connector und einmal für die Cloud (`createAblage`), nie in Log, Satz oder Zustand;
-                     der Zug läuft in der Seite des App-Fensters, ohne dass sie wechselt (Brücke `spaceInselApp` v8: `zuege`,
+                     der Zug läuft in der Seite des App-Fensters, ohne dass sie wechselt (Brücke `spaceInselApp` v9: `zuege`,
                      `zugMelden`; Web `lib/insel/zug.ts`), das Gezeigte holt der Connector über seinen IPC-Kanal (`gezeigt`), in der
                      Cloud gibt es abgeben.js auf Anfrage des Servers selbst ab (`POST /api/gesehen`, nur nach dem Satz dazu an der Insel);
+                     schritte.js = «Computer steuern» aus der Cloud (Brücke v9, `POST /api/computer-schritte`): holt die Schritte selbst, führt sie über
+                     den Host aus, gibt das Ergebnis ab; die Seite sieht nur den Schein;
                      buehne.js (wann er zu sehen ist), zug.js (Fenster, Ausweichen, Stopp), ui/zug-ui.js + ui/fragen.js (Ansicht
                      `zug`, liegt über allem anderen der Insel); das Pet zeigt dasselbe Gesicht. Keine zweite Leiste. Insel aus =
                      das Fenster kommt nur für den Zug. Proben mit Fenstern NUR über `node steuern/probe/nebenan.cjs …`

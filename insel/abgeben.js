@@ -11,13 +11,15 @@ const SCHEIN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.[\w-]{22}$/;
  * @param {(pfad: string, opts: object) => Promise<{ status: number }>} o.api  only ever to the app's own address
  * @param {(zug: number, id: string) => { ergebnis: object }|null} o.nehmen    the content of this turn, once (zeigen.js)
  * @param {(zeile: string) => void} o.log
+ * @param {(zug: number, ort: object) => void} [o.ort]  where it lies on the screen: stays here, the steering starts there (schritte.js)
  */
-function createAbgeben({ api, nehmen, log }) {
+function createAbgeben({ api, nehmen, log, ort = () => {} }) {
   /** Never rejects: when it does not arrive, the server tells the bot so */
   return async function abgeben(zug, { gezeigt, schein }) {
     if (typeof schein !== 'string' || !SCHEIN.test(schein)) return false;
     const da = nehmen(zug, gezeigt);
     if (!da) return false;
+    ort(zug, da.ort);
     const inhalt = JSON.stringify(da.ergebnis);
     if (Buffer.byteLength(inhalt, 'utf8') > BYTES_MAX) { log('abgeben: zu gross'); return false; }
     try {
@@ -33,4 +35,4 @@ function createAbgeben({ api, nehmen, log }) {
   };
 }
 
-module.exports = { ABGEBEN_PFAD, BYTES_MAX, createAbgeben };
+module.exports = { ABGEBEN_PFAD, BYTES_MAX, SCHEIN, createAbgeben };

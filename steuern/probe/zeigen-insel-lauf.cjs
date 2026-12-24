@@ -131,7 +131,7 @@ app.whenReady().then(async () => {
       return zuege.at(-1);
     };
     const eins = await frag('Was heisst das?');
-    pruefen('die Seite bekommt Satz und Kennung, sonst nichts', !!eins && eins.text === 'Was heisst das?' && /^[0-9a-f-]{36}$/.test(eins.gezeigt) && Object.keys(eins).sort().join() === 'abgeben,botId,geschuetzt,gezeigt,text,zug' && eins.abgeben === false);
+    pruefen('die Seite bekommt Satz und Kennung, sonst nichts', !!eins && eins.text === 'Was heisst das?' && /^[0-9a-f-]{36}$/.test(eins.gezeigt) && Object.keys(eins).sort().join() === 'abgeben,botId,geschuetzt,gezeigt,steuern,text,zug' && eins.abgeben === false && eins.steuern === false);
     const schein = `11111111-2222-4333-8444-555555555555.${'a'.repeat(22)}`;
     insel.zugVonSeite({ zug: eins.zug, art: 'abholen', gezeigt: eins.gezeigt, schein });
     await warten(300);

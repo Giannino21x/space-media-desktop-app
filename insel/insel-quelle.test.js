@@ -59,9 +59,10 @@ test('Computer steuern: a page never switches it on for the first time, only a w
   // no other way in for a page or a window: the shared check does not know the switch
   assert.equal(require('./regeln').einstellungPruefen('steuern', true), null);
   assert.equal(require('./regeln').einstellungPruefen('steuernBestaetigt', true), null);
+  assert.equal(require('./regeln').einstellungPruefen('steuernCloudGesehen', true), null);
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
   const kanal = main.slice(main.indexOf("ipcMain.handle('insel:app-einstellung', (event, input)"));
-  const frage = kanal.indexOf("aufDiesemPcBestaetigen({ art: 'steuern' }).then((ja) => { if (ja && insel) insel.steuernSchalten(true); }");
+  const frage = kanal.indexOf("aufDiesemPcBestaetigen({ art: 'steuern', wolke }).then((ja) => { if (ja && insel) insel.steuernSchalten(true, { wolke }); }");
   assert.ok(frage > 0 && frage < kanal.indexOf('insel.einstellungSetzen('));
   assert.ok(kanal.lastIndexOf('!insel.steuernBestaetigt', frage) > 0);
 });

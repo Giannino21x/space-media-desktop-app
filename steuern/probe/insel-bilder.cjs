@@ -22,6 +22,7 @@ const ZUEGE = {
   handelt: { zustand: 'handelt', satz: 'Klickt auf «Rechnung vom November an die Hausverwaltung Seeblick öffnen»' },
   pause: { zustand: 'pause' },
   einschalten: { zustand: 'fragt', frage: { id: 1, art: 'einschalten' } },
+  'einschalten-cloud': { zustand: 'fragt', frage: { id: 1, art: 'einschalten', wolke: true } },
   senden: { zustand: 'fragt', frage: { id: 2, art: 'senden', ziel: 'Senden', programm: 'outlook', text: MAIL } },
   loeschen: { zustand: 'fragt', frage: { id: 3, art: 'loeschen', ziel: 'Ordner endgültig löschen', programm: 'explorer', text: '' } },
   schreibt: { zustand: 'antwortet', laeuft: true, antwort: ANTWORT.slice(0, 70) },

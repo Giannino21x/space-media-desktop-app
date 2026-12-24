@@ -71,6 +71,7 @@
         $('z-frage').textContent = w.frage;
         $('z-ort').textContent = w.ort;
         $('z-ort').hidden = !w.ort;
+        $('z-ort').classList.toggle('ganz', s.frage.art === 'einschalten'); // what she agrees to is never cut off
         $('z-text').textContent = w.text;
         $('z-text').hidden = !w.text;
         $('z-text').scrollTop = 0;

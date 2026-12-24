@@ -218,6 +218,7 @@ function inselLage({ laufend, freigaben, team, profil, sprache, jetzt, jetztMs =
     diktatDienst,
     // The server takes what she points at for a turn in the cloud (abgeben.js)
     zeigenCloud: !!sprache && sprache.inselZeigen === true,
+    steuernCloud: !!sprache && sprache.inselSteuern === true,
     name: (profil && typeof profil.nickname === 'string' && profil.nickname.trim()) || null,
     laufend: laeufe.map((l) => ({ id: String(l.id), titel: String(l.titel || 'Auftrag'), bot: l.bot || null, start: l.start || null })),
     fertig: fertig.map((f) => ({ id: String(f.id), titel: String(f.titel || 'Auftrag'), bot: f.bot || null, ok: !!f.ok })),

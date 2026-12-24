@@ -242,6 +242,15 @@ Z7d Zeigen für «Nur Schweiz». Gebaut am 24.12.2026. Es braucht einen eigenen 
   und ohne Sitzung, es bleibt also nichts zu räumen. Der Satz zur Cloud steht jetzt auch fest beim Schalter «Auf etwas zeigen» in «Anpassen».
   Dabei behoben: Der Schalter schloss auch die «Sichere Cloud» (Europa) aus, F4 wäre nie gelaufen.
 Z7e S7 für Chat ohne Maschine, dann Maschine, dann Schweiz.
+  Teil 1 gebaut am 24.12.2026: Chat ohne Maschine («Standard» und eigener Anthropic-Schlüssel), Züge von der Insel. Eigener Schalter
+  `STEUERN_CLOUD=1` im Web, ab Werk aus. Dieselbe Tabelle, keine neue Migration: je Aufruf eine Zeile, zuerst die Schritte, dann das Ergebnis.
+  Das Werkzeug steht bewusst nicht in der Registry: deren Prüfspur, Hooks und Freigaben würden den getippten Text sehen. Geprüft wird
+  wie beim Weg A in der Hülle. Ausser dem Modell sieht jeder nur die Arten der Schritte und einen festen Satz.
+  Die Hülle (`insel/schritte.js`, Brücke v9) holt die Schritte mit ihrer Anmeldung, meldet sich alle 4 Sekunden und gibt das Ergebnis ab.
+  Antwortet der Server mit «niemand wartet» oder bleibt er 20 Sekunden still, hört auch der Computer auf.
+  Der Satz, wohin der Bildschirm geht, steht in der bestehenden Frage «Darf … deinen Computer steuern?» an der Insel und im Fenster
+  der Hülle. Wer das Steuern schon eingeschaltet hat, sieht die Frage beim ersten Zug in der Cloud einmal.
+  Offen: Teil 2 Maschine (Welt, Europa), Teil 3 «Nur Schweiz», und Züge aus dem Chat-Fenster statt von der Insel.
 Z7a bis Z7c ergeben zusammen etwas Brauchbares und können allein live gehen.
 
 Prüfen
@@ -277,6 +286,14 @@ F13, dritter Teil: einmal Stopp mitten im Zug (während das Modell schreibt und 
 ist in der Maschine nichts mehr: kein Prozess `zug.mjs` oder `claude`, keine jsonl, kein `/tmp/claude*`, kein `.hilfe`, keine `sitzung.json`, keine
 Marke `.sme/vergessen`. Danach nochmals eine gewöhnliche Frage wie im zweiten Teil.
 F14 «Nur Schweiz» wie F1 und F7, mit `ZEIGEN_CLOUD=mit-schweiz`. Mit `1` sagt die Insel dort nichts von der Cloud, und nichts geht weg.
+Steuern (S7, `STEUERN_CLOUD=1`, eigenes Testfenster, «Computer steuern» am Testrechner zuerst aus):
+S1 «Öffne den Editor und tippe <Kennwort>» von der Insel: die Frage mit dem Satz zur Cloud kommt, nach «Einschalten» arbeitet der Bot.
+S2 Nochmals: keine Frage mehr. S3 «Nicht jetzt»: am Computer läuft nichts, der Bot sagt es, keine zweite Frage im selben Zug.
+S4 Esc während eines Schritts und Stopp im Chat: am Computer läuft nichts weiter, der Zug endet, `gesehen_ablage` ist leer.
+S5 Eine Rückfrage (Senden) 20 Sekunden stehen lassen, dann Ja: der Schritt läuft, der Zug geht weiter.
+S6 Hülle während eines Schritts beenden: der Bot sagt, dass unklar ist, ob der Schritt gewirkt hat.
+S7 HR-Bot, Conto, Kundengespräch, Planmodus, Handy: das Werkzeug gibt es nicht. S8 mit `STEUERN_CLOUD` leer: nichts davon, auch keine Frage.
+Kennwort-Suche wie unten, zusätzlich nach dem getippten Text. Zeiten: von Schritt zu Schritt, je zehnmal.
 Nach jedem Fall das Kennwort suchen in: messages, agent_sitzung_eintraege, agent_sitzungen, api_usage_logs, connector_events, bot_runs,
 Gedächtnis, Logs von Vercel, Sentry, Platte der Maschine. Erlaubt ist es nur in der Antwort des Bots. `gesehen_ablage` ist leer.
 Zeiten: vom Absenden bis zum ersten Wort, F1 gegen dieselbe Frage ohne Zeigen, je zehnmal, dazu die Zeit bis zum Ablegen.

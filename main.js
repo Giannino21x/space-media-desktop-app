@@ -14,6 +14,7 @@ const { tonWache } = require('./ton');
 const { createInselHost } = require('./insel/insel');
 const { createSteuernHost, eigenePids } = require('./steuern/steuern');
 const { createHelfer, helferPfad } = require('./steuern/helfer');
+const { WOLKE } = require('./insel/ui/fragen');
 const { createLokalHost } = require('./lokal');
 const { schemaFuer, einladungsPfad, einladungAusArgv } = require('./einladung');
 
@@ -543,7 +544,8 @@ ipcMain.handle('insel:app-einstellung', (event, input) => {
   // says yes in a window of the shell; from then on the page switches freely. Off always works at once. The page does not
   // wait for the window (it gives up after a few seconds): it hears «still off» now, and a yes as every other change.
   if (schluessel === 'steuern' && wert === true && !insel.steuernBestaetigt) {
-    aufDiesemPcBestaetigen({ art: 'steuern' }).then((ja) => { if (ja && insel) insel.steuernSchalten(true); }, () => {});
+    const wolke = insel.steuernCloud;
+    aufDiesemPcBestaetigen({ art: 'steuern', wolke }).then((ja) => { if (ja && insel) insel.steuernSchalten(true, { wolke }); }, () => {});
     return insel.einstellungenFuerApp();
   }
   // petName is text, taste one of a few words (checked in insel.js); every other setting is a switch
@@ -634,7 +636,7 @@ const aufDiesemPcBestaetigen = async (frage) => {
       message: steuert ? 'Darf dein Bot diesen Computer steuern?' : arbeit
         ? `Darf ${APP_NAME} in «${frage.name}» arbeiten?`
         : (frage.ordner ? 'Ein Bot möchte diesen Ordner auf diesem PC öffnen.' : 'Ein Bot möchte diese Datei auf diesem PC öffnen.'),
-      detail: steuert ? 'Er klickt und tippt hier, du siehst jeden Schritt, und Esc stoppt ihn sofort.' : arbeit
+      detail: steuert ? ['Er klickt und tippt hier, du siehst jeden Schritt, und Esc stoppt ihn sofort.', ...(frage.wolke ? ['', WOLKE] : [])].join('\n') : arbeit
         ? [frage.ort, '', 'Der Bot legt Ordner an, verschiebt Dateien und schreibt neue Dateien. Gelöscht wird nichts. Jede Änderung lässt sich zurücknehmen.'].join('\n')
         : frage.ort,
       buttons: steuert ? ['Nicht jetzt', 'Einschalten'] : arbeit ? ['Nur lesen', 'Arbeiten lassen'] : ['Abbrechen', 'Öffnen'],
@@ -889,8 +891,8 @@ app.on('ready', () => {
       liveTest: !app.isPackaged && /^ws:\/\/127\.0\.0\.1:\d+\//.test(process.env.SPACE_INSEL_LIVE_TEST || '') ? process.env.SPACE_INSEL_LIVE_TEST : null,
     });
     steuern = createSteuernHost({
-      an: () => insel.steuern,
-      einschalten: () => insel.steuernSchalten(true),
+      an: (wolke) => (wolke ? insel.steuernInCloud : insel.steuern),
+      einschalten: (wolke) => insel.steuernSchalten(true, { wolke }),
       anzeige: insel.anzeige,
       gezeigtes: insel.gezeigtes,
       log: (zeile) => console.log(`[steuern] ${zeile}`),

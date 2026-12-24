@@ -22,8 +22,8 @@ const eigenePids = () => [...new Set([process.pid, ...app.getAppMetrics().map((p
 
 /**
  * @param {object} o
- * @param {() => boolean} o.an                     the person's switch
- * @param {() => void} o.einschalten
+ * @param {(wolke: boolean) => boolean} o.an       the person's switch; `wolke`: for a turn in the cloud she was told where the screen goes
+ * @param {(wolke: boolean) => void} o.einschalten
  * @param {object} o.anzeige                       the island: melden(ereignis of zustand.js), auftreten(), sichtbar(), ueber(), ausweichen(punkt)
  * @param {(id: string) => { ergebnis: object, ort: object }|null} [o.gezeigtes]  what the person pointed at, once (insel/zeigen.js)
  * @param {(zeile: string) => void} [o.log]        kinds and codes only, never anything from the screen
@@ -37,6 +37,7 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
   let gesperrt = false;      // the screen is locked
   let zug = null;            // the turn that is steering
   const gestoppteZuege = new Set();
+  const wolken = new Set();  // the turns that run in the cloud (insel/schritte.js)
   let frage = null;          // { id, ab, antworten }
   let frageNr = 0;
   let stilleUhr = null;
@@ -113,7 +114,7 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
       };
       frage = { id, ab: Date.now() + SCHONFRIST_MS, antworten: fertig };
       signal.addEventListener('abort', () => fertig(false), { once: true });
-      anzeige.melden({ art: 'fragt', frage: { id, art, ziel, programm, text } });
+      anzeige.melden({ art: 'fragt', frage: { id, art, ziel, programm, text, wolke: wolken.has(zug) } });
     });
   }
 
@@ -141,8 +142,8 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
 
   const ablauf = createAblauf({
     helfer: h,
-    an,
-    einschalten,
+    an: (z) => an(wolken.has(z)),
+    einschalten: (z) => einschalten(wolken.has(z)),
     // Without the hook there is no Esc and no take-over: then nothing runs
     sichtbar: () => zug !== null && !gesperrt && !!hook && anzeige.sichtbar(),
     fragen,
@@ -192,8 +193,9 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
 
   return {
     /** One call of the bot's tool in the turn `id`: { schritte? } → { ok, text, bild? }. */
-    async aufruf(id, angaben) {
+    async aufruf(id, angaben, { wolke = false } = {}) {
       const z = String(id);
+      if (wolke) wolken.add(z);
       if (zu) return { ok: false, text: SATZ.fehlt };
       if (gestoppteZuege.has(z)) return ablauf.aufruf(z, angaben);
       if (zug !== z) { zug = z; anzeige.melden({ art: 'handelt', satz: 'Schaut' }); }
@@ -212,14 +214,16 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
       ablauf.beginntBei(id, g.ort);
       return g.ergebnis;
     },
-    zugEnde(id) { gestoppteZuege.delete(String(id)); zugEnde(id); },
+    /** The turn `id` starts where she pointed, if it works at the computer at all */
+    beginntBei(id, ort) { if (!zu) ablauf.beginntBei(id, ort); },
+    zugEnde(id) { gestoppteZuege.delete(String(id)); zugEnde(id); wolken.delete(String(id)); },
     stopp,
     weiter() { ablauf.weiter(); },
     /** An answer from the island: only to the question that stands there, and not in its first moment. */
     antwort(id, ja) { if (frage && id === frage.id && Date.now() >= frage.ab) frage.antworten(ja === true); },
     get arbeitet() { return zug !== null; },
     /** The switch went off while the bot works */
-    schalterGeaendert() { if (!an()) stopp(); },
+    schalterGeaendert() { if (!an(wolken.has(zug))) stopp(); },
     shutdown() {
       if (zu) return;
       zu = true;

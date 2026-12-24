@@ -21,7 +21,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { BrowserWindow, screen, ipcMain, clipboard, session, nativeTheme } = require('electron');
+const { BrowserWindow, screen, ipcMain, clipboard, nativeImage, session, nativeTheme } = require('electron');
 const { hookNehmen } = require('./hook');
 const {
   diktatTaste, inselRahmen, pillenRahmen, imRechteck, inselLage, multipart, formular, notizErgebnis, liveWeg, liveErgebnis, liveZeile, LIVE_SCHLUSS_MS, diktatFehler, aufraeumen, einstellungPruefen, tasteVon, LETZTES_MS, letztesDiktatGueltig, inselZiehen, inselAnteil, inselAufbau, inselAnteilFuer, groesseFaktor, aussehenWirksam, lageFuerInsel, freigabenAbfragen,
@@ -32,6 +32,8 @@ const { createPet } = require('./pet');
 const { createZug } = require('./zug');
 const { createZeigen } = require('./zeigen');
 const { createAbgeben } = require('./abgeben');
+const { createSchritte } = require('./schritte');
+const { zugLaeuft } = require('./zustand');
 const { createLive } = require('./live');
 
 // 400 high since S7: the sheet «Anpassen» has up to five rows plus the group switch (transparent, click-through outside)
@@ -61,6 +63,8 @@ const STANDARD = {
   steuern: false,
   // the person confirmed the first switching on in a window of the shell (never by a page: einstellungSetzen, main.js)
   steuernBestaetigt: false,
+  // The sentence that the screen goes to the server and the model in a turn in the cloud stood in that question (schritte.js)
+  steuernCloudGesehen: false,
   // where the island sits along the top edge (S5): { aufbau, x } — dragged on this screen set-up; null = the middle
   inselLage: null,
   // S7: size, look («app» = like the app: appAussehen is the app page's data-theme), what the island shows, microphone
@@ -80,6 +84,16 @@ const fuerApp = (e, lokalBereit) => ({
 
 // Her bot answered without what she pointed at (it runs in the cloud, or its connector is too old)
 const UNGESEHEN = 'Was du gezeigt hast, blieb auf diesem Computer. Dein Bot sieht es, wenn er hier mit deinem KI-Abo läuft.';
+
+/** A window full of photos is large as PNG. Same size in pixels: the bot's points in the picture stay right */
+function bildVerkleinern({ data }, max) {
+  const bild = nativeImage.createFromBuffer(Buffer.from(data, 'base64'));
+  for (const guete of bild.isEmpty() ? [] : [80, 55]) {
+    const klein = bild.toJPEG(guete).toString('base64');
+    if (klein.length <= max) return { data: klein, mimeType: 'image/jpeg' };
+  }
+  return null;
+}
 
 function createInselHost({ steuern = () => null, seite = { da: () => false, zug() {}, stopp() {} }, helferBauen, appUrl, appPartition, userDataDir, isDev, zeigen, navigieren, dateiZumChat, log, testText, demo, beiLage, beiEinstellungen, appFokussiert, lokalKi, liveTest }) {
   const datei = path.join(userDataDir, 'insel.json');
@@ -946,7 +960,11 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
     },
     log,
   });
-  const abgeben = createAbgeben({ api, nehmen: (nummer, id) => zeige.nehmen(nummer, id), log });
+  const abgeben = createAbgeben({ api, nehmen: (nummer, id) => zeige.nehmen(nummer, id), log, ort: (nummer, ort) => { const h = steuern(); if (h) h.beginntBei(`insel-${nummer}`, ort); } });
+  const schritte = createSchritte({
+    api, host: steuern, log, verkleinern: bildVerkleinern,
+    laeuft: (nummer) => { const s = zug.stand(); return s.zug === nummer && zugLaeuft(s); },
+  });
   kanal('insel:zug', 'insel', (_e, input) => { if (input) zug.taste(input.was, input); });
 
   kanal('insel:flaechen', 'insel', (_e, rects) => {
@@ -1125,19 +1143,24 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
     const satz = text.slice(0, 2000);
     const team = (lage && lage.team) || [];
     const ziel = (weiter && fahrt && fahrt.bot) || (bot && bot !== 'aktiv' && (team.find((b) => b.id === bot) || { id: bot, name: '' })) || aktiverBot;
-    fahrt = { zug: nummer, bot: ziel ? { id: ziel.id, name: ziel.name } : null, abgeben: darf === true };
-    if (seite.da()) { seite.zug({ zug: nummer, botId: ziel ? ziel.id : null, text: satz, gezeigt: gezeigt || null, geschuetzt: geschuetzt === true, abgeben: darf === true }); return; }
+    // Whether the bot may is asked at the island, by the host; here only that this app can
+    const steuert = !!lage && lage.steuernCloud === true && !!steuern();
+    fahrt = { zug: nummer, bot: ziel ? { id: ziel.id, name: ziel.name } : null, abgeben: darf === true, steuern: steuert };
+    if (seite.da()) { seite.zug({ zug: nummer, botId: ziel ? ziel.id : null, text: satz, gezeigt: gezeigt || null, geschuetzt: geschuetzt === true, abgeben: darf === true, steuern: steuert }); return; }
     navigieren('/chat?sagen=1', { sagen: { botId: ziel ? ziel.id : null, text: satz } });
     zug.anzeige.melden({ art: 'abgegeben', zug: nummer, satz: `Geht an ${(ziel && ziel.name) || 'SPACE Bot'}` });
   }
-  /** What the page reports of the turn it runs: { zug, art: 'teil' | 'schritt' | 'abholen' | 'ende', … }; it comes from the network */
+  /** What the page reports of the turn it runs: { zug, art: 'teil' | 'schritt' | 'abholen' | 'schritte' | 'ende', … }; it comes from the network */
   function zugVonSeite(m) {
     if (!m || !fahrt || m.zug !== fahrt.zug) return;
     const wort = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
     if (m.art === 'teil') zug.anzeige.melden({ art: 'teil', zug: m.zug, text: wort(m.text, 20_000) });
     else if (m.art === 'schritt') zug.anzeige.melden({ art: 'schritt', zug: m.zug, satz: wort(m.satz, 120) });
     else if (m.art === 'abholen') { if (fahrt.abgeben) void abgeben(m.zug, m); }
+    else if (m.art === 'schritte') { if (fahrt.steuern) void schritte(m.zug, m); }
     else if (m.art === 'ende') {
+      const h = steuern();
+      if (h && fahrt.steuern) h.zugEnde(`insel-${m.zug}`);
       const fehler = wort(m.fehler, 400);
       const ungesehen = zeige.ungesehen(m.zug);
       zug.anzeige.melden({ art: 'zugEnde', zug: m.zug, fehler, imChat: m.imChat === true, faden: /^[0-9a-f-]{36}$/i.test(String(m.faden)) ? m.faden : null, hinweis: ungesehen && !fehler ? UNGESEHEN : '' });
@@ -1349,7 +1372,11 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
     get lokalDiktat() { return einstellungen.lokalDiktat; },
     get steuern() { return einstellungen.steuern === true; },
     /** From the shell itself (tray, its question): a yes here also counts as the confirmation of this computer. */
-    steuernSchalten(an) { aendern(an ? { steuern: true, steuernBestaetigt: true } : { steuern: false }); },
+    steuernSchalten(an, { wolke = false } = {}) { aendern(an ? { steuern: true, steuernBestaetigt: true, ...(wolke ? { steuernCloudGesehen: true } : {}) } : { steuern: false }); },
+    /** In a turn in the cloud: only after the sentence where the screen goes */
+    get steuernInCloud() { return einstellungen.steuern === true && einstellungen.steuernCloudGesehen === true; },
+    /** The server lets a bot in the cloud steer: the question then carries that sentence */
+    get steuernCloud() { return !!lage && lage.steuernCloud === true; },
     get steuernBestaetigt() { return einstellungen.steuernBestaetigt === true; },
     get aussehen() { return aussehenJetzt(); },
     lokalDiktatSchalten(an) { einstellungsAenderung('lokalDiktat', !!an); },

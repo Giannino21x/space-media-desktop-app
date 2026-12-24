@@ -51,7 +51,7 @@ function aufbau(o = {}) {
   // The island: its states are the real ones, its window is `w.da`
   const buehne = createBuehne({ zeichnen() {}, wirkung: (e) => { if (e.art === 'stoppen') w.host.stopp(); if (e.art === 'weiter') w.host.weiter(); } });
   const anzeige = { melden: buehne.ereignis, auftreten: async () => {}, sichtbar: () => w.da, ueber: () => w.zeiger, ausweichen: async (p) => { w.rufe.push('ausweichen'); w.weg = p; } };
-  w.host = createSteuernHost({ anzeige, gezeigtes: (k) => (w.gezeigt && w.gezeigt[k]) || null, an: () => w.an, einschalten: () => { w.an = true; }, helferBauen: (a) => { w.helferAngaben = a; return helfer; }, log: (z) => w.log.push(z) });
+  w.host = createSteuernHost({ anzeige, gezeigtes: (k) => (w.gezeigt && w.gezeigt[k]) || null, an: (wolke) => w.an && (!wolke || w.wolke === true), einschalten: (wolke) => { w.an = true; if (wolke) w.wolke = true; }, helferBauen: (a) => { w.helferAngaben = a; return helfer; }, log: (z) => w.log.push(z) });
   w.hook = hook;
   w.power = power;
   w.lage = () => buehne.stand;
@@ -163,6 +163,25 @@ test('switched off: one offer per turn, a yes switches on and goes on', async ()
     w.host.antwort(w.lage().frage.id, true);
     assert.equal((await zweiter).ok, true);
     assert.equal(w.an, true);
+  } finally { w.zu(); }
+});
+
+test('a turn in the cloud: switched on is not enough, she first reads where the screen goes; once', async () => {
+  const w = aufbau();
+  try {
+    const lauf = w.host.aufruf('insel-1', {}, { wolke: true });
+    await w.warteAuf('fragt');
+    const { art, wolke, id } = w.lage().frage;
+    assert.deepEqual([art, wolke, w.rufe], ['einschalten', true, []]);
+    await nachSchonfrist();
+    w.host.antwort(id, true);
+    assert.equal((await lauf).ok, true);
+    w.host.zugEnde('insel-1');
+    assert.equal((await w.host.aufruf('insel-2', {}, { wolke: true })).ok, true);
+    // A turn on her computer never needed it
+    w.wolke = false;
+    w.host.zugEnde('insel-2');
+    assert.equal((await w.host.aufruf('hier', {})).ok, true);
   } finally { w.zu(); }
 });
 

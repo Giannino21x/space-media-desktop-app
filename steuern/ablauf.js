@@ -68,7 +68,7 @@ const mitte = (e) => ({ x: Math.floor(e.x + e.breite / 2), y: Math.floor(e.y + e
 /**
  * @param {object} o
  * @param {{ ruf(befehl: string, angaben?: object, ms?: number): Promise<any>, beenden(): void }} o.helfer
- * @param {() => boolean} o.an         the person's switch
+ * @param {(zug: string) => boolean} o.an  the person's switch, for this turn
  * @param {() => boolean} o.sichtbar   can she see it (island shown, screen not locked)?
  * @param {(frage: { art, ziel, programm, text }, signal: AbortSignal) => Promise<boolean>} o.fragen
  * @param {(app: { name, ziel }) => Promise<void>} o.starten
@@ -76,7 +76,7 @@ const mitte = (e) => ({ x: Math.floor(e.x + e.breite / 2), y: Math.floor(e.y + e
  * @param {(marke: { x, y, breite, hoehe, text }) => void} [o.zeigen]
  * @param {(ort: { x, y }) => Promise<void>} [o.freimachen]  our own island moves away from a place before the mouse goes there
  * @param {(eingabe: { befehl, tasten? } | null) => void} [o.eigeneEingabe]  before mouse or keys of our own, null after
- * @param {() => void} [o.einschalten]  the person said yes to the offer: turn her switch on
+ * @param {(zug: string) => void} [o.einschalten]  the person said yes to the offer: turn her switch on
  */
 function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}, zeigen = () => {}, freimachen = async () => {}, eigeneEingabe = () => {}, einschalten = null, log = () => {}, warten = (ms) => new Promise((r) => setTimeout(r, ms)), fristen = {} }) {
   const frist = { frage: FRAGE_MS, pause: PAUSE_MS, app: APP_MS, ruhe: RUHE_MS, druecken: DRUECKEN_MS, ...fristen };
@@ -96,7 +96,7 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
 
   function pruefen(l) {
     if (gestoppt.has(l.zug) || l.abbruch.signal.aborted) throw new Halt(l.eingriff ? 'eingriff' : 'gestoppt');
-    if (!an()) throw new Halt('aus');
+    if (!an(l.zug)) throw new Halt('aus');
     if (!sichtbar()) throw new Halt('unsichtbar');
   }
 
@@ -225,9 +225,9 @@ function createAblauf({ helfer, an, sichtbar, fragen, starten, melden = () => {}
 
   /** The switch is off: offer it once per turn with one click, instead of sending the person to the settings. */
   async function anbieten(l) {
-    if (an() || !einschalten || angeboten === l.zug || gestoppt.has(l.zug) || !sichtbar()) return;
+    if (an(l.zug) || !einschalten || angeboten === l.zug || gestoppt.has(l.zug) || !sichtbar()) return;
     angeboten = l.zug;
-    if (await antwortHolen(l, 'einschalten') === 'ja' && !l.abbruch.signal.aborted) einschalten();
+    if (await antwortHolen(l, 'einschalten') === 'ja' && !l.abbruch.signal.aborted) einschalten(l.zug);
   }
 
   async function oeffnen(l, app) {

@@ -18,22 +18,25 @@
     unbekannt: ['Darf ich hier klicken?', 'Klicken'],
   };
 
+  // The same words stand in the shell's own window (main.js)
+  const WOLKE = 'Der Bot läuft in der Cloud: Was er im Fenster sieht, geht dafür jedes Mal an unseren Server und an das KI-Modell.';
+
   function programmName(p) {
     const n = String(p || '');
     return PROGRAMM[n.toLowerCase()] ?? (n ? n[0].toUpperCase() + n.slice(1) : '');
   }
 
   /** → { frage, ort, text, ja, nein } */
-  function worte({ art, ziel, programm, text }, bot) {
+  function worte({ art, ziel, programm, text, wolke }, bot) {
     const [frage, ja, nein = 'Nein'] = ART[art] || ART.unbekannt;
     const wo = programmName(programm);
     const ort = art === 'einschalten'
-      ? 'Du siehst jeden Schritt und kannst jederzeit stoppen. Passwörter und Zahlungsdaten füllst immer du aus.'
+      ? `Du siehst jeden Schritt und kannst jederzeit stoppen. Passwörter und Zahlungsdaten füllst immer du aus.${wolke ? ` ${WOLKE}` : ''}`
       : art === 'unbekannt' ? `Der Knopf${wo ? ` in ${wo}` : ''} hat keinen Namen. Ich weiss nicht sicher, was er tut.`
         : ziel ? `«${ziel}»${wo ? ` in ${wo}` : ''}` : wo ? `In ${wo}` : '';
     return { frage: frage.replace('{bot}', bot || 'SPACE Bot'), ort, text: text || '', ja, nein };
   }
 
-  const api = { ART, programmName, worte };
+  const api = { ART, WOLKE, programmName, worte };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else window.SpaceSteuernFragen = api;
 })();
