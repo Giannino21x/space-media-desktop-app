@@ -305,7 +305,7 @@
       const bot = aktiverBotInfo();
       gesichtKlein.hoert(s.gesicht === 'hoert' || st.diktat === 'hoert');
       zugBild.hinweis = st.einstellungen.zeigenGesehen === false;
-      zugBild.zeichnen(s, (st.lage && st.lage.steno && 'Steno') || (bot && bot.name) || 'SPACE Bot');
+      zugBild.zeichnen(s, s.bot || (st.lage && st.lage.steno && 'Steno') || (bot && bot.name) || 'SPACE Bot');
       gesichtZustand();
       return;
     }
@@ -793,7 +793,7 @@
     $('q-eingabe').value = '';
     $('q-senden').disabled = true;
     fokusAus();
-    await api.fragen(text, st.botWahl);
+    if (await api.fragen(text, st.botWahl)) return;
     hinweis('Unterwegs', 'Die Antwort kommt im Chat.', 'blau', []);
     uhr('nachHinweis', 1800, () => { if (st.ansicht === 'hinweis') { ansichtZeigen('uebersicht'); modusSetzen('kompakt'); zuPlanen(); } });
   });

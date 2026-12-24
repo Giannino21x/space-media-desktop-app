@@ -74,7 +74,7 @@ test('Ausweichen: zur kürzeren Seite, nur wenn der Ort unter der Insel liegt, n
 });
 
 function insel(o = {}) {
-  const w = { gesendet: [], pet: [], ansicht: 'versteckt', fenster: null, stopps: 0, antworten: [], log: [] };
+  const w = { gesendet: [], pet: [], ansicht: 'versteckt', fenster: null, stopps: 0, antworten: [], log: [], chats: [], wirkungen: [] };
   const neu = () => ({ b: { x: 600, y: 0, width: 720, height: 400 }, isDestroyed: () => false, isVisible: () => true, getBounds() { return this.b; }, setPosition(x, y) { this.b = { ...this.b, x, y }; } });
   const alt = Module._load;
   Module._load = function laden(name, ...rest) {
@@ -88,6 +88,7 @@ function insel(o = {}) {
     fenster: () => w.fenster, ansicht: () => w.ansicht, flaechen: () => [{ x: 140, y: 0, width: 440, height: 40 }], rahmen: () => ({ x: 600 }), ueber: () => false,
     anlegen: () => { w.fenster = neu(); if (!o.stumm) setTimeout(() => { w.ansicht = 'zug'; }, 30); },
     senden: (k, d) => w.gesendet.push(d), pet: (z) => w.pet.push(z), steuern: () => ({ stopp: () => { w.stopps++; w.zug.anzeige.melden({ art: 'stopp' }); }, weiter() {}, antwort: (id, ja) => w.antworten.push([id, ja]) }), log: (z) => w.log.push(z),
+    imChat: (f) => w.chats.push(f), bot: () => 'Postino', wirkung: (e) => w.wirkungen.push(e),
   });
   return w;
 }
@@ -113,6 +114,27 @@ test('Stopp auf der Insel hält die Steuerung einmal an; ein verschwundenes Fens
   assert.equal(w.stopps, 2);
   w.zug.fensterWeg();
   assert.equal(w.stopps, 2);
+  w.zug.aus();
+});
+
+test('«Im Chat öffnen» führt in das Gespräch des Zugs, sonst nirgends hin', () => {
+  const w = insel();
+  w.zug.taste('chat');
+  w.zug.anzeige.melden({ art: 'frage', text: 'Was steht an?', bot: null });
+  assert.equal(w.zug.jetzt().bot, 'Postino');
+  w.zug.anzeige.melden({ art: 'zugEnde', zug: 1, faden: 'f1', imChat: true });
+  w.zug.taste('chat');
+  assert.deepEqual(w.chats, ['f1']);
+  assert.equal(w.zug.stand().zustand, 'ruhe');
+  w.zug.aus();
+});
+
+test('ein Stopp erreicht die Steuerung und den, der den Zug fährt', () => {
+  const w = insel();
+  w.zug.anzeige.melden({ art: 'frage', text: 'Was steht an?', bot: null });
+  w.zug.esc();
+  assert.equal(w.stopps, 1);
+  assert.deepEqual(w.wirkungen.map((x) => [x.art, x.zug]), [['senden', 1], ['stoppen', 1]]);
   w.zug.aus();
 });
 

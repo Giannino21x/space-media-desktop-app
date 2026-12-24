@@ -226,7 +226,8 @@ function createWindow() {
     }));
   }
   // Signed in or out (a full navigation): the island asks the app again.
-  mainWindow.webContents.on('did-navigate', () => { if (insel) insel.neuLaden(); });
+  mainWindow.webContents.on('did-navigate', () => { zugSeiteWeg(); if (insel) insel.neuLaden(); });
+  mainWindow.webContents.on('render-process-gone', zugSeiteWeg);
 
   // The window (taskbar, Alt+Tab) is always «SPACE Engine» — without
   // this Electron takes the page title («SPACE Bot», «Chat · SPACE Bot»).
@@ -511,6 +512,17 @@ function appNavigieren(pfad, opts) {
     const basis = isDev ? (process.env.SPACE_DEV_URL || 'http://localhost:3000') : APP_URL;
     mainWindow.loadURL(basis + pfad);
   });
+}
+
+// Turns of the island run in the app window's page while it says it takes them; only that window, never one it opened.
+let zugSeite = false;
+const vonAppFenster = (event) => !!insel && !!mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents && !!appSenderOrigin(event);
+const anZugSeite = (kanal, daten) => { if (zugSeite && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(kanal, daten); };
+ipcMain.on('insel:zuege', (event, an) => { if (vonAppFenster(event)) zugSeite = an === true; });
+ipcMain.on('insel:zug-meldung', (event, m) => { if (vonAppFenster(event)) insel.zugVonSeite(m); });
+function zugSeiteWeg() {
+  zugSeite = false;
+  if (insel) insel.seiteWeg();
 }
 
 ipcMain.on('insel:aktiver-bot', (event, bot) => {
@@ -840,6 +852,7 @@ app.on('ready', () => {
     lokalBereitZuletzt = lokal.bereit();
     insel = createInselHost({
       steuern: () => steuern,
+      seite: { da: () => zugSeite, zug: (auftrag) => anZugSeite('insel:zug-auftrag', auftrag), stopp: (nummer) => anZugSeite('insel:zug-stopp', nummer) },
       helferBauen: () => createHelfer({ pfad: helferPfad({ verpackt: app.isPackaged, ressourcen: process.resourcesPath }), eigene: eigenePids }),
       lokalKi: lokal,
       appUrl: isDev ? (process.env.SPACE_DEV_URL || 'http://localhost:3000') : APP_URL,
@@ -879,6 +892,7 @@ app.on('ready', () => {
       an: () => insel.steuern,
       einschalten: () => insel.steuernSchalten(true),
       anzeige: insel.anzeige,
+      gezeigtes: insel.gezeigtes,
       log: (zeile) => console.log(`[steuern] ${zeile}`),
     });
     // After the first paint of the app window, so the island never competes with it.

@@ -25,25 +25,27 @@ const ESC_HIER = new Set(['zeigt', 'tippt', 'denkt', 'antwortet']);
  * @param {(kanal: string, daten: object) => void} o.senden
  * @param {(zug: { an: boolean, gesicht: string }) => void} o.pet
  * @param {() => object|null} o.steuern        the steering host
- * @param {(wirkung: object) => void} [o.wirkung]  the effects that are not about steering
+ * @param {(wirkung: object) => void} [o.wirkung]  the effects outside the steering; a stop goes to both
+ * @param {(faden: string) => void} [o.imChat]     show the conversation in the app window
+ * @param {() => string|null} [o.bot]       the name of the bot the island's turn went to
  */
-function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden, pet, steuern, wirkung = () => {}, log = () => {} }) {
+function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden, pet, steuern, wirkung = () => {}, imChat = () => {}, bot = () => null, log = () => {} }) {
   let gleitet = 0;   // the newest glide wins
   let drin = null;
 
   const lebt = () => { const f = fenster(); return !!f && !f.isDestroyed(); };
   const warten = (ms) => new Promise((r) => setTimeout(r, ms));
 
+  const ansichtVon = (s) => ({ ...s, gesicht: gesichtFuer(s), bot: s.gesendet || s.zustand === 'antwortet' ? bot() : null });
   const buehne = createBuehne({
     zeichnen: (s) => {
       log(`zug: ${s.zustand}`);
-      const gesicht = gesichtFuer(s);
-      senden('insel:zug', { ...s, gesicht });
-      pet({ an: s.zustand !== 'ruhe', gesicht });
+      senden('insel:zug', ansichtVon(s));
+      pet({ an: s.zustand !== 'ruhe', gesicht: gesichtFuer(s) });
     },
     wirkung: (w) => {
       const host = steuern();
-      if (w.art === 'stoppen') { if (host) host.stopp(); }
+      if (w.art === 'stoppen') { if (host) host.stopp(); wirkung(w); }
       else if (w.art === 'weiter') { if (host) host.weiter(); }
       else wirkung(w);
     },
@@ -67,7 +69,7 @@ function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden,
   return {
     stand: () => buehne.stand,
     /** What the island's page draws now (it asks when it has loaded) */
-    jetzt: () => ({ ...buehne.gezeigt, gesicht: gesichtFuer(buehne.gezeigt) }),
+    jetzt: () => ansichtVon(buehne.gezeigt),
     /** For «Computer steuern» */
     anzeige: {
       melden: (e) => buehne.ereignis(e),
@@ -91,6 +93,7 @@ function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden,
       const host = steuern();
       if (was === 'ja' || was === 'nein') { if (host) host.antwort(angaben.id, was === 'ja'); }
       else if (was === 'stopp' || was === 'weiter' || was === 'zu') buehne.ereignis({ art: was });
+      else if (was === 'chat') { const { faden } = buehne.stand; if (faden) { imChat(faden); buehne.ereignis({ art: 'zu' }); } }
       else if (was === 'eingabe') buehne.ereignis({ art: 'eingabe', text: String(angaben.text || '').slice(0, 2000) });
     },
     esc() {

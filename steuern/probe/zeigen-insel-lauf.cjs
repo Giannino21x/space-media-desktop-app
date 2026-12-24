@@ -43,9 +43,11 @@ app.whenReady().then(async () => {
     screen.getCursorScreenPoint = () => ({ ...maus });
 
     fs.writeFileSync(path.join(daten, 'insel.json'), JSON.stringify({ an: true, diktat: false, pet: true, begruesst: true, toene: false }));
-    const log = []; const gesendet = [];
+    const log = []; const gesendet = []; const zuege = []; const stopps = [];
+    let seiteDa = false;
     const { createInselHost } = require('../../insel/insel');
-    const insel = createInselHost({ helferBauen, appUrl: 'http://127.0.0.1:9', appPartition: 'probe', userDataDir: daten, isDev: true, zeigen() { gesendet.push('APP VORNE'); }, navigieren: (p, d) => gesendet.push(d.sagen), dateiZumChat() {}, log: (z) => log.push(z), appFokussiert: () => false });
+    const insel = createInselHost({ helferBauen, appUrl: 'http://127.0.0.1:9', appPartition: 'probe', userDataDir: daten, isDev: true, zeigen() { gesendet.push('APP VORNE'); }, navigieren: (p, d) => gesendet.push(d.sagen), dateiZumChat() {}, log: (z) => log.push(z), appFokussiert: () => false,
+      seite: { da: () => seiteDa, zug: (a) => zuege.push(a), stopp: (n) => stopps.push(n) } });
     insel.starten();
     await warten(1500);
     const fenster = (t) => BrowserWindow.getAllWindows().find((w) => w.getTitle() === t);
@@ -99,6 +101,49 @@ app.whenReady().then(async () => {
     pruefen('Esc ist wieder frei', !globalShortcut.isRegistered('Escape'));
     pruefen('nichts ging raus', gesendet.length === 1);
     pruefen('das Testfenster wurde nie aktiv', aktiviert === 0);
+
+    console.log('--- der ganze Zug an der Insel, die Seite der App ist hier nachgestellt');
+    seiteDa = true;
+    const frag = async (worte) => {
+      maus = ort(100, 62);
+      fenster('SPACE Pet').webContents.executeJavaScript("window.spaceInsel.petTaste('zeigen')");
+      await bis(async () => (await text('z-schild')) === 'Feld in Testfenster', 2500);
+      knopf('mousedown'); knopf('mouseup');
+      await bis(async () => (await js("!document.getElementById('z-form').hidden")) === true, 1500);
+      const vorher = zuege.length;
+      await js(`(() => { const e = document.getElementById('z-eingabe'); e.value = ${JSON.stringify(worte)}; e.dispatchEvent(new Event('input')); document.getElementById('z-form').requestSubmit(); })()`);
+      await bis(() => zuege.length > vorher, 2500);
+      return zuege.at(-1);
+    };
+    const eins = await frag('Was heisst das?');
+    pruefen('die Seite bekommt Satz und Kennung, sonst nichts', !!eins && eins.text === 'Was heisst das?' && /^[0-9a-f-]{36}$/.test(eins.gezeigt) && Object.keys(eins).sort().join() === 'botId,geschuetzt,gezeigt,text,zug');
+    const g = insel.gezeigtes(eins.gezeigt);
+    pruefen('das Gezeigte liegt bereit, mit Text, Bild und Ort', !!g && /Feld .*in Testfenster/.test(g.ergebnis.text) && !!g.ergebnis.bild && g.ort.breite > 0);
+    insel.zugVonSeite({ zug: eins.zug, art: 'schritt', satz: 'Liest nach' });
+    pruefen('der Schritt steht in der Zeile', await bis(async () => (await text('z-satz')) === 'Liest nach', 1500));
+    insel.zugVonSeite({ zug: eins.zug, art: 'teil', text: 'Das ist' });
+    pruefen('die Antwort wächst an der Insel', await bis(async () => (await text('z-antwort')) === 'Das ist', 1500));
+    const faden = '11111111-2222-4333-8444-555555555555';
+    insel.zugVonSeite({ zug: eins.zug, art: 'teil', text: 'Das ist der Betreff.' });
+    insel.zugVonSeite({ zug: eins.zug, art: 'ende', faden, imChat: false });
+    pruefen('fertig: Feld zum Nachfragen und der Weg in den Chat', await bis(async () => (await js("!document.getElementById('z-form').hidden && !document.getElementById('z-chat').hidden && document.getElementById('z-dazu').hidden")) === true, 1500));
+    await foto(fenster('SPACE Insel'), 'insel-antwort');
+    pruefen('das App-Fenster kam nie nach vorne', !gesendet.includes('APP VORNE'));
+    const zwei = await frag('Und das?');
+    insel.zugVonSeite({ zug: zwei.zug, art: 'teil', text: 'Ich sehe es nicht.' });
+    insel.zugVonSeite({ zug: zwei.zug, art: 'ende', faden, imChat: false });
+    pruefen('holt es niemand, sagt die Insel, wie es geht', await bis(async () => /blieb auf diesem Computer/.test(await text('z-dazu')), 1500));
+    pruefen('und es ist weg', insel.gezeigtes(zwei.gezeigt) === null);
+    const drei = await frag('Nochmals');
+    taste('keydown', UiohookKey.Escape);
+    pruefen('Esc stoppt den Zug in der Seite', await bis(() => stopps.includes(drei.zug), 1500) && insel.gezeigtes(drei.gezeigt) === null);
+    insel.zugVonSeite({ zug: drei.zug, art: 'teil', text: 'zu spät' });
+    pruefen('danach kommt nichts mehr', await bis(async () => (await text('z-satz')) === 'Gestoppt', 1000) && (await text('z-antwort')) !== 'zu spät');
+    const vier = await frag('Und jetzt?');
+    insel.seiteWeg();
+    pruefen('geht die Seite weg, sagt die Insel, wo die Antwort steht', !!vier && await bis(async () => (await text('z-satz')) === 'Die Antwort steht im Chat', 1500));
+    pruefen('nichts Gelesenes im Protokoll', !/Offerte|Betreff|GEHEIM/.test(JSON.stringify([zuege, log])));
+    pruefen('das Testfenster wurde auch dabei nie aktiv', aktiviert === 0);
     insel.shutdown();
     await warten(100);
     pruefen('kein Fenster und kein Kurzbefehl bleibt', BrowserWindow.getAllWindows().length === 0 && !globalShortcut.isRegistered('Control+Alt+Z'));

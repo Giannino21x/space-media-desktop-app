@@ -8,6 +8,8 @@ const MELDUNG_MS = 1_800;
 const ANTWORT_MS = 20_000;   // a finished answer nobody touches folds
 const MINDESTENS_MS = 400;   // a state stays readable; see `wannZeigen`
 
+const IM_CHAT = 'Im Chat wartet etwas auf dich.';
+
 const RUHE = Object.freeze({ zustand: 'ruhe' });
 
 /** A turn is on: stopping it means something, and no second one starts beside it. */
@@ -18,20 +20,20 @@ const haeltGezeigtes = (s) => s.zustand === 'zeigt' || s.zustand === 'tippt' || 
 const nur = (stand) => ({ stand, wirkungen: [] });
 const meldung = (satz, art, zeit) => ({ zustand: 'meldung', satz, art, bis: zeit + MELDUNG_MS });
 
-function abschicken(s, text) {
+function abschicken(s, text, bot) {
   const zug = (s.zug || 0) + 1;
-  const weiter = s.zustand === 'antwortet' || s.folgt === true;
+  const weiter = !bot && (s.zustand === 'antwortet' || s.folgt === true);
   return {
     stand: { zustand: 'denkt', satz: 'Überlegt', gesendet: true, zug, antwort: '' },
-    wirkungen: [{ art: 'senden', zug, text, mitGezeigtem: s.gewaehlt === true, weiter }],
+    wirkungen: [{ art: 'senden', zug, text, mitGezeigtem: s.gewaehlt === true, weiter, ...(bot ? { bot } : {}) }],
   };
 }
 
 /**
  * Events: from the gesture   zeigen { hoert }, ziel { schild }, gewaehlt { ziel }, abbruch
  *         from the voice     satz { text } ('' = nothing was said), hoert { an }
- *         from the island    eingabe { text }, stopp, weiter, zu, drin { an }
- *         from the turn      teil { zug, text }, zugEnde { zug, fehler? }, abgegeben { zug, satz } (the answer comes elsewhere)
+ *         from the island    eingabe { text }, frage { text, bot } (asked in the open island), stopp, weiter, zu, drin { an }
+ *         from the turn      teil { zug, text }, schritt { zug, satz }, zugEnde { zug, fehler?, faden?, imChat?, hinweis? }, abgegeben { zug, satz } (the answer comes elsewhere)
  *         from the steering  handelt { satz }, fragt { frage }, frageWeg, pause, steuernEnde
  *         takt { zeit }
  * Every event carries `zeit`. A turn of the island has a number: what still comes from an older one is ignored. A turn
@@ -71,8 +73,20 @@ function schritt(s, e) {
       return text && (s.zustand === 'tippt' || (s.zustand === 'antwortet' && !s.laeuft)) ? abschicken(s, text) : nur(s);
     }
 
+    case 'frage': {
+      if (laeuft) return { stand: s, wirkungen: [{ art: 'absage' }] };
+      const text = String(e.text || '').trim();
+      return text && !haeltGezeigtes(s) ? abschicken({ zug: s.zug }, text, e.bot || 'aktiv') : nur(s);
+    }
+
+    case 'schritt': // what the bot does now; at the computer the steering says it better
+      if (e.zug !== s.zug || !s.gesendet || !(s.zustand === 'denkt' || (s.zustand === 'antwortet' && s.laeuft))) return nur(s);
+      return nur({ ...s, satz: e.satz });
+
     case 'teil':
       if (e.zug !== s.zug || !laeuft || !s.gesendet) return nur(s);
+      // The bot took back what it said before a step: what stands there stays until the next words come
+      if (!e.text) return nur(s);
       // While it works the text is kept and shown at the end: the step in progress is what the person must see
       return nur(s.zustand === 'denkt' || s.zustand === 'antwortet' ? { zustand: 'antwortet', laeuft: true, gesendet: true, zug: s.zug, antwort: e.text } : { ...s, antwort: e.text });
 
@@ -102,12 +116,15 @@ function schritt(s, e) {
       if (!laeuft || s.gesendet || haeltGezeigtes(s)) return nur(s);
       return nur(e.still ? { ...RUHE, zug: s.zug } : { ...meldung('Fertig', 'gut', e.zeit), zug: s.zug });
 
-    case 'zugEnde':
+    case 'zugEnde': {
       if (e.zug !== s.zug || !laeuft || !s.gesendet) return nur(s);
-      if (e.fehler) return nur({ ...meldung(e.fehler, 'fehler', e.zeit), zug: s.zug });
-      return s.antwort
-        ? nur({ zustand: 'antwortet', laeuft: false, zug: s.zug, antwort: s.antwort, bis: e.zeit + ANTWORT_MS })
-        : nur({ ...meldung('Fertig', 'gut', e.zeit), zug: s.zug });
+      const antwort = [s.antwort, e.fehler].filter(Boolean).join('\n\n') || (e.imChat ? IM_CHAT : '');
+      if (!antwort && !e.hinweis) return nur({ ...meldung('Fertig', 'gut', e.zeit), zug: s.zug });
+      return nur({
+        zustand: 'antwortet', laeuft: false, zug: s.zug, antwort, bis: e.zeit + ANTWORT_MS,
+        ...(e.fehler ? { fehler: true } : {}), ...(e.faden ? { faden: e.faden, imChat: e.imChat === true } : {}), ...(e.hinweis ? { hinweis: e.hinweis } : {}),
+      });
+    }
 
     case 'abgegeben':
       return e.zug === s.zug && laeuft && s.gesendet ? nur({ ...meldung(e.satz, 'info', e.zeit), zug: s.zug }) : nur(s);
@@ -150,7 +167,7 @@ function gesichtFuer(s) {
     case 'tippt': return s.hoert ? 'hoert' : 'bereit';
     case 'denkt':
     case 'handelt': return 'arbeitet';
-    case 'antwortet': return s.laeuft ? 'arbeitet' : 'bereit';
+    case 'antwortet': return s.laeuft ? 'arbeitet' : s.fehler ? 'fehler' : 'bereit';
     case 'fragt':
     case 'pause': return 'wartet';
     case 'meldung': return s.art === 'gut' ? 'fertig' : s.art === 'fehler' ? 'fehler' : 'bereit';

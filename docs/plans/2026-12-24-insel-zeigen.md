@@ -83,7 +83,9 @@ Vorschlag A (zuerst): das Gezeigte verlässt den Computer nur im Aufruf ans Mode
    Bild über den bestehenden Kanal bei der Hülle und legt beides der Nachricht bei. Nichts davon in Datei, Ereignis oder Log.
 Geht nur, wenn der Zug mit Claude Code auf diesem Computer läuft. In der Cloud schickt die Insel bis Z7 den Satz und sagt dazu, wie
 es mit Gezeigtem geht (Bot auf diesem Computer).
-Zuerst zu prüfen: ein Bild in der Nachricht geht bei jeder Startart von Claude Code. Wo nicht, bleibt es beim Text.
+Das Bild steht bei allen drei Startarten von Claude Code (dauernd, vorgewärmt, kalt) in der einen Nachricht. Geprüft mit
+nachgestelltem Claude Code; mit dem echten Modell ungeprüft. Der dauernde Prozess eines Fadens endet nach so einem Zug, damit das
+Gezeigte im nächsten nicht mehr da ist.
 
 Weg B (Scheibe Z7, direkt nach Z6): Züge in der Cloud, dort haben die meisten Personen ihren Bot. Das Gezeigte geht durch
 unseren Server und muss aus Nachricht, Cloud-Maschine und Workflow-Schritten wieder heraus. Der Plan dafür wird bis dahin hier
@@ -117,6 +119,13 @@ Z4 Rahmen, Ziehen und Schild, mit Z1 und Z2 verbunden. Bis hier geht der Satz no
    0,8 s, weil der Helfer startet; danach bleibt er eine Minute bereit. Esc gehört beim Klick-Weg uns, beim Halten nicht:
    Umschalt+Strg+Esc ist der Task-Manager und lässt sich nicht belegen. Dort bricht der Rechtsklick ab, die Insel schreibt es an.
 Z5 Web und Connector: Kennung, Abruf, Marke, Antwort in der Insel. Diff an Chief vor dem Push.
+   Gebaut (24.12.2026): im Web-Repo `lib/insel/zug.ts` (der Zug läuft in der Seite des App-Fensters, ohne dass sie wechselt, im
+   Faden des Bots) und Connector 0.34.0. Hier: `gezeigtFuerModell`, Brücke v7, «Im Chat öffnen». Steuert der Bot im selben
+   Zug, kommt ein Fenster im Hintergrund zuerst nach vorne (`holen`), und das Gezeigte ist im ersten Blick Nummer 1, ohne passendes
+   Element die Stelle im Bild. Holt niemand das Gezeigte ab (Cloud, alter Connector), sagt es die Insel unter der Antwort.
+   Nimmt die Seite keine Züge an (ältere Web-App, nicht geladen), geht der Satz wie bisher in den Chat, ohne Gezeigtes.
+   Geprüft von Anfang bis Ende auf dem unsichtbaren Desktop, die Seite der App nachgestellt. Ungeprüft: die echte Seite in
+   der echten Hülle, mit Server und Modell.
 Z6 Ein Lauf-Skript für alles mit echter Maus und Taste, Bilder und Film. Läuft erst mit Chiefs Fenster.
 Z7 Weg B (Cloud). Zuerst der fertige Plan als Diff an Chief, dann der Bau.
 Danach frei: mehrere Dinge zeigen, Mac.

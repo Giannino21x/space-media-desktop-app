@@ -15,7 +15,7 @@ const P = { x: 10.4, y: 20.6 };
 
 test('das Element unter dem Zeiger, danach Text und Bild davon', async () => {
   const w = aufbau();
-  assert.deepEqual(await w.zeiger.nehmen({ punkt: P }), { ok: true, wert: w.gezeigtes });
+  assert.deepEqual(await w.zeiger.nehmen({ punkt: P }), { ok: true, wert: w.gezeigtes, ort: { fenster: '7:1:1', x: 1, y: 2, breite: 3, hoehe: 4 } });
   assert.deepEqual(w.rufe, [
     ['unter', { x: 10, y: 21, maske: '11,12', feldMuster: FELD_MUSTER, frist: 1000 }],
     ['gezeigtes', { fenster: '7:1:1', x: 10, y: 21, maske: '11,12', feldMuster: FELD_MUSTER, element: 'a' }],
@@ -24,7 +24,8 @@ test('das Element unter dem Zeiger, danach Text und Bild davon', async () => {
 
 test('ein Bereich geht mit seinen Massen, eine gezeichnete Fläche nur mit dem Punkt', async () => {
   const w = aufbau();
-  await w.zeiger.nehmen({ punkt: P, bereich: { x: 100, y: 200, breite: 50, hoehe: 20 } });
+  const mit = await w.zeiger.nehmen({ punkt: P, bereich: { x: 100, y: 200, breite: 50, hoehe: 20 } });
+  assert.deepEqual(mit.ort, { fenster: '7:1:1', x: 100, y: 200, breite: 50, hoehe: 20 });
   assert.deepEqual([w.rufe[0][1].x, w.rufe[0][1].y], [125, 210]);
   const { element, links, oben, breite, hoehe } = w.rufe[1][1];
   assert.deepEqual({ element, links, oben, breite, hoehe }, { element: undefined, links: 100, oben: 200, breite: 50, hoehe: 20 });

@@ -26,6 +26,10 @@ const ZUEGE = {
   loeschen: { zustand: 'fragt', frage: { id: 3, art: 'loeschen', ziel: 'Ordner endgültig löschen', programm: 'explorer', text: '' } },
   schreibt: { zustand: 'antwortet', laeuft: true, antwort: ANTWORT.slice(0, 70) },
   antwort: { zustand: 'antwortet', laeuft: false, antwort: ANTWORT },
+  'antwort-chat': { zustand: 'antwortet', laeuft: false, antwort: ANTWORT, faden: 'f', imChat: false },
+  'wartet-im-chat': { zustand: 'antwortet', laeuft: false, antwort: 'Der Entwurf an Frau Keller ist bereit.', faden: 'f', imChat: true },
+  ungesehen: { zustand: 'antwortet', laeuft: false, antwort: 'Ich sehe nicht, worauf du zeigst.', faden: 'f', imChat: false, hinweis: 'Was du gezeigt hast, blieb auf diesem Computer. Dein Bot sieht es, wenn er hier mit deinem KI-Abo läuft.' },
+  misslungen: { zustand: 'antwortet', laeuft: false, antwort: 'Keine Verbindung. Versuch es nochmals.', faden: 'f', imChat: false, fehler: true },
   lang: { zustand: 'antwortet', laeuft: false, antwort: `${ANTWORT}\n\n`.repeat(6) },
   fertig: { zustand: 'meldung', satz: 'Fertig', art: 'gut' },
   gestoppt: { zustand: 'meldung', satz: 'Gestoppt', art: 'info' },
@@ -76,6 +80,18 @@ app.whenReady().then(async () => {
   const sprung = Math.max(spann(steht.map((b) => b.stopp[0])), spann(steht.map((b) => b.stopp[1])), spann(steht.map((b) => b.insel[2])));
   console.log(`${steht.length} Bilder, Stopp und Breite bewegen sich höchstens ${sprung.toFixed(1)} px`);
   if (sprung > 0.5) { console.log('NICHT in Ordnung: die Zeile springt'); fehler++; }
+
+  // The answer ends while it stands there: its text neither fades nor moves
+  await zug({ ...ZUEGE.antwort, laeuft: true });
+  await warten(500);
+  const ende = await js(`new Promise((fertig) => {
+    const a = document.getElementById('z-antwort'); const aus = []; const t0 = performance.now();
+    const bild = () => { const r = a.getBoundingClientRect(); aus.push([+getComputedStyle(a).opacity, r.x, r.y]); if (performance.now() - t0 > 400) fertig(aus); else requestAnimationFrame(bild); };
+    inselDemo.zug(${JSON.stringify(mitGesicht(ZUEGE['antwort-chat']))}); bild();
+  })`);
+  const ruhig = ende.every((b) => b[0] === 1 && Math.abs(b[1] - ende[0][1]) < 0.5 && Math.abs(b[2] - ende[0][2]) < 0.5);
+  console.log(`Antwort fertig: ${ruhig ? 'der Text bleibt ruhig stehen' : 'NICHT in Ordnung, der Text flackert'} (${ende.length} Bilder)`);
+  if (!ruhig) fehler++;
 
   // Back to what was there before
   await js("inselDemo.zug({ zustand: 'ruhe', gesicht: 'bereit' })");

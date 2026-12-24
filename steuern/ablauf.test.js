@@ -54,6 +54,37 @@ test('schauen: Bild und nummerierte Elemente', async () => {
   assert.match(r.text, /1 knopf «Weiter»\n2 knopf «Senden»\n3 knopf \(ohne Namen\)\n4 feld «Betreff»\n5 feld \(ohne Namen\) \[nur die Person\]/);
 });
 
+test('worauf sie gezeigt hat: im ersten Blick Nummer 1, danach nicht mehr', async () => {
+  const w = aufbau();
+  w.ablauf.beginntBei('z', { fenster: '7:1:1', x: 2, y: 41, breite: 38, hoehe: 19 });
+  assert.match((await w.schauen()).text, /Auf Nummer 1 hat die Person gezeigt\.\n1 knopf «Senden»\n2 knopf «Weiter»\n3 /);
+  assert.deepEqual(w.getan(), []);
+  assert.doesNotMatch((await w.schauen()).text, /gezeigt/);
+  // no control there: the place in the picture
+  w.ablauf.beginntBei('z', { fenster: '7:1:1', x: 300, y: 200, breite: 0, hoehe: 0 });
+  assert.match((await w.schauen()).text, /Auf die Stelle x 100, y 100 im Bild hat die Person gezeigt/);
+});
+
+test('zeigte sie in ein Fenster dahinter, kommt es zuerst nach vorne; ist es zu, geht es mit dem vorderen weiter', async () => {
+  const w = aufbau();
+  const ort = { fenster: '9:1:1', x: 0, y: 0, breite: 10, hoehe: 10 };
+  w.ablauf.beginntBei('z', ort);
+  assert.doesNotMatch((await w.schauen()).text, /gezeigt/);
+  assert.deepEqual(w.rufe.filter((r) => r[0] === 'holen'), [['holen', { fenster: '9:1:1' }]]);
+  w.vor = async (b) => { if (b === 'holen') throw new HelferFehler('fenster-weg'); };
+  w.ablauf.beginntBei('z', ort);
+  assert.equal((await w.schauen()).ok, true);
+  // another turn, a stopped one, or a switch that is off: nothing is brought forward
+  w.rufe.length = 0;
+  w.ablauf.beginntBei('anderer', ort);
+  await w.schauen();
+  w.ablauf.zugEnde('anderer');
+  w.an = false;
+  w.ablauf.beginntBei('z', ort);
+  await w.schauen();
+  assert.deepEqual(w.getan(), []);
+});
+
 test('die Nummer trifft genau ihr Element, ohne Maus und ohne Rückfrage', async () => {
   const w = aufbau();
   await w.schauen();

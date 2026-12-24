@@ -46,8 +46,9 @@ function createZeiger({ helfer, maske = () => [] }) {
   }
 
   /**
-   * What was chosen: { punkt, bereich? } → { ok: true, wert: { programm, rolle, name, text, bild } } or { ok: false, grund }
-   * with grund 'nichts' | 'gesperrt' | 'fehler'. Read again here: between the last frame and now the page may have moved.
+   * What was chosen: { punkt, bereich? } → { ok: true, wert: { programm, rolle, name, text, bild }, ort } or { ok: false, grund }
+   * with grund 'nichts' | 'gesperrt' | 'fehler'. `ort` = { fenster, x, y, breite, hoehe } is for the steering in the same
+   * turn (ablauf.js), never for the model. Read again here: between the last frame and now the page may have moved.
    */
   async function nehmen({ punkt, bereich = null }) {
     naechster = null;
@@ -61,7 +62,8 @@ function createZeiger({ helfer, maske = () => [] }) {
         const angaben = { fenster: u.fenster, x: Math.round(wo.x), y: Math.round(wo.y), maske: maske().join(','), feldMuster: FELD_MUSTER };
         if (bereich) Object.assign(angaben, { links: Math.round(bereich.x), oben: Math.round(bereich.y), breite: Math.round(bereich.breite), hoehe: Math.round(bereich.hoehe) });
         else if (u.element) angaben.element = u.element.id;
-        return { ok: true, wert: await helfer.ruf('gezeigtes', angaben, GEZEIGT_MS) };
+        const { x, y, breite, hoehe } = bereich || u.element || { ...wo, breite: 0, hoehe: 0 };
+        return { ok: true, wert: await helfer.ruf('gezeigtes', angaben, GEZEIGT_MS), ort: { fenster: u.fenster, x, y, breite, hoehe } };
       } catch (err) {
         if (err && err.grund === 'geschuetzt') return { ok: false, grund: 'gesperrt' };
         // It moved while it was read: once more, then not at all

@@ -190,7 +190,7 @@ html[data-streifen] .griff { opacity: 1; }
 .z-rund svg { width: 14px; height: 14px; }
 .zug :is(.knopf, .z-rund, .rund):active { scale: 0.97; }
 .z-koerper { padding: 0 10px 10px; }
-.z-koerper.neu > * { animation: z-neu 0.2s ease-out both; }
+.z-teil.neu { animation: z-neu 0.2s ease-out both; }
 @keyframes z-neu { from { opacity: 0; translate: 0 -4px; } }
 .z-fragt { padding: 2px 6px 2px 36px; display: flex; flex-direction: column; gap: 6px; }
 .z-fragt .knoepfe { justify-content: flex-end; margin-top: 4px; }
@@ -203,7 +203,7 @@ html[data-streifen] .griff { opacity: 1; }
 .z-teil[hidden], .zug [hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .kompakt-gesicht { transition: none; }
-  .z-koerper.neu > * { animation: none; }
+  .z-teil.neu { animation: none; }
 }
 
 /* ---- expanded (640 × view height) ---- */

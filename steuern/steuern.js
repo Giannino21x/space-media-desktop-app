@@ -25,10 +25,11 @@ const eigenePids = () => [...new Set([process.pid, ...app.getAppMetrics().map((p
  * @param {() => boolean} o.an                     the person's switch
  * @param {() => void} o.einschalten
  * @param {object} o.anzeige                       the island: melden(ereignis of zustand.js), auftreten(), sichtbar(), ueber(), ausweichen(punkt)
+ * @param {(id: string) => { ergebnis: object, ort: object }|null} [o.gezeigtes]  what the person pointed at, once (insel/zeigen.js)
  * @param {(zeile: string) => void} [o.log]        kinds and codes only, never anything from the screen
  * @param {object} [o.helfer]                      for tests
  */
-function createSteuernHost({ an, einschalten, anzeige, log = () => {}, helfer = null, helferBauen = createHelfer }) {
+function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, log = () => {}, helfer = null, helferBauen = createHelfer }) {
   const h = helfer || helferBauen({ pfad: helferPfad({ verpackt: app.isPackaged, ressourcen: process.resourcesPath }), eigene: eigenePids });
   const eigene = createEigene();
   let marken = null;
@@ -200,6 +201,16 @@ function createSteuernHost({ an, einschalten, anzeige, log = () => {}, helfer = 
       hookStarten();
       await anzeige.auftreten();
       return ablauf.aufruf(z, angaben);
+    },
+    /**
+     * What the person pointed at when she asked, for the turn `id`: { ok, text, bild? }. Needs no switch: she showed it
+     * herself. If the turn then works at the computer, it starts at that place.
+     */
+    gezeigtes(id, kennung) {
+      const g = zu ? null : gezeigtes(kennung);
+      if (!g) return { ok: false, text: '' };
+      ablauf.beginntBei(id, g.ort);
+      return g.ergebnis;
     },
     zugEnde(id) { gestoppteZuege.delete(String(id)); zugEnde(id); },
     stopp,

@@ -168,7 +168,7 @@ ipcRenderer.on('insel:datei-bereit', () => window.dispatchEvent(new Event('insel
 // setzen('taste', …); `diktat` and `hoverOeffnen` stay for the page of 1.0.15 (hoverOeffnen has no effect any more).
 // Web: lib/insel/desktop.ts.
 contextBridge.exposeInMainWorld('spaceInselApp', {
-  version: 6,
+  version: 7,
   einstellungen: () => ipcRenderer.invoke('insel:app-einstellungen'),
   // «Computer steuern»: without a click the page cannot even bring up the question. The protection is the shell's own window
   // the first time (main.js), not this line
@@ -184,6 +184,20 @@ contextBridge.exposeInMainWorld('spaceInselApp', {
     ipcRenderer.on('insel:app-einstellungen', listener);
     return () => ipcRenderer.removeListener('insel:app-einstellungen', listener);
   },
+  // A sentence from the island runs in this page, which reports how it goes (web repo lib/insel/desktop.ts)
+  zuege: ({ zug, stopp }) => {
+    const beiZug = (_event, auftrag) => zug(auftrag);
+    const beiStopp = (_event, nummer) => stopp(nummer);
+    ipcRenderer.on('insel:zug-auftrag', beiZug);
+    ipcRenderer.on('insel:zug-stopp', beiStopp);
+    ipcRenderer.send('insel:zuege', true);
+    return () => {
+      ipcRenderer.send('insel:zuege', false);
+      ipcRenderer.removeListener('insel:zug-auftrag', beiZug);
+      ipcRenderer.removeListener('insel:zug-stopp', beiStopp);
+    };
+  },
+  zugMelden: (meldung) => ipcRenderer.send('insel:zug-meldung', meldung),
   aktiverBot: (bot) => {
     if (!bot || typeof bot.id !== 'string') return;
     ipcRenderer.send('insel:aktiver-bot', {

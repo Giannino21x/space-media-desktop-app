@@ -51,7 +51,7 @@ function aufbau(o = {}) {
   // The island: its states are the real ones, its window is `w.da`
   const buehne = createBuehne({ zeichnen() {}, wirkung: (e) => { if (e.art === 'stoppen') w.host.stopp(); if (e.art === 'weiter') w.host.weiter(); } });
   const anzeige = { melden: buehne.ereignis, auftreten: async () => {}, sichtbar: () => w.da, ueber: () => w.zeiger, ausweichen: async (p) => { w.rufe.push('ausweichen'); w.weg = p; } };
-  w.host = createSteuernHost({ anzeige, an: () => w.an, einschalten: () => { w.an = true; }, helferBauen: (a) => { w.helferAngaben = a; return helfer; }, log: (z) => w.log.push(z) });
+  w.host = createSteuernHost({ anzeige, gezeigtes: (k) => (w.gezeigt && w.gezeigt[k]) || null, an: () => w.an, einschalten: () => { w.an = true; }, helferBauen: (a) => { w.helferAngaben = a; return helfer; }, log: (z) => w.log.push(z) });
   w.hook = hook;
   w.power = power;
   w.lage = () => buehne.stand;
@@ -81,6 +81,20 @@ test('the question: a click counts not in the first moment, and only the questio
     assert.equal(w.lage().zustand, 'handelt');
     w.host.zugEnde('z');
     assert.equal(w.lage().satz, 'Fertig');
+  } finally { w.zu(); }
+});
+
+test('what she pointed at: handed out for the turn without any switch, and the steering starts there', async () => {
+  const w = aufbau();
+  try {
+    w.an = false;
+    w.gezeigt = { k: { ergebnis: { ok: true, text: 'T' }, ort: { fenster: '7:1:1', x: 0, y: 0, breite: 40, hoehe: 20 } } };
+    assert.equal(w.host.gezeigtes('z', 'falsch').ok, false);
+    assert.deepEqual(w.host.gezeigtes('z', 'k'), { ok: true, text: 'T' });
+    assert.deepEqual(w.rufe, []);
+    assert.equal(w.lage().zustand, 'ruhe');
+    w.an = true;
+    assert.match((await w.host.aufruf('z', {})).text, /Auf Nummer 1 hat die Person gezeigt/);
   } finally { w.zu(); }
 });
 

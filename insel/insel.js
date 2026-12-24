@@ -76,7 +76,10 @@ const fuerApp = (e, lokalBereit) => ({
   lokalBereit: !!lokalBereit,
 });
 
-function createInselHost({ steuern = () => null, helferBauen, appUrl, appPartition, userDataDir, isDev, zeigen, navigieren, dateiZumChat, log, testText, demo, beiLage, beiEinstellungen, appFokussiert, lokalKi, liveTest }) {
+// Her bot answered without what she pointed at (it runs in the cloud, or its connector is too old)
+const UNGESEHEN = 'Was du gezeigt hast, blieb auf diesem Computer. Dein Bot sieht es, wenn er hier mit deinem KI-Abo läuft.';
+
+function createInselHost({ steuern = () => null, seite = { da: () => false, zug() {}, stopp() {} }, helferBauen, appUrl, appPartition, userDataDir, isDev, zeigen, navigieren, dateiZumChat, log, testText, demo, beiLage, beiEinstellungen, appFokussiert, lokalKi, liveTest }) {
   const datei = path.join(userDataDir, 'insel.json');
   let einstellungen = { ...STANDARD };
   try { einstellungen = { ...STANDARD, ...JSON.parse(fs.readFileSync(datei, 'utf8')) }; } catch { /* first start */ }
@@ -890,6 +893,7 @@ function createInselHost({ steuern = () => null, helferBauen, appUrl, appPartiti
     log,
   });
 
+  let fahrt = null; // { zug, bot: { id, name }|null } the last turn from the island (anDenBot)
   // A turn: one state for island and pet (zug.js)
   const zug = createZug({
     fenster: () => insel,
@@ -901,7 +905,9 @@ function createInselHost({ steuern = () => null, helferBauen, appUrl, appPartiti
     senden: (name, daten) => senden(insel, name, daten),
     pet: (z) => pet.zug(z),
     steuern,
-    wirkung: (w) => zeige.wirkung(w),
+    wirkung: (w) => { if (w.art === 'stoppen' && w.zug !== null) seite.stopp(w.zug); zeige.wirkung(w); },
+    imChat: (faden) => { zeigen(); navigieren(`/chat?id=${faden}`); },
+    bot: () => (fahrt && fahrt.bot ? fahrt.bot.name || null : null),
     log,
   });
   const zeige = createZeigen({
@@ -976,8 +982,12 @@ function createInselHost({ steuern = () => null, helferBauen, appUrl, appPartiti
   kanal('insel:fragen', 'insel', (_e, input) => {
     const text = input && typeof input.text === 'string' ? input.text.trim().slice(0, 2000) : '';
     if (!text) return;
+    const botId = (typeof input.botId === 'string' && input.botId) || null;
+    // true = the answer comes here; else in the chat
+    if (seite.da()) { zug.anzeige.melden({ art: 'frage', text, bot: botId }); return true; }
     zeigen();
-    navigieren('/chat?sagen=1', { sagen: { botId: (input && typeof input.botId === 'string' && input.botId) || null, text } });
+    navigieren('/chat?sagen=1', { sagen: { botId, text } });
+    return false;
   });
   kanal('insel:freigabe', 'insel', async (_e, input) => {
     const id = input && /^[0-9a-f-]{36}$/i.test(String(input.id)) ? input.id : null;
@@ -1096,12 +1106,30 @@ function createInselHost({ steuern = () => null, helferBauen, appUrl, appPartiti
   }
 
   /**
-   * Words for the bot of the open chat: they go out at once as a message, like a sentence asked at the island. The app
-   * window stays where it is, or it would stand in front of what she pointed at; the island shows the work.
+   * A turn from the island: the app's page runs it (web repo lib/insel/zug.ts) without changing what it shows, and the
+   * window stays where it is, or it would stand in front of what she pointed at. A page that cannot do that yet, or is not
+   * loaded, gets the sentence as before and answers in the chat.
    */
-  function anDenBot({ zug: nummer, text }) {
-    navigieren('/chat?sagen=1', { sagen: { botId: aktiverBot ? aktiverBot.id : null, text: text.slice(0, 2000) } });
-    zug.anzeige.melden({ art: 'abgegeben', zug: nummer, satz: `Geht an ${aktiverBot ? aktiverBot.name : 'SPACE Bot'}` });
+  function anDenBot({ zug: nummer, text, gezeigt, geschuetzt, weiter, bot }) {
+    const satz = text.slice(0, 2000);
+    const team = (lage && lage.team) || [];
+    const ziel = (weiter && fahrt && fahrt.bot) || (bot && bot !== 'aktiv' && (team.find((b) => b.id === bot) || { id: bot, name: '' })) || aktiverBot;
+    fahrt = { zug: nummer, bot: ziel ? { id: ziel.id, name: ziel.name } : null };
+    if (seite.da()) { seite.zug({ zug: nummer, botId: ziel ? ziel.id : null, text: satz, gezeigt: gezeigt || null, geschuetzt: geschuetzt === true }); return; }
+    navigieren('/chat?sagen=1', { sagen: { botId: ziel ? ziel.id : null, text: satz } });
+    zug.anzeige.melden({ art: 'abgegeben', zug: nummer, satz: `Geht an ${(ziel && ziel.name) || 'SPACE Bot'}` });
+  }
+  /** What the page reports of the turn it runs: { zug, art: 'teil' | 'schritt' | 'ende', … }; it comes from the network */
+  function zugVonSeite(m) {
+    if (!m || !fahrt || m.zug !== fahrt.zug) return;
+    const wort = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+    if (m.art === 'teil') zug.anzeige.melden({ art: 'teil', zug: m.zug, text: wort(m.text, 20_000) });
+    else if (m.art === 'schritt') zug.anzeige.melden({ art: 'schritt', zug: m.zug, satz: wort(m.satz, 120) });
+    else if (m.art === 'ende') {
+      const fehler = wort(m.fehler, 400);
+      const ungesehen = zeige.ungesehen(m.zug);
+      zug.anzeige.melden({ art: 'zugEnde', zug: m.zug, fehler, imChat: m.imChat === true, faden: /^[0-9a-f-]{36}$/i.test(String(m.faden)) ? m.faden : null, hinweis: ungesehen && !fehler ? UNGESEHEN : '' });
+    }
   }
 
   function pillenTaste(was) {
@@ -1294,6 +1322,9 @@ function createInselHost({ steuern = () => null, helferBauen, appUrl, appPartiti
     starten,
     /** Where «Computer steuern» shows itself */
     anzeige: zug.anzeige,
+    zugVonSeite,
+    /** The app's page is gone (reload, crash) while it ran a turn: the server finishes it, the answer is in the chat */
+    seiteWeg() { if (fahrt) zug.anzeige.melden({ art: 'abgegeben', zug: fahrt.zug, satz: 'Die Antwort steht im Chat' }); },
     /** What she pointed at, once, by the id that went with her sentence (for the connector on this computer) */
     gezeigtes: (id) => zeige.holen(id),
     get an() { return einstellungen.an; },

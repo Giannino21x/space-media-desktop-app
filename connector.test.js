@@ -210,6 +210,17 @@ test('computer: a call goes in, its result back to the same id, the end of the t
   assert.deepEqual(rufe.slice(2), [['ende', 'a'], ['ende', 'kaputt']]);
 });
 
+test('computer: what the person pointed at goes over the same channel, and the end of the turn is told', async () => {
+  const proc = Object.assign(new (require('node:events').EventEmitter)(), { connected: true, gesendet: [], send(n) { this.gesendet.push(n); } });
+  const enden = [];
+  computerAnschliessen(proc, { gezeigtes: (zug, k) => ({ ok: true, text: `${zug} ${k}` }), zugEnde: (z) => enden.push(z) });
+  proc.emit('message', { typ: 'gezeigt', id: 1, zug: 'a', gezeigt: 'k' });
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(proc.gesendet, [{ typ: 'computer', id: 1, ergebnis: { ok: true, text: 'a k' } }]);
+  proc.emit('exit', 0);
+  assert.deepEqual(enden, ['a']);
+});
+
 test('computer: only the app sets the mark for the connector, claude never gets it', () => {
   const o = { platform: 'win32', home: 'C:\\Users\\anna', connectorHome: 'C:\\h', bundle: 'C:\\b' };
   assert.equal(connectorEnv({ SME_COMPUTER: '1' }, o).SME_COMPUTER, undefined);

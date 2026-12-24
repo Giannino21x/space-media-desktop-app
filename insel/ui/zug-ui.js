@@ -13,7 +13,7 @@
       case 'tippt': return s.hoert ? 'Ich höre zu' : 'Was soll ich damit tun?';
       case 'fragt': return 'Wartet auf dein Ja';
       case 'pause': return 'Pausiert, du bist dran';
-      case 'antwortet': return bot;
+      case 'antwortet': return s.laeuft ? s.satz || bot : s.fehler ? 'Das hat nicht geklappt' : bot;
       default: return s.satz || '';
     }
   }
@@ -34,15 +34,13 @@
     $('z-senden').innerHTML = S.senden;
 
     function teilZeigen(name) {
-      for (const t of document.querySelectorAll('.z-teil')) t.hidden = !t.dataset.teil.split(' ').includes(name);
-      if (name !== teil) {
-        teil = name;
-        const k = $('z-koerper');
-        // The new part comes in below the row, the row itself stays still
-        k.classList.remove('neu');
-        void k.offsetWidth;
-        k.classList.add('neu');
+      for (const t of document.querySelectorAll('.z-teil')) {
+        const da = t.dataset.teil.split(' ').includes(name);
+        // Only what is new comes in, below the row; what stood there stays still
+        t.classList.toggle('neu', da && (t.hidden || (name === teil && t.classList.contains('neu'))));
+        t.hidden = !da;
       }
+      teil = name;
     }
 
     function zeichnen(neu, bot) {
@@ -53,10 +51,14 @@
       $('z-satz').title = satz;
       $('z-schild').textContent = s.schild || '';
       $('z-schild').hidden = !s.schild;
-      $('z-art').hidden = s.zustand !== 'meldung';
-      $('z-art').dataset.art = s.art || '';
-      $('z-art').innerHTML = s.art === 'gut' ? S.check : s.art === 'fehler' ? S.kreuz : '';
-      if (!s.art || s.art === 'info') $('z-art').hidden = true;
+      const art = s.zustand === 'meldung' ? s.art : s.fehler ? 'fehler' : '';
+      $('z-art').dataset.art = art;
+      $('z-art').innerHTML = art === 'gut' ? S.check : art === 'fehler' ? S.kreuz : '';
+      $('z-art').hidden = art !== 'gut' && art !== 'fehler';
+      $('z-chat').hidden = !s.faden;
+      $('z-chat').classList.toggle('haupt', s.imChat === true);
+      $('z-dazu').textContent = s.hinweis || '';
+      $('z-dazu').hidden = !s.hinweis;
       $('z-weiter').hidden = s.zustand !== 'pause';
       const laeuft = MIT_STOPP.has(s.zustand) || (s.zustand === 'antwortet' && s.laeuft);
       $('z-stopp').hidden = !laeuft;
@@ -75,7 +77,7 @@
         $('z-ja').textContent = w.ja;
         $('z-nein').textContent = w.nein;
         $('ansage').textContent = `${w.frage} ${w.ort}`;
-      } else if (satz !== $('ansage').textContent) $('ansage').textContent = s.zustand === 'antwortet' && !s.laeuft ? s.antwort : satz;
+      } else if (satz !== $('ansage').textContent) $('ansage').textContent = s.zustand === 'antwortet' && !s.laeuft ? `${s.antwort} ${s.hinweis || ''}` : satz;
 
       if (s.zustand === 'antwortet') {
         const a = $('z-antwort');
@@ -100,6 +102,7 @@
 
     $('z-stopp').addEventListener('click', () => taste('stopp'));
     $('z-zu').addEventListener('click', () => taste('zu'));
+    $('z-chat').addEventListener('click', () => taste('chat'));
     $('z-weiter').addEventListener('click', () => taste('weiter'));
     for (const was of ['ja', 'nein']) $(`z-${was}`).addEventListener('click', () => { if (s.frage) taste(was, { id: s.frage.id }); });
     $('z-eingabe').addEventListener('mousedown', () => fokus($('z-eingabe')));
