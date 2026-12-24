@@ -774,6 +774,7 @@ app.on('ready', () => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.text();
     },
+    fetch: (url, init) => net.fetch(url, init),
     execPath: process.execPath,
     // Windows, packaged: Claude Code's sign-in hands the page to this app instead of rundll32 (see above)
     browserHelper: app.isPackaged && process.platform === 'win32' ? process.execPath : null,
@@ -783,6 +784,8 @@ app.on('ready', () => {
     onChange: (status) => {
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('connector:changed', status);
     },
+    // From the app itself, not from the page: the settings show no sentence for a computer that is not paired
+    onHinweis: (satz) => { void dialog.showMessageBox({ type: 'info', title: APP_NAME, message: satz, buttons: ['OK'], noLink: true }); },
     // Paired with one click: from now on the app starts with Windows (hidden), so the chat keeps running
     // over the subscription after a restart. «Mit Windows starten» in the tray menu turns it off.
     onGekoppelt: () => mitWindowsStarten(true),

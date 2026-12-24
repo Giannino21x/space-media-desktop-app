@@ -2,9 +2,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const {
-  anmeldeAdresse, anmeldungGeklappt, claudeEnv, claudeLoginArgs, claudeSearchDirs, connectorEnv, connectorEvent, connectorOrigin, isPairingCode,
+  anmeldeAdresse, anmeldungGeklappt, claudeEnv, claudeLoginArgs, claudeSearchDirs, connectorEnv, connectorEvent, connectorOrigin, createConnectorHost, isPairingCode,
   looksLikeConnector, parseAuthStatus, resolveClaudeBin, restartDelay, HOST_SCRIPT,
 } = require('./connector');
 
@@ -185,4 +187,103 @@ test('codexInstalled: Codex alone is enough to run the connector (since 0.3.0)',
 
 test('connector strips and sets exactly the names of the app\'s tools (laufzeit-regeln.js UMGEBUNG)', () => {
   assert.deepEqual([...require('./connector').LAUFZEIT_NAMEN].sort(), Object.values(require('./laufzeit-regeln').UMGEBUNG).sort());
+});
+
+// ── entkoppeln(): the app forgets this computer too (Item 273) ───────────────
+const TOKEN = `spcdev_${'g'.repeat(43)}`;
+const antwort = (status, body) => new Response(body === undefined ? null : JSON.stringify(body), { status });
+
+/** A paired computer; `netz` stands in for net.fetch of main.js. */
+function gekoppelt(t, netz, { url = 'https://app.test', ...rest } = {}) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'space-entkoppeln-'));
+  const config = path.join(tmp, 'connector', 'config.json');
+  const anfragen = [];
+  const hinweise = [];
+  const staende = [];
+  fs.mkdirSync(path.dirname(config), { recursive: true });
+  fs.writeFileSync(config, JSON.stringify({ url, deviceId: 'd1', token: TOKEN }));
+  const host = createConnectorHost({
+    userDataDir: tmp, isDev: false, allowedOrigins: ['https://app.test'], fetchText: async () => { throw new Error('offline'); },
+    fetch: (adresse, init) => { anfragen.push({ adresse, init, configDa: fs.existsSync(config) }); return netz(adresse, init); },
+    execPath: process.execPath, home: tmp, deviceName: 'Test', platform: 'win32', env: { Path: tmp },
+    onChange: (s) => staende.push(s), onHinweis: (satz) => hinweise.push(satz), ...rest,
+  });
+  t.after(() => { host.shutdown(); fs.rmSync(tmp, { recursive: true, force: true }); });
+  const log = () => { try { return fs.readFileSync(host.files.log, 'utf8'); } catch { return ''; } };
+  return { host, config, anfragen, hinweise, staende, log };
+}
+
+test('entkoppeln: signs this computer off in the app with its token, then deletes the pairing here', async (t) => {
+  const w = gekoppelt(t, async () => antwort(200, { ok: true }));
+  const s = await w.host.entkoppeln();
+  assert.equal(w.anfragen.length, 1);
+  const { adresse, init, configDa } = w.anfragen[0];
+  assert.equal(adresse, 'https://app.test/api/connector/pair');
+  assert.equal(init.method, 'DELETE');
+  assert.deepEqual(init.headers, { authorization: `Bearer ${TOKEN}` });
+  assert.equal(init.redirect, 'error', 'the token never follows a redirect');
+  assert.equal(configDa, true, 'first the app, then the file: only the file proves which computer this is');
+  assert.equal(fs.existsSync(w.config), false);
+  assert.deepEqual([s.gekoppelt, s.deviceId, s.zustand, s.meldung], [false, null, 'aus', null]);
+  assert.deepEqual(w.hinweise, []);
+});
+
+test('entkoppeln: already removed in the app counts as done, without a hint', async (t) => {
+  const w = gekoppelt(t, async () => antwort(401, { error: 'Gerät nicht erkannt. Bitte neu koppeln.' }));
+  assert.equal((await w.host.entkoppeln()).meldung, null);
+  assert.deepEqual(w.hinweise, []);
+});
+
+for (const [name, netz] of [
+  ['offline', async () => { throw new Error(`failed: Bearer ${TOKEN}`); }],
+  ['no answer in time', () => new Promise(() => {})],
+  ['answer starts but never ends', async () => ({ ok: false, status: 401, json: () => new Promise(() => {}) })],
+  ['the app fails', async () => antwort(500, { error: TOKEN })],
+  ['an app without this route', async () => antwort(405)],
+  ['a 401 of a network in between', async () => antwort(401, { error: 'login' })],
+]) {
+  test(`entkoppeln, ${name}: unpaired here anyway, one sentence says where to remove it, no token in log or status`, async (t) => {
+    const w = gekoppelt(t, netz, { unpairTimeoutMs: 50 });
+    const s = await w.host.entkoppeln();
+    assert.equal(fs.existsSync(w.config), false);
+    assert.equal(s.gekoppelt, false);
+    assert.match(s.meldung, /hier entkoppelt.*Einstellungen → Datenschutz/);
+    assert.deepEqual(w.hinweise, [s.meldung]);
+    assert.match(w.log(), /Entkoppeln in der App: nicht bestätigt/);
+    assert.doesNotMatch(w.log() + JSON.stringify([s, w.staende]), /spcdev_|ggggg/);
+  });
+}
+
+test('entkoppeln: the token never goes to an address that is not the app', async (t) => {
+  const w = gekoppelt(t, async () => antwort(200, { ok: true }), { url: 'https://app.test.evil.example' });
+  const s = await w.host.entkoppeln();
+  assert.equal(w.anfragen.length, 0);
+  assert.equal(fs.existsSync(w.config), false);
+  assert.match(s.meldung, /Einstellungen/);
+});
+
+test('entkoppeln: not paired calls nothing and shows nothing', async (t) => {
+  const w = gekoppelt(t, async () => antwort(200));
+  fs.rmSync(w.config);
+  assert.equal((await w.host.entkoppeln()).meldung, null);
+  assert.equal(w.anfragen.length, 0);
+  assert.deepEqual(w.hinweise, []);
+});
+
+test('entkoppeln: while the app is asked, nothing starts the connector again and a new pairing waits', async (t) => {
+  let antworten;
+  const w = gekoppelt(t, () => new Promise((resolve) => { antworten = () => resolve(antwort(200, { ok: true })); }));
+  const erstes = w.host.entkoppeln();
+  assert.equal(w.host.entkoppeln(), erstes, 'a second click is the same unpairing');
+  while (!antworten) await new Promise((r) => setTimeout(r, 5));
+  await w.host.starten();
+  assert.equal(w.staende.some((s) => s.zustand === 'startet' || s.zustand === 'fehler'), false);
+  let gekoppeltFertig = false;
+  const neu = w.host.koppeln('SPACE-ABCD-EFGH', 'https://app.test').then((r) => { gekoppeltFertig = true; return r; });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(gekoppeltFertig, false);
+  antworten();
+  await erstes;
+  assert.equal(w.anfragen.length, 1);
+  assert.equal((await neu).grund, 'claude-fehlt', 'the pairing ran after the unpairing');
 });
