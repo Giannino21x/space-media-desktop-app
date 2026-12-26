@@ -21,7 +21,10 @@ globalThis.fetch = async (url, { method = 'GET', body } = {}) => {
   if (p === '/v1/reviewSubmissions') return antwort({ data: stand.einreichung ? [{ id: 'e', attributes: { state: stand.einreichung } }] : [] })
   if (p.endsWith('/items')) return antwort({ data: stand.versionen.filter((x) => x.eingereicht).map((x) => ({ attributes: { state: 'READY_FOR_REVIEW' }, relationships: { appStoreVersion: { data: { id: x.id } } } })) })
   if (p.startsWith('/v1/reviewSubmissions/')) return antwort({ data: { attributes: { state: stand.einreichung, platform: 'IOS' } } })
-  if (p === '/v1/builds') return antwort({ data: [{ id: 'b7', attributes: { version: '7', processingState: 'VALID', expired: false, usesNonExemptEncryption: false } }] })
+  if (p === '/v1/builds') return antwort({
+    data: [{ id: 'b7', attributes: { version: '7', processingState: 'VALID', expired: false, usesNonExemptEncryption: false }, relationships: { preReleaseVersion: { data: { id: 'pv' } } } }],
+    included: [{ type: 'preReleaseVersions', id: 'pv', attributes: { version: '9.0.1' } }],
+  })
   if (p.endsWith('/relationships/build')) return antwort({ data: v.build ? { id: v.build } : null })
   if (p.endsWith('/appInfos')) return antwort({ data: stand.versionen.map((x) => ({ id: `info-${x.id}`, attributes: { state: x.zustand } })) })
   if (p.endsWith('/appInfoLocalizations')) return antwort({ data: [{ id: 'il', attributes: { locale: 'de-DE', name: v.felder.name, subtitle: v.felder.subtitle } }] })

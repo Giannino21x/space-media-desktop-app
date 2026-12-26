@@ -49,12 +49,13 @@ const seite = (stand, env) => lauf('asc-store-seite.mjs', stand, {
   APP_REVIEW_EMAIL: 'MAIL-GEHEIM', APP_REVIEW_PASSWORT: 'WORT-GEHEIM', ...env,
 })
 
-test('Trockenlauf, neue Version, gleiche Seite: nur «Neu», Anmeldung und Build', () => {
+test('Trockenlauf, neue Version, gleiche Seite: nur «Neu» und Build, die Anmeldung zählt nicht', () => {
   const r = seite({ versionen: [verkauft()] })
   assert.equal(r.code, 0, r.text)
   assert.match(r.text, /^store\/ios stammt von: /)
   assert.match(r.text, /Schutz: store\/ios stimmt/)
-  assert.equal(r.letzte, 'würde schreiben: 2 Felder, 0 Bilder, 1 Build')
+  assert.equal(r.letzte, 'würde schreiben: 1 Felder, 0 Bilder, 1 Build')
+  assert.match(r.text, /würde geschrieben \(zählt unten nicht als Feld\): ja/)
   assert.deepEqual(r.geschrieben, [])
 })
 
@@ -62,7 +63,7 @@ test('Trockenlauf, neue Version, alter Stand: meldet jede Abweichung und schreib
   const r = seite({ versionen: [verkauft({ felder: { ...FELDER, keywords: 'c' }, bilder: ALTE_BILDER })] })
   assert.equal(r.code, 0, r.text)
   assert.match(r.text, /würde abbrechen: store\/ios weicht .* 9\.0\.0 ab: de-DE keywords; de-DE\/iphone 01-a\.png \(neu\); .*02-b\.png \(wird ersetzt\); .*01-alt\.png \(fällt weg\)/)
-  assert.equal(r.letzte, 'würde schreiben: 3 Felder, 2 Bilder, 1 Build')
+  assert.equal(r.letzte, 'würde schreiben: 2 Felder, 2 Bilder, 1 Build')
   assert.deepEqual(r.geschrieben, [])
 })
 
@@ -71,7 +72,7 @@ test('Trockenlauf, Zielversion besteht: Vergleich mit ihr, Schutz weiter gegen d
   const r = seite({ versionen: [ziel, verkauft()] })
   assert.match(r.text, /Vergleich: Version 9\.0\.1/)
   assert.match(r.text, /Schutz: store\/ios stimmt/)
-  assert.equal(r.letzte, 'würde schreiben: 2 Felder, 2 Bilder')
+  assert.equal(r.letzte, 'würde schreiben: 1 Felder, 2 Bilder')
   assert.deepEqual(r.geschrieben, [])
 })
 
@@ -103,6 +104,25 @@ test('Echter Lauf schreibt bei gleicher Seite, und mit seite_aendern=ja auch bei
   const anders = seite({ versionen: [verkauft({ felder: { ...FELDER, keywords: 'c' } })] }, { TROCKEN: '0', SEITE_AENDERN: 'ja' })
   assert.equal(anders.code, 0, anders.text)
   assert.ok(anders.geschrieben.some((z) => z.startsWith('PATCH /v1/appStoreVersionLocalizations/') && z.includes('"keywords":"a,b"')))
+})
+
+test('Leerer Build: der zugeordnete Build bleibt, im Trockenlauf und echt', () => {
+  const stand = { versionen: [verkauft({ id: 'v1', nummer: '9.0.1', zustand: 'DEVELOPER_REJECTED', build: 'b7' }), verkauft()] }
+  const trocken = seite(stand, { BUILD: '' })
+  assert.equal(trocken.code, 0, trocken.text)
+  assert.equal(trocken.letzte, 'würde schreiben: 1 Felder, 0 Bilder')
+  const echt = seite(stand, { BUILD: '', TROCKEN: '0' })
+  assert.equal(echt.code, 0, echt.text)
+  assert.ok(echt.geschrieben.length > 0)
+  assert.ok(!echt.geschrieben.some((z) => z.includes('/relationships/build')))
+})
+
+test('Einreichen mit einem Build, der nicht zur Version passt, bricht vor dem ersten Schreiben ab', () => {
+  const stand = { versionen: [verkauft({ id: 'v1', nummer: '9.0.1', zustand: 'DEVELOPER_REJECTED', build: 'b7' }), verkauft()] }
+  const r = lauf('asc-einreichen.mjs', stand, { VERSION: '9.0.1', BUILD: '1014', TROCKEN: '0' })
+  assert.equal(r.code, 1)
+  assert.match(r.text, /ABBRUCH: Kein gültiger Build 9\.0\.1 \(1014\) bei Apple/)
+  assert.deepEqual(r.geschrieben, [])
 })
 
 const wartend = (mehr) => ({ einreichung: 'WAITING_FOR_REVIEW', versionen: [verkauft({ id: 'v1', nummer: '9.0.1', zustand: 'WAITING_FOR_REVIEW', eingereicht: true })], ...mehr })

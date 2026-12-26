@@ -24,7 +24,7 @@ on:
         default: '1.0.10'
       build:
         description: 'Build-Nummer bei Apple, die an die Version gehört (leer = nicht ändern)'
-        default: '1014'
+        default: ''
       ref:
         description: 'Stand für release_notes.json (Tag oder Commit)'
         default: 'testflight-1.0.10-preview-1'

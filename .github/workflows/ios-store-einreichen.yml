@@ -34,7 +34,7 @@ on:
         description: 'App-Store-Version (CFBundleShortVersionString)'
         default: '1.0.10'
       build:
-        description: 'Build-Nummer bei Apple (leer = neuester gültiger dieser Version)'
+        description: 'Build-Nummer bei Apple, immer angeben (leer nimmt GitHub den Standard; passt er nicht zur Version, bricht der Lauf ab)'
         default: '1014'
       ref:
         description: 'Stand für release_notes.json und die Versionsprüfung (Tag oder Commit)'

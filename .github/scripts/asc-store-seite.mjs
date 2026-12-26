@@ -216,11 +216,11 @@ if (TROCKEN) {
   }
   const vergleich = vergleicheSeite(seite, sollSeite)
   zeigeVergleich(vergleich).forEach((z) => sag(z))
-  sag(`Anmeldung für die Prüfung eingetragen: ${seite?.anmeldung ? 'ja' : 'nein'}; würde geschrieben (zählt als 1 Feld): ${mitKonto ? 'ja' : 'nein'}`)
+  sag(`Anmeldung für die Prüfung eingetragen: ${seite?.anmeldung ? 'ja' : 'nein'}; würde geschrieben (zählt unten nicht als Feld): ${mitKonto ? 'ja' : 'nein'}`)
   const zugeordnet = build && version ? (await asc('GET', `/v1/appStoreVersions/${version.id}/relationships/build`)).data?.id : null
   const zahl = zaehle(vergleich, { neueVersion: !version && !offen })
   sag('\nTrockenlauf: nichts geändert.')
-  sag(schlusszeile({ felder: zahl.felder + (mitKonto ? 1 : 0), bilder: zahl.bilder, build: build && zugeordnet !== build.id ? 1 : 0 }))
+  sag(schlusszeile({ felder: zahl.felder, bilder: zahl.bilder, build: build && zugeordnet !== build.id ? 1 : 0 }))
   schreibeZusammenfassung()
   process.exit(0)
 }
