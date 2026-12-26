@@ -16,23 +16,30 @@
 //      anderer Grössen derselben Geräteklasse (alte 6.5-Zoll-Bilder) werden geleert, damit
 //      Apple überall die neuen Bilder zeigt.
 //
-// TROCKEN=1 (Standard) liest nur und zeigt, was sich ändern würde.
+// TROCKEN=1 (Standard) liest nur und vergleicht store/ios Feld für Feld und Bild für Bild mit der Zielversion; gibt es
+// die noch nicht, mit der offenen Version, die umbenannt würde, sonst mit der zuletzt verkauften.
+//
+// Schutz gegen einen alten Stand: weicht store/ios von der Seite der zuletzt verkauften Version ab (ohne «Neu in dieser
+// Version»), bricht der echte Lauf vor dem ersten Schreiben ab. Nur SEITE_AENDERN=ja erlaubt es. Der Trockenlauf meldet es.
 // Schlüssel: wie asc-api.mjs (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 oder ASC_KEY_PATH).
 // Schlüssel und Token erscheinen nie in der Ausgabe.
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ascClient } from './asc-api.mjs'
+import { abweichungen, istVerkauft, schlusszeile, vergleicheSeite, zaehle, zeigeVergleich, zuletztVerkauft } from './store-vergleich.mjs'
 
 const HIER = dirname(fileURLToPath(import.meta.url))
 const {
   BUNDLE_ID = 'ch.spacemedia.app',
   VERSION, BUILD = '', NOTIZEN_DATEI = '',
   STORE_ORDNER = resolve(HIER, '../../store/ios'),
-  GITHUB_STEP_SUMMARY,
+  GITHUB_STEP_SUMMARY, GITHUB_REF_NAME,
 } = process.env
 const TROCKEN = process.env.TROCKEN !== '0'
+const SEITE_AENDERN = process.env.SEITE_AENDERN || 'nein'
 
 // Ordnername -> Apples screenshotDisplayType und erlaubte Pixelmasse (Hochformat).
 const GERAETE = {
@@ -58,13 +65,11 @@ function abbruch(text) {
   schreibeZusammenfassung()
   process.exit(1)
 }
-// Zustand bei Apple lässt keinen Lauf zu: im Trockenlauf eine Warnung (Exit 0, damit die Schritte danach
-// ihre eigene Diagnose zeigen), im echten Lauf ein Abbruch. Wie stopp() in asc-einreichen.mjs.
+// Zustand bei Apple lässt keinen Lauf zu: im echten Lauf ein Abbruch, im Trockenlauf eine Warnung. Der Trockenlauf
+// geht danach weiter bis zum Vergleich und endet mit Exit 0, damit die Schritte danach ihre eigene Diagnose zeigen.
 function stopp(text) {
   if (!TROCKEN) abbruch(text)
   warn(`Trockenlauf, würde abbrechen: ${text}`)
-  schreibeZusammenfassung()
-  process.exit(0)
 }
 function schreibeZusammenfassung() {
   if (!GITHUB_STEP_SUMMARY) return
@@ -79,7 +84,20 @@ function pngMasse(puffer) {
   return [puffer.readUInt32BE(16), puffer.readUInt32BE(20)]
 }
 
+// Woher store/ios stammt: der Stand, von dem der Workflow gestartet wurde. Das Datum braucht die ganze Geschichte
+// (fetch-depth: 0); in einem flachen Checkout wäre es falsch und wird deshalb nicht genannt.
+function herkunft() {
+  const git = (...args) => execFileSync('git', ['-C', STORE_ORDNER, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  try {
+    const stand = `Branch ${GITHUB_REF_NAME || git('branch', '--show-current') || '(keiner)'}, Commit ${git('rev-parse', 'HEAD')}`
+    const zuletzt = git('rev-parse', '--is-shallow-repository') === 'true' ? 'unbekannt (flacher Checkout)' : git('log', '-1', '--format=%cs (%h)', '--', '.')
+    return `${stand}; zuletzt geändert ${zuletzt || 'unbekannt'}`
+  } catch { return 'unbekannt (kein Git-Stand lesbar)' }
+}
+sag(`store/ios stammt von: ${herkunft()}`)
+
 // ---------- Inhalt aus dem Repo lesen und prüfen ----------
+if (!['ja', 'nein'].includes(SEITE_AENDERN)) abbruch(`SEITE_AENDERN «${SEITE_AENDERN}» unbekannt, erlaubt: ja, nein.`)
 if (!VERSION) abbruch('VERSION fehlt.')
 if (!existsSync(STORE_ORDNER)) abbruch(`${STORE_ORDNER} fehlt.`)
 
@@ -113,7 +131,26 @@ for (const sprache of sprachen) {
 
 const notizen = NOTIZEN_DATEI ? JSON.parse(readFileSync(NOTIZEN_DATEI, 'utf8')) : null
 
-const asc = (() => { try { return ascClient() } catch (e) { return abbruch(e.message) } })()
+const client = (() => { try { return ascClient() } catch (e) { return abbruch(e.message) } })()
+const asc = (methode, pfad, body) => {
+  if (TROCKEN && methode !== 'GET') abbruch(`Trockenlauf darf nur lesen, nicht ${methode}.`)
+  return client(methode, pfad, body)
+}
+
+const VERSIONS_FELDER = ['description', 'promotionalText', 'keywords', 'marketingUrl', 'supportUrl']
+// Texte für die Version in einer Sprache. «Neu in dieser Version» kommt aus release_notes.json des Stands, nicht aus texte.json.
+function sollVersion(sprache) {
+  const { texte } = inhalt[sprache]
+  const soll = Object.fromEntries(VERSIONS_FELDER.filter((f) => texte[f] != null).map((f) => [f, texte[f]]))
+  const passend = notizen?.find((n) => n.language === sprache) ?? notizen?.find((n) => n.language.split('-')[0] === sprache.split('-')[0])
+  if (passend) soll.whatsNew = passend.text
+  return soll
+}
+const notiz = inhalt[sprachen[0]]?.texte.reviewNotes
+const PRUEF_NAME = (process.env.APP_REVIEW_EMAIL ?? '').trim()
+const PRUEF_WORT = process.env.APP_REVIEW_PASSWORT ?? ''
+const mitKonto = !!(PRUEF_NAME && PRUEF_WORT)
+const eingetragen = (d) => !!(d?.attributes?.demoAccountRequired && d?.attributes?.demoAccountName)
 
 sag(`Modus: ${TROCKEN ? 'TROCKENLAUF (nichts wird geändert)' : 'ECHT (Store-Seite wird geschrieben, nichts eingereicht)'}`)
 sag(`Ziel: Version ${VERSION}${BUILD ? `, Build ${BUILD}` : ''}; Sprachen im Repo: ${sprachen.join(', ')}`)
@@ -136,22 +173,66 @@ for (const e of einreichungen.filter((x) => !['COMPLETE', 'CANCELING', 'READY_FO
 }
 let version = versionen.find((v) => v.attributes.versionString === VERSION)
 if (version && !BEARBEITBAR.has(zustand(version))) stopp(`Version ${VERSION} steht auf ${zustand(version)} und lässt sich nicht mehr bearbeiten.`)
+const offen = version ? null : versionen.find((v) => BEARBEITBAR.has(zustand(v)))
+
+let build = null
+if (BUILD) {
+  const builds = (await asc('GET', `/v1/builds?filter[app]=${app.id}&filter[version]=${BUILD}&filter[preReleaseVersion.version]=${VERSION}&fields[builds]=version,processingState,expired,usesNonExemptEncryption`)).data
+  build = builds.find((b) => b.attributes.processingState === 'VALID' && !b.attributes.expired)
+  if (!build) stopp(`Kein gültiger Build ${VERSION} (${BUILD}) bei Apple.`)
+  else if (build.attributes.usesNonExemptEncryption !== false) warn(`Build ${BUILD}: Export-Compliance nicht beantwortet.`)
+}
+
+// ---------- Schutz gegen einen alten Stand ----------
+const sollSeite = { sprachen: Object.fromEntries(sprachen.map((sprache, i) => {
+  const { texte, bilder } = inhalt[sprache]
+  const felder = sollVersion(sprache)
+  for (const f of ['name', 'subtitle']) if (texte[f] != null) felder[f] = texte[f]
+  if (i === 0 && notiz != null) felder.reviewNotes = notiz
+  return [sprache, { felder, bilder }]
+})) }
+const verkauft = zuletztVerkauft(versionen)
+const verkaufteSeite = verkauft ? await leseSeite(verkauft) : null
+const abweichend = verkauft ? abweichungen(vergleicheSeite(verkaufteSeite, sollSeite)) : ['keine verkaufte Version gefunden, kein Vergleich möglich']
+if (abweichend.length === 0) sag(`Schutz: store/ios stimmt mit der Seite der zuletzt verkauften Version ${verkauft.attributes.versionString} überein (ohne «Neu in dieser Version»).`)
+else {
+  const text = `store/ios weicht von der Seite der zuletzt verkauften Version ${verkauft?.attributes.versionString ?? '—'} ab: ${abweichend.join('; ')}.`
+  if (SEITE_AENDERN === 'ja') sag(`Schutz: ${text} Erlaubt mit seite_aendern=ja.`)
+  else stopp(`${text} Ist store/ios veraltet? Sonst mit seite_aendern=ja starten.`)
+}
+
+// ---------- Trockenlauf: vergleichen und enden ----------
+if (TROCKEN) {
+  const basis = version ?? offen ?? verkauft
+  const seite = !basis ? null : basis === verkauft ? verkaufteSeite : await leseSeite(basis)
+  if (version) sag(`Zielversion ${VERSION} gibt es schon (${zustand(version)}).`)
+  else sag(offen ? `Offene Version ${offen.attributes.versionString} (${zustand(offen)}) würde zu ${VERSION}.` : `Version ${VERSION} würde neu angelegt (Freigabe von Hand, MANUAL).`)
+  sag(`\nVergleich: Version ${basis?.attributes.versionString ?? '(keine)'} bei Apple -> store/ios`)
+  // Ohne bearbeitbare App-Info schreibt der echte Lauf Name und Untertitel nicht; dann zählen sie auch hier nicht.
+  for (const sprache of sprachen) {
+    if (!seite || seite.sprachen[sprache].mitInfo) continue
+    warn(`${sprache}: keine passende App-Info, Name und Untertitel werden nicht geschrieben.`)
+    for (const f of ['name', 'subtitle']) delete sollSeite.sprachen[sprache].felder[f]
+  }
+  const vergleich = vergleicheSeite(seite, sollSeite)
+  zeigeVergleich(vergleich).forEach((z) => sag(z))
+  sag(`Anmeldung für die Prüfung eingetragen: ${seite?.anmeldung ? 'ja' : 'nein'}; würde geschrieben (zählt als 1 Feld): ${mitKonto ? 'ja' : 'nein'}`)
+  const zugeordnet = build && version ? (await asc('GET', `/v1/appStoreVersions/${version.id}/relationships/build`)).data?.id : null
+  const zahl = zaehle(vergleich, { neueVersion: !version && !offen })
+  sag('\nTrockenlauf: nichts geändert.')
+  sag(schlusszeile({ felder: zahl.felder + (mitKonto ? 1 : 0), bilder: zahl.bilder, build: build && zugeordnet !== build.id ? 1 : 0 }))
+  schreibeZusammenfassung()
+  process.exit(0)
+}
+
+// ---------- Ab hier nur der echte Lauf ----------
 if (!version) {
-  const offen = versionen.find((v) => BEARBEITBAR.has(zustand(v)))
   if (offen) {
     sag(`Offene Version ${offen.attributes.versionString} (${zustand(offen)}) wird zu ${VERSION}.`)
-    if (!TROCKEN) {
-      await asc('PATCH', `/v1/appStoreVersions/${offen.id}`, { data: { type: 'appStoreVersions', id: offen.id, attributes: { versionString: VERSION } } })
-    }
+    await asc('PATCH', `/v1/appStoreVersions/${offen.id}`, { data: { type: 'appStoreVersions', id: offen.id, attributes: { versionString: VERSION } } })
     version = offen
   } else {
     sag(`Version ${VERSION} wird neu angelegt (Freigabe von Hand, MANUAL).`)
-    if (TROCKEN) {
-      sag('Trockenlauf: ohne offene Version lässt sich der Rest nicht vergleichen. Erst mit TROCKEN=0 anlegen.')
-      zeigeTexte()
-      schreibeZusammenfassung()
-      process.exit(0)
-    }
     version = (await asc('POST', '/v1/appStoreVersions', {
       data: {
         type: 'appStoreVersions',
@@ -164,44 +245,31 @@ if (!version) {
 sag(`Version ${VERSION}: ${version.id} (${zustand(version)})`)
 
 // ---------- Build ----------
-if (BUILD) {
-  const builds = (await asc('GET', `/v1/builds?filter[app]=${app.id}&filter[version]=${BUILD}&filter[preReleaseVersion.version]=${VERSION}&fields[builds]=version,processingState,expired,usesNonExemptEncryption`)).data
-  const build = builds.find((b) => b.attributes.processingState === 'VALID' && !b.attributes.expired)
-  if (!build) abbruch(`Kein gültiger Build ${VERSION} (${BUILD}) bei Apple.`)
+if (build) {
   const jetzt = (await asc('GET', `/v1/appStoreVersions/${version.id}/relationships/build`)).data?.id
   if (jetzt === build.id) sag(`Build ${BUILD} ist schon zugeordnet.`)
   else {
     sag(`Build ${BUILD} zuordnen${jetzt ? ' (ersetzt den bisherigen)' : ''}.`)
-    if (!TROCKEN) await asc('PATCH', `/v1/appStoreVersions/${version.id}/relationships/build`, { data: { type: 'builds', id: build.id } })
+    await asc('PATCH', `/v1/appStoreVersions/${version.id}/relationships/build`, { data: { type: 'builds', id: build.id } })
   }
-  if (build.attributes.usesNonExemptEncryption !== false) warn(`Build ${BUILD}: Export-Compliance nicht beantwortet.`)
 }
 
 // ---------- Texte der Version ----------
 const versionsTexte = (await asc('GET', `/v1/appStoreVersions/${version.id}/appStoreVersionLocalizations`)).data
-const VERSIONS_FELDER = ['description', 'promotionalText', 'keywords', 'marketingUrl', 'supportUrl']
 for (const sprache of sprachen) {
-  const { texte } = inhalt[sprache]
   let lok = versionsTexte.find((l) => l.attributes.locale === sprache)
-  const soll = Object.fromEntries(VERSIONS_FELDER.filter((f) => texte[f] != null).map((f) => [f, texte[f]]))
-  // «Neu in dieser Version» kommt aus release_notes.json des Stands, nicht aus texte.json.
-  if (notizen) {
-    const passend = notizen.find((n) => n.language === sprache) ?? notizen.find((n) => n.language.split('-')[0] === sprache.split('-')[0])
-    if (passend) soll.whatsNew = passend.text
-  }
+  const soll = sollVersion(sprache)
   if (!lok) {
     sag(`${sprache}: Sprache fehlt an der Version, wird angelegt.`)
-    if (!TROCKEN) {
-      lok = (await asc('POST', '/v1/appStoreVersionLocalizations', {
-        data: { type: 'appStoreVersionLocalizations', attributes: { locale: sprache, ...soll }, relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } } } },
-      })).data
-      versionsTexte.push(lok)
-    }
+    lok = (await asc('POST', '/v1/appStoreVersionLocalizations', {
+      data: { type: 'appStoreVersionLocalizations', attributes: { locale: sprache, ...soll }, relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } } } },
+    })).data
+    versionsTexte.push(lok)
     continue
   }
   const anders = Object.keys(soll).filter((f) => (lok.attributes[f] ?? '') !== soll[f])
   sag(`${sprache}: Texte der Version ${anders.length ? `ändern: ${anders.join(', ')}` : 'stimmen schon'}`)
-  if (anders.length && !TROCKEN) {
+  if (anders.length) {
     await asc('PATCH', `/v1/appStoreVersionLocalizations/${lok.id}`, {
       data: { type: 'appStoreVersionLocalizations', id: lok.id, attributes: Object.fromEntries(anders.map((f) => [f, soll[f]])) },
     })
@@ -224,7 +292,6 @@ else {
         continue
       }
       sag(`${sprache}: ${feld} «${lok.attributes[feld]}» -> «${texte[feld]}»`)
-      if (TROCKEN) continue
       try {
         await asc('PATCH', `/v1/appInfoLocalizations/${lok.id}`, {
           data: { type: 'appInfoLocalizations', id: lok.id, attributes: { [feld]: texte[feld] } },
@@ -242,11 +309,6 @@ else {
 // Anmeldung aus APP_REVIEW_EMAIL / APP_REVIEW_PASSWORT (Geheimnisse, im Workflow maskiert). Die Werte erscheinen nie in
 // der Ausgabe: das Log dieses öffentlichen Repos ist öffentlich. Gemeldet wird nur «ja» oder «nein»; ein Fehler von Apple
 // nur mit Status und Code, ohne Apples Text (der könnte einen Wert wiederholen).
-const notiz = inhalt[sprachen[0]]?.texte.reviewNotes
-const PRUEF_NAME = (process.env.APP_REVIEW_EMAIL ?? '').trim()
-const PRUEF_WORT = process.env.APP_REVIEW_PASSWORT ?? ''
-const mitKonto = !!(PRUEF_NAME && PRUEF_WORT)
-const eingetragen = (d) => !!(d?.attributes?.demoAccountRequired && d?.attributes?.demoAccountName)
 const nurCodes = (e) => `Status ${e.status ?? '?'}${e.codes?.length ? `, ${e.codes.join(', ')}` : ''}`
 async function stillAsc(methode, pfad, body) {
   try { return await asc(methode, pfad, body) } catch (e) {
@@ -265,24 +327,19 @@ if (notiz != null || mitKonto) {
   if (Object.keys(attribute).length === 0) sag('Notiz an die Prüfung stimmt schon.')
   else {
     sag(`Prüf-Detail ${detail ? 'ändern' : 'anlegen'}: ${[attribute.notes != null && 'Notiz', mitKonto && 'Anmeldung'].filter(Boolean).join(', ')}.`)
-    if (!TROCKEN) {
-      try {
-        detail = detail
-          ? (await stillAsc('PATCH', `/v1/appStoreReviewDetails/${detail.id}`, { data: { type: 'appStoreReviewDetails', id: detail.id, attributes: attribute } })).data
-          : (await stillAsc('POST', '/v1/appStoreReviewDetails', { data: { type: 'appStoreReviewDetails', attributes: attribute, relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } } } } })).data
-      } catch (e) { warn(`Prüf-Detail nicht geschrieben (${nurCodes(e)}).`) }
-    }
+    try {
+      detail = detail
+        ? (await stillAsc('PATCH', `/v1/appStoreReviewDetails/${detail.id}`, { data: { type: 'appStoreReviewDetails', id: detail.id, attributes: attribute } })).data
+        : (await stillAsc('POST', '/v1/appStoreReviewDetails', { data: { type: 'appStoreReviewDetails', attributes: attribute, relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } } } } })).data
+    } catch (e) { warn(`Prüf-Detail nicht geschrieben (${nurCodes(e)}).`) }
   }
-  if (!TROCKEN) {
-    try { detail = (await asc('GET', `/v1/appStoreVersions/${version.id}/appStoreReviewDetail`)).data } catch (e) { if (e.status !== 404) throw e }
-  }
+  try { detail = (await asc('GET', `/v1/appStoreVersions/${version.id}/appStoreReviewDetail`)).data } catch (e) { if (e.status !== 404) throw e }
   sag(`Prüf-Anmeldung eingetragen: ${eingetragen(detail) ? 'ja' : 'nein'}`)
 }
 
 // ---------- Bilder ----------
 for (const sprache of sprachen) {
   const lok = versionsTexte.find((l) => l.attributes.locale === sprache)
-  if (!lok) { sag(`${sprache}: Bilder erst nach dem Anlegen der Sprache (Trockenlauf).`); continue }
   const saetze = (await asc('GET', `/v1/appStoreVersionLocalizations/${lok.id}/appScreenshotSets?include=appScreenshots&limit[appScreenshots]=10&fields[appScreenshots]=fileName,sourceFileChecksum,assetDeliveryState`))
   const bilderVon = (satz) => (satz.relationships?.appScreenshots?.data ?? [])
     .map((r) => (saetze.included ?? []).find((i) => i.type === 'appScreenshots' && i.id === r.id))
@@ -296,7 +353,6 @@ for (const sprache of sprachen) {
     const gleich = alt.length === neu.length && alt.every((b, i) => b.attributes.sourceFileChecksum === neu[i].pruefsumme)
     if (gleich) { sag(`${sprache}/${geraet} (${def.typ}): ${neu.length} Bilder stimmen schon.`); continue }
     sag(`${sprache}/${geraet} (${def.typ}): ${alt.length} alte Bilder weg, ${neu.length} neue hochladen: ${neu.map((b) => b.name).join(', ')}`)
-    if (TROCKEN) continue
     if (!satz) {
       satz = (await asc('POST', '/v1/appScreenshotSets', {
         data: { type: 'appScreenshotSets', attributes: { screenshotDisplayType: def.typ }, relationships: { appStoreVersionLocalization: { data: { type: 'appStoreVersionLocalizations', id: lok.id } } } },
@@ -321,8 +377,48 @@ for (const sprache of sprachen) {
     if (neueTypen.has(typ) || !neueKlassen.has(KLASSE(typ))) continue
     const alt = bilderVon(satz)
     sag(`${sprache}: alter Satz ${typ} (${alt.length} Bilder) wird entfernt.`)
-    if (!TROCKEN) await asc('DELETE', `/v1/appScreenshotSets/${satz.id}`)
+    await asc('DELETE', `/v1/appScreenshotSets/${satz.id}`)
   }
+}
+
+// Seite einer Version bei Apple, nur gelesen: Texte, Name und Untertitel, Notiz, Bilder mit Prüfsumme. Von der Anmeldung
+// für die Prüfung bleibt nur «eingetragen ja oder nein»; das Passwort wird gar nicht erst abgefragt.
+async function leseSeite(v) {
+  const loks = (await asc('GET', `/v1/appStoreVersions/${v.id}/appStoreVersionLocalizations`)).data
+  const alleInfos = (await asc('GET', `/v1/apps/${app.id}/appInfos`)).data
+  const infoStand = (i) => i.attributes.state ?? i.attributes.appStoreState
+  const passendeInfo = istVerkauft(v.attributes)
+    ? alleInfos.find((i) => istVerkauft(i.attributes))
+    : alleInfos.find((i) => INFO_BEARBEITBAR.has(infoStand(i))) ?? alleInfos.find((i) => IN_PRUEFUNG.has(infoStand(i)))
+  const infoLoks = passendeInfo ? (await asc('GET', `/v1/appInfos/${passendeInfo.id}/appInfoLocalizations`)).data : []
+  let detail = null
+  try {
+    detail = (await asc('GET', `/v1/appStoreVersions/${v.id}/appStoreReviewDetail?fields[appStoreReviewDetails]=notes,demoAccountRequired,demoAccountName`)).data
+  } catch (e) { if (e.status !== 404) throw e }
+
+  const seite = { anmeldung: eingetragen(detail), sprachen: {} }
+  for (const sprache of sprachen) {
+    const lok = loks.find((l) => l.attributes.locale === sprache)
+    const infoLok = infoLoks.find((l) => l.attributes.locale === sprache)
+    const eintrag = {
+      felder: { ...lok?.attributes, name: infoLok?.attributes.name, subtitle: infoLok?.attributes.subtitle, reviewNotes: detail?.attributes.notes },
+      bilder: {}, alteSaetze: [], mitInfo: !!infoLok,
+    }
+    seite.sprachen[sprache] = eintrag
+    if (!lok) continue
+    const saetze = await asc('GET', `/v1/appStoreVersionLocalizations/${lok.id}/appScreenshotSets?include=appScreenshots&limit[appScreenshots]=10&fields[appScreenshots]=fileName,sourceFileChecksum`)
+    const klassen = new Set(Object.keys(inhalt[sprache].bilder).map((g) => GERAETE[g].klasse))
+    for (const satz of saetze.data) {
+      const typ = satz.attributes.screenshotDisplayType
+      const bilder = (satz.relationships?.appScreenshots?.data ?? [])
+        .map((r) => (saetze.included ?? []).find((i) => i.type === 'appScreenshots' && i.id === r.id)).filter(Boolean)
+        .map((b) => ({ name: b.attributes.fileName, pruefsumme: b.attributes.sourceFileChecksum }))
+      const geraet = Object.keys(GERAETE).find((g) => GERAETE[g].typ === typ)
+      if (geraet) eintrag.bilder[geraet] = bilder
+      else if (klassen.has(KLASSE(typ))) eintrag.alteSaetze.push({ typ, anzahl: bilder.length })
+    }
+  }
+  return seite
 }
 
 // Ein Bild hochladen: Platz reservieren, Teile an Apples Adressen schicken, als fertig melden.
@@ -357,5 +453,5 @@ function zeigeTexte() {
 }
 
 zeigeTexte()
-sag(TROCKEN ? '\nTrockenlauf: nichts geändert.' : '\nStore-Seite geschrieben. Eingereicht ist nichts.')
+sag('\nStore-Seite geschrieben. Eingereicht ist nichts.')
 schreibeZusammenfassung()

@@ -5,6 +5,10 @@
 # des gewählten Stands. Standard ist der Trockenlauf; erst dry_run=false ändert etwas.
 # Läuft auch als Schritt in ios-store-einreichen.yml, damit jede Version die Store-Seite mitnimmt.
 #
+# Zweiter Modus `zurueckziehen` (eigener Job, .github/scripts/asc-zurueckziehen.mjs): zieht eine Einreichung zurück, die
+# im Skript fest eingetragen ist. Er steht hier, weil GitHub einen Workflow nur von Hand startet, wenn es ihn auf main
+# schon gibt. Auch er liest nur, solange dry_run nicht false ist.
+#
 # Geheimnisse wie bei ios-testflight.yml: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8.
 name: iOS Store-Seite
 
@@ -24,6 +28,19 @@ on:
       ref:
         description: 'Stand für release_notes.json (Tag oder Commit)'
         default: 'testflight-1.0.10-preview-1'
+      seite_aendern:
+        description: 'store/ios darf von der Seite der zuletzt verkauften Version abweichen (nein = echter Lauf bricht dann ab)'
+        type: choice
+        options: [nein, ja]
+        default: nein
+      modus:
+        description: 'store-seite = Texte und Bilder; zurueckziehen = Einreichung zurückziehen (Felder oben ausser Trockenlauf ohne Wirkung)'
+        type: choice
+        options: [store-seite, zurueckziehen]
+        default: store-seite
+      einreichung:
+        description: 'Nur für zurueckziehen: Kennung der Einreichung, zur Bestätigung'
+        default: ''
 
 concurrency:
   group: ios-store-einreichen
@@ -34,10 +51,13 @@ permissions:
 
 jobs:
   store-seite:
+    if: inputs.modus == 'store-seite'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # ganze Geschichte: asc-store-seite.mjs nennt den letzten Commit an store/ios
 
       - name: Stand der App holen
         uses: actions/checkout@v4
@@ -65,7 +85,27 @@ jobs:
           VERSION: ${{ inputs.version }}
           BUILD: ${{ inputs.build }}
           NOTIZEN_DATEI: quelle/release_notes.json
+          SEITE_AENDERN: ${{ inputs.seite_aendern }}
         run: |
           [ -n "$APP_REVIEW_EMAIL" ] && echo "::add-mask::$APP_REVIEW_EMAIL"
           [ -n "$APP_REVIEW_PASSWORT" ] && echo "::add-mask::$APP_REVIEW_PASSWORT"
           node .github/scripts/asc-store-seite.mjs
+
+  zurueckziehen:
+    if: inputs.modus == 'zurueckziehen'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Einreichung zurückziehen
+        shell: bash
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          TROCKEN: ${{ inputs.dry_run && '1' || '0' }}
+          EINREICHUNG: ${{ inputs.einreichung }}
+        run: node .github/scripts/asc-zurueckziehen.mjs
