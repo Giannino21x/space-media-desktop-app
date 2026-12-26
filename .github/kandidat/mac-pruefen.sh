@@ -5,7 +5,7 @@
 #   2. for real: the released app, not one file changed, loads the build from this machine and becomes it
 # Use (repo root): bash .github/kandidat/mac-pruefen.sh <folder with zip, latest-mac.yml> <work folder> <new version> [released version]
 set -euo pipefail
-kandidat="$1"; arbeit="$2"; neu="$3"; alt="${4:-1.0.21}"
+kandidat="$1"; arbeit="$2"; neu="$3"; alt="${4:-1.0.22}"
 arch="$(uname -m)"; [ "$arch" = x86_64 ] && arch=x64
 app="/Applications/SPACE Media Engine.app"; repo="$PWD"; server=''
 mkdir -p "$arbeit/alt" "$arbeit/neu" "$arbeit/adhoc"
