@@ -8,13 +8,17 @@ name: Release-Kandidat (Mac signiert, veroeffentlicht nichts)
 
 on:
   workflow_dispatch:
+    inputs:
+      rechner:
+        description: Mac, der baut (bei voller Warteschlange macos-15-intel; gebaut werden immer x64 und arm64)
+        default: macos-latest
 
 permissions:
   contents: read
 
 jobs:
   mac:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.rechner }}
     timeout-minutes: 60
     outputs:
       version: ${{ steps.v.outputs.version }}
