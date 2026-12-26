@@ -3,7 +3,7 @@
 # app.quit() and with the quit event macOS sends (Cmd+Q, Dock). Use: bash .github/beenden-probe/mac.sh <work folder>
 set -euo pipefail
 arbeit="$1"; mkdir -p "$arbeit"
-export PROBE_VERSION=1.0.22 PROBE_AUS="$arbeit/bau"
+export PROBE_VERSION="$(node -p "require('./package.json').version")" PROBE_AUS="$arbeit/bau"
 npx electron-builder --mac dir --config .github/beenden-probe/bau.cjs --publish never | tail -3
 app="$(ls -d "$arbeit"/bau/mac*/*.app)"
 codesign --force --deep -s - "$app"

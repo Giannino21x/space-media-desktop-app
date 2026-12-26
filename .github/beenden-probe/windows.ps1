@@ -1,15 +1,22 @@
-# «Beenden» on a GitHub machine (beenden-probe.yml), never on a person's computer. First the released v1.0.21: «Beenden»
-# in the tray menu leaves the app running and a loaded update never installs; without the island's windows the same app
-# ends. Then a build of this branch: it ends every time and the loaded update arrives.
-# Use (repo root, after npm ci): pwsh .github/beenden-probe/windows.ps1 <work folder> <picture folder>
-param([Parameter(Mandatory)][string]$Arbeit, [Parameter(Mandatory)][string]$Bilder)
+# The Windows check of a release candidate on GitHub machines (beenden-probe.yml), never on a person's computer. It takes
+# the finished files of a run of windows-release.yml, the very files a release gets, and the released version before it.
+# Parts, each on a machine of its own:
+#   beenden     «Beenden» in the tray ends the app: window open, window closed, started hidden with Windows
+#   abgemeldet  nobody signed in: the released version asks /api/profile every 20 s (counter-check), the candidate every 5 min
+#   anmelden    a sign-in on the app's own page reaches the island at once; «Beenden» also ends the signed-in app
+#   update      the released version becomes the candidate, on «Beenden» and through the banner; the candidate takes the next
+# Nothing of the signed-in app gets into the log or the pictures (public repository). The app may only read there.
+# Use (repo root): pwsh .github/beenden-probe/windows.ps1 <work folder> <picture folder> <candidate folder> <part>
+param([Parameter(Mandatory)][string]$Arbeit, [Parameter(Mandatory)][string]$Bilder, [Parameter(Mandatory)][string]$Kandidat,
+  [Parameter(Mandatory)][ValidateSet('beenden', 'abgemeldet', 'anmelden', 'update')][string]$Teil)
 $ErrorActionPreference = 'Stop'
-$alt = '1.0.21'; $neu = '1.0.22'; $naechste = '1.0.23'
+$alt = '1.0.22'; $naechste = '1.0.24'
+$neu = (Get-Content package.json -Raw | ConvertFrom-Json).version
 $inst = Join-Path $env:LOCALAPPDATA 'Programs\space-media'
 $exe = Join-Path $inst 'SPACE Media Engine.exe'
 $titel = (Get-Content package.json -Raw | ConvertFrom-Json).build.productName # window title of this branch's build
 $cache = Join-Path $env:LOCALAPPDATA 'space-media-updater'
-$script:fehler = @(); $script:server = $null
+$script:fehler = @(); $script:server = $null; $script:ohneBild = $false # true once somebody is signed in
 
 function Fehler([string]$t) { Bild 'Z-fehler'; Write-Host "BEENDEN GESCHEITERT: $t"; exit 1 }
 function Soll([bool]$ok, [string]$t) { Write-Host "  $(if ($ok) { 'ja  ' } else { 'NEIN' }) $t"; if (-not $ok) { $script:fehler += $t } }
@@ -32,6 +39,7 @@ public static class Maus {
 }
 '@
 function Bild([string]$name) {
+  if ($script:ohneBild) { return }
   try {
     $r = [Windows.Forms.Screen]::PrimaryScreen.Bounds
     $b = New-Object Drawing.Bitmap $r.Width, $r.Height
@@ -69,6 +77,7 @@ function Suche([string]$muster, [string[]]$typen, [string]$ohne = '^$') {
   }
 }
 function Zeigen {
+  if ($script:ohneBild) { return }
   foreach ($f in [Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition)) {
     Write-Host "Fenster: $($f.Current.Name) / $($f.Current.ClassName)"
     if ($f.Current.ClassName -match 'Shell_TrayWnd|Overflow|WidgetWin|32768') {
@@ -133,87 +142,122 @@ function Quelle([string]$v) {
 # the app is really gone and stays gone, while an update may install
 function Ende([string]$t) { $s = Zaehlen; Soll ($s -ge 0) "${t}: keine Prozesse mehr$(if ($s -ge 0) { " nach $s s" })" }
 
+function Alt {
+  $setup = Join-Path $Arbeit "alt-$alt.exe"
+  if (-not (Test-Path $setup)) { Invoke-WebRequest "https://github.com/Giannino21x/space-media-desktop-app/releases/download/v$alt/SPACE-Media-Engine-Setup-$alt.exe" -OutFile $setup }
+  Installieren $setup $alt
+}
+function Kandidat { Installieren (Join-Path $Arbeit "$neu\SPACE-Media-Engine-Setup-$neu.exe") $neu }
+function Zahlen { return (Haupt 'zahlen' 20) | ConvertFrom-Json }
+function Zeile($z) { Write-Host "  nach $($z.sekunden) s: $(@($z.profil).Count) Abrufe von /api/profile ($((@($z.profil) | ForEach-Object { "$($_.s) s → $($_.status)" }) -join ', ')), Seite: $($z.seite)" }
+
 New-Item -ItemType Directory -Force $Arbeit, $Bilder | Out-Null
-$setupAlt = Join-Path $Arbeit "alt-$alt.exe"
-Invoke-WebRequest "https://github.com/Giannino21x/space-media-desktop-app/releases/download/v$alt/SPACE-Media-Engine-Setup-$alt.exe" -OutFile $setupAlt
-Bauen $neu; Bauen $naechste
-$setupNeu = Join-Path $Arbeit "$neu\SPACE-Media-Engine-Setup-$neu.exe"
+# the candidate's three files belong together: latest.yml carries the checksum of exactly this exe
+$ordner = Join-Path $Arbeit $neu; New-Item -ItemType Directory -Force $ordner | Out-Null
+Copy-Item (Join-Path $Kandidat '*') $ordner
+$datei = Join-Path $ordner "SPACE-Media-Engine-Setup-$neu.exe"
+$summe = [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData([IO.File]::ReadAllBytes($datei)))
+$yml = Get-Content (Join-Path $ordner 'latest.yml') -Raw
+Soll ($yml -match "(?m)^version: $([regex]::Escape($neu))\s*$" -and $yml.Contains($summe)) "Kandidat ${neu}: latest.yml passt zur Datei (SHA256 $((Get-FileHash $datei -Algorithm SHA256).Hash))"
 
-Write-Host "`n===== A. Ursache, am veröffentlichten $alt"
-Installieren $setupAlt $alt
-Quelle $neu
-Starten
-Write-Host "Fenster vorher: $(Haupt 'fenster')"
-Write-Host "Banner: $(Haupt 'banner' 240)"
-TrayBeenden 'A-alt-menue'
-$s = Zaehlen
-Write-Host "Fenster nachher: $(Haupt 'fenster' 5)"
-Bild 'A-alt-nach-beenden'
-Soll ($s -lt 0) "Gegenprobe: $alt läuft nach «Beenden» weiter"
-Start-Sleep -Seconds 30
-Soll ((Version) -eq $alt) "Gegenprobe: das geladene Update kam nicht an ($(Version))"
-Aufraeumen
-Write-Host '--- dieselbe App ohne die nicht schliessbaren Fenster'
-Quelle $alt   # nothing to load: the folder does not exist
-Starten
-Write-Host (Haupt 'ohne-insel')
-$script:uhr = [Diagnostics.Stopwatch]::StartNew(); [void](Haupt 'beenden')
-Ende "$alt ohne diese Fenster"
-Aufraeumen
+if ($Teil -eq 'beenden') {
+  Kandidat
+  Write-Host "`n===== ${neu}: «Beenden» im Infobereich"
+  Quelle $alt   # nothing to load: the folder does not exist
+  Starten
+  Write-Host "Fenster vorher: $(Haupt 'fenster')"
+  Write-Host "Prozesse vorher: $((Prozesse).Count)"
+  TrayBeenden 'B-neu-menue'
+  Ende 'Beenden mit offenem Fenster'
+  Start-Sleep -Seconds 5; Soll ((Prozesse).Count -eq 0) 'auch 5 s später nicht'
+  Bild 'B-neu-nach-beenden'
 
-Write-Host "`n===== B. ${neu}: «Beenden» im Infobereich"
-Installieren $setupNeu $neu
-Quelle $alt
-Starten
-Write-Host "Fenster vorher: $(Haupt 'fenster')"
-Write-Host "Prozesse vorher: $((Prozesse).Count)"
-TrayBeenden 'B-neu-menue'
-Ende 'Beenden mit offenem Fenster'
-Start-Sleep -Seconds 5; Soll ((Prozesse).Count -eq 0) 'auch 5 s später nicht'
-Bild 'B-neu-nach-beenden'
+  Write-Host "`n===== ${neu}: Schliessen im Fenstermenü, dann «Beenden»"
+  Starten
+  $h = [Maus]::FindWindow('Chrome_WidgetWin_1', $titel)
+  if (-not [Maus]::IsWindowVisible($h)) { Fehler 'das App-Fenster ist nicht zu sehen' }
+  [void][Maus]::PostMessage($h, 0x0112, [IntPtr]0xF060, [IntPtr]::Zero) # WM_SYSCOMMAND SC_CLOSE, «Schliessen» in the window menu (Alt+Space), Alt+F4
+  Start-Sleep -Seconds 5
+  $f = Haupt 'fenster'
+  Write-Host "Fenster nach «Schliessen»: $f"
+  $app = @(($f | ConvertFrom-Json).fenster | Where-Object titel -eq $titel)
+  Soll (-not [Maus]::IsWindowVisible($h) -and $app.Count -eq 1 -and -not $app[0].sichtbar -and (Prozesse).Count -gt 0) "«Schliessen» versteckt das Fenster, die App läuft im Infobereich weiter wie gewollt ($((Prozesse).Count) Prozesse)"
+  TrayBeenden 'C-neu-menue'
+  Ende 'Beenden mit verstecktem Fenster'
 
-Write-Host "`n===== C. ${neu}: Schliessen im Fenstermenü, dann «Beenden»"
-Starten
-$h = [Maus]::FindWindow('Chrome_WidgetWin_1', $titel)
-if (-not [Maus]::IsWindowVisible($h)) { Fehler 'das App-Fenster ist nicht zu sehen' }
-[void][Maus]::PostMessage($h, 0x0112, [IntPtr]0xF060, [IntPtr]::Zero) # WM_SYSCOMMAND SC_CLOSE, «Schliessen» in the window menu (Alt+Space), Alt+F4
-Start-Sleep -Seconds 5
-$f = Haupt 'fenster'
-Write-Host "Fenster nach «Schliessen»: $f"
-$app = @(($f | ConvertFrom-Json).fenster | Where-Object titel -eq $titel)
-Soll (-not [Maus]::IsWindowVisible($h) -and $app.Count -eq 1 -and -not $app[0].sichtbar -and (Prozesse).Count -gt 0) "«Schliessen» versteckt das Fenster, die App läuft im Infobereich weiter wie gewollt ($((Prozesse).Count) Prozesse)"
-TrayBeenden 'C-neu-menue'
-Ende 'Beenden mit verstecktem Fenster'
+  Write-Host "`n===== ${neu}: mit Windows gestartet (versteckt), dann «Beenden»"
+  Starten @('--im-hintergrund')
+  TrayBeenden 'D-neu-menue'
+  Ende 'Beenden nach verstecktem Start'
+}
 
-Write-Host "`n===== D. ${neu}: mit Windows gestartet (versteckt), dann «Beenden»"
-Starten @('--im-hintergrund')
-TrayBeenden 'D-neu-menue'
-Ende 'Beenden nach verstecktem Start'
+if ($Teil -eq 'abgemeldet') {
+  Write-Host "`n===== Gegenprobe: das veröffentlichte $alt, abgemeldet offen"
+  Alt; Quelle $alt; Starten
+  [void](Haupt 'zaehler'); Start-Sleep -Seconds 75
+  $z = Zahlen; Zeile $z
+  Soll (@($z.profil).Count -ge 3 -and $z.seite -eq 'Anmeldung') "$alt fragt abgemeldet alle 20 s"
+  Aufraeumen
+  Write-Host "`n===== ${neu}, abgemeldet offen"
+  Kandidat; Quelle $alt; Starten
+  [void](Haupt 'zaehler'); Start-Sleep -Seconds 75
+  $z = Zahlen; Zeile $z
+  Soll (@($z.profil).Count -le 1 -and $z.seite -eq 'Anmeldung') "$neu fragt in 75 s höchstens einmal"
+  Bild 'abgemeldet'
+  Start-Sleep -Seconds 285
+  $z = Zahlen; Zeile $z
+  $n = @($z.profil).Count
+  Soll ($n -ge 1 -and $n -le 2) "$neu fragt in sechs Minuten ein- bis zweimal und bleibt damit wach"
+  Aufraeumen
+}
 
-Write-Host "`n===== E. Ein geladenes Update kommt beim Beenden an: $neu nach $naechste"
-Quelle $naechste
-Starten
-Write-Host "Banner: $(Haupt 'banner' 240)"
-TrayBeenden 'E-neu-menue'
-Ende 'Beenden mit geladenem Update'
-Soll (WartenBis { (Version) -eq $naechste -and (Test-Path $exe) -and (Get-Item $exe).VersionInfo.ProductVersion -like "$naechste*" } 180) "Version nach dem Beenden $(Version)"
-Write-Host "Update da nach $([int]$uhr.Elapsed.TotalSeconds) s"
-Start-Sleep -Seconds 10
-Soll ((Prozesse).Count -eq 0) 'die App startet danach nicht von selbst'
-Quelle $alt; Starten
-TrayBeenden 'E-naechste-menue'
-Ende "$naechste startet und beendet sich"
+if ($Teil -eq 'anmelden') {
+  Write-Host "`n===== ${neu}: abgemeldet offen, dann anmelden"
+  Kandidat; Quelle $alt; Starten
+  [void](Haupt 'zaehler'); Start-Sleep -Seconds 40
+  $z = Zahlen; Zeile $z
+  Soll ($null -eq $z.insel -and $z.seite -eq 'Anmeldung') 'vorher weiss die Insel von niemandem'
+  $script:ohneBild = $true
+  Write-Host "Anmeldung: $(Haupt 'anmelden' 30)"
+  $a = (Haupt 'angemeldet' 60) | ConvertFrom-Json
+  Soll ($a.sekunden -le 5) "die Insel kennt die Anmeldung $($a.sekunden) s nach dem Sitzungs-Cookie (vorher bis zu 20 s)"
+  Start-Sleep -Seconds 10
+  $z = Zahlen
+  Soll ($z.seite -eq 'App') "die App ist offen, $($z.verweigert) schreibende Anfragen verweigert"
+  Write-Host "Prozesse vorher: $((Prozesse).Count)"
+  TrayBeenden 'angemeldet'
+  Ende 'Beenden, wenn jemand angemeldet ist'
+}
 
-Write-Host "`n===== F. Der Weg über den Banner geht weiter"
-Installieren $setupNeu $neu
-Quelle $naechste
-Starten
-node .github/laufzeit-probe/update-klick.cjs 9333 240
-if ($LASTEXITCODE -ne 0) { Fehler 'kein Banner' }
-Soll (WartenBis { (Version) -eq $naechste } 180) "Version nach dem Banner $(Version)"
-Soll (WartenBis { (Prozesse).Count -gt 0 } 90) 'die App startet danach von selbst'
-Start-Sleep -Seconds 5; Aufraeumen
+if ($Teil -eq 'update') {
+  Bauen $naechste
+  Write-Host "`n===== Das veröffentlichte $alt holt sich ${neu}: geladen, dann «Beenden»"
+  Alt; Quelle $neu; Starten
+  Write-Host "Banner: $(Haupt 'banner' 240)"
+  TrayBeenden 'E-alt-menue'
+  Ende 'Beenden mit geladenem Update'
+  Soll (WartenBis { (Version) -eq $neu -and (Test-Path $exe) -and (Get-Item $exe).VersionInfo.ProductVersion -like "$neu*" } 180) "Version nach dem Beenden $(Version)"
+  Write-Host "Update da nach $([int]$uhr.Elapsed.TotalSeconds) s"
+  Start-Sleep -Seconds 10
+  Soll ((Prozesse).Count -eq 0) 'die App startet danach nicht von selbst'
+
+  Write-Host "`n===== $neu holt sich die nächste Version ($naechste, nur hier gebaut)"
+  Quelle $naechste; Starten
+  Write-Host "Banner: $(Haupt 'banner' 240)"
+  TrayBeenden 'E-neu-menue'
+  Ende 'Beenden mit geladenem Update'
+  Soll (WartenBis { (Version) -eq $naechste } 180) "Version nach dem Beenden $(Version)"
+  Start-Sleep -Seconds 5
+
+  Write-Host "`n===== Der Weg über den Banner: $alt nach $neu"
+  Alt; Quelle $neu; Starten
+  node .github/laufzeit-probe/update-klick.cjs 9333 240
+  if ($LASTEXITCODE -ne 0) { Fehler 'kein Banner' }
+  Soll (WartenBis { (Version) -eq $neu } 180) "Version nach dem Banner $(Version)"
+  Soll (WartenBis { (Prozesse).Count -gt 0 } 90) 'die App startet danach von selbst'
+  Start-Sleep -Seconds 5; Aufraeumen
+}
 Stop-Process -Id $script:server.Id -Force -ErrorAction SilentlyContinue
 
 if ($script:fehler.Count) { Fehler "$($script:fehler.Count) Punkte: $($script:fehler -join ' | ')" }
-Write-Host "`nBEENDEN WINDOWS BESTANDEN"
+Write-Host "`nWINDOWS BESTANDEN: $Teil"

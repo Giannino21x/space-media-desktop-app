@@ -1,31 +1,53 @@
 name: beenden-probe
 
-# «Beenden» really ends the app, and a loaded update installs then. GitHub's machines only, no secrets, publishes
-# nothing. Windows: .github/beenden-probe/windows.ps1 (first the cause on the released v1.0.21). Mac: mac.sh.
-# Started by hand only.
+# The Windows check of a release candidate before it goes out: .github/beenden-probe/windows.ps1, four parts side by side.
+# It takes the files of a run of windows-release.yml. Mac: quitting only (mac.sh); the Mac candidate and its update are
+# checked in release-kandidat.yml. GitHub's machines only, publishes nothing, started by hand only:
+#   gh workflow run beenden-probe.yml --ref <release branch> -f lauf=<run id of windows-release.yml>
+# «anmelden» signs in with Apple's review account, reading only, as the iPhone round does.
 
 on:
   workflow_dispatch:
+    inputs:
+      lauf:
+        description: Lauf von windows-release.yml, dessen Dateien geprüft werden
+        required: true
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [beenden, abgemeldet, anmelden, update]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: windows-installer-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/kandidat
+          run-id: ${{ inputs.lauf }}
+          github-token: ${{ github.token }}
+      - if: matrix.teil == 'update' # builds the next version
+        run: npm ci --no-audit --no-fund
       - shell: pwsh
-        run: pwsh .github/beenden-probe/windows.ps1 "$env:RUNNER_TEMP\beenden" "$env:RUNNER_TEMP\bilder"
+        env:
+          PROBE_EMAIL: ${{ matrix.teil == 'anmelden' && secrets.APP_REVIEW_EMAIL || '' }}
+          PROBE_PASSWORT: ${{ matrix.teil == 'anmelden' && secrets.APP_REVIEW_PASSWORT || '' }}
+        run: pwsh .github/beenden-probe/windows.ps1 "$env:RUNNER_TEMP\beenden" "$env:RUNNER_TEMP\bilder" "$env:RUNNER_TEMP\kandidat" "${{ matrix.teil }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: bilder-windows
+          name: bilder-windows-${{ matrix.teil }}
           path: ${{ runner.temp }}/bilder
           retention-days: 14
 
