@@ -1,0 +1,44 @@
+name: Freigabe pruefen
+
+# After a release: the version before it, unchanged, finds the new one on GitHub by itself, loads it and becomes it
+# (.github/freigabe). GitHub's machines only, no secrets, publishes nothing. By hand only:
+#   gh workflow run freigabe-versuch.yml --ref <release branch> -f alt=1.0.22 -f neu=1.0.23
+
+on:
+  workflow_dispatch:
+    inputs:
+      alt:
+        description: die Version davor
+        required: true
+      neu:
+        description: die eben veröffentlichte Version
+        required: true
+permissions:
+  contents: read
+env:
+  ALT: ${{ inputs.alt }}
+  NEU: ${{ inputs.neu }}
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-2025, windows-2022, windows-11-arm] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - shell: pwsh
+        run: pwsh .github/freigabe/windows.ps1 "$env:RUNNER_TEMP\arbeit" $env:ALT $env:NEU
+  mac:
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-15, macos-15-intel] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: bash .github/freigabe/mac.sh "$RUNNER_TEMP/arbeit" "$ALT" "$NEU"
