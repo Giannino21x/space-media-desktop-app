@@ -38,6 +38,10 @@ const POLL_MS = 16;
 const PILLE_POLL_MS = 33;
 const LAGE_MS = 20_000;
 const LAGE_OFFEN_MS = 6_000;
+const LAGE_ABGEMELDET_MS = 5 * 60_000; // nobody signed in (401): a sign-in wakes the island at once
+const ANMELDUNG_WARTE_MS = 300;        // a long session is stored in several cookies: ask once, when all are there
+// Supabase's session cookie (long ones in parts «.0», «.1»), not its «-code-verifier»
+const SITZUNGS_COOKIE = /^sb-.+-auth-token(\.\d+)?$/;
 const EINFUEGEN_WARTE_MS = 40;
 const ZURUECK_MS = 700;
 
@@ -404,7 +408,7 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
   }
 
   // Who the person is and their team change rarely: every 5 minutes (GET /api/team also seeds the plan's bots).
-  // What runs and waits: every 20 s, every 6 s while the island is open.
+  // What runs and waits: every 20 s, every 6 s while the island is open, every 5 minutes while nobody is signed in.
   const STAMM_MS = 5 * 60 * 1000;
   let stamm = null; // { profil, team, zeit }
 
@@ -452,12 +456,17 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
     pet.live('');
   }
   let lageLaeuft = false;
+  let abgemeldet = false;  // the last round got a 401 on /api/profile
+  let anmeldungen = 0;     // counts sign-ins: a 401 asked for before one says nothing any more
   async function lageHolen() {
     if (beendet || lageLaeuft) return;
     lageLaeuft = true;
+    abgemeldet = false;
+    const anmeldung = anmeldungen;
     try {
       if (!stamm || Date.now() - stamm.zeit > STAMM_MS) {
         const profil = await api('/api/profile');
+        abgemeldet = profil.status === 401 && anmeldung === anmeldungen;
         const team = profil.ok ? await api('/api/team') : { ok: false };
         // which service turns dictation into text (the person's KI-Option on the server) — shown in the island's settings
         const sprache = profil.ok ? await api('/api/voice/status') : { ok: false };
@@ -497,14 +506,22 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
     lageSenden();
   }
 
-  function lagePlanen(sofort) {
+  function lagePlanen(sofort, warteMs = 0) {
     if (lageTimer) clearTimeout(lageTimer);
     if (beendet) return;
     lageTimer = setTimeout(async () => {
       await lageHolen();
       lagePlanen(false);
-    }, sofort ? 0 : ansicht === 'offen' ? LAGE_OFFEN_MS : LAGE_MS);
+    }, sofort ? warteMs : abgemeldet ? LAGE_ABGEMELDET_MS : ansicht === 'offen' ? LAGE_OFFEN_MS : LAGE_MS);
   }
+
+  // The app signs in without a page load (router.push), so did-navigate → neuLaden misses it: the session cookie tells.
+  const cookieGeaendert = (_e, cookie, _grund, entfernt) => {
+    if (entfernt || !cookie.value || !SITZUNGS_COOKIE.test(cookie.name)) return;
+    anmeldungen++;
+    if (abgemeldet) lagePlanen(true, ANMELDUNG_WARTE_MS);
+  };
+  appSession.cookies.on('changed', cookieGeaendert);
 
   // ---- the global hook: dictation key, left button (drops), clicks outside the island ----
 
@@ -1247,10 +1264,11 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
       lageSenden();
     },
     /** Something changed in the app (sign-in, a run started): ask the API now, who-is-who included. */
-    neuLaden() { stamm = null; lagePlanen(true); },
+    neuLaden() { stamm = null; anmeldungen++; lagePlanen(true); },
     shutdown() {
       beendet = true;
       nativeTheme.removeListener('updated', themaGeaendert);
+      appSession.cookies.removeListener('changed', cookieGeaendert);
       if (letztesTimer) clearTimeout(letztesTimer);
       stoppen();
       pet.shutdown();
