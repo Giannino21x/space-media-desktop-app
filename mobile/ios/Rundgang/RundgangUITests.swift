@@ -206,6 +206,9 @@ final class RundgangUITests: XCTestCase {
         // (rundgang.sh stellt sie am Simulator ein); «93l» Bilder der übrigen Glas-Flächen der Seite
         let pille93 = nurWege.count == 1 && ["93", "93k", "93l"].contains(nurWege.first ?? "")
         if pille93 { app.launchArguments += ["-RundgangThemaAuto", "-RundgangHinaus", "-RundgangPostino"] }
+        // «94» (Auftrag 2612): runder Knopf mit dem Helm-Kopf in Blau und in Weiss, in Ruhe und beim Zuhören
+        let knopf94 = nurWege == ["94"]
+        if knopf94 { app.launchArguments += ["-RundgangThemaAuto", "-RundgangHinaus"] }
         if leisteA { app.launchArguments.append("-RundgangThemaAuto") }
         if kurz { app.launchArguments.append("-RundgangNeuLangsam") }
         if nach79 { app.launchArguments.append("-RundgangGlasFarbe") }
@@ -214,6 +217,11 @@ final class RundgangUITests: XCTestCase {
         if pille93 {
             guard !chatSenden else { weg("00", "pille-93") { throw Abbruch(grund: "chat_senden ist in Auftrag 93 aus") }; return }
             pille93Lauf(email: email, passwort: passwort, teil: String((nurWege.first ?? "").dropFirst(2)))
+            return
+        }
+        if knopf94 {
+            guard !chatSenden else { weg("00", "knopf-94") { throw Abbruch(grund: "chat_senden ist in Auftrag 2612 aus") }; return }
+            knopf94Lauf(email: email, passwort: passwort)
             return
         }
         if paket81 {
@@ -960,7 +968,35 @@ final class RundgangUITests: XCTestCase {
         throw Bestanden(grund: "Icon heisst «\(titel)», \(rahmen); gekürzt oder nicht zeigt das Bild")
     }
 
-    /// a: Apples Leiste auf Heute mit dem runden Knopf (Figur wie in 1.0.11)
+    // MARK: - Runder Knopf in der entschiedenen Farbe (Auftrag 2612)
+
+    private func knopf94Lauf(email: String, passwort: String) {
+        weg("00", "anmelden") { try self.p73Anmelden(email: email, passwort: passwort) }
+        filmFreigeben()
+        weg("94", "thema") { try self.p73Thema() }
+        let staende: [(String, [String])] = [("blau-ruhe", []), ("blau-hoert", ["-RundgangKnopfHoert"]),
+                             ("weiss-ruhe", ["-RundgangKnopfWeiss"]), ("weiss-hoert", ["-RundgangKnopfWeiss", "-RundgangKnopfHoert"])]
+        for (name, dazu) in staende {
+            weg("94", name) {
+                try self.mitArgumenten(dazu) {
+                    try self.p73HeuteBereit()
+                    self.p73Bild("knopf-\(name)-heute")
+                    try self.oeffne("/team")
+                    self.warte(2)
+                    self.p73Wegraeumen()
+                    self.p73Bild("knopf-\(name)-chat")
+                    let knopf = self.tabKnopf(Name.runderKnopf)
+                    guard knopf.exists else { throw Abbruch(grund: "runder Knopf fehlt") }
+                    throw Bestanden(grund: "Knopf \(self.rahmenText(knopf.frame))")
+                }
+            }
+        }
+        // Quer mit dem letzten Stand (Weiss, hört zu): der Schein darf nicht angeschnitten sein
+        weg("94", "quer") { try self.p81KnopfQuer() }
+        weg("11", "aufraeumen") { throw Bestanden(grund: "nichts angelegt") }
+    }
+
+    /// a: Apples Leiste auf Heute mit dem Helm-Kopf im runden Knopf
     private func p81Knopf() throws {
         try p73HeuteBereit()
         p73Bild("a-knopf-heute")
@@ -970,7 +1006,7 @@ final class RundgangUITests: XCTestCase {
         throw Bestanden(grund: "Knopf \(rahmenText(knopf.frame)), Bild darin \(bilder.isEmpty ? "nicht lesbar" : bilder), Leiste \(rahmenText(app.tabBars.firstMatch.frame))")
     }
 
-    /// a: quer ist Apples Leiste flacher
+    /// a: quer ist Apples Leiste flacher; der Kopf darf nicht darüber hinausstehen
     private func p81KnopfQuer() throws {
         defer { XCUIDevice.shared.orientation = .portrait; warte(2) }
         XCUIDevice.shared.orientation = .landscapeLeft

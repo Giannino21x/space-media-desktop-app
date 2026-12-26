@@ -72,7 +72,7 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         var labelSize: CGFloat = 10.5   // nur System-Leiste
         var aktionKreis: CGFloat = 44   // Scheibe bzw. Ring im Kreis neben der Leiste (iOS 26)
         var aktionSymbol: CGFloat = 21  // Mikrofon darin
-        var aktionFigur: CGFloat = 50   // Figur von SPACE Bot im Kreis (Web-Knopf m2-botruf: 50 in 62)
+        var aktionFigur: CGFloat = 50   // Helm-Kopf von SPACE Bot im Kreis von 62: rundum 6 pt Glas (wie der Web-Knopf m2-botruf)
     }
     private var glassConfig = GlassConfig()
 
@@ -197,6 +197,8 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
     /// Dasselbe für die Auswahl eines Tabs
     private var letzteWahl: (id: String, zeit: Date)?
     private var kreisAktivBild = ""
+    /// SPACE Bot hört zu (Feld `hoertZu` der Web-App, true oder false): Licht heller, blauer Schein um den Kopf
+    private var hoertZu = false
 
     // MARK: - Lifecycle
 
@@ -341,7 +343,8 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
 
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)
-        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+        coordinator.animate(alongsideTransition: { [weak self] _ in self?.kopfAnpassen() }) { [weak self] _ in
+            self?.kopfAnpassen()
             self?.applyChromeVisibility()
             self?.layoutIndicator(animated: false)
             self?.applyAktionsleiste()
@@ -724,10 +727,10 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         }
     }
 
-    /// Tab in der Leiste (ältere iOS, ältere Web-Stände): ab 99.0.4 die Figur von SPACE Bot,
+    /// Tab in der Leiste (ältere iOS, ältere Web-Stände): der Helm-Kopf von SPACE Bot,
     /// bleibt in jedem Zustand gleich. Ohne Asset wie bisher Mikrofon im Kreis in den Farben des Produkts.
     private func aktionsTabBild(_ tab: SystemTab) -> UIImage? {
-        if let figur = figurBild(durchmesser: 28) { return figur }
+        if let kopf = kopfBild(tab, durchmesser: 28) { return kopf }
         let kreisSymbol = tab.symbol.hasSuffix(".circle.fill")
             ? tab.symbol
             : tab.symbol.replacingOccurrences(of: ".fill", with: "") + ".circle.fill"
@@ -767,29 +770,69 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         return UIImage(systemName: tab.symbol)
     }
 
-    /// Figur von SPACE Bot (Asset «SpaceBotFigur», dasselbe Porträt wie im Web-Knopf m2-botruf),
-    /// rund beschnitten, nie als Vorlage eingefärbt. Ein Bot zeigt seine Figur, nie ein Zeichen
-    /// (Giannino 16.12.2026). nil nur, wenn das Asset fehlt.
-    private func figurBild(durchmesser d: CGFloat) -> UIImage? {
-        guard let figur = UIImage(named: "SpaceBotFigur") else { return nil }
-        let groesse = CGSize(width: d, height: d)
+    /// Licht und Schein des Helm-Kopfs: das Blau von SPACE Bot (`--bot-space`, dunkel, m2-tokens.css der Web-App). Es gilt hell wie
+    /// dunkel, weil der Kopf immer auf Schwarz steht. Augen und Ring sind weisse Masken.
+    private static let kopfLicht = UIColor(red: 51 / 255, green: 170 / 255, blue: 1, alpha: 1)
+
+    /// Helm-Kopf von SPACE Bot, ein Standbild je Zustand: Helm ohne Licht, darauf Ring- und Augenlicht additiv in einer
+    /// Farbe (Stärken aus dem Entwurf: Ring 0,74, Augen 0,94), rund beschnitten. Die Farbe kommt aus `farben.fill` des
+    /// Tabs (die Web-App kann sie ohne neuen Build wechseln), sonst `kopfLicht`. nil nur, wenn ein Asset fehlt.
+    /// `hoert`: Ring und Augen heller (Standbild «Zuhören» des Entwurfs: 1,47 und 1,36) und um den Kopf ein Schein,
+    /// immer in `kopfLicht`; dafür ist das Bild so gross wie Apples Kreis (62 zu 50).
+    private func kopfBild(_ tab: SystemTab, durchmesser d: CGFloat, hoert: Bool = false) -> UIImage? {
+        guard let helm = UIImage(named: "SpaceBotHelm"),
+              let ring = UIImage(named: "SpaceBotRing"),
+              let augen = UIImage(named: "SpaceBotAugen") else { return nil }
+        // `fill` ohne `ring` ist die Steno-Scheibe (Gelb), keine Farbe für den Kopf
+        let licht = tab.ring.isEmpty ? Self.kopfLicht : (tab.fill.first ?? Self.kopfLicht)
+        let kante = hoert ? d * 62 / 50 : d
+        let groesse = CGSize(width: kante, height: kante)
         let format = UIGraphicsImageRendererFormat.preferred()
         format.opaque = false
         let bild = UIGraphicsImageRenderer(size: groesse, format: format).image { ctx in
-            let rect = CGRect(origin: .zero, size: groesse)
-            ctx.cgContext.interpolationQuality = .high
+            let rect = CGRect(x: (kante - d) / 2, y: (kante - d) / 2, width: d, height: d)
+            let cg = ctx.cgContext
+            cg.interpolationQuality = .high
+            if hoert, let schein = CGGradient(
+                colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                colors: [0.63, 0.27, 0].map { Self.kopfLicht.withAlphaComponent($0).cgColor } as CFArray,
+                locations: [0, 0.45, 1]) {
+                let mitte = CGPoint(x: kante / 2, y: kante / 2)
+                cg.drawRadialGradient(schein, startCenter: mitte, startRadius: d / 2 - 1, endCenter: mitte, endRadius: kante / 2, options: [])
+            }
             UIBezierPath(ovalIn: rect).addClip()
-            figur.draw(in: rect)
+            helm.draw(in: rect)
+            // Über 1 legt sich dasselbe Licht ein zweites Mal darauf
+            let leuchten = { (maske: UIImage, staerke: CGFloat) in
+                let farbig = maske.withTintColor(licht, renderingMode: .alwaysOriginal)
+                farbig.draw(in: rect, blendMode: .plusLighter, alpha: min(1, staerke))
+                if staerke > 1 { farbig.draw(in: rect, blendMode: .plusLighter, alpha: staerke - 1) }
+            }
+            leuchten(ring, hoert ? 1.47 : 0.74)
+            leuchten(augen, hoert ? 1.36 : 0.94)
         }
         return bild.withRenderingMode(.alwaysOriginal)
     }
 
-    /// Bild im Kreis neben der Leiste: ab 99.0.4 die Figur von SPACE Bot, so gross wie im
-    /// Web-Knopf; Apples Glas-Kreis darum ist der Ring. Ohne Asset wie bisher: Steno-Scheibe
+    /// Durchmesser des Kopfs: 50 pt in Apples Kreis von 62, rundum bleibt das Glas als Rand. Quer am iPhone misst der
+    /// Kreis 44 pt; der Kopf schrumpft mit, sonst schnitte ihn der Kreis an
+    private var kopfDurchmesser: CGFloat {
+        traitCollection.verticalSizeClass == .compact ? glassConfig.aktionFigur * 44 / 62 : glassConfig.aktionFigur
+    }
+
+    /// Nach dem Drehen (Grösse des Kreises) und beim Wechsel von `hoertZu`: nur das Bild im Kreis neu
+    private func kopfAnpassen() {
+        guard #available(iOS 26.0, *), let tab = systemTabs.first(where: { $0.action && $0.trailing }),
+              let kreis = systemTabController?.tabs.first(where: { $0 is UISearchTab }) else { return }
+        kreis.image = kreisBild(tab)
+    }
+
+    /// Bild im Kreis neben der Leiste: der Helm-Kopf von SPACE Bot, der Glasrand
+    /// des Kreises bleibt frei wie beim Web-Knopf. Ohne Asset wie bisher: Steno-Scheibe
     /// bzw. Ring aus den Bot-Farben ums Symbol. Die Grössen kommen aus der Glas-Konfiguration
     /// der Web-App (nachjustieren ohne App Store).
     private func kreisBild(_ tab: SystemTab) -> UIImage? {
-        if let figur = figurBild(durchmesser: glassConfig.aktionFigur) { return figur }
+        if let kopf = kopfBild(tab, durchmesser: kopfDurchmesser, hoert: hoertZu) { return kopf }
         let d = glassConfig.aktionKreis
         let groesse = CGSize(width: d, height: d)
         let ringModus = !tab.ring.isEmpty
@@ -1098,6 +1141,10 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         }
         if let active = body["active"] as? String {
             activeTabId = active
+        }
+        if let hoert = body["hoertZu"] as? Bool, hoert != hoertZu {
+            hoertZu = hoert
+            kopfAnpassen()
         }
         if let rawTabs = body["tabs"] as? [[String: Any]] {
             let next: [SystemTab] = rawTabs.compactMap { (raw: [String: Any]) -> SystemTab? in

@@ -471,7 +471,18 @@ static NSString *const kLangerName =
     "if(!o||!Array.isArray(o.bots)||!o.bots.length)return r;o.bots[0]=Object.assign({},o.bots[0],{name:'Assistenz f\u00fcr Offerten und Baustellen Nordwest',templateId:null});"
     "return new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json'}})}).catch(function(){return r})})}catch(z){}return echt(e,i)}})()";
 
+// Runder Knopf (Auftrag 2612, -RundgangKnopfWeiss, -RundgangKnopfHoert): ergänzt die Meldungen der Seite an die Hülle um
+// das, was die Web-App noch nicht schickt: Licht des Kopfs weiss (farben.fill) und «hört zu» (hoertZu). Auf einer Kopie,
+// damit die Seite nichts davon speichert. %@ = Weiss, Zuhören (je true oder false)
+static NSString *const kKnopf =
+    @"(function(){try{var H=window.webkit&&webkit.messageHandlers&&webkit.messageHandlers.nativeChrome,W=%@,Z=%@;"
+    "if(!H||H.__rgKnopf)return;var o=H.postMessage;H.postMessage=function(m){try{if(m&&typeof m==='object'){m=Object.assign({},m,{hoertZu:Z});"
+    "if(W&&Array.isArray(m.tabs))m.tabs=m.tabs.map(function(t){return t.placement==='trailing'?Object.assign({},t,{farben:Object.assign({},t.farben,{fill:['#e8f0ff']})}):t})}}catch(x){}"
+    "return o.call(H,m)};H.__rgKnopf=1;window.__rgKnopfHalter=H}catch(x){}})()";
+
 static IMP echtesInit = NULL;
+static BOOL knopfWeiss = NO;
+static BOOL knopfHoert = NO;
 static BOOL mitKalender = NO;
 static BOOL mitAntwort = NO;
 static BOOL mitAnruf = NO;
@@ -510,6 +521,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (mitStimme) skriptAnhaengen(konfiguration, kStimme);
         if (neuLangsam) skriptAnhaengen(konfiguration, kNeuLangsam);
         if (glasFarbe) skriptAnhaengen(konfiguration, kGlasFarbe);
+        if (knopfWeiss || knopfHoert) skriptAnhaengen(konfiguration, [NSString stringWithFormat:kKnopf, knopfWeiss ? @"true" : @"false", knopfHoert ? @"true" : @"false"]);
         if (mitKalender) skriptAnhaengen(konfiguration, kKalender);
         if (mitAntwort) skriptAnhaengen(konfiguration, kAntwort);
         if (mitAnruf) skriptAnhaengen(konfiguration, kAnruf);
@@ -539,6 +551,8 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     stimmeTakt = [argumente containsObject:@"-RundgangStimmeTakt"];
     mitStore = [argumente containsObject:@"-RundgangStore"];
     mitPostino = [argumente containsObject:@"-RundgangPostino"];
+    knopfWeiss = [argumente containsObject:@"-RundgangKnopfWeiss"];
+    knopfHoert = [argumente containsObject:@"-RundgangKnopfHoert"];
     pilleAlt = [argumente containsObject:@"-RundgangPilleAlt"];
     hellerInhalt = [argumente containsObject:@"-RundgangHellerInhalt"];
     langerName = [argumente containsObject:@"-RundgangLangerName"];
@@ -552,7 +566,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     if ([argumente containsObject:@"-RundgangThemaDunkel"]) themaFest = @"dark";
     spaetBilder = MAX(0, MIN(10, [umgebung[@"RUNDGANG_SCROLL_SPAET"] integerValue]));
     kiPruefen = [umgebung[@"RUNDGANG_KI_PRUEFEN"] isEqualToString:@"1"];
-    if (mitKalender || mitAntwort || mitAnruf || nurLesen || themaAuto || mitStimme || neuLangsam || glasFarbe || mitHinaus || stimmeTakt || mitStore || themaFest || spaetBilder > 0) {
+    if (mitKalender || mitAntwort || mitAnruf || nurLesen || themaAuto || mitStimme || neuLangsam || glasFarbe || mitHinaus || stimmeTakt || mitStore || knopfWeiss || knopfHoert || themaFest || spaetBilder > 0) {
         Method m = class_getInstanceMethod([WKWebView class], @selector(initWithFrame:configuration:));
         if (m) echtesInit = method_setImplementation(m, (IMP)rundgangInit);
     }
