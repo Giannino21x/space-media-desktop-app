@@ -34,7 +34,7 @@ on:
         description: 'App-Store-Version (CFBundleShortVersionString)'
         default: '1.0.10'
       build:
-        description: 'Build-Nummer bei Apple (leer = neuester gültiger dieser Version)'
+        description: 'Build-Nummer bei Apple, immer angeben (leer nimmt GitHub den Standard; passt er nicht zur Version, bricht der Lauf ab)'
         default: '1014'
       ref:
         description: 'Stand für release_notes.json und die Versionsprüfung (Tag oder Commit)'
@@ -44,6 +44,11 @@ on:
         type: choice
         options: [manuell, automatisch]
         default: manuell
+      seite_aendern:
+        description: 'store/ios darf von der Seite der zuletzt verkauften Version abweichen (nein = echter Lauf bricht dann ab)'
+        type: choice
+        options: [nein, ja]
+        default: nein
 
 concurrency:
   group: ios-store-einreichen
@@ -58,6 +63,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # ganze Geschichte: asc-store-seite.mjs nennt den letzten Commit an store/ios
 
       - name: Stand der App holen
         uses: actions/checkout@v4
@@ -81,11 +88,18 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          # Anmeldung für die Prüfung: nie ausgeben, im Schritt zuerst maskiert (wie in ios-store-seite.yml)
+          APP_REVIEW_EMAIL: ${{ secrets.APP_REVIEW_EMAIL }}
+          APP_REVIEW_PASSWORT: ${{ secrets.APP_REVIEW_PASSWORT }}
           TROCKEN: ${{ inputs.dry_run && '1' || '0' }}
           VERSION: ${{ inputs.version }}
           BUILD: ${{ inputs.build }}
           NOTIZEN_DATEI: quelle/release_notes.json
-        run: node .github/scripts/asc-store-seite.mjs
+          SEITE_AENDERN: ${{ inputs.seite_aendern }}
+        run: |
+          [ -n "$APP_REVIEW_EMAIL" ] && echo "::add-mask::$APP_REVIEW_EMAIL"
+          [ -n "$APP_REVIEW_PASSWORT" ] && echo "::add-mask::$APP_REVIEW_PASSWORT"
+          node .github/scripts/asc-store-seite.mjs
 
       - name: Einreichen
         shell: bash

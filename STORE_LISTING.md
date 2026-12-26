@@ -33,8 +33,27 @@ node .github/scripts/asc-store-seite.mjs
 
 Gleiche Bilder (gleiche MD5-Prüfsumme, gleiche Reihenfolge) lädt das Skript nicht neu. Bildersätze älterer
 Grössen derselben Geräteklasse (etwa 6.5 Zoll) leert es, damit Apple überall die neuen Bilder zeigt.
-Testkonto und Kontakt in den Prüf-Angaben bleiben, wie sie in App Store Connect stehen; das Skript setzt
-nur die Notiz.
+Der Kontakt in den Prüf-Angaben bleibt, wie er in App Store Connect steht. Das Skript setzt die Notiz und, wenn die
+Geheimnisse `APP_REVIEW_EMAIL` und `APP_REVIEW_PASSWORT` da sind, die Anmeldung für die Prüfung. Im Log steht davon
+nur «ja» oder «nein».
+
+## Schutz gegen einen alten Stand
+
+`store/ios` kommt immer von dem Branch, von dem der Workflow gestartet wurde, nicht aus dem Eingang `ref`. Die erste
+Zeile des Schritts «Store-Seite» nennt Branch, Commit und das Datum der letzten Änderung an `store/ios`.
+
+Weicht `store/ios` von der Seite der zuletzt verkauften Version ab (Texte, Notiz oder Bilder, ohne «Neu in dieser
+Version»), meldet der Trockenlauf jede Abweichung. Der echte Lauf bricht vor dem ersten Schreiben ab. Ist die Änderung
+gewollt, startet man ihn mit `seite_aendern=ja`.
+
+## Einreichung zurückziehen
+
+Workflow **iOS Store-Seite** mit `modus=zurueckziehen` und der Kennung der Einreichung im Eingang `einreichung`.
+`dry_run` liest nur. Die erlaubte Kennung steht fest in `.github/scripts/asc-zurueckziehen.mjs`.
+
+## Tests
+
+`node --test .github/scripts/test/*.test.mjs` (kein Netz, erfundene Daten).
 
 ## Regeln für die Texte
 
