@@ -372,6 +372,10 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
 - **Android:** Store hat `versionCode 4` / 1.0.3 (gebaut vor dem `resizeOnFullScreen`-Fix — Tastatur
   überdeckt dort den WebView). `master` steht auf `versionCode 5` / `versionName 1.0.4`; AAB via
   Codemagic gebaut (`downloads/app-release-v1.0.4.aab`), Play-Upload läuft manuell.
+  **Startsymbol (27.12.2026):** `ic_launcher*` nicht mit `capacitor-assets` neu erzeugen: Es setzt den Einzug von
+  16.7 % wieder in `mipmap-anydpi-v26/*.xml`, und der dunkle Rand um den Kopf ist zurück. Die Bilder kommen aus dem
+  Web-Bild `maskable-512.png`, 90 dp breit in der 108-dp-Ebene, ohne Einzug. Der Name unter dem Symbol ist
+  `title_activity_main` in `values/strings.xml`, nicht nur `app_name`.
 - **Eigenes Claude-Abo ohne Terminal (22.10.2026):** `connector.js` + Brücke `window.spaceConnector`, released mit
   Desktop `v1.0.6`, Anmeldung bei Claude aus der App seit `v1.0.7` (nur Claude Codes eigener Login, die Ausgabe wird
   nicht gelesen; Ergebnis kommt aus `claude auth status`). Gegenstück im Web: Karte `ClaudeAboKarte.tsx` und der Connector mit `windowsHide` (ohne das öffnet
