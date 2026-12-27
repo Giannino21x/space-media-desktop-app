@@ -1,7 +1,7 @@
 // SPACE Connector host — «Eigenes Claude-Abo» without a terminal.
 //
 // The web app (Einstellungen → Datenschutz) asks for a pairing code and hands it to this shell through
-// window.spaceConnector (preload.js). We download the connector bundle from the app origin, run it with
+// window.spaceConnector (preload.js). We download the connector bundle from the app origin, check its signature, run it with
 // Electron's own Node (ELECTRON_RUN_AS_NODE) — `pair`, then `run` — and keep it alive while the app is open.
 //
 // Anthropic's rules (docs/plans/2026-10-21-eigenes-claude-abo.md in the web repo): the connector drives the
@@ -11,12 +11,20 @@
 // to config.json and which never goes to the page.
 
 const { spawn, spawnSync, execFile } = require('child_process');
+const { createPublicKey, verify } = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
 
 const CLAUDE_INSTALL_URL = 'https://claude.com/claude-code';
 const BUNDLE_PATH = '/connector/space-connector.mjs';
+const SIGNATUR_PATH = `${BUNDLE_PATH}.sig`;
+/**
+ * Public Ed25519 keys (base64, SPKI DER) the connector bundle may be signed with, the same list as
+ * connector/signatur-schluessel.json in the web repo. The second one is the spare: to change the key, the web app signs
+ * with it and every installed shell already knows it. The private keys are in no repo.
+ */
+const SIGNATUR_SCHLUESSEL = [];
 const MAX_BUNDLE_BYTES = 2 * 1024 * 1024;
 const CLAUDE_CHECK_TTL_MS = 30_000;
 const LOGIN_TIMEOUT_MS = 10 * 60_000;
@@ -27,6 +35,7 @@ const MELDUNG = {
   nichtAngemeldet: 'Claude Code ist hier nicht angemeldet. «Anmelden» öffnet die Anmeldung von Claude im Browser.',
   abgelehnt: 'Die App kennt diesen Rechner nicht mehr. Koppel ihn neu, wenn der Chat wieder über dein Abo laufen soll.',
   laden: 'Der SPACE Connector liess sich nicht laden. Prüfe die Internetverbindung und versuche es nochmals.',
+  signatur: 'Der geladene SPACE Connector trägt keine gültige Unterschrift von SPACE Media und startet darum nicht. Versuche es in ein paar Minuten nochmals.',
   fremdeAdresse: 'Die gespeicherte Kopplung gehört zu einer anderen Adresse. Bitte neu koppeln.',
   code: 'Der Koppel-Code ist ungültig.',
   koppelnLaeuft: 'Dieser Rechner wird gerade gekoppelt.',
@@ -190,6 +199,18 @@ function looksLikeConnector(text) {
     && /export\s*\{[^}]*\bmain\b/.test(text);
 }
 
+/** Is `sig` (the .sig file: base64, one line) an Ed25519 signature of exactly this bundle by one of our keys? Never throws. */
+function signaturGueltig(bundle, sig, schluessel = SIGNATUR_SCHLUESSEL) {
+  const text = String(sig ?? '').trim();
+  if (!/^[A-Za-z0-9+/]{86}==$/.test(text)) return false;
+  return schluessel.some((k) => {
+    try {
+      const key = createPublicKey({ key: Buffer.from(k, 'base64'), format: 'der', type: 'spki' });
+      return key.asymmetricKeyType === 'ed25519' && verify(null, Buffer.from(bundle), key, Buffer.from(text, 'base64'));
+    } catch { return false; }
+  });
+}
+
 /** The connector's stdout lines that change what the settings card shows. */
 function connectorEvent(line) {
   const text = String(line).trim();
@@ -277,6 +298,7 @@ async function geraetAbmelden({ origin, token, fetchImpl, log, timeoutMs = UNPAI
  * @param {boolean} o.isDev
  * @param {string[]} o.allowedOrigins
  * @param {(url: string) => Promise<string>} o.fetchText
+ * @param {string[]} [o.signaturSchluessel]  tests only; main.js never sets it
  * @param {typeof fetch} o.fetch    main: net.fetch (system proxy)
  * @param {string} o.execPath      process.execPath (Electron)
  * @param {string} o.home          os.homedir()
@@ -292,6 +314,7 @@ function createConnectorHost(o) {
     config: path.join(dir, 'config.json'),
     prefs: path.join(dir, 'desktop.json'),
     bundle: path.join(dir, 'space-connector.mjs'),
+    signatur: path.join(dir, 'space-connector.mjs.sig'),
     host: path.join(dir, 'space-connector-host.mjs'),
     log: path.join(dir, 'connector.log'),
   };
@@ -380,19 +403,44 @@ function createConnectorHost(o) {
     return claude;
   };
 
-  /** Fresh bundle from the app; the last good copy if the app is unreachable. */
+  const gueltig = (bundle, sig) => signaturGueltig(bundle, sig, o.signaturSchluessel ?? SIGNATUR_SCHLUESSEL);
+
+  /** Bundle and signature from the app, nothing written yet. `signatur` on the error: it came, but not signed by us. */
+  const laden = async (origin) => {
+    const text = await o.fetchText(`${origin}${BUNDLE_PATH}`);
+    if (!looksLikeConnector(text)) throw new Error('unerwarteter Inhalt');
+    const sig = await o.fetchText(`${origin}${SIGNATUR_PATH}`).catch(() => '');
+    if (!gueltig(text, sig)) throw Object.assign(new Error('keine gültige Signatur'), { signatur: true });
+    return { text, sig };
+  };
+
+  /** The copy on the disk, checked before every start: also one an earlier version stored without a signature. */
+  const kopieGueltig = () => {
+    try { return gueltig(fs.readFileSync(files.bundle), fs.readFileSync(files.signatur, 'utf8')); } catch { return false; }
+  };
+
+  const ersetzen = (datei, inhalt) => {
+    fs.writeFileSync(`${datei}.tmp`, inhalt);
+    fs.renameSync(`${datei}.tmp`, datei);
+  };
+
+  /**
+   * Fresh bundle from the app; the last good copy if the app is unreachable or serves one we did not sign. Resolves only
+   * when the file that is started next carries a valid signature.
+   */
   const prepare = async (origin) => {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(files.host, HOST_SCRIPT);
     try {
-      const text = await o.fetchText(`${origin}${BUNDLE_PATH}`);
-      if (!looksLikeConnector(text)) throw new Error('unerwarteter Inhalt');
-      const tmp = `${files.bundle}.tmp`;
-      fs.writeFileSync(tmp, text);
-      fs.renameSync(tmp, files.bundle);
+      // Once more at once: a deployment between the two requests gives a bundle and a signature of two versions
+      const { text, sig } = await laden(origin).catch((err) => { if (err.signatur) return laden(origin); throw err; });
+      ersetzen(files.bundle, text);
+      ersetzen(files.signatur, sig);
+      if (!kopieGueltig()) throw new Error('Kopie nicht lesbar');
     } catch (err) {
-      log(`Bundle laden fehlgeschlagen (${err.message})`);
-      if (!fs.existsSync(files.bundle)) throw err;
+      const kopie = kopieGueltig();
+      log(`Bundle laden fehlgeschlagen (${err.message}), ${kopie ? 'die letzte gute Kopie läuft weiter' : 'keine gültige Kopie da'}`);
+      if (!kopie) throw err;
     }
   };
 
@@ -435,10 +483,11 @@ function createConnectorHost(o) {
     await Promise.race([exited, new Promise((r) => setTimeout(r, 5_000))]);
   };
 
-  const scheduleRestart = () => {
+  const scheduleRestart = (err) => {
     failures++;
     const wait = restartDelay(failures);
-    set('startet', `Der Connector wurde unterbrochen — neuer Start in ${Math.round(wait / 1000)} s.`);
+    if (err?.signatur) set('fehler', MELDUNG.signatur);
+    else set('startet', `Der Connector wurde unterbrochen — neuer Start in ${Math.round(wait / 1000)} s.`);
     restartTimer = setTimeout(() => { restartTimer = null; void start(); }, wait);
   };
 
@@ -462,7 +511,7 @@ function createConnectorHost(o) {
         return set('fehler', eigeneLaufzeit() ? MELDUNG.laufzeitFehlt : MELDUNG.claudeFehlt);
       }
       set('startet');
-      try { await prepare(origin); } catch { return scheduleRestart(); }
+      try { await prepare(origin); } catch (err) { return scheduleRestart(err); }
       if (shuttingDown || readPrefs().pausiert) return;
 
       const { proc, lines } = spawnConnector(['run']);
@@ -555,9 +604,10 @@ function createConnectorHost(o) {
       set('koppelt');
       await starting;
       await stopChild();
-      try { await prepare(origin); } catch {
-        set(readConfig() ? 'fehler' : 'aus', MELDUNG.laden);
-        return { ok: false, meldung: MELDUNG.laden, status: snapshot() };
+      try { await prepare(origin); } catch (err) {
+        const satz = err.signatur ? MELDUNG.signatur : MELDUNG.laden;
+        set(readConfig() ? 'fehler' : 'aus', satz);
+        return { ok: false, meldung: satz, status: snapshot() };
       }
 
       const { proc, lines } = spawnConnector(['pair', code, '--url', origin, '--name', o.deviceName, '--no-run']);
@@ -690,6 +740,7 @@ module.exports = {
   CLAUDE_INSTALL_URL,
   HOST_SCRIPT,
   LAUFZEIT_NAMEN,
+  SIGNATUR_SCHLUESSEL,
   anmeldeAdresse,
   anmeldungGeklappt,
   claudeEnv,
@@ -706,4 +757,5 @@ module.exports = {
   parseAuthStatus,
   resolveClaudeBin,
   restartDelay,
+  signaturGueltig,
 };

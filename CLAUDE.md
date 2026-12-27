@@ -30,7 +30,8 @@ insel/             → Die Insel (Desktop, Windows): SPACE oben am Bildschirmran
                      gesicht.js zeichnet darauf Augen und Visierrand in der Farbe des Bots (Geometrie KOPF);
                      pet.js = SPACE Pet (Main: Fenster unten rechts, Ziehen, Verstecken, Zähler, Wurf), ui/pet.html/-ui.js/.css
                      (der Kopf der Insel über gesicht.js) + ui/wurf.html/-ui.js/.css (Wurf-Overlay)
-connector.js       → SPACE Connector im Hintergrund: Bundle von <App>/connector/space-connector.mjs laden, mit
+connector.js       → SPACE Connector im Hintergrund: Bundle von <App>/connector/space-connector.mjs laden, Signatur
+                     (.mjs.sig, Ed25519) gegen SIGNATUR_SCHLUESSEL prüfen (sonst letzte gute Kopie), mit
                      Electrons Node (ELECTRON_RUN_AS_NODE) `pair`/`run` starten, beim Beenden stoppen;
                      reine Teile in connector.test.js (`npm test`)
 dateien.js         → PC-Ordner für «Dateien» (nur Lesen): Freigaben in <userData>/dateien.json (Dev: dateien-dev.json),
@@ -297,7 +298,8 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
   liegen, bis es eine Programm-Allowlist ohne Shell gibt, Web `docs/plans/2026-10-31-pc-befehle.md`). Vor jedem Release: `npm test`
   (`paket.test.js` prüft `build.files` von den Einstiegsdateien aus), danach `dist\win-unpacked` einmal starten; die Tests laufen
   aus den Quellen und sehen eine fehlende Datei nicht. Bei einem Tag bricht der Build ab, sonst kommt auch ein Mac-Installer dazu.
-  Offen: Connector-Bundle ohne Signatur (`connector.js` prüft nur heuristisch), Freigaben gelten pro Rechner statt pro Konto.
+  Offen: Freigaben gelten pro Rechner statt pro Konto. Seit der Signatur-Prüfung (Item 88) vor jedem Release prüfen: die Live-App
+  liefert `/connector/space-connector.mjs.sig` aus, sonst startet der Connector auf neuen Installationen nicht.
   Davor `v1.0.12` (30.10.2026). Davor `v1.0.11` (26.10.2026: PC-Ordner für «Dateien» — Brücke
   `window.spaceDateien` v1, nur Lesen; das App-Fenster prüft die Herkunft exakt (`fenster.js`) statt mit `startsWith`).
   Davor `v1.0.10` (23.10.2026: läuft im Hintergrund — X versteckt das
