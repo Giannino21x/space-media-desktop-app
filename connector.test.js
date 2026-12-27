@@ -336,7 +336,7 @@ function rechner(t, app, { kopie, config = true } = {}) {
     onChange: () => {}, signaturSchluessel: [UNSER.oeffentlich, ERSATZ.oeffentlich],
   });
   t.after(() => { host.shutdown(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); });
-  const gelaufen = () => { try { return fs.readFileSync(path.join(dir, 'gelaufen.txt'), 'utf8').trim().split('\n'); } catch { return []; } };
+  const gelaufen = () => { try { return fs.readFileSync(path.join(dir, 'gelaufen.txt'), 'utf8').split('\n').filter(Boolean); } catch { return []; } };
   const laeuft = async () => { for (let i = 0; i < 200 && !gelaufen().length; i++) await new Promise((r) => setTimeout(r, 25)); return gelaufen(); };
   /** starten() came back; a process that was wrongly started gets time to show itself */
   const steht = async () => { await new Promise((r) => setTimeout(r, 400)); return gelaufen(); };

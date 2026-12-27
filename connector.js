@@ -24,7 +24,10 @@ const SIGNATUR_PATH = `${BUNDLE_PATH}.sig`;
  * connector/signatur-schluessel.json in the web repo. The second one is the spare: to change the key, the web app signs
  * with it and every installed shell already knows it. The private keys are in no repo.
  */
-const SIGNATUR_SCHLUESSEL = [];
+const SIGNATUR_SCHLUESSEL = [
+  'MCowBQYDK2VwAyEAe2TQv6dNa7TD2GKPA+3dwLBMkgHNa7NqX0EM4z7THaU=',
+  'MCowBQYDK2VwAyEAlqTAr2rqRUURD6MPAkFaHldkpMZgvOM0R8XzrGqEUuY=',
+];
 const MAX_BUNDLE_BYTES = 2 * 1024 * 1024;
 const CLAUDE_CHECK_TTL_MS = 30_000;
 const LOGIN_TIMEOUT_MS = 10 * 60_000;
