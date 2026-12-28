@@ -3799,19 +3799,32 @@ extension RundgangUITests {
         warte(2)
     }
 
+    /// nil, wenn der Text der Mail gezeichnet ist. Lauf 52369031214, iOS neu hell: im Baum stand er, im Bild fehlte er
+    private func rrMailTextDa(_ anfang: String) -> String? {
+        let el = rrText("label BEGINSWITH %@", anfang)
+        guard el.waitForExistence(timeout: 6) else { return "Text der Mail nicht gefunden" }
+        let kontrast = rrKontrast(XCUIScreen.main.screenshot().image, el.frame)
+        return kontrast >= 0 && kontrast < 60 ? "Text der Mail fehlt im Bild (Kontrast \(kontrast))" : nil
+    }
+
     private func rrMailOffen() throws {
         try rrMailOeffnen(film: "07-mail-oeffnet")
         bild("07-mail-offen")
-        throw Bestanden(grund: try rrKopfPruefen("der offenen Mail"))
+        let text = rrMailTextDa("Hoi Lea")
+        let satz = try rrKopfPruefen("der offenen Mail")
+        if let text { throw Abbruch(grund: "\(text) (\(satz))") }
+        throw Bestanden(grund: satz)
     }
 
     /// Lange Mail: der Text rollt unter Kopf und Leiste durch
     private func rrMailLang() throws {
         try rrMailOeffnen("Sandra Meier")
         bild("23-mail-lang")
+        let text = rrMailTextDa("Hallo Lea")
         let gerollt = rrRolle(330, anker: rrText("label BEGINSWITH %@", "Absatz 5 (erfunden)"))
         bild("23-mail-lang-gescrollt")
         let satz = try rrKopfPruefen("der offenen Mail, gerollt")
+        if let text { throw Abbruch(grund: "\(text) (\(satz))") }
         if !gerollt { throw Hinweis(grund: "Mail rollte nicht nachweislich; \(satz)") }
         throw Bestanden(grund: satz)
     }
