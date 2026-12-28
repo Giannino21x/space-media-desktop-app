@@ -109,7 +109,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
+    "var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -575,6 +575,35 @@ static NSString *const kBlatt =
     "if(o.te){var z=getComputedStyle(t);o.sm=o.te[1]-Math.round(parseFloat(z.paddingBottom)||0);if(!t.value)o.sm=o.te[0]+Math.round((parseFloat(z.paddingTop)||0)+(parseFloat(z.lineHeight)||24))}\n"
     "o.vor=Q.vor;o.ab=Q.ab;o.n=Q.n;return o}})()\n";
 
+// Runde 740 (29.12.2026, -RundgangRunde): 14 erfundene Pendenzen, auf Wunsch ein zweiter Kalender, der später antwortet oder abbricht.
+// Erledigen und Löschen bleiben hier und zählen (er, lo); mx: grösste Bewegung einer Zeile zur Seite seit dem Aufsetzen
+static NSString *const kRunde =
+    @"(function(){if(window.__rgRunde)return;var Q=window.__rgRunde={er:0,lo:0,an:0,mx:0,tx:0};\n"
+    "function tag(d,h,m){var x=new Date();x.setDate(x.getDate()+d);x.setHours(h,m||0,0,0);return x}\n"
+    "function datum(d){var x=tag(d,12);return x.getFullYear()+'-'+('0'+(x.getMonth()+1)).slice(-2)+'-'+('0'+x.getDate()).slice(-2)}\n"
+    "var P=[];for(var n=1;n<=14;n++)P.push({id:'00000000-0000-4000-8000-0000000000'+('0'+n).slice(-2),titel:'Pendenz '+('0'+n).slice(-2)+' (erfunden)',wer:'Ich',aus:null,ausMail:false,faellig:datum(6+n),uhrzeit:null,status:'open',erledigtAm:null,notiz:null,zitat:null,zeitmarke:null,eigen:true,alsTodo:false,amZug:true});\n"
+    "var G='googlecalendar',O='outlook';\n"
+    "function t(id,titel,d,h,k,auch){var s=tag(d,h),e={id:id,provider:k,konto:k,title:titel+' (erfunden)',start:s.toISOString(),end:new Date(s.getTime()+2700000).toISOString(),isAllDay:false,allDay:false,attendees:[]};if(auch)e.auchIn=auch;return e}\n"
+    "var A=[t('ev-a1','Schnell Eins',1,8,G),t('ev-beide','In beiden Kalendern',1,10,G),t('ev-a2','Schnell Zwei',1,12,G)],B=[t('ev-b1','Langsam Eins',1,15,O),t('ev-b2','Langsam Zwei',2,9,O)],weg={};\n"
+    "function da(l){return l.filter(function(e){return !weg[e.id]})}\n"
+    "function j(o,s){return Promise.resolve(new Response(JSON.stringify(o),{status:s||200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}}))}\n"
+    "function strom(){var k=new TextEncoder(),erst=JSON.stringify({zwischenstand:true,events:da(A),offen:[O]})+'\\n',alle=da(A).map(function(e){return e.id==='ev-beide'?Object.assign({},e,{auchIn:[O]}):e}).concat(da(B)),zwei=JSON.stringify({events:alle,connected:true,metadata:{}})+'\\n',ab=window.__rgRundeAbbruch,ms=window.__rgRundeWarten||9000;\n"
+    "Q.an++;return new Promise(function(fertig){setTimeout(function(){fertig(new Response(new ReadableStream({start:function(c){c.enqueue(k.encode(erst));Q.t1=Date.now();setTimeout(function(){Q.t2=Date.now();if(ab){c.error(new TypeError('Load failed'));return}c.enqueue(k.encode(zwei));c.close()},ms)}}),{status:200,headers:{'Content-Type':'application/x-ndjson; charset=utf-8'}}))},1500)})}\n"
+    "function zeilen(){return [].slice.call(document.querySelectorAll('.m2-wisch'))}\n"
+    "function lage(w){var i=w.querySelector('.m2-wisch__inhalt');return i?Math.round(i.getBoundingClientRect().left-w.getBoundingClientRect().left):0}\n"
+    "function bild(){requestAnimationFrame(bild);zeilen().forEach(function(w){var x=Math.abs(lage(w));if(x>Q.mx)Q.mx=x})}requestAnimationFrame(bild);\n"
+    "document.addEventListener('touchstart',function(e){Q.mx=0;Q.tx=e.touches[0]?Math.round(e.touches[0].clientX):-1},true);\n"
+    "Q.lies=function(){return {er:Q.er,lo:Q.lo,an:Q.an,mx:Q.mx,tx:Q.tx,zn:zeilen().length,of:document.querySelectorAll('.m2-wisch[data-offen]').length,t1:Q.t1?1:0,t2:Q.t2?1:0,bl:document.querySelector('.m2-blatt .m2-blatt__flaeche')?1:0,off:P.filter(function(p){return p.status==='open'}).length}};\n"
+    "var echt=window.fetch.bind(window);\n"
+    "window.fetch=function(e,i){try{var u=typeof e==='string'?e:(e&&e.url)||String(e),q=new URL(u,location.href),p=decodeURIComponent(q.pathname),m=String((i&&i.method)||(e&&typeof e==='object'&&e.method)||'GET').toUpperCase();if(q.origin!==location.origin)return echt(e,i);\n"
+    "if(p==='/api/m2/steno/pendenzen'){var fertig=q.searchParams.get('ansicht')==='erledigt',z=P.filter(function(x){return (x.status==='done')===fertig});return j({zeilen:z,offen:P.filter(function(x){return x.status==='open'}).length})}\n"
+    "var r=p.match(/^\\/api\\/(?:pendenzen\\/|todos\\/pendenz:)([0-9a-f-]+)$/);if(r&&m!=='GET'){var b={};try{b=JSON.parse((i&&i.body)||'{}')}catch(x){}P.forEach(function(x){if(x.id===r[1]&&b.status){x.status=b.status==='done'||b.status==='erledigt'?'done':'open';x.erledigtAm=x.status==='done'?new Date().toISOString():null;if(x.status==='done')Q.er++}});return j({success:true})}\n"
+    "if(window.__rgRundeKalender){if(p==='/api/calendar/konten')return j({kalender:[{schluessel:G,provider:'google',name:'Kalender eins (erfunden)',adresse:'lea.muster@example.com'},{schluessel:O,provider:O,name:'Kalender zwei (erfunden)',adresse:'lea@verein.example.com'}],getrennt:[]});\n"
+    "if(p==='/api/calendar/events'&&m==='GET')return q.searchParams.get('schritte')==='1'?strom():j({events:da(A).concat(da(B)),connected:true});\n"
+    "if(p.indexOf('/api/calendar/events/')===0&&m==='DELETE'){Q.lo++;weg[p.split('/').pop()]=1;return j({success:true})}\n"
+    "if(p.indexOf('/api/calendar/')===0&&m!=='GET')return j({success:true})}\n"
+    "}catch(x){}return echt(e,i)}})()\n";
+
 // Offene Mail im Querformat (28.12.2026, -RundgangQuer): Lage und Deckkraft samt Eltern; Ränder und Glas der Knöpfe auf Wunsch aus
 static NSString *const kQuer =
     @"(function(){if(window.__rgQuer)return;var G='.mail-action-btn,.mo-leiste button',Q=window.__rgQuer={t:0,gz:-1,vs:'?'};\n"
@@ -613,6 +642,10 @@ static NSString *const kMailtext =
 static BOOL mitMailtext = NO;
 static BOOL mitBlatt = NO;
 static BOOL mitQuer = NO;
+static BOOL mitRunde = NO;
+static BOOL rundeKalender = NO;
+static BOOL rundeLang = NO;
+static BOOL rundeAbbruch = NO;
 static BOOL raenderAus = NO;
 static BOOL knoepfeAus = NO;
 static BOOL knoepfeSpaeter = NO;
@@ -678,6 +711,10 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (mitStore) skriptAnhaengen(konfiguration, kStore);
         // nach kStore: liegt aussen und beantwortet den Entwurf zuerst
         if (mitBereit) skriptAnhaengen(konfiguration, kBereit);
+        if (rundeKalender) skriptAnhaengen(konfiguration, @"window.__rgRundeKalender=1");
+        if (rundeLang) skriptAnhaengen(konfiguration, @"window.__rgRundeWarten=45000");
+        if (rundeAbbruch) skriptAnhaengen(konfiguration, @"window.__rgRundeAbbruch=1");
+        if (mitRunde) skriptAnhaengen(konfiguration, kRunde);
         if (pilleAlt) skriptAnhaengen(konfiguration, kPilleAlt);
         if (hellerInhalt) skriptAnhaengen(konfiguration, kHellerInhalt);
         if (langerName) skriptAnhaengen(konfiguration, kLangerName);
@@ -714,6 +751,10 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitMailtext = [argumente containsObject:@"-RundgangMailtext"];
     mitBlatt = [argumente containsObject:@"-RundgangBlatt"];
     mitQuer = [argumente containsObject:@"-RundgangQuer"];
+    mitRunde = [argumente containsObject:@"-RundgangRunde"];
+    rundeKalender = [argumente containsObject:@"-RundgangRundeKalender"];
+    rundeLang = [argumente containsObject:@"-RundgangRundeLang"];
+    rundeAbbruch = [argumente containsObject:@"-RundgangRundeAbbruch"];
     raenderAus = [argumente containsObject:@"-RundgangRaenderAus"];
     knoepfeAus = [argumente containsObject:@"-RundgangKnoepfeAus"];
     knoepfeSpaeter = [argumente containsObject:@"-RundgangKnoepfeSpaeter"];

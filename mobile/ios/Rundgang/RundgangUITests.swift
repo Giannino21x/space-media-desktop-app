@@ -3402,6 +3402,17 @@ extension RundgangUITests {
         // Die Anmeldung kam nicht durch: App zu, kein weiteres Bild. Die Übersicht zählt die fehlenden Bilder als rot.
         if zugangSichtbar { app.terminate(); return }
         weg("00", "thema") { try self.p73Thema() }
+        let rundeWege: [(nr: String, name: String, block: () throws -> Void)] = [
+            ("70", "zurueck-mail", { try self.ruZurueckMail() }),
+            ("71", "zurueck-blatt", { try self.ruZurueckBlatt() }),
+            ("72", "mail-mitte", { try self.ruMailMitte() }),
+            ("73", "zurueck-kalender", { try self.ruZurueckKalender() }),
+            ("74", "zurueck-seiten", { try self.ruZurueckSeiten() }),
+            ("75", "kalender-zwei", { try self.ruKalenderZwei() }),
+            ("76", "kalender-loeschen", { try self.ruKalenderLoeschen() }),
+            ("77", "kalender-abbruch", { try self.ruKalenderAbbruch() }),
+            ("78", "pendenzen", { try self.ruPendenzen() }),
+        ]
         // Nur auf Wunsch: vier Fälle im Wechsel, dreimal
         var querWege: [(nr: String, name: String, block: () throws -> Void)] = []
         for mal in 1...3 {
@@ -3437,8 +3448,8 @@ extension RundgangUITests {
             ("56", "mail-dreimal-3", { try self.rrMailDreimal(3) }),
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
-        ] + querWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || !["3", "4", "5", "6"].contains(w.nr.prefix(1))) { weg(w.nr, w.name) { try w.block() } }
+        ] + querWege + rundeWege
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || !["3", "4", "5", "6", "7"].contains(w.nr.prefix(1))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -5337,5 +5348,304 @@ extension RundgangUITests {
     private func querRahmen(_ wert: Any?) -> CGRect {
         guard let a = wert as? [NSNumber], a.count == 4 else { return .zero }
         return CGRect(x: a[0].doubleValue, y: a[1].doubleValue, width: a[2].doubleValue, height: a[3].doubleValue)
+    }
+}
+
+// MARK: - Runde 740: Zurückwischen, Kalender je Konto, Pendenzen (Auftrag 29.12.2026, dev 334b32ffe)
+
+/// Wege 70 bis 78, nur auf Wunsch. Pendenzen und der zweite Kalender sind nachgestellt (Sonde, -RundgangRunde), auf dem Server
+/// ändert sich nichts. Die Haptik belegt der Simulator nicht.
+extension RundgangUITests {
+
+    private func ru(_ k: String) -> Int { ((sonde()["ru"] as? [String: Any])?[k] as? NSNumber)?.intValue ?? -1 }
+    /// Ein Zug mit dem Finger, in Punkten des Bildschirms
+    private func ruZug(x: CGFloat, y: CGFloat, dx: CGFloat, dy: CGFloat = 0, tempo: CGFloat = 500, halten: TimeInterval = 0.2) {
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: dx, dy: dy)), withVelocity: XCUIGestureVelocity(rawValue: tempo), thenHoldForDuration: halten)
+        warte(1.5)
+    }
+    private func ruZurueck(y: CGFloat? = nil) { ruZug(x: 6, y: y ?? app.windows.firstMatch.frame.height * 0.5, dx: 220) }
+    private func ruRunde(_ dazu: [String] = [], _ block: () throws -> Void) throws {
+        try mitArgumenten(["-RundgangRunde"] + dazu) {
+            try self.neuStarten()
+            try block()
+        }
+    }
+    private func ruUrteil(_ fehler: [String], _ teile: [String]) throws {
+        let satz: String = teile.joined(separator: "; ")
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ") + " (\(satz))") }
+        throw Bestanden(grund: satz)
+    }
+
+    /// Zurückwischen 1, 2: Mail, auf einer ungelesenen Zeile begonnen; offene Mail
+    private func ruZurueckMail() throws {
+        let film = rrFilmAn("70-zurueck-mail")
+        defer { rrFilmAus("70-zurueck-mail") }
+        var fehler: [String] = [], teile: [String] = []
+        try rrGehe("/heute")
+        try rrGehe("/mail")
+        guard let zeile = warteAufTreffer(25, label("label CONTAINS %@", "Marco Keller"), abY: 125) else { throw Abbruch(grund: "nachgestellte Mail fehlt in der Liste") }
+        let vorher: String = zeile.label
+        ruZurueck(y: zeile.frame.midY)
+        bild("70-mail-zu-heute")
+        teile.append("aus der Liste nach \(pfad())")
+        if !warteAufPfad("/heute", 4) { fehler.append("Wisch in der Liste führt nicht zu Heute") }
+        try rrGehe("/mail")
+        if let danach = warteAufTreffer(25, label("label CONTAINS %@", "Marco Keller"), abY: 125) {
+            if danach.label != vorher { fehler.append("die ungelesene Zeile hat sich geändert") }
+            danach.tap()
+        }
+        guard warteAufTreffer(15, label("label ENDSWITH %@", "zu dieser Mail")) != nil else { throw Abbruch(grund: "die Mail öffnet nicht") }
+        warte(1)
+        ruZurueck()
+        bild("70-offen-zu-liste")
+        let liste = warteAufTreffer(5, label("label CONTAINS %@", "Marco Keller"), abY: 125) != nil
+        teile.append("aus der offenen Mail nach \(pfad()), Liste \(liste ? "da" : "fehlt")")
+        if !liste || pfad() != "/mail" { fehler.append("Wisch in der offenen Mail führt nicht zur Liste") }
+        ruZurueck()
+        bild("70-liste-zu-heute")
+        if !warteAufPfad("/heute", 4) { fehler.append("der zweite Wisch führt nicht zu Heute") }
+        if !film { teile.append("Film lief nicht an") }
+        try ruUrteil(fehler, teile)
+    }
+
+    /// Zurückwischen 3: über der offenen Mail steht Postis Blatt oder ein Entwurf
+    private func ruZurueckBlatt() throws {
+        var fehler: [String] = [], teile: [String] = []
+        try rrMailOeffnen()
+        try tippe(element("Antworten", in: app), "Knopf Antworten")
+        guard warteBis(15, { self.textEingaben().contains { $0.isHittable } }) else { throw Abbruch(grund: "Blatt «Antworten» öffnet nicht") }
+        warte(1.5)
+        let text = feld("Nachricht")
+        if app.keyboards.firstMatch.exists { app.typeText("Bleibt stehen") }
+        warte(1)
+        ruZurueck(y: 160)
+        bild("71-entwurf-nach-wisch")
+        let steht = text.exists && (text.value as? String ?? "").contains("Bleibt stehen")
+        teile.append("Entwurf: Pfad \(pfad()), Text \(steht ? "steht" : "fehlt")")
+        if !steht || pfad() != "/mail" { fehler.append("der Entwurf übersteht den Wisch nicht") }
+        try neuStarten()
+        try rrMailOeffnen()
+        guard let bot = warteAufTreffer(8, label("label ENDSWITH %@", "zu dieser Mail")) else { throw Abbruch(grund: "Knopf des Bots fehlt") }
+        bot.tap()
+        warte(2.5)
+        ruZurueck(y: app.windows.firstMatch.frame.height * 0.7)
+        bild("71-posti-nach-wisch")
+        teile.append("Blatt des Bots: Pfad \(pfad())")
+        if pfad() != "/mail" { fehler.append("der Wisch über dem Blatt des Bots verlässt Mail") }
+        try ruUrteil(fehler, teile)
+    }
+
+    /// Zurückwischen 4 und Gegenprobe Mail: aus der Mitte nach rechts und nach links
+    private func ruMailMitte() throws {
+        try rrGehe("/mail")
+        guard let zeile = warteAufTreffer(25, label("label CONTAINS %@", "Marco Keller"), abY: 125) else { throw Abbruch(grund: "nachgestellte Mail fehlt in der Liste") }
+        let y: CGFloat = zeile.frame.midY
+        let sicht = { (woerter: [String]) -> String? in self.treffbar(NSPredicate(format: "label IN %@", woerter as NSArray))?.label }
+        var fehler: [String] = [], teile: [String] = []
+        ruZug(x: 190, y: y, dx: 100)
+        bild("72-mitte-rechts")
+        let rechts: String? = sicht(["Gelesen", "Ungelesen", "Als gelesen markieren", "Als ungelesen markieren"])
+        teile.append("nach rechts: \(rechts ?? "kein Knopf")")
+        if pfad() != "/mail" { fehler.append("ein Zug aus der Mitte verlässt Mail") }
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 100)).tap()
+        warte(1.5)
+        ruZug(x: 260, y: y, dx: -110)
+        bild("72-mitte-links")
+        let links: String? = sicht(["Archivieren", "Mehr", "Archiv"])
+        teile.append("nach links: \(links ?? "kein Knopf")")
+        if fehler.isEmpty && (rechts == nil || links == nil) { throw Hinweis(grund: teile.joined(separator: "; ") + ", Bilder 72 ansehen") }
+        try ruUrteil(fehler, teile)
+    }
+
+    /// Zurückwischen 5: Kalender, und mit offenem Termin-Blatt
+    private func ruZurueckKalender() throws {
+        var fehler: [String] = [], teile: [String] = []
+        try rrGehe("/heute")
+        try rrGehe("/calendar")
+        guard let termin = warteAufTreffer(25, label("label CONTAINS %@", "Tagesstart"), abY: 125) else { throw Abbruch(grund: "nachgestellte Termine fehlen") }
+        termin.tap()
+        warte(2.5)
+        bild("73-termin-blatt")
+        ruZurueck(y: app.windows.firstMatch.frame.height * 0.75)
+        bild("73-termin-nach-wisch")
+        teile.append("mit Blatt: Pfad \(pfad())")
+        if pfad() != "/calendar" { fehler.append("mit offenem Termin-Blatt verlässt der Wisch den Kalender") }
+        try rrGehe("/heute")
+        try rrGehe("/calendar")
+        warte(1.5)
+        ruZurueck()
+        bild("73-kalender-zurueck")
+        teile.append("ohne Blatt: Pfad \(pfad())")
+        if !warteAufPfad("/heute", 4) { fehler.append("der Wisch im Kalender führt nicht zurück") }
+        try ruUrteil(fehler, teile)
+    }
+
+    /// Zurückwischen 6, 7: je Seite genau ein Schritt. Von Heute über To-dos auf die Seite: der Wisch muss auf To-dos enden
+    private func ruZurueckSeiten() throws {
+        var fehler: [String] = [], teile: [String] = []
+        let seiten: [(ziel: String, vor: String)] = [("/aufgaben", "/heute"), ("/dashboard/chat", "/aufgaben"), ("/projekte", "/aufgaben"), ("/papierkorb", "/aufgaben"),
+                                                    ("/finanzen", "/aufgaben"), ("/auftraege", "/aufgaben")]
+        for s in seiten {
+            let name = String(s.ziel.dropFirst()).replacingOccurrences(of: "/", with: "-")
+            do {
+                try rrGehe("/heute")
+                if s.vor != "/heute" { try rrGehe(s.vor) }
+                try rrGehe(s.ziel)
+            } catch let a as Abbruch { teile.append("\(name): öffnet nicht (\(a.grund))"); bild("74-\(name)"); continue }
+            warte(1.5)
+            ruZurueck()
+            _ = warteAufPfad(s.vor, 4)
+            let ende: String = pfad()
+            bild("74-\(name)")
+            teile.append("\(name): nach \(ende)")
+            if ende == s.ziel { fehler.append("\(name): der Wisch tut nichts") } else if ende != s.vor { fehler.append("\(name): endet auf \(ende) statt \(s.vor)") }
+        }
+        try rrGehe("/projekte")
+        warte(2)
+        let karte = app.links.matching(NSPredicate(format: "label CONTAINS[c] %@", "Projekt")).allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY > 125 }
+        if let karte {
+            karte.tap()
+            if warteBis(10, { self.pfad().hasPrefix("/projekte/") }) {
+                warte(1.5)
+                ruZurueck()
+                let ok = warteBis(5) { self.pfad() == "/projekte" }
+                teile.append("ein Projekt: nach \(pfad())")
+                if !ok { fehler.append("ein Projekt: der Wisch führt nicht zur Liste") }
+            } else { teile.append("ein Projekt: Karte öffnet kein Projekt") }
+        } else { teile.append("ein Projekt: das Testkonto zeigt keines, nicht geprüft") }
+        bild("74-projekt")
+        try ruUrteil(fehler, teile)
+    }
+
+    /// Kalender je Konto 1, 2: Kaltstart, der zweite kommt dazu
+    private func ruKalenderZwei() throws {
+        try ruRunde(["-RundgangRundeKalender"]) {
+            try self.rrGehe("/calendar")
+            let eins = self.rrText("label CONTAINS %@", "Schnell Eins"), langsam = self.rrText("label CONTAINS %@", "Langsam Eins")
+            guard eins.waitForExistence(timeout: 20) else { self.bild("75-erster"); throw Abbruch(grund: "der schnelle Kalender erscheint nicht") }
+            let schonDa = langsam.exists
+            let lage: CGFloat = eins.frame.minY
+            self.bild("75-erster")
+            let doppelt = { () -> Int in
+                let alle: [XCUIElement] = self.app.descendants(matching: .any).matching(self.label("label BEGINSWITH %@", "In beiden Kalendern")).allElementsBoundByIndex
+                var hoehen: Set<Int> = []
+                for e in alle where e.exists && e.frame.height > 0 { hoehen.insert(Int(e.frame.midY / 40)) }
+                return hoehen.count
+            }
+            let frueh: Int = doppelt()
+            let kam = langsam.waitForExistence(timeout: 25)
+            self.warte(1)
+            self.bild("75-beide")
+            let sprung: Int = Int(abs(eins.frame.minY - lage).rounded())
+            let spaet: Int = doppelt()
+            var fehler: [String] = []
+            if schonDa { fehler.append("beide standen schon beim ersten Bild, der Zwischenstand ist nicht belegt") }
+            if !kam { fehler.append("der langsame Kalender kommt nicht dazu") }
+            if sprung > 2 { fehler.append("der erste Termin springt um \(sprung) Punkte") }
+            if frueh > 1 || spaet > 1 { fehler.append("der Termin in beiden Kalendern steht mehrfach") }
+            try self.ruUrteil(fehler, ["erster Termin bewegt sich um \(sprung) Punkte", "Termin in beiden: \(frueh) mal beim Laden, \(spaet) mal danach"])
+        }
+    }
+
+    /// Kalender je Konto 3: während des Ladens löschen. Der Termin ist erfunden, das Löschen bleibt in der Sonde
+    private func ruKalenderLoeschen() throws {
+        try ruRunde(["-RundgangRundeKalender", "-RundgangRundeLang"]) {
+            try self.rrGehe("/calendar")
+            guard let zwei = self.warteAufTreffer(20, self.label("label CONTAINS %@", "Schnell Zwei"), abY: 125) else { throw Abbruch(grund: "der schnelle Kalender erscheint nicht") }
+            zwei.tap()
+            self.warte(2)
+            self.bild("76-blatt")
+            if let mehr = self.warteAufTreffer(5, NSPredicate(format: "label BEGINSWITH %@", "Mehr")) { mehr.tap(); self.warte(1) }
+            try self.tippe(self.element("Termin löschen", in: self.app), "«Termin löschen»", sekunden: 6)
+            self.warte(1)
+            if self.ru("lo") == 0, let ja = self.treffbar(NSPredicate(format: "label IN %@", ["Löschen", "Termin löschen", "Ja, löschen"] as NSArray)) { ja.tap() }
+            let gemeldet = self.warteBis(12) { self.ru("lo") > 0 }
+            let nochLaden = self.ru("t2") == 0
+            self.bild("76-geloescht")
+            _ = self.rrText("label CONTAINS %@", "Langsam Eins").waitForExistence(timeout: 60)
+            self.warte(3)
+            self.bild("76-fertig")
+            let wieder = self.rrText("label CONTAINS %@", "Schnell Zwei").exists
+            var fehler: [String] = []
+            if !gemeldet { fehler.append("das Löschen ging nicht hinaus") }
+            if wieder { fehler.append("der gelöschte Termin steht wieder da") }
+            if !nochLaden { throw Hinweis(grund: "gelöscht erst nach dem Laden, nicht der verlangte Fall; Termin danach \(wieder ? "da" : "weg")") }
+            try self.ruUrteil(fehler, ["gelöscht während des Ladens, danach \(wieder ? "da" : "weg")"])
+        }
+    }
+
+    /// Kalender je Konto 4: die Verbindung bricht während des Ladens ab (nachgestellt, der Simulator kennt keinen Flugmodus)
+    private func ruKalenderAbbruch() throws {
+        try ruRunde(["-RundgangRundeKalender", "-RundgangRundeAbbruch"]) {
+            try self.rrGehe("/calendar")
+            guard self.rrText("label CONTAINS %@", "Schnell Eins").waitForExistence(timeout: 20) else { throw Abbruch(grund: "der schnelle Kalender erscheint nicht") }
+            let meldung = self.rrText("label CONTAINS %@", "liess sich nicht laden").waitForExistence(timeout: 25)
+            self.bild("77-abbruch")
+            let bleibt = self.rrText("label CONTAINS %@", "Schnell Eins").exists
+            var fehler: [String] = []
+            if !meldung { fehler.append("keine Meldung nach dem Abbruch") }
+            if !bleibt { fehler.append("das Geladene ist weg") }
+            try self.ruUrteil(fehler, ["Meldung \(meldung ? "da" : "fehlt"), Geladenes \(bleibt ? "da" : "weg")"])
+        }
+    }
+
+    /// Wischen bei den Pendenzen, sechs Schritte ohne die Gegenprobe (Weg 72)
+    private func ruPendenzen() throws {
+        try ruRunde {
+            let film = self.rrFilmAn("78-pendenzen")
+            defer { self.rrFilmAus("78-pendenzen") }
+            var fehler: [String] = [], teile: [String] = []
+            let auf = { () throws -> CGRect in
+                if self.pfad() != "/sitzungen/pendenzen" { try self.rrGehe("/sitzungen"); try self.rrGehe("/sitzungen/pendenzen") }
+                guard self.rrText("label CONTAINS %@", "(erfunden)").waitForExistence(timeout: 20), self.warteBis(5, { self.ru("zn") > 0 }) else { throw Abbruch(grund: "nachgestellte Pendenzen fehlen (Pfad \(self.pfad()))") }
+                self.warte(1)
+                let knoepfe: [XCUIElement] = self.app.buttons.matching(self.label("label CONTAINS %@", "(erfunden)")).allElementsBoundByIndex
+                guard let zeile = knoepfe.first(where: { $0.isHittable && $0.frame.minY > 160 && $0.frame.width > 120 }) else { throw Abbruch(grund: "keine Pendenz bedienbar") }
+                return zeile.frame
+            }
+            // 3 und 4 rechnen mit der Grenze: 60 Prozent der Zeile
+            let weit: CGFloat = self.app.windows.firstMatch.frame.width * 0.6 + 60
+            var f: CGRect = try auf()
+            let offen: Int = self.ru("off")
+
+            self.ruZug(x: 6, y: f.midY, dx: weit)
+            self.bild("78-rand")
+            teile.append("vom Rand: Pfad \(self.pfad()), erledigt \(self.ru("er"))")
+            if self.ru("er") != 0 { fehler.append("ein Zug vom linken Rand erledigt die Pendenz") }
+            if self.pfad() == "/sitzungen/pendenzen" { fehler.append("ein Zug vom linken Rand führt nicht zurück") }
+
+            f = try auf()
+            self.ruZug(x: 120, y: f.midY, dx: 90, tempo: 250)
+            self.bild("78-kurz")
+            teile.append("kurz: \(self.ru("of")) Zeile offen")
+            if self.ru("of") != 1 || self.ru("er") != 0 { fehler.append("nach einem kurzen Zug bleibt «Erledigt» nicht stehen") }
+            self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: f.midY + 150)).tap()
+            self.warte(1.2)
+            if self.ru("of") != 0 || self.ru("bl") == 1 { fehler.append("ein Tipp daneben schliesst die Zeile nicht einfach") }
+            if self.ru("bl") == 1 { try self.neuStarten(); f = try auf() }
+            self.ruZug(x: 120, y: f.midY, dx: 90, tempo: 250)
+            if let knopf = self.treffbar(self.label("label == %@", "Erledigt"), abY: f.minY - 10) { knopf.tap() }
+            // Mit «Rückgängig» geht die Meldung an den Server erst später hinaus
+            if !self.warteBis(12, { self.ru("er") == 1 }) { fehler.append("ein Tipp auf «Erledigt» erledigt nicht") }
+            self.bild("78-tipp")
+
+            f = try auf()
+            self.ruZug(x: 110, y: f.midY, dx: weit, tempo: 600)
+            if !self.warteBis(12, { self.ru("er") == 2 }) { fehler.append("ein weiter Zug erledigt nicht") }
+            self.bild("78-weit")
+            teile.append("erledigt \(self.ru("er")) von 2, offen \(self.ru("off")) statt \(offen - 2)")
+
+            // 5: senkrecht rollen, die Zeilen bleiben
+            f = try auf()
+            self.ruZug(x: 200, y: 560, dx: 60, dy: -260, tempo: 500)
+            let seitlich: Int = self.ru("mx")
+            self.bild("78-schraeg")
+            teile.append("schräg gerollt: grösste Bewegung zur Seite \(seitlich) px")
+            if seitlich > 1 { fehler.append("beim schrägen Rollen bewegt sich eine Zeile") }
+            teile.append("nicht geprüft: über die Grenze und zurück in einem Zug (XCTest kann nur gerade Züge), der Puls an der Grenze")
+            if !film { teile.append("Film lief nicht an") }
+            try self.ruUrteil(fehler, teile)
+        }
     }
 }

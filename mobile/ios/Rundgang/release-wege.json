@@ -66,5 +66,14 @@
   { "nr": "63", "weg": "quer-beides-aus-3", "bilder": ["63-beides-aus-3-1s", "63-beides-aus-3-3s", "63-beides-aus-3-6s", "63-beides-aus-3-8s", "63-beides-aus-3-10s"], "aufWunsch": true },
   { "nr": "63", "weg": "quer-todos-1", "bilder": ["63-todos-1-1s", "63-todos-1-3s", "63-todos-1-6s", "63-todos-1-8s", "63-todos-1-10s"], "aufWunsch": true },
   { "nr": "63", "weg": "quer-todos-2", "bilder": ["63-todos-2-1s", "63-todos-2-3s", "63-todos-2-6s", "63-todos-2-8s", "63-todos-2-10s"], "aufWunsch": true },
-  { "nr": "63", "weg": "quer-todos-3", "bilder": ["63-todos-3-1s", "63-todos-3-3s", "63-todos-3-6s", "63-todos-3-8s", "63-todos-3-10s"], "aufWunsch": true }
+  { "nr": "63", "weg": "quer-todos-3", "bilder": ["63-todos-3-1s", "63-todos-3-3s", "63-todos-3-6s", "63-todos-3-8s", "63-todos-3-10s"], "aufWunsch": true },
+  { "nr": "70", "weg": "zurueck-mail", "bilder": ["70-mail-zu-heute", "70-offen-zu-liste", "70-liste-zu-heute"], "film": "70-zurueck-mail", "aufWunsch": true },
+  { "nr": "71", "weg": "zurueck-blatt", "bilder": ["71-entwurf-nach-wisch", "71-posti-nach-wisch"], "aufWunsch": true },
+  { "nr": "72", "weg": "mail-mitte", "bilder": ["72-mitte-rechts", "72-mitte-links"], "aufWunsch": true },
+  { "nr": "73", "weg": "zurueck-kalender", "bilder": ["73-termin-blatt", "73-termin-nach-wisch", "73-kalender-zurueck"], "aufWunsch": true },
+  { "nr": "74", "weg": "zurueck-seiten", "bilder": ["74-aufgaben", "74-dashboard-chat", "74-projekte", "74-papierkorb", "74-finanzen", "74-auftraege", "74-projekt"], "aufWunsch": true },
+  { "nr": "75", "weg": "kalender-zwei", "bilder": ["75-erster", "75-beide"], "aufWunsch": true },
+  { "nr": "76", "weg": "kalender-loeschen", "bilder": ["76-blatt", "76-geloescht", "76-fertig"], "aufWunsch": true },
+  { "nr": "77", "weg": "kalender-abbruch", "bilder": ["77-abbruch"], "aufWunsch": true },
+  { "nr": "78", "weg": "pendenzen", "bilder": ["78-rand", "78-kurz", "78-tipp", "78-weit", "78-schraeg"], "film": "78-pendenzen", "aufWunsch": true }
 ]
