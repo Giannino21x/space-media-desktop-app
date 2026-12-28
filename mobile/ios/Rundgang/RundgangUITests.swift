@@ -3421,6 +3421,8 @@ extension RundgangUITests {
             ("51", "postfaecher-wahl", { try self.rrPostfachWahl() }), ("52", "postfaecher-verwalten", { try self.rrPostfachVerwalten() }),
             ("53", "postfaecher-auswahl", { try self.rrPostfachAuswahl() }),
             ("54", "zeile-textgroesse", { try self.rrZeileTextgroesse() }),
+            ("56", "mail-dreimal-1", { try self.rrMailDreimal(1) }), ("56", "mail-dreimal-2", { try self.rrMailDreimal(2) }),
+            ("56", "mail-dreimal-3", { try self.rrMailDreimal(3) }),
         ]
         for w in wege where soll(w.nr) && (!nurWege.isEmpty || !["3", "4", "5"].contains(w.nr.prefix(1))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
@@ -3880,7 +3882,9 @@ extension RundgangUITests {
         _ = warteBis(10) { let f = self.app.windows.firstMatch.frame; return f.height > f.width }
         warte(2)
         bild("22-mail-quer-zurueck")
-        warte(5)
+        warte(2)
+        bild("22-mail-quer-zurueck-2s")
+        warte(3)
         bild("22-mail-quer-zurueck-5s")
         let breite = app.windows.firstMatch.frame.width
         let knopf = treffbar(label("label == %@", "Antworten"))?.frame ?? .zero
@@ -3902,7 +3906,17 @@ extension RundgangUITests {
         } else {
             zugangSichtbar = false
         }
-        weg("61", "mailtext-\(marke)") {
+        weg("61", "mailtext-\(marke)") { try self.rrMailtextDurchgang("61-\(marke)") }
+        app.terminate()
+    }
+
+    /// Auf Wunsch: dieselbe Mail dreimal öffnen, jedes Mal nach einem Neustart der App
+    private func rrMailDreimal(_ mal: Int) throws {
+        try mitArgumenten(["-RundgangMailtext"]) { try self.rrMailtextDurchgang("56-mail-\(mal)") }
+    }
+
+    private func rrMailtextDurchgang(_ name: String) throws {
+        do {
             try self.neuStarten("/mail")
             self.systemDialogeWeg()
             self.p73Wegraeumen()
@@ -3918,12 +3932,12 @@ extension RundgangUITests {
             let spaet = XCUIScreen.main.screenshot(), t2 = Date().timeIntervalSince(tipp)
             let wert = self.sonde()["mt"] as? [String: Any] ?? [:]
             let flaechen = self.adressFlaechen()
-            let ablegen = { (a: XCUIScreenshot, name: String) in
+            let ablegen = { (a: XCUIScreenshot, datei: String) in
                 let png = flaechen.isEmpty ? a.pngRepresentation : self.geschwaerzt(a.image, flaechen)
-                try? png?.write(to: self.ausgabe.appendingPathComponent("\(name)-ios-\(self.kennung)-\(self.thema).png"))
+                try? png?.write(to: self.ausgabe.appendingPathComponent("\(datei)-ios-\(self.kennung)-\(self.thema).png"))
             }
-            ablegen(frueh, "61-\(marke)-2s")
-            ablegen(spaet, "61-\(marke)-7s")
+            ablegen(frueh, "\(name)-2s")
+            ablegen(spaet, "\(name)-7s")
             let el = self.rrText("label BEGINSWITH %@", "Hoi Lea")
             let rahmen = el.waitForExistence(timeout: 5) ? el.frame : .zero
             let da = { (a: XCUIScreenshot) -> Int in rahmen.width > 0 ? self.rrKontrast(a.image, rahmen) : -1 }
@@ -3933,14 +3947,13 @@ extension RundgangUITests {
                 + "nach \(String(format: "%.1f", t2)) s \(wort(k2)) (Kontrast \(k2))"
             if k1 < 60 || k2 < 60 {
                 _ = self.rrRolle(150, anker: self.app)
-                self.bild("61-\(marke)-gerollt")
+                self.bild("\(name)-gerollt")
             }
             let namen = ["da", "tl", "dh", "sh", "so", "an", "rs", "fa", "k"]
             satz += "; " + namen.map { "\($0)=\(wert[$0] ?? "-")" }.joined(separator: "; ")
             if k1 < 60 || k2 < 60 { throw Hinweis(grund: satz) }
             throw Bestanden(grund: satz)
         }
-        app.terminate()
     }
 
     private func rrMailAntwort() throws {
