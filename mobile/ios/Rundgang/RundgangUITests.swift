@@ -3388,6 +3388,7 @@ extension RundgangUITests {
             ("07", "mail-offen", { try self.rrMailOffen() }), ("08", "mail-antwort", { try self.rrMailAntwort() }), ("09", "dateien", { try self.rrDateien() }),
             ("10", "sprach-blatt", { try self.rrSprachBlatt() }), ("11", "modell", { try self.rrModell() }), ("12", "einstellungen", { try self.rrEinstellungen() }),
             ("14", "sitzung", { try self.rrSitzung() }), ("15", "auftraege", { try self.rrAuftraege() }), ("16", "neues-todo", { try self.rrNeuesTodo() }),
+            ("21", "woerterbuch", { try self.rrWoerterbuch() }), ("20", "neuer-chat", { try self.rrNeuerChat() }),
         ]
         for w in wege where soll(w.nr) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
@@ -3513,6 +3514,7 @@ extension RundgangUITests {
         try rrGehe("/chat")
         guard warteBis(20, { (self.zahl("ft") ?? -1) >= 0 }) else { throw Abbruch(grund: "Faden erscheint nicht") }
         warte(2)
+        _ = rrFadenFuellen()
         bild("02-chat")
         let vorher = zahl("ft") ?? -1
         _ = rrRolle(-230, anker: web)
@@ -3546,24 +3548,48 @@ extension RundgangUITests {
         return satz + (grund.contains { $0 < 35 } ? ", Ecken nur am Bild zu beurteilen" : ", keine schwarzen Ecken")
     }
 
-    /// Anmeldeseite mit offener Tastatur, bevor etwas getippt ist. Schwarz werden nur die Felder und jede Adresse über der
-    /// Tastatur; die Tastatur und ihre Ecken bleiben frei (bild() träfe beim Anmelden auch ihre Taste «@»).
+    /// Bild der Anmeldeseite, bevor etwas getippt ist. Ohne Schwärzung nur, wenn das Feld nachweislich leer ist und weder
+    /// Seite noch Tastatur eine Adresse zeigt (erlaubt sind der Platzhalter und die Taste «@»). Sonst werden Felder und
+    /// Adressen schwarz, die Tastatur bleibt frei. Gibt zurück, was für die Übersicht gilt.
+    private func rrAnmeldeBild(_ name: String, _ eingabe: XCUIElement) throws -> String {
+        let platzhalter = eingabe.placeholderValue ?? ""
+        let wert = (eingabe.value as? String) ?? "?"
+        let adresse = (geheim.first ?? "").lowercased()
+        let mitAt = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "@", "@")).allElementsBoundByIndex
+        let fremd = mitAt.contains { el in
+            guard el.exists else { return false }
+            return [el.label, (el.value as? String) ?? ""].contains { t in
+                t.contains("@") && t != "@" && (t != platzhalter || (!adresse.isEmpty && t.lowercased().contains(adresse)))
+            }
+        }
+        let leer = wert.isEmpty || (!platzhalter.isEmpty && wert == platzhalter)
+        let aufnahme = XCUIScreen.main.screenshot()
+        var png: Data? = aufnahme.pngRepresentation
+        if !leer || fremd {
+            let oben = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY : CGFloat.greatestFiniteMagnitude
+            let flaechen = zugangsFlaechen().filter { $0.midY < oben }
+            png = flaechen.isEmpty ? nil : geschwaerzt(aufnahme.image, flaechen)
+        }
+        guard let png else { throw Abbruch(grund: "Felder nicht geschwärzt, kein Bild \(name)") }
+        try? png.write(to: ausgabe.appendingPathComponent("\(name)-ios-\(kennung)-\(thema).png"))
+        return !leer || fremd ? "Bild \(name): Feld vom Test geschwärzt, kein Fehler der App" : "Bild \(name): Feld leer, nicht geschwärzt"
+    }
+
     private func rrAnmeldungTastatur() throws {
         guard warteBis(45, { self.seiteGeladen() }) || ((try? starten()) != nil) else { throw Abbruch(grund: "Seite lädt nach dem Start nicht") }
         systemDialogeWeg()
         let eingabe = feld(Name.email)
         guard pfad() == "/login", eingabe.waitForExistence(timeout: 25) else { throw Abbruch(grund: "Anmeldeseite erscheint nicht") }
-        warte(1)
+        warte(1.5)
+        rrTastaturZu()
+        let ohne = try rrAnmeldeBild("18-anmeldung", eingabe)
         try tippe(eingabe, "Feld E-Mail")
         if !app.keyboards.firstMatch.waitForExistence(timeout: 8) { try tippe(feld(Name.email), "Feld E-Mail") }
         try warteAufTastatur("Feld E-Mail")
         warte(1.5)
-        let aufnahme = XCUIScreen.main.screenshot()
-        let oben = app.keyboards.firstMatch.frame.minY
-        let flaechen = zugangsFlaechen().filter { $0.midY < oben }
-        guard !flaechen.isEmpty, let png = geschwaerzt(aufnahme.image, flaechen) else { throw Abbruch(grund: "Felder nicht geschwärzt, kein Bild") }
-        try? png.write(to: ausgabe.appendingPathComponent("18-anmeldung-tastatur-ios-\(kennung)-\(thema).png"))
-        throw Bestanden(grund: try rrTastaturRand(eingabe))
+        let mit = try rrAnmeldeBild("18-anmeldung-tastatur", eingabe)
+        throw Bestanden(grund: "\(ohne). \(mit). \(try rrTastaturRand(eingabe))")
     }
 
     /// Blatt «Neue E-Mail» (Postfach nachgestellt) mit offener Tastatur. Nichts wird getippt, nichts gesendet.
@@ -3609,6 +3635,20 @@ extension RundgangUITests {
         guard weg else { throw Abbruch(grund: "Leiste des Gesprächs steht nach dem Beenden noch") }
     }
 
+    /// «Zurück», «+» und Apples Leiste auf To-dos, je einzeln (bedienbar und zu sehen). Die Übersicht liest diesen Satz.
+    /// Die Leiste zählt nicht als Fehler: Die Seite selbst meldet mit data-m2-ohne-leiste (Sonde «ol»), dass sie weg soll.
+    private func rrTodosKopf() -> (satz: String, fehler: [String]) {
+        _ = warteBis(6) { self.treffbar(self.label("label BEGINSWITH %@", "Zurück")) != nil }
+        let aufnahme = XCUIScreen.main.screenshot().image
+        let da = { (el: XCUIElement?) -> Bool in el.map { self.rrKontrast(aufnahme, $0.frame) >= 80 } ?? false }
+        let zurueck = da(treffbar(label("label BEGINSWITH %@", "Zurück")))
+        let plus = da(treffbar(label("label BEGINSWITH %@", "Neues To-do")))
+        let leiste = leisteLesen().sichtbar
+        let wort = { (b: Bool) in b ? "da" : "fehlt" }
+        return ("To-dos: Zurück \(wort(zurueck)), Plus \(wort(plus)), Leiste \(wort(leiste))\(zahl("ol") == 1 ? " (von der Seite so verlangt)" : "")",
+                (zurueck ? [] : ["«Zurück» fehlt"]) + (plus ? [] : ["«+» fehlt"]))
+    }
+
     /// Fehler vom 28.12.2026: auf To-dos, aus dem Chat geöffnet, fehlte «Zurück»
     private func rrTodos() throws {
         try rrGehe("/heute")
@@ -3629,8 +3669,9 @@ extension RundgangUITests {
         warte(2)
         p73Wegraeumen()
         bild("05-todos-aus-chat")
+        let kopf = rrTodosKopf()
         guard let zurueck = warteAufTreffer(8, label("label BEGINSWITH %@", "Zurück")) else {
-            throw Abbruch(grund: "kein bedienbares «Zurück» auf To-dos")
+            throw Abbruch(grund: "kein bedienbares «Zurück» auf To-dos (\(kopf.satz))")
         }
         let name = zurueck.label, rahmen = rahmenText(zurueck.frame)
         zurueck.tap()
@@ -3638,8 +3679,9 @@ extension RundgangUITests {
         let da = warteBis(12) { ziele.contains(self.pfad()) }
         warte(1.5)
         bild("05-todos-zurueck")
-        guard da else { throw Abbruch(grund: "«\(name)» führt nach \(pfad()) statt nach \(ziele[0])") }
-        let satz = "«\(name)» (\(rahmen)) führt nach \(pfad())"
+        guard da else { throw Abbruch(grund: "«\(name)» führt nach \(pfad()) statt nach \(ziele[0]) (\(kopf.satz))") }
+        let satz = "«\(name)» (\(rahmen)) führt nach \(pfad()). \(kopf.satz)"
+        if !kopf.fehler.isEmpty { throw Abbruch(grund: kopf.fehler.joined(separator: ", ") + " (\(satz))") }
         if ausChat == nil { throw Hinweis(grund: "«To-dos» steht nicht in der Chat-Liste, über die Kachel auf Heute geöffnet; \(satz)") }
         throw Bestanden(grund: satz)
     }
@@ -3656,15 +3698,17 @@ extension RundgangUITests {
         guard warteAufPfad("/aufgaben", 15) else { throw Abbruch(grund: "/dashboard/todo führt nicht auf To-dos (Pfad \(pfad()))") }
         warte(3)
         bild("05-todos-aus-gespraech")
+        let kopf = rrTodosKopf()
         let neuGeladen = (zahl("ld") ?? -2) != ladung
         let gefunden = warteAufTreffer(8, label("label BEGINSWITH %@", "Zurück"))
-        let art = neuGeladen ? "Seite neu geladen, der Fehler zeigt sich so nicht" : "ohne Neuladen"
+        let art = (neuGeladen ? "Seite neu geladen, der Fehler zeigt sich so nicht" : "ohne Neuladen") + ". " + kopf.satz
         guard let zurueck = gefunden else { throw Abbruch(grund: "kein bedienbares «Zurück» auf To-dos (\(art))") }
         let name = zurueck.label
         zurueck.tap()
         guard warteBis(12, { ["/team", "/chat"].contains(self.pfad()) }) else {
             throw Abbruch(grund: "«\(name)» führt nach \(pfad()) statt in den Chat (\(art))")
         }
+        if !kopf.fehler.isEmpty { throw Abbruch(grund: kopf.fehler.joined(separator: ", ") + " (\(art))") }
         if neuGeladen { throw Hinweis(grund: "«\(name)» führt nach \(pfad()), aber \(art)") }
         throw Bestanden(grund: "«\(name)» führt nach \(pfad()) (\(art))")
     }
@@ -3817,6 +3861,58 @@ extension RundgangUITests {
         warte(1.5)
         guard geschlossen else { throw Abbruch(grund: "Blatt «Neues To-do» geht nicht zu") }
         guard film else { throw Hinweis(grund: "Film lief nicht an") }
+    }
+
+    /// Wörterbuch: auf Sitzungen im Menü mit den drei Punkten. Nichts wird eingetragen.
+    private func rrWoerterbuch() throws {
+        try rrGehe("/sitzungen")
+        try tippe(element("Weitere Arten festzuhalten", in: app), "Menü «Weitere Arten festzuhalten»", sekunden: 15)
+        guard let zeile = warteAufTreffer(8, label("label BEGINSWITH %@", "Wörterbuch")) else {
+            bild("21-woerterbuch-menue")
+            throw Abbruch(grund: "«Wörterbuch» fehlt im Menü")
+        }
+        warte(1)
+        bild("21-woerterbuch-menue")
+        zeile.tap()
+        let offen = warteBis(10) { !self.textEingaben().isEmpty || self.treffbar(NSPredicate(format: "label IN %@", Name.schliessen as NSArray), abY: 60) != nil }
+        warte(1.5)
+        bild("21-woerterbuch")
+        guard offen, element("Wörterbuch", beginnt: true, in: app).exists else { throw Abbruch(grund: "«Wörterbuch» öffnet nicht") }
+    }
+
+    /// «Neuer Chat» im Blatt hinter dem Namen des Bots. Leert den Faden des Testkontos, darum der letzte Weg: danach füllt
+    /// die feste Antwort der Sonde ihn wieder, damit andere Läufe und der nächste Lauf einen Faden mit Inhalt finden.
+    private func rrNeuerChat() throws {
+        try rrGehe("/chat")
+        guard p93Knopf().waitForExistence(timeout: 20) else { throw Abbruch(grund: "Name des Bots im Kopf fehlt") }
+        p93Knopf().tap()
+        let neu = warteAufTreffer(8, label("label BEGINSWITH %@", Name.neuerChat))
+        warte(1)
+        bild("20-neuer-chat-blatt")
+        guard let neu else { throw Abbruch(grund: "«Neuer Chat» fehlt im Blatt hinter dem Namen des Bots") }
+        neu.tap()
+        let leer = warteBis(12) { (self.zahl("lz") ?? 0) > 0 }
+        warte(1.5)
+        bild("20-neuer-chat")
+        let gefuellt = rrFadenFuellen()
+        guard leer else { throw Abbruch(grund: "nach «Neuer Chat» steht kein leerer Chat") }
+        guard gefuellt else { throw Hinweis(grund: "Faden danach nicht wieder gefüllt, der nächste Lauf füllt ihn selbst") }
+    }
+
+    /// Leerer Chat: eine Nachricht mit fester, langer Antwort der Sonde (kein Modell), dann ist wieder etwas zu rollen
+    private func rrFadenFuellen() -> Bool {
+        guard (zahl("lz") ?? 0) > 0, let vorher = zahl("an") else { return true }
+        do {
+            let eingabe = feld(Name.eingabe)
+            try tippe(eingabe, "Eingabefeld")
+            try warteAufTastatur("Eingabefeld")
+            eingabe.typeText("Rundgang Fall lang: neuer Chat")
+            try tippe(element(Name.senden, typ: .button, in: web), "Knopf Senden")
+        } catch { return false }
+        let fertig = warteBis(6) { (self.zahl("an") ?? 0) > vorher } && warteBis(45) { self.zahl("al") == 0 }
+        warte(1.5)
+        rrTastaturZu()
+        return fertig
     }
 
     /// Gegenprobe der Grenze «kein Modell-Lauf, nichts gesendet»: Aufrufe, die den Server wirklich erreichten

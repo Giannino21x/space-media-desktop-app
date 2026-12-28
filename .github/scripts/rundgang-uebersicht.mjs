@@ -100,6 +100,12 @@ for (const l of laeufe) {
 }
 aus.push('', `| Weg | ${kopf.join(' | ')} |`, `|---|${kopf.map(() => '---').join('|')}|`, ...tabelle, '')
 aus.push('**Nur am Bild zu sehen:** Unschärfe über dem Inhalt (01, 02, 03, 06, 13) und helle oder farbige Ränder neben der Tastatur (03, 18, 19). Unsichtbare Kopf-Knöpfe (06, 07, 13) und schwarze Ecken neben der Tastatur misst der Test.', '')
+// Je Lauf einzeln: was auf To-dos steht, und welches Bild der Test selbst geschwärzt hat
+const einzeln = laeufe.flatMap(l => [...l.zeilen].flatMap(([weg, e]) => {
+  const saetze = [e.grund.match(/To-dos: Zurück \S+, Plus \S+, Leiste (?:da|fehlt)(?: \([^)]*\))?/)?.[0], ...(e.grund.match(/Bild \S+: Feld vom Test geschwärzt, kein Fehler der App/g) ?? [])]
+  return saetze.filter(Boolean).map(s => `- iOS ${l.k} ${l.thema}, ${weg}: ${s}`)
+}))
+if (einzeln.length) aus.push('**Einzeln:**', '', ...einzeln, '')
 if (gruende.length) aus.push('<details><summary>Messungen und Gründe</summary>', '', ...gruende, '', '</details>', '')
 const beob = [...new Set(laeufe.flatMap(l => l.beobachtungen.map(b => `iOS ${l.k} ${l.thema}, ${b}`)))]
 if (beob.length) aus.push('Beobachtungen: ' + beob.join(' · '), '')
