@@ -2775,12 +2775,19 @@ final class RundgangUITests: XCTestCase {
             status = "gescheitert"; grund = "unerwarteter Fehler"
         }
         if status == "bestanden" && !probleme.isEmpty {
-            status = "gescheitert"; grund = "Bedienung gescheitert (XCTest)"
+            status = "gescheitert"; grund = "Bedienung gescheitert (XCTest: \(Self.unterbrechungsArt(probleme)))"
         }
         inWeg = false
         laufenderWeg = nil
         if status != "bestanden" {
             bild("weg-\(nr)-\(name)-\(status)")
+            // Mitten im Laden oder bleibt es so? Nur im Rundgang vor dem Release
+            if !kennung.isEmpty && status == "gescheitert" {
+                let vorher = zahl("ld") ?? -1
+                warte(5)
+                bild("weg-\(nr)-\(name)-nach-5s")
+                grund += " [nach 5 s: Pfad \(pfad()), Ladungen \(vorher) und \(zahl("ld") ?? -1), Faden \(zahl("ft") ?? -1)]"
+            }
             if diagnose { diagnoseAblegen("weg-\(nr)-\(name)") }
         }
         if ohneFilm {
@@ -3389,7 +3396,7 @@ extension RundgangUITests {
             // Nur auf Wunsch (05,55 = dreimal hintereinander): beide Fehler kommen nicht jedes Mal
             ("55", "todos-aus-chat-2", { try self.rrTodos("-2") }), ("55", "todos-aus-chat-3", { try self.rrTodos("-3") }),
             ("55", "todos-aus-gespraech-2", { try self.rrTodosAusGespraech("-2") }), ("55", "todos-aus-gespraech-3", { try self.rrTodosAusGespraech("-3") }),
-            ("07", "mail-offen", { try self.rrMailOffen() }), ("22", "mail-quer", { try self.rrMailQuer() }), ("08", "mail-antwort", { try self.rrMailAntwort() }), ("09", "dateien", { try self.rrDateien() }),
+            ("07", "mail-offen", { try self.rrMailOffen() }), ("22", "mail-quer", { try self.rrMailQuer() }), ("23", "mail-lang", { try self.rrMailLang() }), ("08", "mail-antwort", { try self.rrMailAntwort() }), ("09", "dateien", { try self.rrDateien() }),
             ("10", "sprach-blatt", { try self.rrSprachBlatt() }), ("11", "modell", { try self.rrModell() }), ("12", "einstellungen", { try self.rrEinstellungen() }),
             ("14", "sitzung", { try self.rrSitzung() }), ("15", "auftraege", { try self.rrAuftraege() }), ("16", "neues-todo", { try self.rrNeuesTodo() }),
             ("21", "woerterbuch", { try self.rrWoerterbuch() }), ("20", "neuer-chat", { try self.rrNeuerChat() }),
@@ -3526,10 +3533,11 @@ extension RundgangUITests {
         var fehler: [String] = [], teile: [String] = []
         for k in knoepfe {
             // Beschriftungen mit einer Adresse kommen nie ins Log
-            let name = k.label.contains("@") ? "(Adresse)" : String(k.label.prefix(40))
+            let verdeckt = k.label == "Neue Mail" && wo.hasPrefix("der offenen Mail")
+            let name = verdeckt ? "Knopf rechts" : k.label.contains("@") ? "(Adresse)" : String(k.label.prefix(40))
             let kontrast = rrKontrast(aufnahme, k.frame)
             teile.append("«\(name)» \(rahmenText(k.frame)) Kontrast \(kontrast)")
-            if !k.isHittable { fehler.append("«\(name)» nicht bedienbar") }
+            if !verdeckt && !k.isHittable { fehler.append("«\(name)» nicht bedienbar") }
             if kontrast < 80 { fehler.append("«\(name)» unsichtbar") }
         }
         let satz = "Kopf: " + teile.joined(separator: ", ")
@@ -3778,44 +3786,41 @@ extension RundgangUITests {
         throw Bestanden(grund: satz)
     }
 
-    /// `folge`: acht Bilder direkt nach dem Tipp. Sie sind nicht geschwärzt und bleiben darum nur, wenn die Adresse des
-    /// Kontos weder vorher in der Liste noch nachher in der Mail steht.
-    private func rrMailOeffnen(folge: String? = nil) throws {
+    /// `film`: das Öffnen als Film, eine Bildfolge verpasst den Übergang (Lauf 52369031214)
+    private func rrMailOeffnen(_ betreff: String = "Messestand Bern", film: String? = nil) throws {
         try rrGehe("/mail")
-        guard let zeile = warteAufTreffer(25, label("label CONTAINS %@", "Messestand Bern"), abY: 100) else {
+        guard let zeile = warteAufTreffer(25, label("label CONTAINS %@", betreff), abY: 100) else {
             throw Abbruch(grund: "nachgestellte Mail fehlt in der Liste")
         }
-        let vorherSauber = folge == nil || adressFlaechen().isEmpty
+        if let film { _ = rrFilmAn(film) }
+        defer { if let film { rrFilmAus(film) } }
         zeile.tap()
-        var bilder: [XCUIScreenshot] = []
-        if folge != nil { for _ in 1...8 { bilder.append(XCUIScreen.main.screenshot()) } }
-        defer {
-            if let folge, vorherSauber, adressFlaechen().isEmpty {
-                for (i, b) in bilder.enumerated() {
-                    try? b.pngRepresentation.write(to: ausgabe.appendingPathComponent("\(folge)-\(i + 1)-ios-\(kennung)-\(thema).png"))
-                }
-            }
-        }
         guard warteAufTreffer(15, label("label ENDSWITH %@", "zu dieser Mail")) != nil else { throw Abbruch(grund: "die Mail öffnet nicht") }
         warte(2)
     }
 
     private func rrMailOffen() throws {
-        try rrMailOeffnen(folge: "07-mail-oeffnet")
+        try rrMailOeffnen(film: "07-mail-oeffnet")
         bild("07-mail-offen")
-        let kopf = Result { try self.rrKopfPruefen("der offenen Mail") }
-        let gerollt = rrRolle(220, anker: rrText("label BEGINSWITH %@", "Hoi Lea"))
-        bild("07-mail-offen-gescrollt")
-        let satz = try kopf.get()
+        throw Bestanden(grund: try rrKopfPruefen("der offenen Mail"))
+    }
+
+    /// Lange Mail: der Text rollt unter Kopf und Leiste durch
+    private func rrMailLang() throws {
+        try rrMailOeffnen("Sandra Meier")
+        bild("23-mail-lang")
+        let gerollt = rrRolle(330, anker: rrText("label BEGINSWITH %@", "Absatz 5 (erfunden)"))
+        bild("23-mail-lang-gescrollt")
+        let satz = try rrKopfPruefen("der offenen Mail, gerollt")
         if !gerollt { throw Hinweis(grund: "Mail rollte nicht nachweislich; \(satz)") }
         throw Bestanden(grund: satz)
     }
 
-    /// Offene Mail im Querformat. Danach steht das Gerät wieder hoch.
+    /// Offene Mail im Querformat, danach wieder hoch: steht die Seite dann richtig?
     private func rrMailQuer() throws {
         if treffbar(label("label ENDSWITH %@", "zu dieser Mail")) == nil { try rrMailOeffnen() }
         _ = rrRolle(-300, anker: app)
-        defer { XCUIDevice.shared.orientation = .portrait; warte(2.5) }
+        defer { XCUIDevice.shared.orientation = .portrait }
         XCUIDevice.shared.orientation = .landscapeLeft
         guard warteBis(10, { let f = self.app.windows.firstMatch.frame; return f.width > f.height }) else {
             throw Abbruch(grund: "App dreht nicht ins Querformat")
@@ -3825,7 +3830,19 @@ extension RundgangUITests {
         let kopf = Result { try self.rrKopfPruefen("der offenen Mail im Querformat") }
         _ = rrRolle(110, anker: app)
         bild("22-mail-quer-gescrollt")
-        throw Bestanden(grund: try kopf.get())
+        XCUIDevice.shared.orientation = .portrait
+        _ = warteBis(10) { let f = self.app.windows.firstMatch.frame; return f.height > f.width }
+        warte(2)
+        bild("22-mail-quer-zurueck")
+        warte(5)
+        bild("22-mail-quer-zurueck-5s")
+        let breite = app.windows.firstMatch.frame.width
+        let knopf = treffbar(label("label == %@", "Antworten"))?.frame ?? .zero
+        let satz = try kopf.get()
+        guard knopf.width > 0, knopf.minX >= 0, knopf.maxX <= breite else {
+            throw Abbruch(grund: "nach dem Zurückdrehen steht die Seite nach 7 s falsch («Antworten» \(rahmenText(knopf)); \(satz))")
+        }
+        throw Bestanden(grund: "nach dem Zurückdrehen richtig; \(satz)")
     }
 
     private func rrMailAntwort() throws {

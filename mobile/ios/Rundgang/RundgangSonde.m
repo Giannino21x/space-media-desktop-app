@@ -399,6 +399,7 @@ static NSString *const kStore =
     "'m-marco':'Hallo Lea\\n\\nK\\u00f6nnen wir das Treffen von Dienstag auf Mittwoch schieben? Am Dienstag bin ich den ganzen Tag beim Kunden.\\n\\nGruss\\nMarco',\n"
     "'m-druck':'Guten Tag\\n\\nIm Anhang finden Sie das Gut zum Druck f\\u00fcr die Flyer Fr\\u00fchling. Bitte geben Sie es bis Donnerstag frei, dann liefern wir am Montag.\\n\\nFreundliche Gr\\u00fcsse\\nDruckerei Aare',\n"
     "'m-sandra':'Hallo Lea\\n\\nDanke dir f\\u00fcr das gute Gespr\\u00e4ch heute. Ich melde mich n\\u00e4chste Woche.\\n\\nSandra'};\n"
+    "if(window.__rgViel){var lang='Hallo Lea';for(var ab=1;ab<=14;ab++)lang+='\\n\\nAbsatz '+ab+' (erfunden). Danke dir f\\u00fcr das gute Gespr\\u00e4ch heute. Diese Mail ist lang, damit sie unter Kopf und Leiste durchrollt.';TEXTE['m-sandra']=lang+'\\n\\nSandra'}\n"
     "function absender(f){var m=f.match(/^(.*?)\\s*<([^>]+)>$/);return m?{name:m[1],email:m[2]}:{name:'',email:f}}\n"
     "function detail(raw){for(var k=0;k<LISTE.length;k++){var m=LISTE[k];if(m.id!=='gmail:'+raw)continue;\n"
     "var d={id:raw,threadId:m.threadId,from:absender(m.from),subject:m.subject,snippet:m.snippet,date:m.date,isRead:!m.isUnread,hasAttachments:m.hasAttachments,labels:['INBOX'],to:[LEA],body:TEXTE[raw]||(m.snippet+'\\n\\nFreundliche Gr\\u00fcsse')};\n"
