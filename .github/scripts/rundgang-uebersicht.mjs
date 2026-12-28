@@ -77,7 +77,7 @@ for (const l of laeufe) {
   aus.push(`| iOS ${l.k} ${l.thema} | ${i?.geraet ?? '❌ abgebrochen'} | ${i ? `${i.adresse} (${i.stand.slice(0, 9)})` : '–'} | ${l.ist === l.soll ? '' : '❌ '}${l.ist}/${l.soll} | ${dauer} |`)
 }
 aus.push('', `| Weg | ${kopf.join(' | ')} |`, `|---|${kopf.map(() => '---').join('|')}|`, ...tabelle, '')
-aus.push('**Nur am Bild zu sehen:** Balken neben der Tastatur (03), Unschärfe über dem Inhalt (01, 02, 03, 06, 13), Flecken statt Knöpfen im Mail-Kopf (06, 07).', '')
+aus.push('**Nur am Bild zu sehen:** Balken neben der Tastatur (03, 18, 19), Unschärfe über dem Inhalt (01, 02, 03, 06, 13), Flecken statt Knöpfen im Mail-Kopf (06, 07).', '')
 if (gruende.length) aus.push('<details><summary>Messungen und Gründe</summary>', '', ...gruende, '', '</details>', '')
 const beob = [...new Set(laeufe.flatMap(l => l.beobachtungen.map(b => `iOS ${l.k} ${l.thema}, ${b}`)))]
 if (beob.length) aus.push('Beobachtungen: ' + beob.join(' · '), '')

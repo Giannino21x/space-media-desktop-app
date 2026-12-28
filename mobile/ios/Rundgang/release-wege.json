@@ -15,5 +15,7 @@
   { "nr": "13", "weg": "kalender", "bilder": ["13-kalender", "13-kalender-gescrollt"] },
   { "nr": "14", "weg": "sitzung", "bilder": ["14-sitzung"] },
   { "nr": "15", "weg": "auftraege", "bilder": ["15-auftraege"] },
-  { "nr": "16", "weg": "neues-todo", "bilder": ["16-neues-todo"], "film": "16-neues-todo" }
+  { "nr": "16", "weg": "neues-todo", "bilder": ["16-neues-todo"], "film": "16-neues-todo" },
+  { "nr": "18", "weg": "anmeldung-tastatur", "bilder": ["18-anmeldung-tastatur"] },
+  { "nr": "19", "weg": "neue-mail-tastatur", "bilder": ["19-neue-mail-tastatur"] }
 ]

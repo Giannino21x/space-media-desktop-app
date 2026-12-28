@@ -3374,6 +3374,7 @@ extension RundgangUITests {
                                    "-RundgangStore", "-RundgangPostino", "-RundgangViel"]
 
     private func releaseLauf(email: String, passwort: String) {
+        if soll("18") { weg("18", "anmeldung-tastatur") { try self.rrAnmeldungTastatur() } }
         weg("00", "anmelden") { try self.p73Anmelden(email: email, passwort: passwort) }
         // Die Anmeldung kam nicht durch: App zu, kein weiteres Bild. Die Übersicht zählt die fehlenden Bilder als rot.
         if zugangSichtbar { app.terminate(); return }
@@ -3381,7 +3382,8 @@ extension RundgangUITests {
         let wege: [(nr: String, name: String, block: () throws -> Void)] = [
             // zuerst die vier Seiten, an denen die Unschärfe der Ränder zu sehen ist
             ("01", "heute", { try self.rrHeute() }), ("02", "chat", { try self.rrChat() }), ("06", "mail-liste", { try self.rrMailListe() }), ("13", "kalender", { try self.rrKalender() }),
-            ("03", "chat-tastatur", { try self.rrChatTastatur() }), ("04", "chat-nach-gespraech", { try self.rrGespraech() }), ("05", "todos-aus-chat", { try self.rrTodos() }),
+            ("03", "chat-tastatur", { try self.rrChatTastatur() }), ("19", "neue-mail-tastatur", { try self.rrNeueMailTastatur() }),
+            ("04", "chat-nach-gespraech", { try self.rrGespraech() }), ("05", "todos-aus-chat", { try self.rrTodos() }),
             ("05", "todos-aus-gespraech", { try self.rrTodosAusGespraech() }),
             ("07", "mail-offen", { try self.rrMailOffen() }), ("08", "mail-antwort", { try self.rrMailAntwort() }), ("09", "dateien", { try self.rrDateien() }),
             ("10", "sprach-blatt", { try self.rrSprachBlatt() }), ("11", "modell", { try self.rrModell() }), ("12", "einstellungen", { try self.rrEinstellungen() }),
@@ -3503,6 +3505,49 @@ extension RundgangUITests {
         throw Bestanden(grund: "Faden um \(abs(nachher - vorher)) px gerollt")
     }
 
+    /// Feld, Tastatur und die Streifen links und rechts neben ihr (3 pt breit, von ihrer Oberkante 60 pt nach unten)
+    private func rrTastaturRand(_ feld: XCUIElement) -> String {
+        let tastatur = app.keyboards.firstMatch.frame
+        let breite = app.windows.firstMatch.frame.width
+        let aufnahme = XCUIScreen.main.screenshot().image
+        let links = rrMessen(aufnahme, CGRect(x: 0, y: tastatur.minY + 2, width: 3, height: 60))
+        let rechts = rrMessen(aufnahme, CGRect(x: breite - 3, y: tastatur.minY + 2, width: 3, height: 60))
+        return "Feld unten \(Int(feld.frame.maxY)) pt, Tastatur ab \(Int(tastatur.minY)) pt; Rand neben der Tastatur "
+            + "links hell \(links?.hell ?? -1) schwarz \(links?.schwarz ?? -1) %, rechts hell \(rechts?.hell ?? -1) schwarz \(rechts?.schwarz ?? -1) %"
+    }
+
+    /// Anmeldeseite mit offener Tastatur, bevor etwas getippt ist. Schwarz werden nur die Felder und jede Adresse über der
+    /// Tastatur; die Tastatur und ihre Ecken bleiben frei (bild() träfe beim Anmelden auch ihre Taste «@»).
+    private func rrAnmeldungTastatur() throws {
+        guard warteBis(45, { self.seiteGeladen() }) || ((try? starten()) != nil) else { throw Abbruch(grund: "Seite lädt nach dem Start nicht") }
+        systemDialogeWeg()
+        let eingabe = feld(Name.email)
+        guard pfad() == "/login", eingabe.waitForExistence(timeout: 25) else { throw Abbruch(grund: "Anmeldeseite erscheint nicht") }
+        warte(1)
+        try tippe(eingabe, "Feld E-Mail")
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 8) { try tippe(feld(Name.email), "Feld E-Mail") }
+        try warteAufTastatur("Feld E-Mail")
+        warte(1.5)
+        let aufnahme = XCUIScreen.main.screenshot()
+        let oben = app.keyboards.firstMatch.frame.minY
+        let flaechen = zugangsFlaechen().filter { $0.midY < oben }
+        guard !flaechen.isEmpty, let png = geschwaerzt(aufnahme.image, flaechen) else { throw Abbruch(grund: "Felder nicht geschwärzt, kein Bild") }
+        try? png.write(to: ausgabe.appendingPathComponent("18-anmeldung-tastatur-ios-\(kennung)-\(thema).png"))
+        throw Bestanden(grund: rrTastaturRand(eingabe))
+    }
+
+    /// Blatt «Neue E-Mail» (Postfach nachgestellt) mit offener Tastatur. Nichts wird getippt, nichts gesendet.
+    private func rrNeueMailTastatur() throws {
+        try rrGehe("/mail?neu=1")
+        guard warteBis(12, { self.textEingaben().contains { $0.isHittable } }),
+              let erstes = textEingaben().first(where: { $0.isHittable }) else { throw Abbruch(grund: "Blatt «Neue E-Mail» öffnet nicht") }
+        if !app.keyboards.firstMatch.exists { try tippe(erstes, "erstes Feld in «Neue E-Mail»") }
+        try warteAufTastatur("Neue E-Mail")
+        warte(1.5)
+        bild("19-neue-mail-tastatur")
+        throw Bestanden(grund: rrTastaturRand(erstes))
+    }
+
     private func rrChatTastatur() throws {
         try rrGehe("/chat")
         let eingabe = feld(Name.eingabe)
@@ -3510,14 +3555,7 @@ extension RundgangUITests {
         try warteAufTastatur("Eingabefeld im Chat")
         warte(1.5)
         bild("03-chat-tastatur")
-        let tastatur = app.keyboards.firstMatch.frame
-        let breite = app.windows.firstMatch.frame.width
-        let aufnahme = XCUIScreen.main.screenshot().image
-        // Streifen links und rechts neben der Tastatur, 3 pt breit, von ihrer Oberkante 60 pt nach unten
-        let links = rrMessen(aufnahme, CGRect(x: 0, y: tastatur.minY + 2, width: 3, height: 60))
-        let rechts = rrMessen(aufnahme, CGRect(x: breite - 3, y: tastatur.minY + 2, width: 3, height: 60))
-        let messung = "Feld unten \(Int(eingabe.frame.maxY)) pt, Tastatur ab \(Int(tastatur.minY)) pt; Rand neben der Tastatur "
-            + "links hell \(links?.hell ?? -1) schwarz \(links?.schwarz ?? -1) %, rechts hell \(rechts?.hell ?? -1) schwarz \(rechts?.schwarz ?? -1) %"
+        let messung = rrTastaturRand(eingabe)
         try ueberTastatur(eingabe, "Eingabefeld im Chat")
         throw Bestanden(grund: messung)
     }
