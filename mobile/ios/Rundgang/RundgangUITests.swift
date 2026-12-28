@@ -5159,7 +5159,7 @@ extension RundgangUITests {
             }
 
             // 4: Tastatur zu
-            self.rrTastaturZu()
+            if !self.wbTastaturZu() { fehler.append("die Tastatur liess sich nicht schliessen") }
             let ganz = self.warteBis(6) { self.wbZahl("vo") == 1 && self.wbZahl("wo") == 1 && self.wbZahl("kb") == 0 }
             self.warte(1)
             self.bild("57-tastatur-zu")
@@ -5169,6 +5169,16 @@ extension RundgangUITests {
             if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ") + " (\(satz))") }
             throw Bestanden(grund: satz)
         }
+    }
+
+    /// Tipp auf den Titel des Blatts. rrTastaturZu tippt auf 22 % der Höhe, dort liegt hier «Betreff»: die Tastatur blieb offen
+    private func wbTastaturZu() -> Bool {
+        let tastatur = app.keyboards.firstMatch
+        guard tastatur.exists else { return true }
+        let kopf: [Int] = wbLage(wb(), "ko") ?? [70, 132]
+        let mitte = CGVector(dx: app.windows.firstMatch.frame.width * 0.5, dy: CGFloat(kopf[0] + kopf[1]) / 2)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(mitte).tap()
+        return warteBis(4) { !tastatur.exists }
     }
 
     /// 5: lange Adresse und langer Betreff enden in «…»
@@ -5182,7 +5192,7 @@ extension RundgangUITests {
             if self.wbZahl("ka") != 1 { fehler.append("die Adresse endet nicht in «…»") }
             if self.wbZahl("kb2") != 1 { fehler.append("der Betreff endet nicht in «…»") }
             if let an = self.wbLage(stand, "an"), let cc = self.wbLage(stand, "cc"), an[3] > cc[2] + 1 { fehler.append("die Adresse liegt unter «CC/BCC»") }
-            self.rrTastaturZu()
+            if !self.wbTastaturZu() { fehler.append("die Tastatur liess sich nicht schliessen") }
             self.warte(1)
             self.bild("58-antworten-lang-zu")
             let satz = self.wbSatz(stand)
