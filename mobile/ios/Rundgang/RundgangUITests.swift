@@ -3924,9 +3924,11 @@ extension RundgangUITests {
         }
         let zweiKnoepfe: [CGRect] = rrKopfKnoepfe().map { $0.frame }
         var stationen: [String] = []
+        var querLeer = !zweiKnoepfe.isEmpty
         for q in quer {
             let b: UIImage = rrAufrecht(q.bild.image)
             let kontraste: [String] = zweiKnoepfe.map { String(self.rrKontrast(b, $0)) }
+            if (kontraste.compactMap { Int($0) }.max() ?? 0) >= 60 { querLeer = false }
             let zeit = String(format: "%.1f", q.zeit)
             stationen.append("\(zeit) s Kontrast \(kontraste.joined(separator: " und "))")
         }
@@ -3936,19 +3938,25 @@ extension RundgangUITests {
         bild("22-mail-quer-gescrollt")
         XCUIDevice.shared.orientation = .portrait
         _ = warteBis(10) { let f = self.app.windows.firstMatch.frame; return f.height > f.width }
-        warte(2)
-        bild("22-mail-quer-zurueck")
-        warte(2)
-        bild("22-mail-quer-zurueck-2s")
-        warte(3)
-        bild("22-mail-quer-zurueck-5s")
+        // Die Bilder entscheiden: im Lauf 52392316445 waren alle drei falsch, die spätere Abfrage aber wieder richtig
+        var zurueck: [UIImage] = []
+        for (pause, name) in [(2.0, "22-mail-quer-zurueck"), (2.0, "22-mail-quer-zurueck-2s"), (3.0, "22-mail-quer-zurueck-5s")] {
+            warte(pause)
+            zurueck.append(XCUIScreen.main.screenshot().image)
+            bild(name)
+        }
         let breite = app.windows.firstMatch.frame.width
         let knopf = treffbar(label("label == %@", "Antworten"))?.frame ?? .zero
-        let satz: String
+        let hochkant: [Int] = knopf.width > 0 ? zurueck.map { self.rrKontrast($0, knopf) } : []
+        let hochkantSatz: String = hochkant.map { String($0) }.joined(separator: ", ")
+        var satz: String
         do { satz = try kopf.get() + "; " + verlauf } catch let a as Abbruch { throw Abbruch(grund: a.grund + "; " + verlauf) }
+        satz += "; nach dem Zurückdrehen Kontrast von «Antworten» an seinem Platz: " + hochkantSatz
         guard knopf.width > 0, knopf.minX >= 0, knopf.maxX <= breite else {
             throw Abbruch(grund: "nach dem Zurückdrehen steht die Seite nach 7 s falsch («Antworten» \(rahmenText(knopf)); \(satz))")
         }
+        if let letzter = hochkant.last, letzter < 60 { throw Abbruch(grund: "nach dem Zurückdrehen zeigt auch das letzte Bild die Seite falsch (\(satz))") }
+        if querLeer { throw Hinweis(grund: "im Querformat fehlen die Kopf-Knöpfe in allen drei Bildern ohne Berührung (\(satz))") }
         throw Bestanden(grund: "nach dem Zurückdrehen richtig; \(satz)")
     }
 
@@ -5212,9 +5220,13 @@ extension RundgangUITests {
             for s in [1, 3, 6, 8, 10] {
                 let rest: Double = Double(s) - Date().timeIntervalSince(drehen)
                 if rest > 0 { Thread.sleep(forTimeInterval: rest) }
-                let zeit: TimeInterval = Date().timeIntervalSince(drehen)
-                bilder.append((s, zeit, XCUIScreen.main.screenshot()))
+                let bild = XCUIScreen.main.screenshot()
+                // Zeitpunkt nach dem Bild, gleiche Uhr wie die Seite: auf langsamen Macs dauern Drehen und Bild je bis eine Minute
+                bilder.append((s, Date().timeIntervalSince1970, bild))
+                // Nur «unverändert»: die Sonde nimmt den Knöpfen jetzt das Glas, ohne Berührung (Nachricht des Systems an die App)
+                if s == 6 { CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("rundgang.knoepfe" as CFString), nil, nil, true) }
             }
+            self.warte(1)
             let w: [String: Any] = self.sonde()["qu"] as? [String: Any] ?? [:]
             let flaechen: [CGRect] = self.adressFlaechen()
             for b in bilder {
@@ -5243,6 +5255,7 @@ extension RundgangUITests {
             }
             let textRahmen: CGRect = self.querRahmen(w["t"])
             let betreffRahmen: CGRect = self.querRahmen(w["b"])
+            let gedreht: Double = ((w["t0"] as? NSNumber)?.doubleValue ?? 0) / 1000
             var verlauf: [String] = []
             var leer: [Int] = []
             for b in bilder {
@@ -5254,18 +5267,19 @@ extension RundgangUITests {
                 let mitte = CGRect(x: 0, y: 60, width: breit, height: max(1, hoch - 130))
                 let sicht: CGRect = textRahmen.intersection(mitte)
                 let text: Int = (!sicht.isNull && sicht.height > 20) ? self.rrKontrast(aufrecht, sicht) : -1
-                let zeit = String(format: "%.1f", b.zeit)
+                let zeit = String(format: "%.1f", b.zeit - gedreht)
                 verlauf.append("\(zeit) s: oben \(oben), unten \(unten), Betreff \(betreff), Text \(text)")
                 if (oben.max() ?? 0) < 60 { leer.append(b.soll) }
             }
             let nachgesetzt: Int = (w["gz"] as? NSNumber)?.intValue ?? -1
             var satz: String = "Fall «\(f.wort)», Durchgang \(mal), Stand \(self.querWert(w, "vs"))"
-            satz += "; Kontrast nach dem Drehen ohne Berührung: " + verlauf.joined(separator: "; ")
+            satz += "; Kontrast ohne Berührung, Zeit seit die Seite quer steht: " + verlauf.joined(separator: "; ")
             satz += "; Ränder sichtbar \(self.querWert(w, "ra")) mit \(self.querWert(w, "rf")) Unschärfen"
             if nachgesetzt >= 0 { satz += "; Knöpfe ohne Glas gesetzt nach \(nachgesetzt) ms" }
             satz += "; Seite: Text \(self.querWert(w, "tl")) Zeichen, \(self.rahmenText(textRahmen)) Deckkraft \(self.querWert(w, "td"))"
             satz += ", Betreff \(self.rahmenText(betreffRahmen)) Deckkraft \(self.querWert(w, "bd")), "
             satz += teile.joined(separator: " | ")
+            satz += "; Grössen im Verlauf \(self.querWert(w, "gr")), Hülle \(self.querWert(w, "na"))"
             if domFehlt > 0 { satz += "; \(domFehlt) Knöpfe in der Seite nicht mit Deckkraft 1 im Bild" }
             if !leer.isEmpty {
                 let wann: String = leer.map { String($0) }.joined(separator: ", ")

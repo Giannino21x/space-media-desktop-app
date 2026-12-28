@@ -584,11 +584,13 @@ static NSString *const kQuer =
     "function vorher(){if(window.__rgKnoepfeAus)knoepfe();if(window.__rgRaenderAus)raender()}\n"
     "document.addEventListener('DOMContentLoaded',vorher);\n"
     "fetch('/api/version',{cache:'no-store'}).then(function(r){return r.json()}).then(function(o){Q.vs=String(o&&o.sha||'?').slice(0,9)}).catch(function(){Q.vs='fehlt'});\n"
-    "window.addEventListener('resize',function(){if(innerWidth>innerHeight&&!Q.t){Q.t=Date.now();if(window.__rgKnoepfeSpaeter)setTimeout(function(){knoepfe();Q.gz=Date.now()-Q.t},6700)}});\n"
+    "var G0=[];function mass(){G0.push((Q.t?Date.now()-Q.t:0)+':'+innerWidth+'x'+innerHeight);if(G0.length>8)G0.shift()}\n"
+    "window.addEventListener('resize',function(){if(innerWidth>innerHeight&&!Q.t)Q.t=Date.now();mass()});\n"
+    "Q.spaeter=function(){if(!window.__rgKnoepfeSpaeter||Q.gz>=0)return;knoepfe();Q.gz=Date.now()-Q.t};\n"
     "function deck(e){var o=1;while(e&&e.nodeType===1){var s=getComputedStyle(e);o*=parseFloat(s.opacity);if(s.visibility!=='visible'||s.display==='none')o=0;e=e.parentElement}return Math.round(o*100)/100}\n"
     "function filter(e){var s=getComputedStyle(e);return (s.webkitBackdropFilter||s.backdropFilter||'none')==='none'?0:1}\n"
     "function r(e){var b=e.getBoundingClientRect();return [Math.round(b.left),Math.round(b.top),Math.round(b.width),Math.round(b.height)]}\n"
-    "Q.lies=function(){var o={vs:Q.vs,w:innerWidth,h:innerHeight,gz:Q.gz,k:[]},c=document.querySelector('.mail-detail-container.visible');if(!c)return o;\n"
+    "Q.lies=function(){var o={vs:Q.vs,w:innerWidth,h:innerHeight,gz:Q.gz,t0:Q.t,gr:G0.join(' '),na:window.__rgNativ||'?',k:[]},c=document.querySelector('.mail-detail-container.visible');if(!c)return o;\n"
     "[].forEach.call(c.querySelectorAll('.mail-detail-close-btn,.mail-action-btn,.mo-leiste button'),function(b){var m=r(b);if(m[2]<8||m[3]<8)return;var v=b.querySelector('svg'),q=v?r(v):null;\n"
     "o.k.push({a:b.closest('.mo-leiste')?'unten':'oben',r:m,d:deck(b),s:q,sd:v?deck(v):-1,f:filter(b)})});\n"
     "var a=document.querySelectorAll('.seiten-raender--mail'),z=0,y=0;[].forEach.call(a,function(e){if(e.getBoundingClientRect().height>0&&getComputedStyle(e).display!=='none'){z++;[e].concat([].slice.call(e.querySelectorAll('*'))).forEach(function(x){y+=filter(x)})}});o.ra=z;o.rf=y;\n"
@@ -684,6 +686,9 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     return ((id (*)(id, SEL, CGRect, WKWebViewConfiguration *))echtesInit)(selbst, wahl, rahmen, konfiguration);
 }
 
+static BOOL jetztOhneGlas = NO;
+static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName n, const void *o, CFDictionaryRef i) { jetztOhneGlas = YES; }
+
 + (void)load {
     NSDictionary *umgebung = [[NSProcessInfo processInfo] environment];
     if (![umgebung[@"RUNDGANG_SONDE"] isEqualToString:@"1"]) return;
@@ -729,6 +734,9 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         Method m = class_getInstanceMethod([WKWebView class], @selector(initWithFrame:configuration:));
         if (m) echtesInit = method_setImplementation(m, (IMP)rundgangInit);
     }
+    if (knoepfeSpaeter) {
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, knoepfeJetzt, CFSTR("rundgang.knoepfe"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+    }
     dispatch_async(dispatch_get_main_queue(), ^{
         NSTimer *zeitgeber = [NSTimer timerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *t) {
             [RundgangSonde messen];
@@ -771,6 +779,12 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     if (sondenAnsicht.superview != fenster) [fenster insertSubview:sondenAnsicht atIndex:0];
     else if (fenster.subviews.firstObject != sondenAnsicht) [fenster sendSubviewToBack:sondenAnsicht];
     if (kiPruefen) [web evaluateJavaScript:kKi completionHandler:nil];
+    if (jetztOhneGlas) [web evaluateJavaScript:@"window.__rgQuer&&window.__rgQuer.spaeter()" completionHandler:nil];
+    if (mitQuer) {
+        // Rahmen der WebView und des Fensters: folgt die Hülle der Drehung?
+        CGSize a = web.bounds.size, b = fenster.bounds.size;
+        [web evaluateJavaScript:[NSString stringWithFormat:@"window.__rgNativ='Web %.0fx%.0f Fenster %.0fx%.0f'", a.width, a.height, b.width, b.height] completionHandler:nil];
+    }
     [web evaluateJavaScript:kMessung completionHandler:^(id ergebnis, NSError *fehler) {
         if ([ergebnis isKindOfClass:[NSString class]]) sondenAnsicht.accessibilityValue = ergebnis;
     }];
