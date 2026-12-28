@@ -109,6 +109,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
+    "var SU=window.__rgSchub;if(SU)r.sb=SU.lies();"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -383,6 +384,8 @@ static NSString *const kStore =
     // Rundgang vor dem Release (-RundgangViel): genug Zeilen, damit Liste und Kalender unter Kopf und Leiste durchrollen
     "if(window.__rgViel)['Offerte Fenster','Lieferschein 4410','Protokoll Baustelle','Terminplan Januar','Fotos vom Aufbau','Muster Teppich','Parkplatz Messe','Anfrage Beschriftung','Preisliste 2027','R\\u00fcckmeldung Entwurf'].forEach(function(t,n){"
     "LISTE.push(mail('m-viel-'+n,'Beispiel '+(n+1)+' <beispiel'+(n+1)+'@example.com>',t+' (erfunden)','Eine erfundene Mail f\\u00fcr den Rundgang, damit die Liste rollt.',tag(-4-n,9,n),{isUnread:false}))});\n"
+    "if(window.__rgSchub)LISTE.splice(2,0,mail('m-news','Muster Magazin <news@example.com>','Newsletter Januar (erfunden)','Zw\\u00f6lf erfundene Beitr\\u00e4ge.',tag(-1,16,0),{isUnread:false}));\n"
+    "function news(){var h='<table width=\"600\" style=\"width:600px;font-family:Arial\"><tr><td style=\"background:#00449e;color:#ffffff;padding:24px;font-size:24px\">Newsletter Januar</td></tr>';for(var k=1;k<=12;k++)h+='<tr><td style=\"padding:20px 0;border-bottom:1px solid #cccccc\"><h2>Beitrag '+k+' (erfunden)</h2><p>Ein erfundener Absatz, damit der Newsletter lang genug zum Rollen ist. Er steht am linken Rand und hat keine Links.</p></td></tr>';return h+'</table>'}\n"
     "var BRAUCHT={'gmail:m-laura':'Wartet auf dich','gmail:m-druck':'Wartet auf dich'};\n"
     "var LAURA_HTML='<div dir=\"ltr\"><div>Hoi Lea, hoi Jan</div><div><br></div>'+\n"
     "'<div>Zur Info f\\u00fcr morgen: Tobias hat mir nach unserem Treffen Anfang Dezember seinen Vorschlag f\\u00fcr den Messestand in Bern geschickt. Ich habe ihm versprochen, mich bis Freitag zu melden.</div><div><br></div>'+\n"
@@ -401,6 +404,7 @@ static NSString *const kStore =
     "var d={id:raw,threadId:m.threadId,from:absender(m.from),subject:m.subject,snippet:m.snippet,date:m.date,isRead:!m.isUnread,hasAttachments:m.hasAttachments,labels:['INBOX'],to:[LEA],body:TEXTE[raw]||(m.snippet+'\\n\\nFreundliche Gr\\u00fcsse')};\n"
     "if(raw==='m-laura'){d.to=[LEA,JAN];d.isForwarded=true;d.bodyHtml=LAURA_HTML;d.forwardedInfo={originalFrom:{name:'Tobias Wyss',email:'tobias.wyss@example.com'},originalDate:'2026-12-02T09:50:00.000Z',originalSubject:'Messestand Bern 2027'}}\n"
     "if(raw==='m-druck')d.attachments=[{id:'a-gzd',filename:'flyer-fruehling-gzd.pdf',mimeType:'application/pdf',size:1240000}];\n"
+    "if(raw==='m-news')d.bodyHtml=news();\n"
     "return d}return null}\n"
     "// One appointment today: 09:00 (the meeting Laura's mail names), later in the day if 09:00 is already near\n"
     "function termin(){var n=new Date(),s=tag(0,9,0);if(n.getTime()>s.getTime()-15*60000){s=new Date(n.getTime());s.setMinutes(0,0,0);s.setHours(s.getHours()+2)}\n"
@@ -420,7 +424,7 @@ static NSString *const kStore =
     "if(m==='GET'&&p==='/api/hinweise')return echt(e,i).then(function(r){if(!r.ok)return r;return r.clone().json().then(function(o){if(o&&Array.isArray(o.karten))o.karten=o.karten.filter(function(k){return !k||k.id!=='mail-verbinden'});return new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})}).catch(function(){return r})});\n"
     "if(p==='/api/calendar/konten')return j({kalender:[{schluessel:'google',provider:'google',name:'Kalender (erfunden)',adresse:'lea.muster@example.com'}],getrennt:[]});\n"
     "if(p==='/api/mail/inbox')return j({emails:LISTE,hasMore:false,nextPageToken:null,postino:{braucht:Object.keys(BRAUCHT),abgelegt:[],unsortiert:0,gruende:BRAUCHT,worum:{}}});\n"
-    "if(p.indexOf('/api/mail/messages/')===0){var id=decodeURIComponent(p.slice(19)).replace(/^gmail:/,''),d=detail(id);return d?j(d):j({error:'Diese Mail gibt es nicht.'},404)}\n"
+    "if(p.indexOf('/api/mail/messages/')===0){var id=decodeURIComponent(p.slice(19)).replace(/^gmail:/,'');if(window.__rgSchub&&id==='m-peter')return Promise.reject(new TypeError('Load failed'));var d=detail(id);return d?j(d):j({error:'Diese Mail gibt es nicht.'},404)}\n"
     "if(p==='/api/mail/sent'||p==='/api/mail/archived')return j({emails:[],hasMore:false,nextPageToken:null});\n"
     "if(p==='/api/mail/konten')return j({konten:[{schluessel:'gmail',provider:'gmail',adresse:LEA.email,name:null,haupt:true,ungelesen:0,standard:true}]});\n"
     "if(p.indexOf('/api/mail/sync')===0)return j({success:true,neu:0});\n"
@@ -478,6 +482,35 @@ static NSString *const kLangerName =
     "if(!o||!Array.isArray(o.bots)||!o.bots.length)return r;o.bots[0]=Object.assign({},o.bots[0],{name:'Assistenz f\u00fcr Offerten und Baustellen Nordwest',templateId:null});"
     "return new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json'}})}).catch(function(){return r})})}catch(z){}return echt(e,i)}})()";
 
+// Offene Mail als Schub (Auftrag 28.12.2026, -RundgangSchub): liest in jedem Bild, wie weit rechts die offene Mail steht.
+// Je Bewegung in m: von/max/bis (px), Dauer, Bilder, grösste Lücke zwischen zwei Bildern (lu) und Lücken über 34 ms (l),
+// grösster Sprung (sp), Finger beteiligt (fg), Ende «steht» oder «zu». er: Lage im ersten Bild nach dem Öffnen (0 =
+// stand sofort da). o/z Öffnungen und Schliessungen, po popstate, li/ds Rollstand von Liste und Mail, rm «Bewegung
+// reduzieren». Nur Zahlen. Dazu im Postfach ein HTML-Newsletter und eine Mail, die wie ohne Netz scheitert (m-peter).
+static NSString *const kSchub =
+    @"(function(){if(window.__rgSchub)return;\n"
+    "var S=window.__rgSchub={o:0,z:0,po:0,n:0,er:-1,m:[]},akt=null,vis=false,tl=0,finger=0;\n"
+    "function tx(e){var t=getComputedStyle(e).transform;if(!t||t==='none')return 0;try{return new DOMMatrixReadOnly(t).m41}catch(x){return 0}}\n"
+    "function rolle(w){var r=document.querySelector(w);if(!r)return -1;if(r.__rgR&&r.__rgR.isConnected)return Math.round(r.__rgR.scrollTop);\n"
+    "var a=[r].concat([].slice.call(r.querySelectorAll('*')));for(var k=0;k<a.length;k++){if(a[k].scrollHeight>a[k].clientHeight+40&&/auto|scroll/.test(getComputedStyle(a[k]).overflowY)){r.__rgR=a[k];return Math.round(a[k].scrollTop)}}return -1}\n"
+    "addEventListener('popstate',function(){S.po++});\n"
+    "['touchstart','touchend','touchcancel'].forEach(function(n){addEventListener(n,function(e){finger=e.touches.length},{capture:true,passive:true})});\n"
+    "function bild(t){requestAnimationFrame(bild);var lu=tl?t-tl:0;tl=t;var c=document.querySelector('.mail-detail-container');if(!c){vis=false;akt=null;return}\n"
+    "var v=c.classList.contains('visible'),x=v?tx(c):0;if(v&&!vis){S.o++;S.er=Math.round(x)}if(!v&&vis)S.z++;\n"
+    "if(v&&Math.abs(x)>0.5){if(!akt)akt={von:x,max:x,t:t,n:0,lu:0,l:0,fg:0,sp:0,x:x,li:0};else{akt.n++;akt.lu=Math.max(akt.lu,lu);if(lu>34)akt.l++;akt.sp=Math.max(akt.sp,Math.abs(x-akt.x))}\n"
+    "akt.max=Math.max(akt.max,x);akt.x=x;if(finger)akt.fg=1;var li=document.querySelector('.mail-list-panel');if(li)akt.li=Math.min(akt.li,tx(li))}\n"
+    "else if(akt){S.n++;S.m.push({von:Math.round(akt.von),max:Math.round(akt.max),bis:Math.round(akt.x),ms:Math.round(t-akt.t),n:akt.n,lu:Math.round(akt.lu),l:akt.l,fg:akt.fg,sp:Math.round(akt.sp),li:Math.round(akt.li),e:v?'steht':'zu'});if(S.m.length>4)S.m.shift();akt=null}\n"
+    "vis=v}\n"
+    "requestAnimationFrame(bild);\n"
+    "S.lies=function(){return {v:vis?1:0,b:akt?1:0,o:S.o,z:S.z,po:S.po,n:S.n,er:S.er,m:S.m,li:rolle('.mail-list-panel'),ds:rolle('.mail-detail-container'),rm:matchMedia('(prefers-reduced-motion: reduce)').matches?1:0,w:innerWidth}}})()\n";
+
+// Rückfall für «Bewegung reduzieren» (-RundgangRuhig), falls der Schalter des Simulators in der Seite nicht ankommt
+static NSString *const kRuhig =
+    @"(function(){var echt=window.matchMedia.bind(window);window.matchMedia=function(q){var r=echt(q);if(!/prefers-reduced-motion/.test(q))return r;\n"
+    "return new Proxy(r,{get:function(z,k){if(k==='matches')return !/no-preference/.test(q);var w=z[k];return typeof w==='function'?w.bind(z):w}})}})()\n";
+
+static BOOL mitSchub = NO;
+static BOOL mitRuhig = NO;
 static IMP echtesInit = NULL;
 static BOOL mitKalender = NO;
 static BOOL mitAntwort = NO;
@@ -522,6 +555,8 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (mitAntwort) skriptAnhaengen(konfiguration, kAntwort);
         if (mitAnruf) skriptAnhaengen(konfiguration, kAnruf);
         if (mitViel) skriptAnhaengen(konfiguration, @"window.__rgViel=1");
+        if (mitRuhig) skriptAnhaengen(konfiguration, kRuhig);
+        if (mitSchub) skriptAnhaengen(konfiguration, kSchub);
         if (mitStore) skriptAnhaengen(konfiguration, kStore);
         if (pilleAlt) skriptAnhaengen(konfiguration, kPilleAlt);
         if (hellerInhalt) skriptAnhaengen(konfiguration, kHellerInhalt);
@@ -549,6 +584,8 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     mitStore = [argumente containsObject:@"-RundgangStore"];
     mitPostino = [argumente containsObject:@"-RundgangPostino"];
     mitViel = [argumente containsObject:@"-RundgangViel"];
+    mitSchub = [argumente containsObject:@"-RundgangSchub"];
+    mitRuhig = [argumente containsObject:@"-RundgangRuhig"];
     pilleAlt = [argumente containsObject:@"-RundgangPilleAlt"];
     hellerInhalt = [argumente containsObject:@"-RundgangHellerInhalt"];
     langerName = [argumente containsObject:@"-RundgangLangerName"];

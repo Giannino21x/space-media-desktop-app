@@ -110,18 +110,38 @@ ohne_geheimnis() {
     { print weg(weg($0, ENVIRON["A"]), ENVIRON["B"]); fflush() }'
 }
 
-# Film von Weg 16: der Test legt .film-an hin, wartet auf .film-laeuft und legt am Ende .film-aus hin
-film() {
-  local ziel="$1" log="$2" rec
-  while [ ! -f "$AUS/.film-an" ]; do sleep 0.3; done
-  xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$ziel" > "$log" 2>&1 &
-  rec=$!
-  for _ in $(seq 1 60); do if grep -q "Recording started" "$log"; then break; fi; sleep 0.3; done
-  touch "$AUS/.film-laeuft"
-  while [ ! -f "$AUS/.film-aus" ] && kill -0 "$rec" 2>/dev/null; do sleep 0.3; done
-  kill -INT "$rec" 2>/dev/null || true
-  for _ in $(seq 1 80); do kill -0 "$rec" 2>/dev/null || break; sleep 0.5; done
-  kill -KILL "$rec" 2>/dev/null || true
+# Wünsche des Tests an den Mac, je Wunsch eigene Marken im Ausgabeordner:
+#   .film-<Name>.an    aufnehmen, .laeuft = Aufnahme läuft, .aus = Ende, .fertig = geschrieben. Der Film kommt nur ins Artefakt,
+#                      wenn der Test .ok hinlegt (keine Kontoadresse im Bild): ein Film lässt sich nicht schwärzen.
+#   .ruhig-<an|aus>    «Bewegung reduzieren» am Simulator, .ruhig-<an|aus>.steht = gesetzt
+helfer() {
+  local an name rec log w
+  while [ ! -f "$AUS/.helfer-ende" ]; do
+    for w in an aus; do
+      if [ -f "$AUS/.ruhig-$w" ] && [ ! -f "$AUS/.ruhig-$w.steht" ]; then
+        xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool "$([ "$w" = an ] && echo true || echo false)" || true
+        touch "$AUS/.ruhig-$w.steht"
+      fi
+    done
+    for an in "$AUS"/.film-*.an; do
+      [ -f "$an" ] || continue
+      an="${an%.an}"
+      if [ -f "$an.fertig" ]; then continue; fi
+      name="${an##*/.film-}"
+      log="$RG/film-$1-$name.log"
+      xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$RG/film-$1-$name.mp4" > "$log" 2>&1 &
+      rec=$!
+      for _ in $(seq 1 60); do if grep -q "Recording started" "$log"; then break; fi; sleep 0.3; done
+      touch "$an.laeuft"
+      while [ ! -f "$an.aus" ] && [ ! -f "$AUS/.helfer-ende" ] && kill -0 "$rec" 2>/dev/null; do sleep 0.3; done
+      kill -INT "$rec" 2>/dev/null || true
+      for _ in $(seq 1 80); do kill -0 "$rec" 2>/dev/null || break; sleep 0.5; done
+      kill -KILL "$rec" 2>/dev/null || true
+      if [ -f "$an.ok" ]; then cp "$RG/film-$1-$name.mp4" "$AUS/$name-ios-$KENNUNG-$THEMA.mp4" || true; fi
+      touch "$an.fertig"
+    done
+    sleep 0.3
+  done
 }
 
 fahren() {
@@ -150,7 +170,7 @@ fahren() {
     xcrun simctl uninstall "$UDID" "$BUNDLE" 2>/dev/null || true
     xcrun simctl install "$UDID" "$app"
     xcrun simctl privacy "$UDID" grant microphone "$BUNDLE" 2>/dev/null || true
-    film "$AUS/16-neues-todo-ios-$KENNUNG-$THEMA.mp4" "$RG/film-$versuch.log" & filmpid=$!
+    helfer "$versuch" & filmpid=$!
     TEST_RUNNER_RUNDGANG_RELEASE=1 \
     TEST_RUNNER_RUNDGANG_KENNUNG="$KENNUNG" \
     TEST_RUNNER_RUNDGANG_EMAIL="$RUNDGANG_EMAIL" \
@@ -163,8 +183,8 @@ fahren() {
         -resultBundlePath "$RG/ergebnis-$versuch.xcresult" \
         -test-timeouts-enabled YES -default-test-execution-time-allowance 2700 -maximum-test-execution-time-allowance 2700 \
         2>&1 | tee "$RG/test-$versuch.log" | grep --line-buffered -E '^RUNDGANG\|' | ohne_geheimnis | tee "$RG/zeilen.txt" || true
-    touch "$AUS/.film-aus"
-    if [ -f "$AUS/.film-laeuft" ]; then wait "$filmpid" || true; else kill "$filmpid" 2>/dev/null || true; fi
+    touch "$AUS/.helfer-ende"
+    wait "$filmpid" || true
     # Hergang aus xcodebuild: nur feste Muster
     grep -E "Test Case .*(started|passed|failed)|Executed [0-9]+ test|Restarting after|unexpected exit|Early unexpected|Failing tests|error: .*(launch|install|Runner)" "$RG/test-$versuch.log" \
       | ohne_geheimnis | cut -c1-240 | sort -u | head -12 || true

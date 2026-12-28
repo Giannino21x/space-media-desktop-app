@@ -216,6 +216,7 @@ final class RundgangUITests: XCTestCase {
         if release {
             kennung = umgebung["RUNDGANG_KENNUNG"] ?? ""
             app.launchArguments = app.launchArguments.filter { $0 != Name.antwortArgument } + Self.releaseArgumente
+            if nurWege.contains(where: { $0.hasPrefix("3") }) { app.launchArguments.append("-RundgangSchub") }
         }
         app.launch()
         if release {
@@ -3392,8 +3393,13 @@ extension RundgangUITests {
             ("10", "sprach-blatt", { try self.rrSprachBlatt() }), ("11", "modell", { try self.rrModell() }), ("12", "einstellungen", { try self.rrEinstellungen() }),
             ("14", "sitzung", { try self.rrSitzung() }), ("15", "auftraege", { try self.rrAuftraege() }), ("16", "neues-todo", { try self.rrNeuesTodo() }),
             ("21", "woerterbuch", { try self.rrWoerterbuch() }), ("20", "neuer-chat", { try self.rrNeuerChat() }),
+            // Nur auf Wunsch: offene Mail als Schub
+            ("31", "schub-tippen", { try self.rrSchubTippen() }), ("32", "schub-ziehen", { try self.rrSchubZiehen() }),
+            ("33", "schub-newsletter", { try self.rrSchubNewsletter() }), ("34", "schub-ein-schritt", { try self.rrSchubEinSchritt() }),
+            ("35", "schub-blatt", { try self.rrSchubBlatt() }), ("36", "schub-ohne-netz", { try self.rrSchubOhneNetz() }),
+            ("37", "schub-ruhig", { try self.rrSchubRuhig() }),
         ]
-        for w in wege where soll(w.nr) && (w.nr != "55" || !nurWege.isEmpty) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!(w.nr == "55" || w.nr.hasPrefix("3")) || !nurWege.isEmpty) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -3427,6 +3433,25 @@ extension RundgangUITests {
         warte(1.2)
         guard let vorher else { return false }
         return !anker.exists || abs(anker.frame.minY - vorher) > 20
+    }
+
+    private func rrFilmMarke(_ name: String, _ art: String) -> String { ausgabe.appendingPathComponent(".film-\(name).\(art)").path }
+
+    /// Film beginnen (helfer in rundgang-release.sh nimmt auf); true, sobald die Aufnahme läuft. Steht die Adresse des
+    /// Kontos im Bild, wird nicht gefilmt.
+    private func rrFilmAn(_ name: String) -> Bool {
+        guard adressFlaechen().isEmpty else { return false }
+        FileManager.default.createFile(atPath: rrFilmMarke(name, "an"), contents: Data())
+        let da = warteBis(60) { FileManager.default.fileExists(atPath: self.rrFilmMarke(name, "laeuft")) }
+        warte(1)
+        return da
+    }
+
+    /// Film beenden. Freigegeben nur, wenn auch am Ende keine Adresse im Bild steht
+    private func rrFilmAus(_ name: String) {
+        guard FileManager.default.fileExists(atPath: rrFilmMarke(name, "an")) else { return }
+        if adressFlaechen().isEmpty { FileManager.default.createFile(atPath: rrFilmMarke(name, "ok"), contents: Data()) }
+        FileManager.default.createFile(atPath: rrFilmMarke(name, "aus"), contents: Data())
     }
 
     private func rrText(_ format: String, _ wert: String) -> XCUIElement {
@@ -3898,16 +3923,12 @@ extension RundgangUITests {
         throw Bestanden(grund: "Pfad \(pfad())")
     }
 
-    /// Blatt «Neues To-do» auf und zu, als Film (rundgang-release.sh nimmt auf, von .film-an bis .film-aus). Nichts wird angelegt.
+    /// Blatt «Neues To-do» auf und zu, als Film (rundgang-release.sh nimmt auf). Nichts wird angelegt.
     private func rrNeuesTodo() throws {
         try rrGehe("/aufgaben")
         warte(1.5)
-        let an = ausgabe.appendingPathComponent(".film-an"), aus = ausgabe.appendingPathComponent(".film-aus")
-        let laeuft = ausgabe.appendingPathComponent(".film-laeuft")
-        FileManager.default.createFile(atPath: an.path, contents: Data())
-        defer { FileManager.default.createFile(atPath: aus.path, contents: Data()) }
-        let film = warteBis(60) { FileManager.default.fileExists(atPath: laeuft.path) }
-        warte(1)
+        let film = rrFilmAn("16-neues-todo")
+        defer { rrFilmAus("16-neues-todo") }
         let offen = { self.textEingaben().contains { $0.isHittable } }
         try tippe(element("Neues To-do", in: app), "Knopf Neues To-do", sekunden: 12)
         guard warteBis(8, offen) else { throw Abbruch(grund: "Blatt «Neues To-do» öffnet nicht") }
@@ -3984,5 +4005,259 @@ extension RundgangUITests {
         let hinaus = (sonde()["hl"] as? String) ?? "?"
         guard hm == 0 else { throw Abbruch(grund: "an Modell-Wege hinaus: \(hm)×; Aufrufe: \(hinaus)") }
         throw Bestanden(grund: "Modell-Wege hinaus 0×; Schreibaufrufe: \(hinaus.isEmpty ? "keine" : hinaus)")
+    }
+}
+
+// MARK: - Offene Mail als Schub (Auftrag 28.12.2026, Zweig handy-mail-schub der Web-App)
+
+/// Wege 31 bis 37, nur auf Wunsch (RUNDGANG_WEGE). Gemessen wird in der Seite, Bild für Bild (Sonde, -RundgangSchub).
+extension RundgangUITests {
+
+    private func sb() -> [String: Any] { sonde()["sb"] as? [String: Any] ?? [:] }
+    private func sbZahl(_ k: String) -> Int { (sb()[k] as? NSNumber)?.intValue ?? -1 }
+
+    /// Die letzte Bewegung der Mail, als Zahlen und als Satz
+    private func sbLetzte() -> (von: Int, max: Int, ende: String, satz: String) {
+        guard let m = (sb()["m"] as? [[String: Any]])?.last else { return (-1, -1, "keine", "keine Bewegung gemessen") }
+        let z = { (k: String) in (m[k] as? NSNumber)?.intValue ?? -1 }
+        let ende = m["e"] as? String ?? "?"
+        return (z("von"), z("max"), ende, "von \(z("von")) über \(z("max")) px, \(ende), \(z("ms")) ms, \(z("n")) Bilder, grösste Lücke \(z("lu")) ms, "
+            + "über 34 ms \(z("l"))x, grösster Sprung \(z("sp")) px, Liste \(z("li")) px")
+    }
+
+    /// Mail offen oder zu, und nichts bewegt sich mehr. Zweimal gelesen: die Sonde misst nur alle 0,5 s
+    private func sbSteht(_ offen: Bool, _ sekunden: TimeInterval = 10) -> Bool {
+        let ruhe = { self.sbZahl("v") == (offen ? 1 : 0) && self.sbZahl("b") == 0 }
+        guard warteBis(sekunden, ruhe) else { return false }
+        warte(1.2)
+        return ruhe()
+    }
+
+    private func rrMailListeBereit() throws {
+        try rrGehe("/mail")
+        if sbZahl("v") == 1, let zu = treffbar(label("label == %@", "Zurück zur Liste")) { zu.tap() }
+        guard rrText("label CONTAINS %@", "Messestand Bern").waitForExistence(timeout: 25) else { throw Abbruch(grund: "nachgestellte Mail fehlt in der Liste") }
+        guard warteBis(8, { self.sbZahl("v") == 0 }) else { throw Abbruch(grund: "Messung des Schubs fehlt oder die Mail bleibt offen (\(sb()))") }
+        warte(1)
+    }
+
+    private func rrSchubAuf(_ betreff: String) throws {
+        guard let zeile = warteAufTreffer(15, label("label CONTAINS %@", betreff), abY: 125) else { throw Abbruch(grund: "Zeile «\(betreff)» fehlt in der Liste") }
+        zeile.tap()
+        guard sbSteht(true, 15) else { throw Abbruch(grund: "«\(betreff)» öffnet nicht") }
+        warte(1)
+    }
+
+    /// Finger vom linken Rand (6 pt) nach rechts, auf halber Höhe; `anteil` der Breite, `tempo` in pt/s
+    private func rrVomRand(_ anteil: CGFloat, tempo: CGFloat, halten: TimeInterval) {
+        let fenster = app.windows.firstMatch
+        let f = fenster.frame
+        let start = fenster.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: f.height * 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: f.width * anteil, dy: 0)),
+                    withVelocity: XCUIGestureVelocity(rawValue: tempo), thenHoldForDuration: halten)
+    }
+
+    /// Einmal vom Rand ziehen und prüfen, ob die Mail danach steht oder zu ist und die Seite in Mail bleibt
+    private func rrZug(_ was: String, _ anteil: CGFloat, tempo: CGFloat, halten: TimeInterval, zu: Bool, bild name: String) -> (satz: String, fehler: String?) {
+        let vorher = sbZahl("n")
+        rrVomRand(anteil, tempo: tempo, halten: halten)
+        let richtig = sbSteht(!zu, 6)
+        bild(name)
+        let m = sbLetzte()
+        var fehler: [String] = []
+        if sbZahl("n") <= vorher { fehler.append("die Mail folgte dem Finger nicht") }
+        if !richtig { fehler.append(zu ? "schliesst nicht" : "bleibt nicht offen") }
+        if pfad() != "/mail" { fehler.append("Seite danach \(pfad())") }
+        return ("\(was): \(m.satz)", fehler.isEmpty ? nil : "\(was): " + fehler.joined(separator: ", "))
+    }
+
+    private func rrDreiZuege(_ vorsatz: String, _ betreff: String) throws -> String {
+        var alle = [rrZug("langsam unter der Hälfte", 0.38, tempo: 220, halten: 0.4, zu: false, bild: "\(vorsatz)-unter-haelfte")]
+        if sbZahl("v") != 1 { try rrSchubAuf(betreff) }
+        alle.append(rrZug("langsam über der Hälfte", 0.75, tempo: 220, halten: 0.4, zu: true, bild: "\(vorsatz)-ueber-haelfte"))
+        if sbZahl("v") != 1 { try rrSchubAuf(betreff) }
+        alle.append(rrZug("kurzer schneller Wisch", 0.3, tempo: 1500, halten: 0, zu: true, bild: "\(vorsatz)-wisch"))
+        let satz = alle.map { $0.satz }.joined(separator: "; ")
+        let fehler = alle.compactMap { $0.fehler }
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (\(satz))") }
+        return satz
+    }
+
+    /// 1: antippen und «‹», die Liste steht danach an derselben Stelle
+    private func rrSchubTippen() throws {
+        try rrMailListeBereit()
+        _ = rrRolle(260, anker: rrText("label CONTAINS %@", "Messestand Bern"))
+        warte(1)
+        let liste = sbZahl("li"), breite = sbZahl("w"), pop = sbZahl("po")
+        let film = rrFilmAn("31-schub-tippen")
+        defer { rrFilmAus("31-schub-tippen") }
+        try rrSchubAuf("Lieferschein 4410")
+        let hinein = sbLetzte(), erstes = sbZahl("er")
+        bild("31-schub-offen")
+        try tippe(element("Zurück zur Liste", in: app), "«‹» der offenen Mail", sekunden: 8)
+        let zu = sbSteht(false, 8)
+        let hinaus = sbLetzte(), danach = sbZahl("li")
+        bild("31-schub-zurueck")
+        var fehler: [String] = []
+        if hinein.ende != "steht" || hinein.von < breite / 2 { fehler.append("Mail kommt nicht von rechts") }
+        if erstes == 0 { fehler.append("Mail stand im ersten Bild schon da") }
+        if !zu { fehler.append("«‹» schliesst nicht") }
+        if hinaus.ende != "zu" || hinaus.max < breite * 9 / 10 { fehler.append("Mail geht nicht ganz nach rechts") }
+        if liste < 20 { fehler.append("Liste war nicht gerollt (\(liste))") }
+        if abs(danach - liste) > 2 { fehler.append("Liste steht auf \(danach) statt \(liste) px") }
+        if pfad() != "/mail" { fehler.append("Seite danach \(pfad())") }
+        let satz = "hinein \(hinein.satz); hinaus \(hinaus.satz); Liste \(liste) und \(danach) px; popstate \(sbZahl("po") - pop)x"
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ") + " (\(satz))") }
+        if !film { throw Hinweis(grund: "Film lief nicht an; \(satz)") }
+        throw Bestanden(grund: satz)
+    }
+
+    /// 2: vom linken Rand ziehen
+    private func rrSchubZiehen() throws {
+        try rrMailListeBereit()
+        let film = rrFilmAn("32-schub-ziehen")
+        defer { rrFilmAus("32-schub-ziehen") }
+        try rrSchubAuf("Termin nächste Woche")
+        let satz = try rrDreiZuege("32-schub", "Termin nächste Woche")
+        if !film { throw Hinweis(grund: "Film lief nicht an; \(satz)") }
+        throw Bestanden(grund: satz)
+    }
+
+    /// 3: dasselbe im HTML-Newsletter, dazu mit dem Finger am linken Rand rollen
+    private func rrSchubNewsletter() throws {
+        try rrMailListeBereit()
+        let film = rrFilmAn("33-schub-newsletter")
+        defer { rrFilmAus("33-schub-newsletter") }
+        try rrSchubAuf("Newsletter Januar")
+        warte(1.5)
+        bild("33-news-offen")
+        let vorher = sbZahl("ds")
+        let fenster = app.windows.firstMatch
+        let start = fenster.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 10, dy: fenster.frame.height * 0.7))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -260)), withVelocity: .default, thenHoldForDuration: 0.3)
+        warte(1.5)
+        let nachher = sbZahl("ds")
+        bild("33-news-rand-gerollt")
+        let rolle = "am linken Rand gerollt von \(vorher) auf \(nachher) px"
+        let zuege = Result { try self.rrDreiZuege("33-news", "Newsletter Januar") }
+        guard nachher - vorher > 60 else { throw Abbruch(grund: "am linken Rand rollt der Newsletter nicht (\(vorher) und \(nachher) px)") }
+        let satz = "\(rolle); " + (try zuege.get())
+        if !film { throw Hinweis(grund: "Film lief nicht an; \(satz)") }
+        throw Bestanden(grund: satz)
+    }
+
+    /// 4: dreimal auf und zu (Finger, «‹», Wisch), jedes Mal bleibt Mail stehen; danach führt «Zurück» in einem Schritt auf Heute
+    private func rrSchubEinSchritt() throws {
+        try rrMailListeBereit()
+        var fehler: [String] = []
+        for art in ["langsam gezogen", "«‹»", "schneller Wisch"] {
+            try rrSchubAuf("Termin nächste Woche")
+            let zu = sbZahl("z")
+            switch art {
+            case "«‹»": try tippe(element("Zurück zur Liste", in: app), "«‹» der offenen Mail", sekunden: 8)
+            case "schneller Wisch": rrVomRand(0.3, tempo: 1500, halten: 0)
+            default: rrVomRand(0.75, tempo: 220, halten: 0.4)
+            }
+            let geschlossen = sbSteht(false, 6)
+            warte(2)
+            if !geschlossen { fehler.append("\(art): Mail bleibt offen") }
+            if sbZahl("z") - zu != 1 { fehler.append("\(art): \(sbZahl("z") - zu)x geschlossen") }
+            if pfad() != "/mail" { fehler.append("\(art): Seite danach \(pfad())"); try rrMailListeBereit() }
+        }
+        bild("34-schub-liste")
+        try tippe(element("Zurück zu Heute", in: app), "«Zurück zu Heute»", sekunden: 8)
+        let heute = warteAufPfad("/heute", 10)
+        warte(1.5)
+        bild("34-schub-heute")
+        if !heute { fehler.append("«Zurück zu Heute» führt nach \(pfad())") }
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ")) }
+        throw Bestanden(grund: "dreimal geschlossen, jedes Mal genau ein Schritt, danach «Zurück zu Heute» auf /heute")
+    }
+
+    /// 5: ein Blatt über der Mail offen, vom Rand wischen: die Mail bleibt. Nichts wird geschrieben oder gesendet
+    private func rrSchubBlatt() throws {
+        try rrMailListeBereit()
+        try rrSchubAuf("Messestand Bern")
+        var teile: [String] = [], fehler: [String] = []
+        for (knopfName, bildName) in [("Antworten", "35-antwort-nach-wisch"), ("Neue Mail", "35-neue-mail-nach-wisch")] {
+            guard let knopf = warteAufTreffer(8, label("label == %@", knopfName)) else { fehler.append("Knopf «\(knopfName)» fehlt"); continue }
+            knopf.tap()
+            guard warteBis(15, { self.textEingaben().contains { $0.isHittable } }) else { fehler.append("«\(knopfName)» öffnet kein Blatt"); continue }
+            warte(2)
+            rrTastaturZu()
+            let bewegt = sbZahl("n")
+            rrVomRand(0.75, tempo: 300, halten: 0.3)
+            warte(1.5)
+            let bleibt = sbZahl("v") == 1, blatt = !textEingaben().isEmpty
+            bild(bildName)
+            teile.append("«\(knopfName)»: Mail \(bleibt ? "bleibt" : "ist zu"), Blatt \(blatt ? "bleibt" : "ist zu"), Mail bewegt \(sbZahl("n") - bewegt)x")
+            if !bleibt { fehler.append("«\(knopfName)»: die Mail ging mit zu") }
+            for _ in 0..<3 {
+                guard let zu = treffbar(NSPredicate(format: "label IN %@", ["Schliessen", "Abbrechen", "Verwerfen"] as NSArray)) else { break }
+                zu.tap(); warte(1)
+            }
+            if sbZahl("v") != 1 { try rrMailListeBereit(); try rrSchubAuf("Messestand Bern") }
+        }
+        let satz = teile.joined(separator: "; ")
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ") + " (\(satz))") }
+        throw Bestanden(grund: satz)
+    }
+
+    /// 6: der Abruf der Mail scheitert wie ohne Netz (Sonde): Fehler mit «‹», Wisch und «‹» schliessen
+    private func rrSchubOhneNetz() throws {
+        try rrMailListeBereit()
+        try rrSchubAuf("Rechnung 2026-118")
+        let satzDa = warteAufElement(20, label("label == %@", "Nochmals laden")) != nil
+        warte(1)
+        bild("36-schub-fehler")
+        guard satzDa else { throw Abbruch(grund: "Fehler mit «Nochmals laden» erscheint nicht") }
+        var fehler: [String] = []
+        if treffbar(label("label == %@", "Zurück zur Liste")) == nil { fehler.append("«‹» fehlt oder ist nicht bedienbar") }
+        let zug = rrZug("Wisch über der Fehlerseite", 0.3, tempo: 1500, halten: 0, zu: true, bild: "36-schub-fehler-zu")
+        if let f = zug.fehler { fehler.append(f) }
+        if sbZahl("v") != 1 { try rrSchubAuf("Rechnung 2026-118") }
+        if let pfeil = warteAufTreffer(8, label("label == %@", "Zurück zur Liste")) {
+            pfeil.tap()
+            if !sbSteht(false, 8) { fehler.append("«‹» schliesst die Fehlerseite nicht") }
+        }
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ") + " (\(zug.satz))") }
+        throw Bestanden(grund: "Fehler nachgestellt (Abruf scheitert, kein Flugmodus); \(zug.satz)")
+    }
+
+    /// 7: «Bewegung reduzieren» am Simulator; kommt der Schalter in der Seite nicht an, stellt ihn die Sonde nach
+    private func rrSchubRuhig() throws {
+        let marke = { (name: String) in self.ausgabe.appendingPathComponent(name).path }
+        FileManager.default.createFile(atPath: marke(".ruhig-an"), contents: Data())
+        defer { FileManager.default.createFile(atPath: marke(".ruhig-aus"), contents: Data()) }
+        _ = warteBis(20) { FileManager.default.fileExists(atPath: marke(".ruhig-an.steht")) }
+        try neuStarten()
+        warte(1)
+        var art = "Schalter des Simulators"
+        if sbZahl("rm") == 1 { try rrRuhigPruefen(art); return }
+        art = "von der Sonde nachgestellt, der Schalter des Simulators kam in der Seite nicht an"
+        try mitArgumenten(["-RundgangRuhig"]) {
+            try self.neuStarten()
+            self.warte(1)
+            guard self.sbZahl("rm") == 1 else { throw Abbruch(grund: "«Bewegung reduzieren» liess sich nicht einschalten") }
+            try self.rrRuhigPruefen(art)
+        }
+    }
+
+    private func rrRuhigPruefen(_ art: String) throws {
+        try rrMailListeBereit()
+        let film = rrFilmAn("37-schub-ruhig")
+        defer { rrFilmAus("37-schub-ruhig") }
+        let vorher = sbZahl("n")
+        try rrSchubAuf("Termin nächste Woche")
+        bild("37-schub-ruhig-offen")
+        let auf = sbZahl("n") - vorher, erstes = sbZahl("er")
+        try tippe(element("Zurück zur Liste", in: app), "«‹» der offenen Mail", sekunden: 8)
+        let geschlossen = sbSteht(false, 8)
+        bild("37-schub-ruhig-zu")
+        let zu = sbZahl("n") - vorher - auf
+        let satz = "\(art); Bewegungen beim Öffnen \(auf), beim Schliessen \(zu), Lage im ersten Bild \(erstes) px"
+        guard geschlossen, auf == 0, zu == 0, erstes == 0 else { throw Abbruch(grund: "die Mail steht nicht sofort (\(satz))") }
+        if !film { throw Hinweis(grund: "Film lief nicht an; \(satz)") }
+        throw Bestanden(grund: satz)
     }
 }
