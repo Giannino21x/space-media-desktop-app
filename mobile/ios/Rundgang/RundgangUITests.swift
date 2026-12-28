@@ -3793,9 +3793,11 @@ extension RundgangUITests {
         guard let antworten = warteAufTreffer(8, label("label BEGINSWITH %@", "Antwort")) else { throw Abbruch(grund: "Knopf «Antworten» fehlt") }
         let name = antworten.label
         antworten.tap()
+        // Erst das Blatt, dann das Bild: auf einem langsamen Mac zeigte es sonst noch die Mail (Lauf 52355612146)
+        let offen = warteBis(20) { self.textEingaben().contains { $0.isHittable } }
         warte(2.5)
         bild("08-mail-antwort")
-        guard warteBis(6, { !self.textEingaben().isEmpty }) else { throw Abbruch(grund: "«\(name.prefix(30))» öffnet kein Blatt mit Textfeld") }
+        guard offen else { throw Abbruch(grund: "«\(name.prefix(30))» öffnet kein Blatt mit Textfeld") }
         throw Bestanden(grund: "über «\(name.prefix(30))»")
     }
 
@@ -3876,8 +3878,11 @@ extension RundgangUITests {
         guard let zeile = warteAufElement(8, label("label BEGINSWITH %@", "Automatisch")) else { throw Abbruch(grund: "Zeile «Automatisch» in den Einstellungen fehlt") }
         sichtbarMachen(zeile)
         try tippe(zeile, "Zeile Automatisch")
+        // Der Pfad wechselt vor dem Inhalt: warten, bis Heute wirklich weg ist
+        let gewechselt = warteAufPfad("/auftraege", 15) && warteBis(20) { !self.rrText("label == %@", "Dein Tag").exists }
         warte(3)
         bild("15-auftraege")
+        guard gewechselt else { throw Abbruch(grund: "Seite der Aufträge erscheint nicht (Pfad \(pfad()))") }
         throw Bestanden(grund: "Pfad \(pfad())")
     }
 
@@ -3889,12 +3894,13 @@ extension RundgangUITests {
         let laeuft = ausgabe.appendingPathComponent(".film-laeuft")
         FileManager.default.createFile(atPath: an.path, contents: Data())
         defer { FileManager.default.createFile(atPath: aus.path, contents: Data()) }
-        let film = warteBis(25) { FileManager.default.fileExists(atPath: laeuft.path) }
+        let film = warteBis(60) { FileManager.default.fileExists(atPath: laeuft.path) }
         warte(1)
         let offen = { self.textEingaben().contains { $0.isHittable } }
         try tippe(element("Neues To-do", in: app), "Knopf Neues To-do", sekunden: 12)
         guard warteBis(8, offen) else { throw Abbruch(grund: "Blatt «Neues To-do» öffnet nicht") }
-        warte(1.5)
+        _ = warteBis(8) { self.app.keyboards.firstMatch.exists }
+        warte(3)
         bild("16-neues-todo")
         guard let zu = blattKopf() ?? treffbar(NSPredicate(format: "label IN %@", Name.schliessen as NSArray)) else {
             throw Abbruch(grund: "kein Schliessen am Blatt «Neues To-do»")
