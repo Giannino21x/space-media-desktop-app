@@ -109,7 +109,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "var SU=window.__rgSchub;if(SU)r.sb=SU.lies();"
+    "var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -512,6 +512,19 @@ static NSString *const kRuhig =
     @"(function(){var echt=window.matchMedia.bind(window);window.matchMedia=function(q){var r=echt(q);if(!/prefers-reduced-motion/.test(q))return r;\n"
     "return new Proxy(r,{get:function(z,k){if(k==='matches')return !/no-preference/.test(q);var w=z[k];return typeof w==='function'?w.bind(z):w}})}})()\n";
 
+// Gegenprobe «Text der offenen Mail fehlt» (28.12.2026, -RundgangMailtext): Stand der Seite laut /api/version und vom Rahmen
+// der Mail nur Zahlen und Stilwerte: Länge des Texts, Höhen, Deckkraft, laufende Übergänge, Eltern bis zum Rollbereich
+static NSString *const kMailtext =
+    @"(function(){if(window.__rgText)return;var T=window.__rgText={vs:'?'};\n"
+    "fetch('/api/version',{cache:'no-store'}).then(function(r){return r.json()}).then(function(o){T.vs=String(o&&o.sha||'?').slice(0,9)}).catch(function(){T.vs='fehlt'});\n"
+    "function stil(e){var s=getComputedStyle(e),r=e.getBoundingClientRect(),m=s.maskImage||s.webkitMaskImage||'none';\n"
+    "return e.tagName.toLowerCase()+'.'+String(e.className||'').split(' ').slice(0,2).join('.')+' h'+Math.round(r.height)+' o'+s.opacity+(s.visibility!=='visible'?' '+s.visibility:'')+(m!=='none'?' maske':'')+(s.transform!=='none'?' t:'+s.transform.slice(0,40):'')+(s.filter!=='none'?' filter':'')+(s.contentVisibility&&s.contentVisibility!=='visible'?' cv:'+s.contentVisibility:'')+(s.willChange!=='auto'?' wc:'+s.willChange:'')}\n"
+    "T.lies=function(){var r={vs:T.vs,ho:location.host.split('.')[0]},f=document.querySelector('.mail-detail-container.visible iframe.mail-email-iframe');if(!f){r.da=0;return r}\n"
+    "r.da=1;r.so=f.style.opacity;r.sh=f.style.height;r.an=f.getAnimations?f.getAnimations().map(function(a){return (a.transitionProperty||'?')+' '+a.playState+' '+Math.round(a.currentTime||0)}).join(', '):'?';\n"
+    "try{var d=f.contentDocument,b=d&&d.body;r.rs=d?d.readyState:'kein Dokument';r.tl=b?(b.innerText||'').length:-1;r.dh=b?b.scrollHeight:-1;r.fa=b?d.defaultView.getComputedStyle(b).color:'?'}catch(x){r.rs='gesperrt'}\n"
+    "var k=[],e=f;while(e&&e!==document.body&&k.length<12){k.push(stil(e));if(e!==f&&/auto|scroll/.test(getComputedStyle(e).overflowY))break;e=e.parentElement}r.k=k.join(' < ');return r}})()\n";
+
+static BOOL mitMailtext = NO;
 static BOOL mitSchub = NO;
 static BOOL mitRuhig = NO;
 static IMP echtesInit = NULL;
@@ -560,6 +573,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (mitViel) skriptAnhaengen(konfiguration, @"window.__rgViel=1");
         if (mitRuhig) skriptAnhaengen(konfiguration, kRuhig);
         if (mitSchub) skriptAnhaengen(konfiguration, kSchub);
+        if (mitMailtext) skriptAnhaengen(konfiguration, kMailtext);
         if (mitStore) skriptAnhaengen(konfiguration, kStore);
         if (pilleAlt) skriptAnhaengen(konfiguration, kPilleAlt);
         if (hellerInhalt) skriptAnhaengen(konfiguration, kHellerInhalt);
@@ -588,6 +602,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     mitPostino = [argumente containsObject:@"-RundgangPostino"];
     mitViel = [argumente containsObject:@"-RundgangViel"];
     mitSchub = [argumente containsObject:@"-RundgangSchub"];
+    mitMailtext = [argumente containsObject:@"-RundgangMailtext"];
     mitRuhig = [argumente containsObject:@"-RundgangRuhig"];
     pilleAlt = [argumente containsObject:@"-RundgangPilleAlt"];
     hellerInhalt = [argumente containsObject:@"-RundgangHellerInhalt"];

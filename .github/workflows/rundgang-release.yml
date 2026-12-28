@@ -23,6 +23,10 @@ on:
         type: choice
         options: ['neu,26', 'neu', '26']
         default: 'neu,26'
+      gegen:
+        description: 'Gegenprobe Mailtext: zweite Adresse, im Wechsel mit der ersten (nur hell)'
+        required: false
+        default: ''
       wege:
         description: 'Nur diese Wege, z. B. 01,02,06,13 (leer = alle)'
         default: ''
@@ -60,6 +64,7 @@ jobs:
         shell: bash
         env:
           EINGABE: ${{ inputs.adresse }}
+          GEGEN: ${{ inputs.gegen }}
           GERAETE: ${{ inputs.geraete || 'neu,26' }}
           TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
         run: |
@@ -69,7 +74,7 @@ jobs:
           MATRIX=$(node -e '
             const runner = { neu: ["xcode-27", "xcode-27"], 26: ["macos-26", "macos-26-intel"] }
             console.log(JSON.stringify({ include: process.argv[1].split(",").flatMap(kennung =>
-              ["hell", "dunkel"].map(thema => ({ kennung, thema, runner: runner[kennung][0], ersatz: runner[kennung][1] }))) }))' "$GERAETE")
+              (process.env.GEGEN ? ["hell"] : ["hell", "dunkel"]).map(thema => ({ kennung, thema, runner: runner[kennung][0], ersatz: runner[kennung][1] }))) }))' "$GERAETE")
           { echo "adresse=$ADRESSE"; echo "geraete=$GERAETE"; echo "matrix=$MATRIX"; } >> "$GITHUB_OUTPUT"
           echo "$ADRESSE, $MATRIX"
       - name: Hülle bauen
@@ -110,7 +115,8 @@ jobs:
           THEMA: ${{ matrix.thema }}
           WEGE: ${{ inputs.wege }}
           DIAGNOSE: ${{ inputs.diagnose || false }}
-        run: bash .github/scripts/rundgang-release.sh fahren
+          GEGEN: ${{ inputs.gegen }}
+        run: bash .github/scripts/rundgang-release.sh "$([ -n "$GEGEN" ] && echo gegenprobe || echo fahren)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -123,7 +129,7 @@ jobs:
   uebersicht:
     name: Übersicht
     needs: [bauen, fahren]
-    if: always()
+    if: always() && !inputs.gegen
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

@@ -206,6 +206,52 @@ fahren() {
   echo "Bilder: $(find "$ABLAGE" -name '*.png' | wc -l | tr -d ' '), Dauer $(((SECONDS - start) / 60)) min $(((SECONDS - start) % 60)) s"
 }
 
+# Gegenprobe auf einem Simulator im Wechsel: ADRESSE (A) und GEGEN (B), je dreimal, vor jedem Durchgang ein Neustart der App.
+# Die Hülle bleibt dieselbe, nur die Adresse in ihrer Konfiguration wechselt; die Anmeldung je Adresse bleibt erhalten.
+gegenprobe() {
+  : "${THEMA:?}" "${KENNUNG:?}" "${GEGEN:?}"
+  local a="${ADRESSE%/}" b="${GEGEN%/}" haupt=26 app xctestrun marke url
+  ADRESSE="$b" adresse_pruefen
+  ADRESSE="$a" adresse_pruefen
+  echo "::add-mask::${RUNDGANG_EMAIL:?Geheimnis RUNDGANG_EMAIL fehlt}"
+  echo "::add-mask::${RUNDGANG_PASSWORT:?Geheimnis RUNDGANG_PASSWORT fehlt}"
+  if [ "$KENNUNG" = neu ]; then haupt=27; fi
+  xcode_waehlen "$haupt"
+  mkdir -p "$RG/dd"
+  tar -C "$RG/dd" -xzf "$RG/huelle.tgz"
+  app="$RG/dd/Products/Debug-iphonesimulator/App.app"
+  xctestrun=$(find "$RG/dd/Products" -maxdepth 1 -name '*.xctestrun' | head -1)
+  [ -d "$app" ] && [ -n "$xctestrun" ] || { echo "::error::Hülle oder Testplan fehlt im Bau"; exit 1; }
+  simulator "$haupt"
+  : > "$RG/zeilen.txt"
+  for marke in A1 B1 A2 B2 A3 B3; do
+    url="$a"; if [ "${marke:0:1}" = B ]; then url="$b"; fi
+    node -e '
+      const fs = require("fs"); const [datei, url] = process.argv.slice(1)
+      const c = JSON.parse(fs.readFileSync(datei, "utf8")); c.server = { ...(c.server || {}), url }
+      fs.writeFileSync(datei, JSON.stringify(c, null, 2))' "$app/capacitor.config.json" "$url"
+    xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
+    xcrun simctl install "$UDID" "$app"
+    echo "Durchgang $marke: $url"
+    TEST_RUNNER_RUNDGANG_RELEASE=1 \
+    TEST_RUNNER_RUNDGANG_GEGENPROBE="$marke" \
+    TEST_RUNNER_RUNDGANG_KENNUNG="$KENNUNG" \
+    TEST_RUNNER_RUNDGANG_EMAIL="$RUNDGANG_EMAIL" \
+    TEST_RUNNER_RUNDGANG_PASSWORT="$RUNDGANG_PASSWORT" \
+    TEST_RUNNER_RUNDGANG_THEMA="$THEMA" \
+    TEST_RUNNER_RUNDGANG_AUSGABE="$AUS" \
+      xcodebuild test-without-building -xctestrun "$xctestrun" -destination "id=$UDID" \
+        -resultBundlePath "$RG/ergebnis-$marke.xcresult" \
+        -test-timeouts-enabled YES -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 900 \
+        2>&1 | tee "$RG/test-$marke.log" | grep --line-buffered -E '^RUNDGANG\|' | ohne_geheimnis | tee -a "$RG/zeilen.txt" || true
+    grep -E "Test Case .*(passed|failed)|Early unexpected|Failing tests" "$RG/test-$marke.log" | ohne_geheimnis | cut -c1-200 | sort -u | head -4 || true
+  done
+  find "$AUS" -maxdepth 1 -name '*.png' -exec cp {} "$ABLAGE/" \;
+  cp "$RG/zeilen.txt" "$ABLAGE/zeilen-ios-$KENNUNG-$THEMA.txt"
+  echo "$GERAET" > "$ABLAGE/geraet.txt"
+  xcrun simctl shutdown "$UDID" > /dev/null 2>&1 || true
+}
+
 # Bedienelemente gescheiterter Wege nur verschlüsselt (öffentlicher Schlüssel im Repo)
 diagnose_verschluesseln() {
   local schluessel iv
@@ -217,6 +263,6 @@ diagnose_verschluesseln() {
 }
 
 case "${1:-}" in
-  bauen | fahren) "$1" ;;
+  bauen | fahren | gegenprobe) "$1" ;;
   *) echo "Aufruf: rundgang-release.sh bauen | fahren"; exit 2 ;;
 esac

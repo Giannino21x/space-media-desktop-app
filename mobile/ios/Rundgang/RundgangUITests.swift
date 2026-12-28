@@ -217,10 +217,12 @@ final class RundgangUITests: XCTestCase {
             kennung = umgebung["RUNDGANG_KENNUNG"] ?? ""
             app.launchArguments = app.launchArguments.filter { $0 != Name.antwortArgument } + Self.releaseArgumente
             if nurWege.contains(where: { $0.hasPrefix("3") || $0.hasPrefix("4") }) { app.launchArguments.append("-RundgangSchub") }
+            if umgebung["RUNDGANG_GEGENPROBE"] != nil { app.launchArguments.append("-RundgangMailtext") }
         }
         app.launch()
         if release {
             guard !chatSenden else { weg("00", "release") { throw Abbruch(grund: "chat_senden ist im Rundgang vor dem Release aus") }; return }
+            if let marke = umgebung["RUNDGANG_GEGENPROBE"], !marke.isEmpty { gegenprobe(marke, email: email, passwort: passwort); return }
             releaseLauf(email: email, passwort: passwort)
             return
         }
@@ -3856,6 +3858,58 @@ extension RundgangUITests {
             throw Abbruch(grund: "nach dem Zurückdrehen steht die Seite nach 7 s falsch («Antworten» \(rahmenText(knopf)); \(satz))")
         }
         throw Bestanden(grund: "nach dem Zurückdrehen richtig; \(satz)")
+    }
+
+    /// Ein Durchgang der Gegenprobe «Text der offenen Mail fehlt»: App neu starten, Mail antippen, Bild nach 2 und nach 7 s.
+    /// Dazwischen keine Abfrage, sie könnte ein neues Zeichnen auslösen. Welche Adresse, bestimmt rundgang-release.sh.
+    private func gegenprobe(_ marke: String, email: String, passwort: String) {
+        _ = warteBis(60) { self.seiteGeladen() }
+        warte(3)
+        if pfad() == "/login" || !seiteGeladen() {
+            weg("00", "anmelden-\(marke)") { try self.p73Anmelden(email: email, passwort: passwort) }
+            if zugangSichtbar { app.terminate(); return }
+        } else {
+            zugangSichtbar = false
+        }
+        weg("61", "mailtext-\(marke)") {
+            try self.neuStarten("/mail")
+            self.systemDialogeWeg()
+            self.p73Wegraeumen()
+            guard let zeile = self.warteAufTreffer(30, self.label("label CONTAINS %@", "Messestand Bern"), abY: 100) else {
+                throw Abbruch(grund: "nachgestellte Mail fehlt in der Liste")
+            }
+            self.warte(1)
+            zeile.tap()
+            let tipp = Date()
+            self.warte(2)
+            let frueh = XCUIScreen.main.screenshot(), t1 = Date().timeIntervalSince(tipp)
+            self.warte(max(0.1, 7 - Date().timeIntervalSince(tipp)))
+            let spaet = XCUIScreen.main.screenshot(), t2 = Date().timeIntervalSince(tipp)
+            let wert = self.sonde()["mt"] as? [String: Any] ?? [:]
+            let flaechen = self.adressFlaechen()
+            let ablegen = { (a: XCUIScreenshot, name: String) in
+                let png = flaechen.isEmpty ? a.pngRepresentation : self.geschwaerzt(a.image, flaechen)
+                try? png?.write(to: self.ausgabe.appendingPathComponent("\(name)-ios-\(self.kennung)-\(self.thema).png"))
+            }
+            ablegen(frueh, "61-\(marke)-2s")
+            ablegen(spaet, "61-\(marke)-7s")
+            let el = self.rrText("label BEGINSWITH %@", "Hoi Lea")
+            let rahmen = el.waitForExistence(timeout: 5) ? el.frame : .zero
+            let da = { (a: XCUIScreenshot) -> Int in rahmen.width > 0 ? self.rrKontrast(a.image, rahmen) : -1 }
+            let k1 = da(frueh), k2 = da(spaet)
+            let wort = { (k: Int) in k < 0 ? "nicht messbar" : k >= 60 ? "ja" : "nein" }
+            var satz = "Stand \(wert["vs"] ?? "?") auf \(wert["ho"] ?? "?"); Text sichtbar nach \(String(format: "%.1f", t1)) s \(wort(k1)) (Kontrast \(k1)), "
+                + "nach \(String(format: "%.1f", t2)) s \(wort(k2)) (Kontrast \(k2))"
+            if k1 < 60 || k2 < 60 {
+                _ = self.rrRolle(150, anker: self.app)
+                self.bild("61-\(marke)-gerollt")
+            }
+            let namen = ["da", "tl", "dh", "sh", "so", "an", "rs", "fa", "k"]
+            satz += "; " + namen.map { "\($0)=\(wert[$0] ?? "-")" }.joined(separator: "; ")
+            if k1 < 60 || k2 < 60 { throw Hinweis(grund: satz) }
+            throw Bestanden(grund: satz)
+        }
+        app.terminate()
     }
 
     private func rrMailAntwort() throws {
