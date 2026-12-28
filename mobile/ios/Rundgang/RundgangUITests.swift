@@ -3552,11 +3552,16 @@ extension RundgangUITests {
         let beginn = Date()
         let treffer = app.descendants(matching: .any).matching(bedingung)
         let da = warteBis(sekunden) {
-            let hoehe = self.app.windows.firstMatch.frame.height
-            let rahmen = treffer.allElementsBoundByIndex.prefix(8).map { $0.frame }.filter { $0.width > 40 && $0.height > 10 && $0.minY > 100 && $0.maxY < hoehe }
+            let hoehe: CGFloat = self.app.windows.firstMatch.frame.height
+            var rahmen: [CGRect] = []
+            for element in treffer.allElementsBoundByIndex.prefix(8) {
+                let f: CGRect = element.frame
+                if f.width > 40, f.height > 10, f.minY > 100, f.maxY < hoehe { rahmen.append(f) }
+            }
             guard !rahmen.isEmpty else { return false }
-            let aufnahme = XCUIScreen.main.screenshot().image
-            return rahmen.contains { self.rrKontrast(aufnahme, $0) >= 60 }
+            let aufnahme: UIImage = XCUIScreen.main.screenshot().image
+            for f in rahmen where self.rrKontrast(aufnahme, f) >= 60 { return true }
+            return false
         }
         return da ? Date().timeIntervalSince(beginn) : nil
     }
@@ -3910,11 +3915,15 @@ extension RundgangUITests {
         guard warteBis(10, { let f = self.app.windows.firstMatch.frame; return f.width > f.height }) else {
             throw Abbruch(grund: "App dreht nicht ins Querformat")
         }
-        let zweiKnoepfe = rrKopfKnoepfe().map { $0.frame }
-        let verlauf = "nach dem Drehen ohne Berührung: " + quer.map { q in
-            let b = rrAufrecht(q.bild.image)
-            return "\(String(format: "%.1f", q.zeit)) s Kontrast " + zweiKnoepfe.map { String(self.rrKontrast(b, $0)) }.joined(separator: " und ")
-        }.joined(separator: ", ")
+        let zweiKnoepfe: [CGRect] = rrKopfKnoepfe().map { $0.frame }
+        var stationen: [String] = []
+        for q in quer {
+            let b: UIImage = rrAufrecht(q.bild.image)
+            let kontraste: [String] = zweiKnoepfe.map { String(self.rrKontrast(b, $0)) }
+            let zeit = String(format: "%.1f", q.zeit)
+            stationen.append("\(zeit) s Kontrast \(kontraste.joined(separator: " und "))")
+        }
+        let verlauf = "nach dem Drehen ohne Berührung: " + stationen.joined(separator: ", ")
         let kopf = Result { try self.rrKopfPruefen("der offenen Mail im Querformat") }
         _ = rrRolle(110, anker: app)
         bild("22-mail-quer-gescrollt")
