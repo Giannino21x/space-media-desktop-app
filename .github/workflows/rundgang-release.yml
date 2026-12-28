@@ -2,13 +2,15 @@
 # angesehen sind. Nur der Simulator: kein TestFlight, keine Signatur; einzige Geheimnisse sind RUNDGANG_EMAIL und
 # RUNDGANG_PASSWORT (Staging-Testkonto mit erfundenen Daten).
 #
-# Starten:   gh workflow run rundgang-release.yml --ref Giannino21x/rundgang-release -f adresse=https://sme-handy-kandidat.vercel.app
-# Bilder:    gh run download <Lauf> -p 'bilder-*' -D rundgang
+# Starten, abwarten und Bilder holen (fasst nach, wenn GitHub keinen Mac frei hat):
+#   bash .github/scripts/rundgang-starten.sh https://sme-handy-kandidat.vercel.app
+# Nur Bilder holen: gh run download <Lauf> -p 'bilder-*' -D rundgang
 # Oder über einen Tag: rundgang-release-<n> (Kandidat), rundgang-release-testflight-redesign-<n> (sme-testflight-redesign).
 #
 # Einmal bauen (Xcode 26, wie TestFlight), dann vier Läufe nebeneinander: iOS neu und iOS 26, hell und dunkel. Nur
 # Standard-Runner (für dieses öffentliche Repo gratis), nie …-xlarge oder …-large. Bewusst ohne pull_request-Auslöser.
 name: Rundgang vor dem Release
+run-name: Rundgang ${{ inputs.adresse || github.ref_name }} ${{ inputs.marke }}
 
 on:
   workflow_dispatch:
@@ -28,16 +30,21 @@ on:
         description: 'Bedienelemente gescheiterter Wege verschlüsselt ablegen'
         type: boolean
         default: false
+      marke:
+        description: 'Kennzeichen des Startbefehls (leer lassen)'
+        default: ''
   push:
     tags: ['rundgang-release-*']
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   bauen:
     name: Hülle bauen
-    runs-on: macos-26
+    # Zweiter Versuch nach «kein Mac frei»: Intel, dort ist die Schlange eine andere
+    runs-on: ${{ github.run_attempt == 2 && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 30
     outputs:
       adresse: ${{ steps.wahl.outputs.adresse }}
@@ -60,9 +67,9 @@ jobs:
           if [[ "$TAG" =~ ^rundgang-release-([a-z][a-z0-9-]*)-[0-9]+$ ]]; then ADRESSE="https://sme-${BASH_REMATCH[1]}.vercel.app"; fi
           [[ "$ADRESSE" =~ ^https://sme-[a-z0-9-]+\.vercel\.app/?$ ]] || { echo "::error::Adresse nicht erlaubt"; exit 1; }
           MATRIX=$(node -e '
-            const runner = { neu: "xcode-27", 26: "macos-26" }
+            const runner = { neu: ["xcode-27", "xcode-27"], 26: ["macos-26", "macos-26-intel"] }
             console.log(JSON.stringify({ include: process.argv[1].split(",").flatMap(kennung =>
-              ["hell", "dunkel"].map(thema => ({ kennung, thema, runner: runner[kennung] }))) }))' "$GERAETE")
+              ["hell", "dunkel"].map(thema => ({ kennung, thema, runner: runner[kennung][0], ersatz: runner[kennung][1] }))) }))' "$GERAETE")
           { echo "adresse=$ADRESSE"; echo "geraete=$GERAETE"; echo "matrix=$MATRIX"; } >> "$GITHUB_OUTPUT"
           echo "$ADRESSE, $MATRIX"
       - name: Hülle bauen
@@ -73,6 +80,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: huelle
+          overwrite: true
           path: ${{ runner.temp }}/rundgang/huelle.tgz
           retention-days: 1
           compression-level: 0
@@ -84,7 +92,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.bauen.outputs.matrix) }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ github.run_attempt == 2 && matrix.ersatz || matrix.runner }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
@@ -107,6 +115,7 @@ jobs:
         if: always()
         with:
           name: bilder-ios-${{ matrix.kennung }}-${{ matrix.thema }}
+          overwrite: true
           path: ${{ runner.temp }}/rundgang/ablage/
           retention-days: 7
           if-no-files-found: warn
@@ -130,14 +139,19 @@ jobs:
         env:
           GERAETE: ${{ needs.bauen.outputs.geraete || 'neu,26' }}
           WEGE: ${{ inputs.wege }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
+          # Wartezeit und Laufzeit je Job; ein Job ohne Schritte bekam keinen Mac
+          mkdir -p bilder
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=50" > bilder/jobs.json || echo '{}' > bilder/jobs.json
           node .github/scripts/rundgang-uebersicht.mjs bilder mobile/ios/Rundgang/release-wege.json "$GERAETE" "$WEGE" \
             | tee uebersicht.md | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: bilder-uebersicht
+          overwrite: true
           path: uebersicht.md
           retention-days: 7
           if-no-files-found: ignore

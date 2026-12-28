@@ -55,7 +55,7 @@ bauen() {
   local status=0
   xcodebuild build-for-testing -project "$PROJEKT" -scheme Rundgang -configuration Debug \
     -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RG/dd" \
-    ARCHS=arm64 ONLY_ACTIVE_ARCH=NO COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO \
+    ARCHS='arm64 x86_64' ONLY_ACTIVE_ARCH=NO COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO \
     > "$RG/bauen.log" 2>&1 || status=$?
   grep -E "error:|\*\* TEST BUILD (SUCCEEDED|FAILED) \*\*" "$RG/bauen.log" | sort -u | head -60 || true
   [ "$status" -eq 0 ] || { tail -5 "$RG/bauen.log"; exit "$status"; }

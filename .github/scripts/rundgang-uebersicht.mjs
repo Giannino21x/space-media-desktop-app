@@ -1,6 +1,7 @@
 // Übersicht des Rundgangs vor dem Release: je Weg, iOS und Darstellung bestanden oder nicht, Bilder ist/soll.
 //   node rundgang-uebersicht.mjs <Ordner mit den Artefakten> <release-wege.json> <Kennungen, z. B. neu,26> [Wege, z. B. 01,02]
-// Schreibt Markdown nach stdout. Ausgang 1 (rot), wenn ein Weg scheitert, ein Bild fehlt oder ein Lauf abbrach.
+// Schreibt Markdown nach stdout. Ausgang 1 (rot), wenn ein Weg scheitert, ein Bild fehlt oder ein Lauf abbrach. Liegt jobs.json
+// (GitHub-API) im Ordner, stehen Wartezeit und Laufzeit getrennt da, und «kein Mac frei» ist von einem App-Befund unterschieden.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -20,6 +21,16 @@ sammle(ordner)
 
 const laeufe = kennungen.split(',').flatMap(k => ['hell', 'dunkel'].map(thema => ({ k, thema, id: `ios-${k}-${thema}` })))
 const rot = []
+const jobs = JSON.parse((dateien.has('jobs.json') && readFileSync(dateien.get('jobs.json'), 'utf8')) || '{}').jobs ?? []
+const jobInfo = name => {
+  const j = jobs.find(x => x.name === name)
+  if (!j) return null
+  const ohneMac = !j.steps?.length && ['cancelled', 'failure'].includes(j.conclusion)
+  const bis = ohneMac ? j.completed_at : j.started_at
+  return { ohneMac, uebersprungen: j.conclusion === 'skipped', warten: Math.max(0, Math.round((Date.parse(bis) - Date.parse(j.created_at)) / 1000)) }
+}
+const bau = jobInfo('Hülle bauen')
+const zeit = s => `${Math.floor(s / 60)} min ${s % 60} s`
 for (const l of laeufe) {
   const lies = n => (dateien.has(n) ? readFileSync(dateien.get(n), 'utf8') : '')
   l.info = JSON.parse(lies(`lauf-${l.id}.json`) || 'null')
@@ -31,6 +42,9 @@ for (const l of laeufe) {
     if (nr === '--') l.beobachtungen.push(`${weg}: ${status}`)
     else l.zeilen.set(`${nr} ${weg}`, { status, sek, grund: grund.join('|') })
   }
+  l.job = jobInfo(`iOS ${l.k} ${l.thema}`)
+  // Bekam schon der Bau keinen Mac, liefen die vier Läufe gar nicht an
+  l.ohneMac = !l.info && Boolean(l.job?.ohneMac || bau?.ohneMac)
   l.ist = 0
   l.soll = 0
 }
@@ -41,6 +55,10 @@ const gruende = []
 // Weg mit seinen Bildern; ohne Zeile kam der Lauf nie so weit
 const reihe = (nr, weg, bilder, film) => {
   const zellen = laeufe.map(l => {
+    if (l.ohneMac) {
+      l.soll += bilder.length
+      return '⏳ kein Mac frei'
+    }
     const e = l.zeilen.get(`${nr} ${weg}`)
     const fehlt = bilder.filter(b => !dateien.has(`${b}-${l.id}.png`))
     const da = bilder.length - fehlt.length
@@ -62,19 +80,23 @@ reihe('00', 'thema', [])
 for (const w of wege) reihe(w.nr, w.weg, w.bilder, w.film)
 reihe('17', 'nichts-gesendet', [])
 
+const ohneMac = laeufe.filter(l => l.ohneMac).map(l => `iOS ${l.k} ${l.thema}`)
 const aus = ['## Rundgang vor dem Release', '']
+if (ohneMac.length) aus.push(`**KEIN MAC FREI: ${ohneMac.join(', ')}. GitHub gab in 15 Minuten keinen Mac her; das sagt nichts über die App. Lauf wiederholen, vorher kein Release.**`, '')
 aus.push(
-  rot.length
+  ohneMac.length && !rot.length
+    ? ohneMac.length < laeufe.length ? 'Die übrigen Läufe sind vollständig.' : 'Kein Lauf kam zustande.'
+    : rot.length
     ? `**ROT: ${rot.length} Prüfungen nicht bestanden. Kein Release, bevor sie geklärt sind.**`
     : '**GRÜN: alle Wege gelaufen, alle Bilder da. Vor dem Release die Bilder ansehen.**',
   '',
-  '| Lauf | Gerät | Web-App | Bilder ist/soll | Dauer |',
-  '|---|---|---|---|---|',
+  '| Lauf | Gerät | Web-App | Bilder ist/soll | Warten auf den Mac | Dauer |',
+  '|---|---|---|---|---|---|',
 )
 for (const l of laeufe) {
   const i = l.info
-  const dauer = i ? `${Math.floor(i.sekunden / 60)} min ${i.sekunden % 60} s${i.versuche > 1 ? ', 2 Versuche' : ''}` : '–'
-  aus.push(`| iOS ${l.k} ${l.thema} | ${i?.geraet ?? '❌ abgebrochen'} | ${i ? `${i.adresse} (${i.stand.slice(0, 9)})` : '–'} | ${l.ist === l.soll ? '' : '❌ '}${l.ist}/${l.soll} | ${dauer} |`)
+  const dauer = i ? `${zeit(i.sekunden)}${i.versuche > 1 ? ', 2 Versuche' : ''}` : '–'
+  aus.push(`| iOS ${l.k} ${l.thema} | ${i?.geraet ?? (l.ohneMac ? '⏳ kein Mac frei' : '❌ abgebrochen')} | ${i ? `${i.adresse} (${i.stand.slice(0, 9)})` : '–'} | ${l.ist === l.soll ? '' : '❌ '}${l.ist}/${l.soll} | ${l.job && !l.job.uebersprungen ? zeit(l.job.warten) : '–'} | ${dauer} |`)
 }
 aus.push('', `| Weg | ${kopf.join(' | ')} |`, `|---|${kopf.map(() => '---').join('|')}|`, ...tabelle, '')
 aus.push('**Nur am Bild zu sehen:** Balken neben der Tastatur (03, 18, 19), Unschärfe über dem Inhalt (01, 02, 03, 06, 13), Flecken statt Knöpfen im Mail-Kopf (06, 07).', '')
@@ -82,4 +104,4 @@ if (gruende.length) aus.push('<details><summary>Messungen und Gründe</summary>'
 const beob = [...new Set(laeufe.flatMap(l => l.beobachtungen.map(b => `iOS ${l.k} ${l.thema}, ${b}`)))]
 if (beob.length) aus.push('Beobachtungen: ' + beob.join(' · '), '')
 console.log(aus.join('\n'))
-process.exitCode = rot.length ? 1 : 0
+process.exitCode = rot.length || ohneMac.length ? 1 : 0
