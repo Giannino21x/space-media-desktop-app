@@ -216,7 +216,7 @@ final class RundgangUITests: XCTestCase {
         if release {
             kennung = umgebung["RUNDGANG_KENNUNG"] ?? ""
             app.launchArguments = app.launchArguments.filter { $0 != Name.antwortArgument } + Self.releaseArgumente
-            if nurWege.contains(where: { $0.hasPrefix("3") }) { app.launchArguments.append("-RundgangSchub") }
+            if nurWege.contains(where: { $0.hasPrefix("3") || $0.hasPrefix("4") }) { app.launchArguments.append("-RundgangSchub") }
         }
         app.launch()
         if release {
@@ -3398,8 +3398,11 @@ extension RundgangUITests {
             ("33", "schub-newsletter", { try self.rrSchubNewsletter() }), ("34", "schub-ein-schritt", { try self.rrSchubEinSchritt() }),
             ("35", "schub-blatt", { try self.rrSchubBlatt() }), ("36", "schub-ohne-netz", { try self.rrSchubOhneNetz() }),
             ("37", "schub-ruhig", { try self.rrSchubRuhig() }),
+            ("41", "mail-archivieren", { try self.rrMailArchivieren() }), ("42", "mail-link-links", { try self.rrMailLink() }),
+            ("43", "mail-halten", { try self.rrMailHalten() }), ("44", "mail-halten-taten", { try self.rrMailHalteTaten() }),
+            ("45", "mail-auswahl", { try self.rrMailAuswahl() }), ("46", "mail-auswahl-filter", { try self.rrMailAuswahlFilter() }),
         ]
-        for w in wege where soll(w.nr) && (!(w.nr == "55" || w.nr.hasPrefix("3")) || !nurWege.isEmpty) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || !["3", "4", "5"].contains(w.nr.prefix(1))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -4179,16 +4182,17 @@ extension RundgangUITests {
         try rrMailListeBereit()
         try rrSchubAuf("Messestand Bern")
         var teile: [String] = [], fehler: [String] = []
-        for (knopfName, bildName) in [("Antworten", "35-antwort-nach-wisch"), ("Neue Mail", "35-neue-mail-nach-wisch")] {
-            guard let knopf = warteAufTreffer(8, label("label == %@", knopfName)) else { fehler.append("Knopf «\(knopfName)» fehlt"); continue }
+        for (knopfName, bildName) in [("Antworten", "35-antwort-nach-wisch"), ("zu dieser Mail", "35-blatt-nach-wisch")] {
+            guard let knopf = warteAufTreffer(8, label("label ENDSWITH %@", knopfName), abY: 300) else { fehler.append("Knopf «\(knopfName)» fehlt"); continue }
             knopf.tap()
-            guard warteBis(15, { self.textEingaben().contains { $0.isHittable } }) else { fehler.append("«\(knopfName)» öffnet kein Blatt"); continue }
+            let blattDa = { knopfName == "Antworten" ? self.textEingaben().contains { $0.isHittable } : self.treffbar(self.label("label BEGINSWITH %@", "Zusammenfassen")) != nil }
+            guard warteBis(15, blattDa) else { fehler.append("«\(knopfName)» öffnet kein Blatt"); continue }
             warte(2)
             rrTastaturZu()
             let bewegt = sbZahl("n")
             rrVomRand(0.75, tempo: 300, halten: 0.3)
             warte(1.5)
-            let bleibt = sbZahl("v") == 1, blatt = !textEingaben().isEmpty
+            let bleibt = sbZahl("v") == 1, blatt = blattDa()
             bild(bildName)
             teile.append("«\(knopfName)»: Mail \(bleibt ? "bleibt" : "ist zu"), Blatt \(blatt ? "bleibt" : "ist zu"), Mail bewegt \(sbZahl("n") - bewegt)x")
             if !bleibt { fehler.append("«\(knopfName)»: die Mail ging mit zu") }
@@ -4259,5 +4263,226 @@ extension RundgangUITests {
         guard geschlossen, auf == 0, zu == 0, erstes == 0 else { throw Abbruch(grund: "die Mail steht nicht sofort (\(satz))") }
         if !film { throw Hinweis(grund: "Film lief nicht an; \(satz)") }
         throw Bestanden(grund: satz)
+    }
+}
+
+// MARK: - Mail: archivieren, halten, mehrere auswählen (Auftrag 28.12.2026, Zweig handy-mail-halten der Web-App)
+
+/// Wege 41 bis 46, nur auf Wunsch. Archivieren beantwortet die Sonde: auf Staging ändert sich keine Mail. Nichts wird
+/// gesendet, gelöscht oder angelegt.
+extension RundgangUITests {
+
+    private static let halteEintraege = ["Antworten", "Anpinnen", "To-do daraus machen", "Mehrere auswählen", "Archivieren"]
+
+    private func sbZeilen() -> String { sb()["zt"] as? String ?? "" }
+
+    /// Zeilen der Liste, die ganz zwischen Kopf und Leiste stehen, von oben nach unten
+    private func rrMailZeilen() -> [XCUIElement] {
+        let h = app.windows.firstMatch.frame.height
+        return app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Von ", ", ")).allElementsBoundByIndex
+            .filter { $0.exists && $0.frame.minY > 125 && $0.frame.maxY < h - 85 && $0.isHittable }
+            .sorted { $0.frame.minY < $1.frame.minY }
+    }
+
+    /// Daneben tippen schliesst das Menü: über der Karte, wenn dort Platz ist, sonst ganz unten
+    private func rrHalteZu() {
+        let fenster = app.windows.firstMatch
+        let oben = ((sb()["ka"] as? [NSNumber])?.first?.doubleValue ?? 0) > 150
+        fenster.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: fenster.frame.width / 2, dy: oben ? 90 : fenster.frame.height - 24)).tap()
+        _ = warteBis(6) { (self.sb()["ka"] as? [NSNumber] ?? []).isEmpty }
+        warte(0.8)
+    }
+
+    private func rrHalte(_ zeile: XCUIElement) throws {
+        zeile.press(forDuration: 1.0)
+        guard warteBis(6, { !(self.sb()["ka"] as? [NSNumber] ?? []).isEmpty }) else { throw Abbruch(grund: "Halten öffnet keine Karte") }
+        warte(1)
+    }
+
+    /// 8: offene Mail archivieren, sie geht nach rechts; «Rückgängig» holt sie zurück
+    private func rrMailArchivieren() throws {
+        try rrMailListeBereit()
+        try rrSchubAuf("Termin nächste Woche")
+        let film = rrFilmAn("41-mail-archivieren")
+        defer { rrFilmAus("41-mail-archivieren") }
+        guard let knopf = warteAufTreffer(8, label("label == %@", "Archivieren"), abY: 300) else { throw Abbruch(grund: "«Archivieren» fehlt unten an der offenen Mail") }
+        let zu = sbZahl("z")
+        knopf.tap()
+        // «Rückgängig» steht nur 5 s da: zuerst tippen, dann messen
+        let zurueck = warteAufTreffer(5, label("label == %@", "Rückgängig"))
+        zurueck?.tap()
+        warte(2)
+        let bewegungen = (sb()["m"] as? [[String: Any]])?.compactMap { $0["e"] as? String } ?? []
+        let satz = "Bewegungen zuletzt: \(bewegungen.joined(separator: ", ")); letzte \(sbLetzte().satz)"
+        let geschlossen = sbZahl("z") > zu
+        if zurueck != nil, sbZahl("v") == 1 { try tippe(element("Zurück zur Liste", in: app), "«‹» der offenen Mail", sekunden: 8); _ = sbSteht(false, 8) }
+        warte(1)
+        let wiederDa = rrText("label CONTAINS %@", "Termin nächste Woche").exists
+        bild("41-archiviert-zurueck")
+        guard geschlossen else { throw Abbruch(grund: "die Mail ging beim Archivieren nicht zu (\(satz))") }
+        guard zurueck != nil else { throw Hinweis(grund: "«Rückgängig» in 5 s nicht erwischt, archiviert ist nichts (Antwort der Sonde); \(satz)") }
+        guard bewegungen.contains("zu") else { throw Abbruch(grund: "die Mail verschwand ohne Bewegung (\(satz))") }
+        guard wiederDa else { throw Abbruch(grund: "nach «Rückgängig» fehlt die Mail in der Liste (\(satz))") }
+        if !film { throw Hinweis(grund: "Film lief nicht an; \(satz)") }
+        throw Bestanden(grund: "«Rückgängig» brachte die Mail zurück; \(satz)")
+    }
+
+    /// 9: Link ganz links in einer HTML-Mail: Zug schliesst die Mail, Tipp öffnet den Link (example.com, in Safari)
+    private func rrMailLink() throws {
+        try rrMailListeBereit()
+        try rrSchubAuf("Newsletter Januar")
+        warte(1.5)
+        bild("42-link-vorher")
+        let link = rrText("label BEGINSWITH %@", "Link am linken Rand")
+        guard link.waitForExistence(timeout: 10) else { throw Abbruch(grund: "Link im Newsletter nicht gefunden") }
+        let r = link.frame
+        // Zuerst der Zug, er beginnt auf dem Link
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: min(max(r.minX + 3, 6), 22), dy: r.midY))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: app.windows.firstMatch.frame.width * 0.72, dy: 0)),
+                    withVelocity: XCUIGestureVelocity(rawValue: 300), thenHoldForDuration: 0.3)
+        let geschlossen = sbSteht(false, 6)
+        bild("42-link-zug")
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        let zugOeffnet = safari.state == .runningForeground
+        if zugOeffnet { app.activate(); warte(2) }
+        if sbZahl("v") != 1 { try rrSchubAuf("Newsletter Januar"); warte(1.5) }
+        start.tap()
+        let offen = warteBis(12) { safari.state == .runningForeground || self.app.state != .runningForeground || self.app.buttons["Fertig"].exists }
+        warte(2)
+        bild("42-link-geoeffnet")
+        let wo = safari.state == .runningForeground ? "in Safari" : "in der App"
+        app.activate()
+        warte(2)
+        var fehler: [String] = []
+        if r.minX + 3 > 22 { fehler.append("Link beginnt erst bei \(Int(r.minX)) pt, ausserhalb des Streifens") }
+        if !geschlossen { fehler.append("Zug auf dem Link schliesst die Mail nicht") }
+        if zugOeffnet { fehler.append("der Zug öffnete den Link") }
+        if !offen { fehler.append("Tipp öffnet den Link nicht") }
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ")) }
+        throw Bestanden(grund: "Link ab \(Int(r.minX)) pt: Zug schliesst, Tipp öffnet ihn \(wo)")
+    }
+
+    /// 10: oberste und unterste Zeile halten: Karte und ganzes Menü im Bild, Loslassen öffnet nichts, die Liste steht
+    private func rrMailHalten() throws {
+        try rrMailListeBereit()
+        let film = rrFilmAn("43-mail-halten")
+        defer { rrFilmAus("43-mail-halten") }
+        let h = Double(app.windows.firstMatch.frame.height)
+        var fehler: [String] = [], teile: [String] = []
+        for unten in [false, true] {
+            let ort = unten ? "unten" : "oben"
+            let zeilen = rrMailZeilen()
+            guard let zeile = unten ? zeilen.last : zeilen.first else { throw Abbruch(grund: "keine Zeile in der Liste gefunden") }
+            let roll = sbZahl("li"), offen = sbZahl("o")
+            do { try rrHalte(zeile) } catch let e as Abbruch { bild("43-halten-\(ort)"); fehler.append("\(ort): \(e.grund)"); continue }
+            bild("43-halten-\(ort)")
+            let karte = (sb()["ka"] as? [NSNumber])?.map { $0.doubleValue } ?? []
+            if let o = karte.first, let u = karte.last, o < 47 || u > h { fehler.append("\(ort): Karte ragt hinaus (\(Int(o)) bis \(Int(u)))") }
+            var fehlt: [String] = []
+            for name in Self.halteEintraege {
+                guard let el = treffbar(label("label == %@", name)), el.frame.minY >= 47, Double(el.frame.maxY) <= h - 8 else { fehlt.append(name); continue }
+            }
+            if !fehlt.isEmpty { fehler.append("\(ort): nicht ganz sichtbar \(fehlt.joined(separator: ", "))") }
+            if sbZahl("v") == 1 || sbZahl("o") != offen { fehler.append("\(ort): Loslassen öffnet die Mail") }
+            if abs(sbZahl("li") - roll) > 1 { fehler.append("\(ort): Liste rollte von \(roll) auf \(sbZahl("li"))") }
+            teile.append("\(ort): Karte \(karte.map { String(Int($0)) }.joined(separator: " bis ")) pt")
+            rrHalteZu()
+            // Halten und dann schieben: die Liste darf unter dem Menü nicht rollen
+            guard unten, let nochmals = rrMailZeilen().last else { continue }
+            let start = nochmals.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 1.0, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -200)), withVelocity: .default, thenHoldForDuration: 0.2)
+            warte(1.2)
+            if abs(sbZahl("li") - roll) > 1 { fehler.append("beim Schieben nach dem Halten rollt die Liste (\(roll) auf \(sbZahl("li")))") }
+            rrHalteZu()
+        }
+        let satz = teile.joined(separator: "; ")
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: "; ") + " (\(satz))") }
+        if !film { throw Hinweis(grund: "Film lief nicht an; \(satz)") }
+        throw Bestanden(grund: satz)
+    }
+
+    /// 11: Halten, dann «Antworten» (Fenster) und «To-do daraus machen» (Blatt). Nichts wird gesendet oder angelegt
+    private func rrMailHalteTaten() throws {
+        var fehler: [String] = []
+        for (tat, name) in [("Antworten", "44-halten-antworten"), ("To-do daraus machen", "44-halten-todo")] {
+            try rrMailListeBereit()
+            guard let zeile = warteAufTreffer(10, label("label CONTAINS %@", "Termin nächste Woche"), abY: 125) else { throw Abbruch(grund: "Zeile «Termin nächste Woche» fehlt") }
+            try rrHalte(zeile)
+            guard let eintrag = treffbar(label("label == %@", tat)) else { bild(name); fehler.append("«\(tat)» fehlt im Menü"); rrHalteZu(); continue }
+            eintrag.tap()
+            let offen = warteBis(20) {
+                tat == "Antworten" ? self.textEingaben().contains { $0.isHittable } : self.treffbar(self.label("label == %@", "To-do")) != nil
+            }
+            warte(2.5)
+            bild(name)
+            if !offen { fehler.append("«\(tat)» öffnet \(tat == "Antworten" ? "kein Fenster mit Textfeld" : "kein Blatt «To-do»")") }
+        }
+        try rrMailListeBereit()
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ")) }
+        throw Bestanden(grund: "beides öffnet nach dem Halten")
+    }
+
+    /// 12: «Mehrere auswählen» mitten in der Liste: keine Zeile springt, die Tab-Leiste geht und kommt mit «Fertig» zurück
+    private func rrMailAuswahl() throws {
+        try rrMailListeBereit()
+        _ = rrRolle(260, anker: rrText("label CONTAINS %@", "Messestand Bern"))
+        warte(1.2)
+        let film = rrFilmAn("45-mail-auswahl")
+        defer { rrFilmAus("45-mail-auswahl") }
+        bild("45-auswahl-vorher")
+        let vorher = sbZeilen(), leisteVorher = leisteLesen().sichtbar
+        let zeilen = rrMailZeilen()
+        guard zeilen.count >= 3 else { throw Abbruch(grund: "zu wenige Zeilen im Bild (\(zeilen.count))") }
+        try rrHalte(zeilen[zeilen.count / 2])
+        try tippe(element("Mehrere auswählen", in: app), "«Mehrere auswählen»", sekunden: 6)
+        let an = warteAufElement(8, label("label CONTAINS %@", "archivieren")) != nil
+        warte(1.5)
+        bild("45-auswahl-an")
+        let waehrend = sbZeilen(), leisteWaehrend = leisteLesen().sichtbar
+        var fertig = treffbar(label("label == %@", "Auswahl beenden"))
+        let gerollt = fertig == nil
+        if gerollt { _ = rrRolle(-400, anker: app); fertig = warteAufTreffer(6, label("label == %@", "Auswahl beenden")) }
+        fertig?.tap()
+        let zurueck = warteBis(8) { self.leisteLesen().sichtbar }
+        warte(1.2)
+        bild("45-auswahl-fertig")
+        let nachher = sbZeilen()
+        var fehler: [String] = []
+        if !leisteVorher { fehler.append("Tab-Leiste stand schon vorher nicht") }
+        if !an { fehler.append("Auswahl beginnt nicht") }
+        if vorher.isEmpty || vorher != waehrend { fehler.append("Zeilen springen beim Beginn (\(vorher) wird \(waehrend))") }
+        if leisteWaehrend { fehler.append("Tab-Leiste bleibt stehen") }
+        if fertig == nil { fehler.append("«Fertig» fehlt") }
+        if !zurueck { fehler.append("Tab-Leiste kommt nach «Fertig» nicht zurück") }
+        if !gerollt, vorher != nachher { fehler.append("Zeilen springen am Ende (\(vorher) wird \(nachher))") }
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ")) }
+        let satz = "keine Zeile verschoben, Leiste weg und wieder da" + (gerollt ? "; «Fertig» war mitten in der Liste nicht im Bild, erst nach dem Hochrollen" : "")
+        if gerollt || !film { throw Hinweis(grund: satz + (film ? "" : "; Film lief nicht an")) }
+        throw Bestanden(grund: satz)
+    }
+
+    /// 13: Filter-Blatt, «Mehrere auswählen»; der Wisch vom Rand beendet nur die Auswahl
+    private func rrMailAuswahlFilter() throws {
+        try rrMailListeBereit()
+        try tippe(element("Filter", in: app), "Knopf «Filter»", sekunden: 10)
+        let zeile = warteAufTreffer(10, label("label == %@", "Mehrere auswählen"))
+        warte(1.2)
+        bild("46-filter-blatt")
+        guard let zeile else { throw Abbruch(grund: "«Mehrere auswählen» fehlt im Filter-Blatt") }
+        zeile.tap()
+        let an = warteAufTreffer(8, label("label == %@", "Auswahl beenden")) != nil
+        warte(1.2)
+        bild("46-filter-auswahl")
+        guard an else { throw Abbruch(grund: "Auswahl beginnt nicht") }
+        rrVomRand(0.4, tempo: 900, halten: 0)
+        let aus = warteBis(8) { self.treffbar(self.label("label == %@", "Auswahl beenden")) == nil }
+        warte(2)
+        bild("46-filter-nach-wisch")
+        var fehler: [String] = []
+        if !aus { fehler.append("der Wisch vom Rand beendet die Auswahl nicht") }
+        if pfad() != "/mail" { fehler.append("der Wisch verlässt Mail (\(pfad()))") }
+        if !leisteLesen().sichtbar { fehler.append("Tab-Leiste kommt nicht zurück") }
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ")) }
+        throw Bestanden(grund: "Auswahl beendet, Mail bleibt offen, Leiste wieder da")
     }
 }

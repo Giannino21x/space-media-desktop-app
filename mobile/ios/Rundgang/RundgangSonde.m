@@ -385,7 +385,7 @@ static NSString *const kStore =
     "if(window.__rgViel)['Offerte Fenster','Lieferschein 4410','Protokoll Baustelle','Terminplan Januar','Fotos vom Aufbau','Muster Teppich','Parkplatz Messe','Anfrage Beschriftung','Preisliste 2027','R\\u00fcckmeldung Entwurf'].forEach(function(t,n){"
     "LISTE.push(mail('m-viel-'+n,'Beispiel '+(n+1)+' <beispiel'+(n+1)+'@example.com>',t+' (erfunden)','Eine erfundene Mail f\\u00fcr den Rundgang, damit die Liste rollt.',tag(-4-n,9,n),{isUnread:false}))});\n"
     "if(window.__rgSchub)LISTE.splice(2,0,mail('m-news','Muster Magazin <news@example.com>','Newsletter Januar (erfunden)','Zw\\u00f6lf erfundene Beitr\\u00e4ge.',tag(-1,16,0),{isUnread:false}));\n"
-    "function news(){var h='<table width=\"600\" style=\"width:600px;font-family:Arial\"><tr><td style=\"background:#00449e;color:#ffffff;padding:24px;font-size:24px\">Newsletter Januar</td></tr>';for(var k=1;k<=12;k++)h+='<tr><td style=\"padding:20px 0;border-bottom:1px solid #cccccc\"><h2>Beitrag '+k+' (erfunden)</h2><p>Ein erfundener Absatz, damit der Newsletter lang genug zum Rollen ist. Er steht am linken Rand und hat keine Links.</p></td></tr>';return h+'</table>'}\n"
+    "function news(){var h='<table width=\"600\" style=\"width:600px;font-family:Arial\"><tr><td style=\"background:#00449e;color:#ffffff;padding:24px;font-size:24px\">Newsletter Januar</td></tr><tr><td><a href=\"https://example.com/rundgang\" style=\"display:block;padding:18px 0;font-size:18px\">Link am linken Rand</a></td></tr>';for(var k=1;k<=12;k++)h+='<tr><td style=\"padding:20px 0;border-bottom:1px solid #cccccc\"><h2>Beitrag '+k+' (erfunden)</h2><p>Ein erfundener Absatz, damit der Newsletter lang genug zum Rollen ist. Er steht am linken Rand.</p></td></tr>';return h+'</table>'}\n"
     "var BRAUCHT={'gmail:m-laura':'Wartet auf dich','gmail:m-druck':'Wartet auf dich'};\n"
     "var LAURA_HTML='<div dir=\"ltr\"><div>Hoi Lea, hoi Jan</div><div><br></div>'+\n"
     "'<div>Zur Info f\\u00fcr morgen: Tobias hat mir nach unserem Treffen Anfang Dezember seinen Vorschlag f\\u00fcr den Messestand in Bern geschickt. Ich habe ihm versprochen, mich bis Freitag zu melden.</div><div><br></div>'+\n"
@@ -502,7 +502,9 @@ static NSString *const kSchub =
     "else if(akt){S.n++;S.m.push({von:Math.round(akt.von),max:Math.round(akt.max),bis:Math.round(akt.x),ms:Math.round(t-akt.t),n:akt.n,lu:Math.round(akt.lu),l:akt.l,fg:akt.fg,sp:Math.round(akt.sp),li:Math.round(akt.li),e:v?'steht':'zu'});if(S.m.length>4)S.m.shift();akt=null}\n"
     "vis=v}\n"
     "requestAnimationFrame(bild);\n"
-    "S.lies=function(){return {v:vis?1:0,b:akt?1:0,o:S.o,z:S.z,po:S.po,n:S.n,er:S.er,m:S.m,li:rolle('.mail-list-panel'),ds:rolle('.mail-detail-container'),rm:matchMedia('(prefers-reduced-motion: reduce)').matches?1:0,w:innerWidth}}})()\n";
+    "function karte(){var k=document.querySelector('.m2-halte__karte');if(!k)return [];var r=k.getBoundingClientRect();return [Math.round(r.top),Math.round(r.bottom)]}\n"
+    "function zeilen(){return [].slice.call(document.querySelectorAll('.mail-row')).map(function(z,n){var t=z.getBoundingClientRect().top;return t>-60&&t<innerHeight?n+':'+Math.round(t):''}).filter(Boolean).join(' ')}\n"
+    "S.lies=function(){return {ka:karte(),zt:zeilen(),v:vis?1:0,b:akt?1:0,o:S.o,z:S.z,po:S.po,n:S.n,er:S.er,m:S.m,li:rolle('.mail-list-panel'),ds:rolle('.mail-detail-container'),rm:matchMedia('(prefers-reduced-motion: reduce)').matches?1:0,w:innerWidth}}})()\n";
 
 // Rückfall für «Bewegung reduzieren» (-RundgangRuhig), falls der Schalter des Simulators in der Seite nicht ankommt
 static NSString *const kRuhig =

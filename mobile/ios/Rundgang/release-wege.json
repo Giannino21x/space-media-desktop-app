@@ -29,7 +29,13 @@
   { "nr": "32", "weg": "schub-ziehen", "bilder": ["32-schub-unter-haelfte", "32-schub-ueber-haelfte", "32-schub-wisch"], "film": "32-schub-ziehen", "aufWunsch": true },
   { "nr": "33", "weg": "schub-newsletter", "bilder": ["33-news-offen", "33-news-rand-gerollt", "33-news-unter-haelfte", "33-news-ueber-haelfte", "33-news-wisch"], "film": "33-schub-newsletter", "aufWunsch": true },
   { "nr": "34", "weg": "schub-ein-schritt", "bilder": ["34-schub-liste", "34-schub-heute"], "aufWunsch": true },
-  { "nr": "35", "weg": "schub-blatt", "bilder": ["35-antwort-nach-wisch", "35-neue-mail-nach-wisch"], "aufWunsch": true },
+  { "nr": "35", "weg": "schub-blatt", "bilder": ["35-antwort-nach-wisch", "35-blatt-nach-wisch"], "aufWunsch": true },
   { "nr": "36", "weg": "schub-ohne-netz", "bilder": ["36-schub-fehler", "36-schub-fehler-zu"], "aufWunsch": true },
-  { "nr": "37", "weg": "schub-ruhig", "bilder": ["37-schub-ruhig-offen", "37-schub-ruhig-zu"], "film": "37-schub-ruhig", "aufWunsch": true }
+  { "nr": "37", "weg": "schub-ruhig", "bilder": ["37-schub-ruhig-offen", "37-schub-ruhig-zu"], "film": "37-schub-ruhig", "aufWunsch": true },
+  { "nr": "41", "weg": "mail-archivieren", "bilder": ["41-archiviert-zurueck"], "film": "41-mail-archivieren", "aufWunsch": true },
+  { "nr": "42", "weg": "mail-link-links", "bilder": ["42-link-vorher", "42-link-geoeffnet", "42-link-zug"], "aufWunsch": true },
+  { "nr": "43", "weg": "mail-halten", "bilder": ["43-halten-oben", "43-halten-unten"], "film": "43-mail-halten", "aufWunsch": true },
+  { "nr": "44", "weg": "mail-halten-taten", "bilder": ["44-halten-antworten", "44-halten-todo"], "aufWunsch": true },
+  { "nr": "45", "weg": "mail-auswahl", "bilder": ["45-auswahl-vorher", "45-auswahl-an", "45-auswahl-fertig"], "film": "45-mail-auswahl", "aufWunsch": true },
+  { "nr": "46", "weg": "mail-auswahl-filter", "bilder": ["46-filter-blatt", "46-filter-auswahl", "46-filter-nach-wisch"], "aufWunsch": true }
 ]
