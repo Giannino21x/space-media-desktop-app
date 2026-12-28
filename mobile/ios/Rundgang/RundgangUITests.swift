@@ -3386,6 +3386,12 @@ extension RundgangUITests {
     private func releaseLauf(email: String, passwort: String) {
         if soll("18") { weg("18", "anmeldung-tastatur") { try self.rrAnmeldungTastatur() } }
         weg("00", "anmelden") { try self.p73Anmelden(email: email, passwort: passwort) }
+        // Auf iOS 27 stand die Seite nach dem ersten Start einmal 272 s nicht (Lauf 52372475041): einmal nochmals anmelden,
+        // sonst scheitert jeder Weg an «abgemeldet», ohne etwas über die App zu sagen
+        if !seiteGeladen() || pfad() == "/login" {
+            _ = warteBis(120) { self.seiteGeladen() }
+            if pfad() == "/login" { weg("00", "anmelden-nochmals") { try self.p73Anmelden(email: email, passwort: passwort) } }
+        }
         // Die Anmeldung kam nicht durch: App zu, kein weiteres Bild. Die Übersicht zählt die fehlenden Bilder als rot.
         if zugangSichtbar { app.terminate(); return }
         weg("00", "thema") { try self.p73Thema() }
