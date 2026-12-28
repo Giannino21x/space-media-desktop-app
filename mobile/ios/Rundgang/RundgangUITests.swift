@@ -3431,12 +3431,12 @@ extension RundgangUITests {
 
     // MARK: Bildpunkte
 
-    /// Mittlere Helligkeit (0 bis 255) und Anteil fast schwarzer Punkte (0 bis 100) in einem Rechteck in Punkten
-    private func rrMessen(_ bild: UIImage, _ rechteck: CGRect) -> (hell: Int, schwarz: Int)? {
-        guard let ganz = bild.cgImage, bild.size.width > 0 else { return nil }
+    /// Helligkeit (0 bis 255) aller Bildpunkte in einem Rechteck in Punkten
+    private func rrHelligkeit(_ bild: UIImage, _ rechteck: CGRect) -> [Int] {
+        guard let ganz = bild.cgImage, bild.size.width > 0 else { return [] }
         let f = CGFloat(ganz.width) / bild.size.width
         let r = CGRect(x: rechteck.minX * f, y: rechteck.minY * f, width: rechteck.width * f, height: rechteck.height * f).integral
-        guard let teil = ganz.cropping(to: r), teil.width > 0, teil.height > 0 else { return nil }
+        guard let teil = ganz.cropping(to: r), teil.width > 0, teil.height > 0 else { return [] }
         let b = teil.width, h = teil.height
         var puffer = [UInt8](repeating: 0, count: b * h * 4)
         let gezeichnet: Bool = puffer.withUnsafeMutableBytes { speicher in
@@ -3446,22 +3446,27 @@ extension RundgangUITests {
             ctx.draw(teil, in: CGRect(x: 0, y: 0, width: b, height: h))
             return true
         }
-        guard gezeichnet else { return nil }
-        var summe = 0, schwarz = 0
-        for i in stride(from: 0, to: puffer.count, by: 4) {
-            let hell = (Int(puffer[i]) * 299 + Int(puffer[i + 1]) * 587 + Int(puffer[i + 2]) * 114) / 1000
-            summe += hell
-            if hell < 12 { schwarz += 1 }
+        guard gezeichnet else { return [] }
+        return stride(from: 0, to: puffer.count, by: 4).map {
+            (Int(puffer[$0]) * 299 + Int(puffer[$0 + 1]) * 587 + Int(puffer[$0 + 2]) * 114) / 1000
         }
-        let n = b * h
-        return (summe / n, schwarz * 100 / n)
+    }
+
+    /// Wie deutlich sich das Symbol eines Knopfs von seinem Grund abhebt. Geeicht am 28.12.2026: sichtbare Symbole 192 bis
+    /// 243 (hell und dunkel), die dunklen Flecken in Mail und Kalender 4 bis 17. Unter 80 gilt es als unsichtbar.
+    private func rrKontrast(_ aufnahme: UIImage, _ rahmen: CGRect) -> Int {
+        let p = rrHelligkeit(aufnahme, rahmen.insetBy(dx: rahmen.width / 4, dy: rahmen.height / 4)).sorted()
+        guard p.count > 100 else { return -1 }
+        let mitte = p[p.count / 2]
+        return max(p[p.count * 99 / 100] - mitte, mitte - p[p.count / 100])
     }
 
     /// Knöpfe im Kopf (Mitte oberhalb von 120 pt), von links nach rechts, jeder Rahmen einmal
     private func rrKopfKnoepfe() -> [XCUIElement] {
         var gesehen: [CGRect] = []
-        return app.buttons.allElementsBoundByIndex
-            .filter { $0.exists && $0.frame.midY > 50 && $0.frame.midY < 120 && $0.frame.width >= 20 && $0.frame.width < 260 }
+        // «Zurück» der Seite ist ein Link
+        return (app.buttons.allElementsBoundByIndex + app.links.allElementsBoundByIndex)
+            .filter { $0.exists && $0.frame.midY > 50 && $0.frame.midY < 120 && $0.frame.width >= 20 && $0.frame.width < 260 && $0.frame.height < 60 }
             .sorted { $0.frame.minX < $1.frame.minX }
             .filter { el in
                 if gesehen.contains(where: { abs($0.midX - el.frame.midX) < 4 && abs($0.midY - el.frame.midY) < 8 }) { return false }
@@ -3470,13 +3475,25 @@ extension RundgangUITests {
             }
     }
 
-    /// Beschreibung der Kopf-Knöpfe mit Helligkeit; Beschriftungen mit einer Adresse kommen nie ins Log
-    private func rrKopfSatz(_ knoepfe: [XCUIElement], _ aufnahme: UIImage) -> String {
-        knoepfe.map { k in
+    /// Knöpfe im Kopf: da, bedienbar, Symbol sichtbar. Scheitert mit der Messung, sonst die Messung als Satz.
+    private func rrKopfPruefen(_ wo: String) throws -> String {
+        var knoepfe: [XCUIElement] = []
+        guard warteBis(8, { knoepfe = self.rrKopfKnoepfe(); return knoepfe.count >= 2 }) || !knoepfe.isEmpty else {
+            throw Abbruch(grund: "keine Knöpfe im Kopf \(wo)")
+        }
+        let aufnahme = XCUIScreen.main.screenshot().image
+        var fehler: [String] = [], teile: [String] = []
+        for k in knoepfe {
+            // Beschriftungen mit einer Adresse kommen nie ins Log
             let name = k.label.contains("@") ? "(Adresse)" : String(k.label.prefix(40))
-            let m = rrMessen(aufnahme, k.frame)
-            return "«\(name)» \(rahmenText(k.frame)) hell \(m?.hell ?? -1)\(k.isHittable ? "" : " nicht bedienbar")"
-        }.joined(separator: ", ")
+            let kontrast = rrKontrast(aufnahme, k.frame)
+            teile.append("«\(name)» \(rahmenText(k.frame)) Kontrast \(kontrast)")
+            if !k.isHittable { fehler.append("«\(name)» nicht bedienbar") }
+            if kontrast < 80 { fehler.append("«\(name)» unsichtbar") }
+        }
+        let satz = "Kopf: " + teile.joined(separator: ", ")
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ") + " (\(satz))") }
+        return satz
     }
 
     // MARK: Wege
@@ -3487,7 +3504,7 @@ extension RundgangUITests {
         warte(1.5)
         p73Wegraeumen()
         bild("01-heute")
-        let gerollt = rrRolle(260, anker: rrText("label BEGINSWITH %@", "Dein Team"))
+        let gerollt = rrRolle(260, anker: rrText("label == %@", "Dein Tag"))
         bild("01-heute-gescrollt")
         if !gerollt { throw Hinweis(grund: "Heute liess sich nicht nachweislich rollen, Bild 01-heute-gescrollt ansehen") }
     }
@@ -3505,15 +3522,28 @@ extension RundgangUITests {
         throw Bestanden(grund: "Faden um \(abs(nachher - vorher)) px gerollt")
     }
 
-    /// Feld, Tastatur und die Streifen links und rechts neben ihr (3 pt breit, von ihrer Oberkante 60 pt nach unten)
-    private func rrTastaturRand(_ feld: XCUIElement) -> String {
+    /// Schwarze Ecken neben der Tastatur: an beiden Rändern springt der Grund auf derselben Höhe von heller Seite auf Schwarz
+    /// und bleibt es mindestens 6 pt. Geeicht am 28.12.2026 auf iOS 27.2 dunkel (Chat mit, Antwort-Blatt ohne Balken). Ist die
+    /// Seite dort selbst fast schwarz (Anmeldung dunkel), ist es nicht zu entscheiden. Andere Farben sieht nur ein Mensch.
+    private func rrTastaturRand(_ feld: XCUIElement) throws -> String {
         let tastatur = app.keyboards.firstMatch.frame
         let breite = app.windows.firstMatch.frame.width
         let aufnahme = XCUIScreen.main.screenshot().image
-        let links = rrMessen(aufnahme, CGRect(x: 0, y: tastatur.minY + 2, width: 3, height: 60))
-        let rechts = rrMessen(aufnahme, CGRect(x: breite - 3, y: tastatur.minY + 2, width: 3, height: 60))
-        return "Feld unten \(Int(feld.frame.maxY)) pt, Tastatur ab \(Int(tastatur.minY)) pt; Rand neben der Tastatur "
-            + "links hell \(links?.hell ?? -1) schwarz \(links?.schwarz ?? -1) %, rechts hell \(rechts?.hell ?? -1) schwarz \(rechts?.schwarz ?? -1) %"
+        let oben = tastatur.minY - 70
+        let spalten = [CGFloat(1.5), breite - 3].map { x in
+            (0..<70).map { y -> Int in
+                let p = rrHelligkeit(aufnahme, CGRect(x: x, y: oben + CGFloat(y), width: 1, height: 1))
+                return p.isEmpty ? -1 : p.reduce(0, +) / p.count
+            }
+        }
+        var balken: Int?
+        for y in 3..<63 where balken == nil {
+            if spalten.allSatisfy({ s in s[y - 3] >= 35 && s[y..<(y + 6)].allSatisfy { $0 >= 0 && $0 < 20 } }) { balken = Int(oben) + y }
+        }
+        let grund = spalten.map { $0[0] }
+        let satz = "Feld unten \(Int(feld.frame.maxY)) pt, Tastatur ab \(Int(tastatur.minY)) pt, Helligkeit der Seite an den Rändern \(grund[0]) und \(grund[1])"
+        if let balken { throw Abbruch(grund: "schwarze Ecken neben der Tastatur ab \(balken) pt (\(satz))") }
+        return satz + (grund.contains { $0 < 35 } ? ", Ecken nur am Bild zu beurteilen" : ", keine schwarzen Ecken")
     }
 
     /// Anmeldeseite mit offener Tastatur, bevor etwas getippt ist. Schwarz werden nur die Felder und jede Adresse über der
@@ -3533,19 +3563,24 @@ extension RundgangUITests {
         let flaechen = zugangsFlaechen().filter { $0.midY < oben }
         guard !flaechen.isEmpty, let png = geschwaerzt(aufnahme.image, flaechen) else { throw Abbruch(grund: "Felder nicht geschwärzt, kein Bild") }
         try? png.write(to: ausgabe.appendingPathComponent("18-anmeldung-tastatur-ios-\(kennung)-\(thema).png"))
-        throw Bestanden(grund: rrTastaturRand(eingabe))
+        throw Bestanden(grund: try rrTastaturRand(eingabe))
     }
 
     /// Blatt «Neue E-Mail» (Postfach nachgestellt) mit offener Tastatur. Nichts wird getippt, nichts gesendet.
     private func rrNeueMailTastatur() throws {
-        try rrGehe("/mail?neu=1")
-        guard warteBis(12, { self.textEingaben().contains { $0.isHittable } }),
-              let erstes = textEingaben().first(where: { $0.isHittable }) else { throw Abbruch(grund: "Blatt «Neue E-Mail» öffnet nicht") }
+        try rrGehe("/mail")
+        try tippe(element("Neue Mail", in: app), "Knopf «Neue Mail»", sekunden: 20)
+        // Das Suchfeld der Liste ist auch ein Textfeld: es zählt nicht, und «Senden» gibt es nur im Blatt
+        let imBlatt = { self.textEingaben().first { $0.isHittable && !$0.label.hasPrefix("In Mail suchen") && !($0.placeholderValue ?? "").hasPrefix("In Mail suchen") } }
+        guard warteBis(12, { self.knopf("Senden").exists && imBlatt() != nil }), let erstes = imBlatt() else {
+            bild("19-neue-mail-tastatur")
+            throw Abbruch(grund: "Blatt «Neue E-Mail» öffnet nicht")
+        }
         if !app.keyboards.firstMatch.exists { try tippe(erstes, "erstes Feld in «Neue E-Mail»") }
         try warteAufTastatur("Neue E-Mail")
         warte(1.5)
         bild("19-neue-mail-tastatur")
-        throw Bestanden(grund: rrTastaturRand(erstes))
+        throw Bestanden(grund: try rrTastaturRand(erstes))
     }
 
     private func rrChatTastatur() throws {
@@ -3555,9 +3590,8 @@ extension RundgangUITests {
         try warteAufTastatur("Eingabefeld im Chat")
         warte(1.5)
         bild("03-chat-tastatur")
-        let messung = rrTastaturRand(eingabe)
         try ueberTastatur(eingabe, "Eingabefeld im Chat")
-        throw Bestanden(grund: messung)
+        throw Bestanden(grund: try rrTastaturRand(eingabe))
     }
 
     private func rrGespraech() throws {
@@ -3583,9 +3617,14 @@ extension RundgangUITests {
         guard warteAufPfad("/team", 12) else { throw Abbruch(grund: "Tab «Chat» öffnet die Chat-Liste nicht (Pfad \(pfad()))") }
         warte(1.5)
         p73Wegraeumen()
-        guard let zeile = warteAufElement(12, label("label BEGINSWITH %@", "To-dos")) else { throw Abbruch(grund: "Zeile «To-dos» in der Chat-Liste fehlt") }
+        // Ab 0.9.61 steht «To-dos» nicht mehr in der Chat-Liste, sondern als Kachel auf Heute
+        let ausChat = warteAufElement(6, label("label BEGINSWITH %@", "To-dos"))
+        if ausChat == nil { try rrGehe("/heute"); warte(1.5) }
+        guard let zeile = ausChat ?? warteAufElement(12, label("label BEGINSWITH %@", "To-dos")) else {
+            throw Abbruch(grund: "«To-dos» fehlt in der Chat-Liste und auf Heute")
+        }
         sichtbarMachen(zeile)
-        try tippe(zeile, "Zeile To-dos")
+        try tippe(zeile, "«To-dos»")
         guard warteAufPfad("/aufgaben", 12) else { throw Abbruch(grund: "To-dos öffnen nicht (Pfad \(pfad()))") }
         warte(2)
         p73Wegraeumen()
@@ -3595,11 +3634,14 @@ extension RundgangUITests {
         }
         let name = zurueck.label, rahmen = rahmenText(zurueck.frame)
         zurueck.tap()
-        let da = warteBis(12) { ["/team", "/chat"].contains(self.pfad()) }
+        let ziele = ausChat == nil ? ["/heute"] : ["/team", "/chat"]
+        let da = warteBis(12) { ziele.contains(self.pfad()) }
         warte(1.5)
         bild("05-todos-zurueck")
-        guard da else { throw Abbruch(grund: "«\(name)» führt nach \(pfad()) statt in den Chat") }
-        throw Bestanden(grund: "«\(name)» (\(rahmen)) führt nach \(pfad())")
+        guard da else { throw Abbruch(grund: "«\(name)» führt nach \(pfad()) statt nach \(ziele[0])") }
+        let satz = "«\(name)» (\(rahmen)) führt nach \(pfad())"
+        if ausChat == nil { throw Hinweis(grund: "«To-dos» steht nicht in der Chat-Liste, über die Kachel auf Heute geöffnet; \(satz)") }
+        throw Bestanden(grund: satz)
     }
 
     /// Derselbe Fehler auf dem Weg, der ihn auslöste: aus dem offenen Gespräch über /dashboard/todo, eine Weiterleitung in
@@ -3609,12 +3651,12 @@ extension RundgangUITests {
         guard warteBis(20, { (self.zahl("ft") ?? -1) >= 0 }) else { throw Abbruch(grund: "Faden erscheint nicht") }
         warte(2)
         guard let url = URL(string: "spacemedia://oeffne?pfad=/dashboard/todo") else { throw Abbruch(grund: "Link ungültig") }
-        let dokument = zahl("to") ?? -1
+        let ladung = zahl("ld") ?? -1
         app.open(url)
         guard warteAufPfad("/aufgaben", 15) else { throw Abbruch(grund: "/dashboard/todo führt nicht auf To-dos (Pfad \(pfad()))") }
         warte(3)
         bild("05-todos-aus-gespraech")
-        let neuGeladen = (zahl("to") ?? -2) != dokument
+        let neuGeladen = (zahl("ld") ?? -2) != ladung
         let gefunden = warteAufTreffer(8, label("label BEGINSWITH %@", "Zurück"))
         let art = neuGeladen ? "Seite neu geladen, der Fehler zeigt sich so nicht" : "ohne Neuladen"
         guard let zurueck = gefunden else { throw Abbruch(grund: "kein bedienbares «Zurück» auf To-dos (\(art))") }
@@ -3634,15 +3676,13 @@ extension RundgangUITests {
         guard anker.waitForExistence(timeout: 25) else { throw Abbruch(grund: "nachgestellte Mail fehlt in der Liste") }
         warte(1.5)
         bild("06-mail-liste")
-        let knoepfe = rrKopfKnoepfe()
-        let satz = rrKopfSatz(knoepfe, XCUIScreen.main.screenshot().image)
-        let tot = knoepfe.filter { !$0.isHittable }.count
+        // erst beide Bilder, dann das Urteil
+        let kopf = Result { try self.rrKopfPruefen("der Mail-Liste") }
         let gerollt = rrRolle(300, anker: anker)
         bild("06-mail-liste-gescrollt")
-        if knoepfe.isEmpty { throw Abbruch(grund: "keine Knöpfe im Kopf der Mail") }
-        if tot > 0 { throw Abbruch(grund: "\(tot) Kopf-Knöpfe nicht bedienbar: \(satz)") }
-        if !gerollt { throw Hinweis(grund: "Liste rollte nicht nachweislich; Kopf: \(satz)") }
-        throw Bestanden(grund: "Kopf: \(satz)")
+        let satz = try kopf.get()
+        if !gerollt { throw Hinweis(grund: "Liste rollte nicht nachweislich; \(satz)") }
+        throw Bestanden(grund: satz)
     }
 
     private func rrMailOeffnen() throws {
@@ -3658,12 +3698,7 @@ extension RundgangUITests {
     private func rrMailOffen() throws {
         try rrMailOeffnen()
         bild("07-mail-offen")
-        let knoepfe = rrKopfKnoepfe()
-        let satz = rrKopfSatz(knoepfe, XCUIScreen.main.screenshot().image)
-        if knoepfe.isEmpty { throw Abbruch(grund: "keine Knöpfe im Kopf der offenen Mail") }
-        let tot = knoepfe.filter { !$0.isHittable }.count
-        if tot > 0 { throw Abbruch(grund: "\(tot) Kopf-Knöpfe nicht bedienbar: \(satz)") }
-        throw Bestanden(grund: "Kopf: \(satz)")
+        throw Bestanden(grund: try rrKopfPruefen("der offenen Mail"))
     }
 
     private func rrMailAntwort() throws {
@@ -3734,9 +3769,12 @@ extension RundgangUITests {
         }
         warte(1.5)
         bild("13-kalender")
+        let kopf = Result { try self.rrKopfPruefen("des Kalenders") }
         let gerollt = rrRolle(280, anker: anker)
         bild("13-kalender-gescrollt")
-        if !gerollt { throw Hinweis(grund: "Kalender rollte nicht nachweislich, Bild 13-kalender-gescrollt ansehen") }
+        let satz = try kopf.get()
+        if !gerollt { throw Hinweis(grund: "Kalender rollte nicht nachweislich; \(satz)") }
+        throw Bestanden(grund: satz)
     }
 
     private func rrSitzung() throws {
