@@ -7,7 +7,7 @@ import { join } from 'node:path'
 
 const [ordner, wegeDatei, kennungen = 'neu,26', auswahl = ''] = process.argv.slice(2)
 const nur = auswahl.split(',').map(s => s.trim()).filter(Boolean)
-const wege = JSON.parse(readFileSync(wegeDatei, 'utf8')).filter(w => !nur.length || nur.includes(w.nr))
+const wege = JSON.parse(readFileSync(wegeDatei, 'utf8')).filter(w => (nur.length ? nur.includes(w.nr) : !w.aufWunsch))
 const dateien = new Map()
 const sammle = d => {
   if (!existsSync(d)) return

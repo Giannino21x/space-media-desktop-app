@@ -3385,12 +3385,15 @@ extension RundgangUITests {
             ("03", "chat-tastatur", { try self.rrChatTastatur() }), ("19", "neue-mail-tastatur", { try self.rrNeueMailTastatur() }),
             ("04", "chat-nach-gespraech", { try self.rrGespraech() }), ("05", "todos-aus-chat", { try self.rrTodos() }),
             ("05", "todos-aus-gespraech", { try self.rrTodosAusGespraech() }),
+            // Nur auf Wunsch (05,55 = dreimal hintereinander): beide Fehler kommen nicht jedes Mal
+            ("55", "todos-aus-chat-2", { try self.rrTodos("-2") }), ("55", "todos-aus-chat-3", { try self.rrTodos("-3") }),
+            ("55", "todos-aus-gespraech-2", { try self.rrTodosAusGespraech("-2") }), ("55", "todos-aus-gespraech-3", { try self.rrTodosAusGespraech("-3") }),
             ("07", "mail-offen", { try self.rrMailOffen() }), ("22", "mail-quer", { try self.rrMailQuer() }), ("08", "mail-antwort", { try self.rrMailAntwort() }), ("09", "dateien", { try self.rrDateien() }),
             ("10", "sprach-blatt", { try self.rrSprachBlatt() }), ("11", "modell", { try self.rrModell() }), ("12", "einstellungen", { try self.rrEinstellungen() }),
             ("14", "sitzung", { try self.rrSitzung() }), ("15", "auftraege", { try self.rrAuftraege() }), ("16", "neues-todo", { try self.rrNeuesTodo() }),
             ("21", "woerterbuch", { try self.rrWoerterbuch() }), ("20", "neuer-chat", { try self.rrNeuerChat() }),
         ]
-        for w in wege where soll(w.nr) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (w.nr != "55" || !nurWege.isEmpty) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -3659,7 +3662,7 @@ extension RundgangUITests {
     }
 
     /// Fehler vom 28.12.2026: auf To-dos, aus dem Chat geöffnet, fehlte «Zurück»
-    private func rrTodos() throws {
+    private func rrTodos(_ mal: String = "") throws {
         try rrGehe("/heute")
         let chat = tabKnopf("Chat")
         try tippe(chat, "Tab Chat", sekunden: 15)
@@ -3674,10 +3677,19 @@ extension RundgangUITests {
         }
         sichtbarMachen(zeile)
         try tippe(zeile, "«To-dos»")
-        guard warteAufPfad("/aufgaben", 12) else { throw Abbruch(grund: "To-dos öffnen nicht (Pfad \(pfad()))") }
+        // Lauf 52361371178: nach dem Tipp blieb die App auf /heute, die Kachel war unsichtbar. Ein zweiter Tipp trennt
+        // einen verlorenen Tipp von einer hängenden App.
+        if !warteAufPfad("/aufgaben", 12) {
+            bild("05-todos-haengt\(mal)")
+            let stand = "nach dem Tipp 12 s auf \(pfad())"
+            guard zeile.exists else { throw Abbruch(grund: "To-dos öffnen nicht (\(stand), «To-dos» ist weg)") }
+            zeile.tap()
+            let zweiter = warteAufPfad("/aufgaben", 12)
+            throw Abbruch(grund: "To-dos öffnen nicht (\(stand), zweiter Tipp \(zweiter ? "öffnet" : "öffnet auch nicht"))")
+        }
         warte(2)
         p73Wegraeumen()
-        bild("05-todos-aus-chat")
+        bild("05-todos-aus-chat\(mal)")
         let kopf = rrTodosKopf()
         guard let zurueck = warteAufTreffer(8, label("label BEGINSWITH %@", "Zurück")) else {
             throw Abbruch(grund: "kein bedienbares «Zurück» auf To-dos (\(kopf.satz))")
@@ -3687,7 +3699,7 @@ extension RundgangUITests {
         let ziele = ausChat == nil ? ["/heute"] : ["/team", "/chat"]
         let da = warteBis(12) { ziele.contains(self.pfad()) }
         warte(1.5)
-        bild("05-todos-zurueck")
+        bild("05-todos-zurueck\(mal)")
         guard da else { throw Abbruch(grund: "«\(name)» führt nach \(pfad()) statt nach \(ziele[0]) (\(kopf.satz))") }
         let satz = "«\(name)» (\(rahmen)) führt nach \(pfad()). \(kopf.satz)"
         if !kopf.fehler.isEmpty { throw Abbruch(grund: kopf.fehler.joined(separator: ", ") + " (\(satz))") }
@@ -3697,7 +3709,7 @@ extension RundgangUITests {
 
     /// Derselbe Fehler auf dem Weg, der ihn auslöste: aus dem offenen Gespräch über /dashboard/todo, eine Weiterleitung in
     /// der Seite ohne Neuladen. Ihr Platzhalter löschte beim Abbau den nativen Kopf von /aufgaben, «Zurück» fehlte.
-    private func rrTodosAusGespraech() throws {
+    private func rrTodosAusGespraech(_ mal: String = "") throws {
         try rrGehe("/chat")
         guard warteBis(20, { (self.zahl("ft") ?? -1) >= 0 }) else { throw Abbruch(grund: "Faden erscheint nicht") }
         warte(2)
@@ -3706,7 +3718,7 @@ extension RundgangUITests {
         app.open(url)
         guard warteAufPfad("/aufgaben", 15) else { throw Abbruch(grund: "/dashboard/todo führt nicht auf To-dos (Pfad \(pfad()))") }
         warte(3)
-        bild("05-todos-aus-gespraech")
+        bild("05-todos-aus-gespraech\(mal)")
         let kopf = rrTodosKopf()
         let neuGeladen = (zahl("ld") ?? -2) != ladung
         let gefunden = warteAufTreffer(8, label("label BEGINSWITH %@", "Zurück"))
