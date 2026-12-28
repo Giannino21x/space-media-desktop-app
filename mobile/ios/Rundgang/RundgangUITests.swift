@@ -3385,7 +3385,7 @@ extension RundgangUITests {
             ("03", "chat-tastatur", { try self.rrChatTastatur() }), ("19", "neue-mail-tastatur", { try self.rrNeueMailTastatur() }),
             ("04", "chat-nach-gespraech", { try self.rrGespraech() }), ("05", "todos-aus-chat", { try self.rrTodos() }),
             ("05", "todos-aus-gespraech", { try self.rrTodosAusGespraech() }),
-            ("07", "mail-offen", { try self.rrMailOffen() }), ("08", "mail-antwort", { try self.rrMailAntwort() }), ("09", "dateien", { try self.rrDateien() }),
+            ("07", "mail-offen", { try self.rrMailOffen() }), ("22", "mail-quer", { try self.rrMailQuer() }), ("08", "mail-antwort", { try self.rrMailAntwort() }), ("09", "dateien", { try self.rrDateien() }),
             ("10", "sprach-blatt", { try self.rrSprachBlatt() }), ("11", "modell", { try self.rrModell() }), ("12", "einstellungen", { try self.rrEinstellungen() }),
             ("14", "sitzung", { try self.rrSitzung() }), ("15", "auftraege", { try self.rrAuftraege() }), ("16", "neues-todo", { try self.rrNeuesTodo() }),
             ("21", "woerterbuch", { try self.rrWoerterbuch() }), ("20", "neuer-chat", { try self.rrNeuerChat() }),
@@ -3465,9 +3465,11 @@ extension RundgangUITests {
     /// Knöpfe im Kopf (Mitte oberhalb von 120 pt), von links nach rechts, jeder Rahmen einmal
     private func rrKopfKnoepfe() -> [XCUIElement] {
         var gesehen: [CGRect] = []
+        let fenster = app.windows.firstMatch.frame
+        let zone: ClosedRange<CGFloat> = fenster.width > fenster.height ? 10...80 : 50...120
         // «Zurück» der Seite ist ein Link
         return (app.buttons.allElementsBoundByIndex + app.links.allElementsBoundByIndex)
-            .filter { $0.exists && $0.frame.midY > 50 && $0.frame.midY < 120 && $0.frame.width >= 20 && $0.frame.width < 260 && $0.frame.height < 60 }
+            .filter { $0.exists && zone.contains($0.frame.midY) && $0.frame.width >= 20 && $0.frame.width < 260 && $0.frame.height < 60 }
             .sorted { $0.frame.minX < $1.frame.minX }
             .filter { el in
                 if gesehen.contains(where: { abs($0.midX - el.frame.midX) < 4 && abs($0.midY - el.frame.midY) < 8 }) { return false }
@@ -3482,7 +3484,14 @@ extension RundgangUITests {
         guard warteBis(8, { knoepfe = self.rrKopfKnoepfe(); return knoepfe.count >= 2 }) || !knoepfe.isEmpty else {
             throw Abbruch(grund: "keine Knöpfe im Kopf \(wo)")
         }
-        let aufnahme = XCUIScreen.main.screenshot().image
+        var aufnahme = XCUIScreen.main.screenshot().image
+        // Im Querformat steckt die Drehung nur im Kennzeichen des Bilds: aufrecht zeichnen, sonst misst es daneben
+        if aufnahme.imageOrientation != .up {
+            let roh = aufnahme
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = roh.scale
+            aufnahme = UIGraphicsImageRenderer(size: roh.size, format: format).image { _ in roh.draw(at: .zero) }
+        }
         var fehler: [String] = [], teile: [String] = []
         for k in knoepfe {
             // Beschriftungen mit einer Adresse kommen nie ins Log
@@ -3729,20 +3738,54 @@ extension RundgangUITests {
         throw Bestanden(grund: satz)
     }
 
-    private func rrMailOeffnen() throws {
+    /// `folge`: acht Bilder direkt nach dem Tipp. Sie sind nicht geschwärzt und bleiben darum nur, wenn die Adresse des
+    /// Kontos weder vorher in der Liste noch nachher in der Mail steht.
+    private func rrMailOeffnen(folge: String? = nil) throws {
         try rrGehe("/mail")
         guard let zeile = warteAufTreffer(25, label("label CONTAINS %@", "Messestand Bern"), abY: 100) else {
             throw Abbruch(grund: "nachgestellte Mail fehlt in der Liste")
         }
+        let vorherSauber = folge == nil || adressFlaechen().isEmpty
         zeile.tap()
+        var bilder: [XCUIScreenshot] = []
+        if folge != nil { for _ in 1...8 { bilder.append(XCUIScreen.main.screenshot()) } }
+        defer {
+            if let folge, vorherSauber, adressFlaechen().isEmpty {
+                for (i, b) in bilder.enumerated() {
+                    try? b.pngRepresentation.write(to: ausgabe.appendingPathComponent("\(folge)-\(i + 1)-ios-\(kennung)-\(thema).png"))
+                }
+            }
+        }
         guard warteAufTreffer(15, label("label ENDSWITH %@", "zu dieser Mail")) != nil else { throw Abbruch(grund: "die Mail öffnet nicht") }
         warte(2)
     }
 
     private func rrMailOffen() throws {
-        try rrMailOeffnen()
+        try rrMailOeffnen(folge: "07-mail-oeffnet")
         bild("07-mail-offen")
-        throw Bestanden(grund: try rrKopfPruefen("der offenen Mail"))
+        let kopf = Result { try self.rrKopfPruefen("der offenen Mail") }
+        let gerollt = rrRolle(220, anker: rrText("label BEGINSWITH %@", "Hoi Lea"))
+        bild("07-mail-offen-gescrollt")
+        let satz = try kopf.get()
+        if !gerollt { throw Hinweis(grund: "Mail rollte nicht nachweislich; \(satz)") }
+        throw Bestanden(grund: satz)
+    }
+
+    /// Offene Mail im Querformat. Danach steht das Gerät wieder hoch.
+    private func rrMailQuer() throws {
+        if treffbar(label("label ENDSWITH %@", "zu dieser Mail")) == nil { try rrMailOeffnen() }
+        _ = rrRolle(-300, anker: app)
+        defer { XCUIDevice.shared.orientation = .portrait; warte(2.5) }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        guard warteBis(10, { let f = self.app.windows.firstMatch.frame; return f.width > f.height }) else {
+            throw Abbruch(grund: "App dreht nicht ins Querformat")
+        }
+        warte(2.5)
+        bild("22-mail-quer")
+        let kopf = Result { try self.rrKopfPruefen("der offenen Mail im Querformat") }
+        _ = rrRolle(110, anker: app)
+        bild("22-mail-quer-gescrollt")
+        throw Bestanden(grund: try kopf.get())
     }
 
     private func rrMailAntwort() throws {
