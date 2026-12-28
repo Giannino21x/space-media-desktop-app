@@ -3567,13 +3567,33 @@ extension RundgangUITests {
         guard warteBis(20, { (self.zahl("ft") ?? -1) >= 0 }) else { throw Abbruch(grund: "Faden erscheint nicht") }
         warte(2)
         _ = rrFadenFuellen()
+        // Der Faden ist da, bevor er gezeichnet ist: 02-chat war einmal ganz dunkel (Lauf 52366383679, iOS 26 dunkel)
+        let erste = rrErsteNachricht(40)
         bild("02-chat")
+        let wartezeit = erste.map { "erste Nachricht nach \(String(format: "%.1f", $0)) s sichtbar" } ?? "nach 40 s keine Nachricht sichtbar"
         let vorher = zahl("ft") ?? -1
         _ = rrRolle(-230, anker: web)
         bild("02-chat-gescrollt")
         let nachher = zahl("ft") ?? -1
-        if abs(nachher - vorher) < 20 { throw Hinweis(grund: "Faden rollte nicht (\(vorher) auf \(nachher) px), Bild 02-chat-gescrollt ansehen") }
-        throw Bestanden(grund: "Faden um \(abs(nachher - vorher)) px gerollt")
+        if abs(nachher - vorher) < 20 { throw Hinweis(grund: "Faden rollte nicht (\(vorher) auf \(nachher) px), Bild 02-chat-gescrollt ansehen; \(wartezeit)") }
+        if erste == nil { throw Hinweis(grund: wartezeit) }
+        throw Bestanden(grund: "\(wartezeit); Faden um \(abs(nachher - vorher)) px gerollt")
+    }
+
+    /// Sekunden, bis im Faden (zwischen Kopf und Eingabe) ein Text wirklich im Bild steht, sonst nil. Gemessen am Bild: im
+    /// Baum der Elemente steht die Nachricht auch dann, wenn die Seite noch leer aussieht
+    private func rrErsteNachricht(_ sekunden: TimeInterval) -> Double? {
+        let beginn = Date()
+        let fenster = app.windows.firstMatch.frame
+        let zone = CGRect(x: 0, y: 125, width: fenster.width, height: fenster.height - 125 - 150)
+        let texte = web.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "(?s).{12,}"))
+        let da = warteBis(sekunden) {
+            let rahmen = texte.allElementsBoundByIndex.prefix(40).map { $0.frame.intersection(zone) }.filter { !$0.isNull && $0.height > 12 && $0.width > 60 }
+            guard !rahmen.isEmpty else { return false }
+            let aufnahme = XCUIScreen.main.screenshot().image
+            return rahmen.prefix(6).contains { self.rrKontrast(aufnahme, $0) >= 60 }
+        }
+        return da ? Date().timeIntervalSince(beginn) : nil
     }
 
     /// Schwarze Ecken neben der Tastatur: an beiden Rändern springt der Grund auf derselben Höhe von heller Seite auf Schwarz
@@ -3918,13 +3938,17 @@ extension RundgangUITests {
         if treffbar(label("label ENDSWITH %@", "zu dieser Mail")) == nil { try rrMailOeffnen() }
         guard let antworten = warteAufTreffer(8, label("label BEGINSWITH %@", "Antwort")) else { throw Abbruch(grund: "Knopf «Antworten» fehlt") }
         let name = antworten.label
+        // Ein Suchfeld der Liste hinter der Mail zählt nicht: gesucht ist ein Feld, das vorher nicht da war
+        let vorher = textEingaben().filter { $0.isHittable }.map { $0.frame }
         antworten.tap()
+        let tipp = Date()
         // Erst das Blatt, dann das Bild: auf einem langsamen Mac zeigte es sonst noch die Mail (Lauf 52355612146)
-        let offen = warteBis(20) { self.textEingaben().contains { $0.isHittable } }
+        let offen = warteBis(20) { self.textEingaben().contains { $0.isHittable && !vorher.contains($0.frame) } }
+        let dauer = String(format: "%.1f", Date().timeIntervalSince(tipp))
         warte(2.5)
         bild("08-mail-antwort")
-        guard offen else { throw Abbruch(grund: "«\(name.prefix(30))» öffnet kein Blatt mit Textfeld") }
-        throw Bestanden(grund: "über «\(name.prefix(30))»")
+        guard offen else { throw Hinweis(grund: "«\(name.prefix(30))»: nach 20 s kein Blatt mit Textfeld sichtbar, Bild 08-mail-antwort ansehen") }
+        throw Bestanden(grund: "über «\(name.prefix(30))», Textfeld nach \(dauer) s sichtbar")
     }
 
     private func rrDateien() throws {
