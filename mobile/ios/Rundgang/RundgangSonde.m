@@ -109,7 +109,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();"
+    "var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -385,6 +385,7 @@ static NSString *const kStore =
     "if(window.__rgViel)['Offerte Fenster','Lieferschein 4410','Protokoll Baustelle','Terminplan Januar','Fotos vom Aufbau','Muster Teppich','Parkplatz Messe','Anfrage Beschriftung','Preisliste 2027','R\\u00fcckmeldung Entwurf'].forEach(function(t,n){"
     "LISTE.push(mail('m-viel-'+n,'Beispiel '+(n+1)+' <beispiel'+(n+1)+'@example.com>',t+' (erfunden)','Eine erfundene Mail f\\u00fcr den Rundgang, damit die Liste rollt.',tag(-4-n,9,n),{isUnread:false}))});\n"
     "if(window.__rgSchub)LISTE.splice(2,0,mail('m-news','Muster Magazin <news@example.com>','Newsletter Januar (erfunden)','Zw\\u00f6lf erfundene Beitr\\u00e4ge.',tag(-1,16,0),{isUnread:false}));\n"
+    "if(window.__rgBlatt)LISTE.splice(1,0,mail('m-lang','Anna-Katharina Beispiel-Mustermann <anna-katharina.beispiel-mustermann.verwaltung@liegenschaften-musterhausen.example.com>','Einladung zur Besichtigung der neuen Ausstellungsr\\u00e4ume in Musterhausen am Dienstag (erfunden)','Eine erfundene Mail mit langer Adresse und langem Betreff.',tag(-1,18,0),{isUnread:false}));\n"
     "function news(){var h='<table width=\"600\" style=\"width:600px;font-family:Arial\"><tr><td style=\"background:#00449e;color:#ffffff;padding:24px;font-size:24px\">Newsletter Januar</td></tr><tr><td><a href=\"https://example.com/rundgang\" style=\"display:block;padding:18px 0;font-size:18px\">Link am linken Rand</a></td></tr>';for(var k=1;k<=12;k++)h+='<tr><td style=\"padding:20px 0;border-bottom:1px solid #cccccc\"><h2>Beitrag '+k+' (erfunden)</h2><p>Ein erfundener Absatz, damit der Newsletter lang genug zum Rollen ist. Er steht am linken Rand.</p></td></tr>';return h+'</table>'}\n"
     "var BRAUCHT={'gmail:m-laura':'Wartet auf dich','gmail:m-druck':'Wartet auf dich'};\n"
     "var LAURA_HTML='<div dir=\"ltr\"><div>Hoi Lea, hoi Jan</div><div><br></div>'+\n"
@@ -554,6 +555,46 @@ static NSString *const kBereit =
     "if(p==='/api/approvals'||p==='/api/m2/team/heute')return echt(e,i).then(function(r){if(!r.ok)return r;return r.clone().json().then(function(o){if(p==='/api/approvals'){o.approvals=[];o.stapel=[];o.runs=[]}else{o.warten=[];o.wartet=0}return new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})}).catch(function(){return r})});\n"
     "}catch(z){}return echt(e,i)}})()\n";
 
+// Blatt «Antworten» (28.12.2026, -RundgangBlatt): Lage der Teile, ob Vorschläge, Name und Hinweis stehen, ob Adresse und Betreff in
+// «…» enden, Ring um das Blatt, Unterkante der Zeile mit der Schreibmarke. ab: grösste Bewegung von Postinos Feld seit dem Tipp
+static NSString *const kBlatt =
+    @"(function(){if(window.__rgBlatt)return;var Q=window.__rgBlatt={vor:null,ab:0,bis:0,n:0,l:null};\n"
+    "function s(w){return document.querySelector('.m2-blatt '+w)}\n"
+    "function r(e){if(!e)return null;var b=e.getBoundingClientRect(),v=window.visualViewport?visualViewport.offsetTop:0;return b.height>0&&b.width>0?[Math.round(b.top-v),Math.round(b.bottom-v),Math.round(b.left),Math.round(b.right)]:null}\n"
+    "function kurz(e){if(!e)return -1;var a=[e].concat([].slice.call(e.querySelectorAll('*')));return a.some(function(x){return x.scrollWidth>x.clientWidth+1&&getComputedStyle(x).textOverflow==='ellipsis'})?1:0}\n"
+    "function bild(){requestAnimationFrame(bild);var f=r(s('.mcb-ask'));if(!f){Q.l=null;return}if(Q.vor){Q.ab=Math.max(Q.ab,Math.abs(f[1]-Q.vor[1]));Q.n++}Q.l=f}\n"
+    "requestAnimationFrame(bild);\n"
+    "document.addEventListener('focusin',function(e){if(e.target&&e.target.classList&&e.target.classList.contains('mcb-input')){Q.vor=Q.l;Q.ab=0;Q.n=0}},true);\n"
+    "Q.lies=function(){var t=s('.mc-textarea'),b=s('.mc-input-subject'),f=document.querySelector('.m2-blatt .m2-blatt__flaeche'),o={da:t?1:0,vh:innerHeight,kb:document.documentElement.dataset.kbOpen==='true'?1:0};\n"
+    "if(f){var c=getComputedStyle(f);o.ri=c.outlineStyle==='none'||parseFloat(c.outlineWidth)===0?0:1;o.fv=f.matches(':focus-visible')?1:0;o.bl=r(f)}\n"
+    "o.ko=r(s('.m2-blatt__zug'));if(!t)return o;\n"
+    "o.an=r(s('.mc-field-to .person-chip'));o.cc=r(s('.mc-cc-toggle'));o.be=r(b);o.te=r(t);o.fu=r(s('.m2-blatt__fuss'));o.bo=r(s('.mcb'));o.sa=r(s('.mcb-ask'));o.se=r(s('.mc-send-btn'));\n"
+    "o.hi=r(s('.mc-ctx-chip'))?1:0;o.vo=r(s('.mcb-chips'))?1:0;o.wo=r(s('.mcb-who'))?1:0;o.ka=kurz(s('.mc-field-to .person-chip'));o.kb2=kurz(b);\n"
+    "var i=s('.m2-blatt__inhalt');o.ro=i?Math.round(i.scrollTop):-1;var a=document.activeElement;o.fo=a===t?'text':a&&a.classList&&a.classList.contains('mcb-input')?'postino':'anderes';\n"
+    "o.ze=t.value?t.value.split('\\n').length:0;o.en=t.selectionEnd===t.value.length?1:0;\n"
+    "if(o.te){var z=getComputedStyle(t);o.sm=o.te[1]-Math.round(parseFloat(z.paddingBottom)||0);if(!t.value)o.sm=o.te[0]+Math.round((parseFloat(z.paddingTop)||0)+(parseFloat(z.lineHeight)||24))}\n"
+    "o.vor=Q.vor;o.ab=Q.ab;o.n=Q.n;return o}})()\n";
+
+// Offene Mail im Querformat (28.12.2026, -RundgangQuer): Lage und Deckkraft samt Eltern; Ränder und Glas der Knöpfe auf Wunsch aus
+static NSString *const kQuer =
+    @"(function(){if(window.__rgQuer)return;var G='.mail-action-btn,.mo-leiste button',Q=window.__rgQuer={t:0,gz:-1,vs:'?'};\n"
+    "function stil(id,text){if(document.getElementById(id))return;var e=document.createElement('style');e.id=id;e.textContent=text;(document.head||document.documentElement).appendChild(e)}\n"
+    "function knoepfe(){stil('rg-knoepfe','html:not(#a):not(#b):not(#c):not(#d) :is(.mail-action-btn,.mo-leiste button){-webkit-backdrop-filter:none!important;backdrop-filter:none!important}')}\n"
+    "function raender(){stil('rg-raender','html:not(#a):not(#b):not(#c):not(#d) .seiten-raender--mail{display:none!important}')}\n"
+    "function vorher(){if(window.__rgKnoepfeAus)knoepfe();if(window.__rgRaenderAus)raender()}\n"
+    "document.addEventListener('DOMContentLoaded',vorher);\n"
+    "fetch('/api/version',{cache:'no-store'}).then(function(r){return r.json()}).then(function(o){Q.vs=String(o&&o.sha||'?').slice(0,9)}).catch(function(){Q.vs='fehlt'});\n"
+    "window.addEventListener('resize',function(){if(innerWidth>innerHeight&&!Q.t){Q.t=Date.now();if(window.__rgKnoepfeSpaeter)setTimeout(function(){knoepfe();Q.gz=Date.now()-Q.t},6700)}});\n"
+    "function deck(e){var o=1;while(e&&e.nodeType===1){var s=getComputedStyle(e);o*=parseFloat(s.opacity);if(s.visibility!=='visible'||s.display==='none')o=0;e=e.parentElement}return Math.round(o*100)/100}\n"
+    "function filter(e){var s=getComputedStyle(e);return (s.webkitBackdropFilter||s.backdropFilter||'none')==='none'?0:1}\n"
+    "function r(e){var b=e.getBoundingClientRect();return [Math.round(b.left),Math.round(b.top),Math.round(b.width),Math.round(b.height)]}\n"
+    "Q.lies=function(){var o={vs:Q.vs,w:innerWidth,h:innerHeight,gz:Q.gz,k:[]},c=document.querySelector('.mail-detail-container.visible');if(!c)return o;\n"
+    "[].forEach.call(c.querySelectorAll('.mail-detail-close-btn,.mail-action-btn,.mo-leiste button'),function(b){var m=r(b);if(m[2]<8||m[3]<8)return;var v=b.querySelector('svg'),q=v?r(v):null;\n"
+    "o.k.push({a:b.closest('.mo-leiste')?'unten':'oben',r:m,d:deck(b),s:q,sd:v?deck(v):-1,f:filter(b)})});\n"
+    "var a=document.querySelectorAll('.seiten-raender--mail'),z=0,y=0;[].forEach.call(a,function(e){if(e.getBoundingClientRect().height>0&&getComputedStyle(e).display!=='none'){z++;[e].concat([].slice.call(e.querySelectorAll('*'))).forEach(function(x){y+=filter(x)})}});o.ra=z;o.rf=y;\n"
+    "var f=c.querySelector('iframe.mail-email-iframe');if(f){o.t=r(f);o.td=deck(f);try{var d=f.contentDocument.body;o.tl=(d.innerText||'').length}catch(x){o.tl=-1}}\n"
+    "var h=c.querySelector('.mail-detail-subject,h1,h2');if(h){o.b=r(h);o.bd=deck(h)}return o}})()\n";
+
 // Gegenprobe «Text der offenen Mail fehlt» (28.12.2026, -RundgangMailtext): Stand der Seite laut /api/version und vom Rahmen
 // der Mail nur Zahlen und Stilwerte: Länge des Texts, Höhen, Deckkraft, laufende Übergänge, Eltern bis zum Rollbereich
 static NSString *const kMailtext =
@@ -567,6 +608,11 @@ static NSString *const kMailtext =
     "var k=[],e=f;while(e&&e!==document.body&&k.length<12){k.push(stil(e));if(e!==f&&/auto|scroll/.test(getComputedStyle(e).overflowY))break;e=e.parentElement}r.k=k.join(' < ');return r}})()\n";
 
 static BOOL mitMailtext = NO;
+static BOOL mitBlatt = NO;
+static BOOL mitQuer = NO;
+static BOOL raenderAus = NO;
+static BOOL knoepfeAus = NO;
+static BOOL knoepfeSpaeter = NO;
 static BOOL mitBereit = NO;
 static BOOL mitZeile = NO;
 static BOOL zweiKonten = NO;
@@ -621,6 +667,11 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (mitRuhig) skriptAnhaengen(konfiguration, kRuhig);
         if (mitSchub) skriptAnhaengen(konfiguration, kSchub);
         if (mitMailtext) skriptAnhaengen(konfiguration, kMailtext);
+        if (mitBlatt) skriptAnhaengen(konfiguration, kBlatt);
+        if (raenderAus) skriptAnhaengen(konfiguration, @"window.__rgRaenderAus=1");
+        if (knoepfeAus) skriptAnhaengen(konfiguration, @"window.__rgKnoepfeAus=1");
+        if (knoepfeSpaeter) skriptAnhaengen(konfiguration, @"window.__rgKnoepfeSpaeter=1");
+        if (mitQuer) skriptAnhaengen(konfiguration, kQuer);
         if (mitStore) skriptAnhaengen(konfiguration, kStore);
         // nach kStore: liegt aussen und beantwortet den Entwurf zuerst
         if (mitBereit) skriptAnhaengen(konfiguration, kBereit);
@@ -655,6 +706,11 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     zweiKonten = [argumente containsObject:@"-RundgangZweiKonten"];
     mitBereit = [argumente containsObject:@"-RundgangBereit"];
     mitMailtext = [argumente containsObject:@"-RundgangMailtext"];
+    mitBlatt = [argumente containsObject:@"-RundgangBlatt"];
+    mitQuer = [argumente containsObject:@"-RundgangQuer"];
+    raenderAus = [argumente containsObject:@"-RundgangRaenderAus"];
+    knoepfeAus = [argumente containsObject:@"-RundgangKnoepfeAus"];
+    knoepfeSpaeter = [argumente containsObject:@"-RundgangKnoepfeSpaeter"];
     mitRuhig = [argumente containsObject:@"-RundgangRuhig"];
     pilleAlt = [argumente containsObject:@"-RundgangPilleAlt"];
     hellerInhalt = [argumente containsObject:@"-RundgangHellerInhalt"];

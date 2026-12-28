@@ -48,5 +48,20 @@
   { "nr": "51", "weg": "postfaecher-wahl", "bilder": ["51-liste", "51-postfaecher", "51-konto", "51-ort", "51-kapsel", "51-kapsel-blatt"], "aufWunsch": true },
   { "nr": "52", "weg": "postfaecher-verwalten", "bilder": ["52-konten-verwalten", "52-zurueck", "52-zu"], "aufWunsch": true },
   { "nr": "53", "weg": "postfaecher-auswahl", "bilder": ["53-auswahl", "53-alle", "53-fertig", "53-mail", "53-zurueck"], "aufWunsch": true },
-  { "nr": "54", "weg": "zeile-textgroesse", "bilder": ["54-normal-hoch", "54-normal-hoch-gerollt", "54-normal-quer", "54-normal-quer-gerollt", "54-klein-hoch", "54-klein-hoch-gerollt", "54-klein-quer", "54-klein-quer-gerollt", "54-gross-hoch", "54-gross-hoch-gerollt", "54-gross-quer", "54-gross-quer-gerollt"], "aufWunsch": true }
+  { "nr": "54", "weg": "zeile-textgroesse", "bilder": ["54-normal-hoch", "54-normal-hoch-gerollt", "54-normal-quer", "54-normal-quer-gerollt", "54-klein-hoch", "54-klein-hoch-gerollt", "54-klein-quer", "54-klein-quer-gerollt", "54-gross-hoch", "54-gross-hoch-gerollt", "54-gross-quer", "54-gross-quer-gerollt"], "aufWunsch": true },
+  { "nr": "57", "weg": "antworten-blatt", "bilder": ["57-antworten-offen", "57-postino-feld", "57-zwoelf-zeilen", "57-tastatur-zu"], "aufWunsch": true },
+  { "nr": "58", "weg": "antworten-lang", "bilder": ["58-antworten-lang", "58-antworten-lang-zu"], "aufWunsch": true },
+  { "nr": "59", "weg": "todo-ohne-ring", "bilder": ["59-neues-todo"], "aufWunsch": true },
+  { "nr": "63", "weg": "quer-unveraendert-1", "bilder": ["63-unveraendert-1-1s", "63-unveraendert-1-3s", "63-unveraendert-1-6s", "63-unveraendert-1-8s", "63-unveraendert-1-10s"], "aufWunsch": true },
+  { "nr": "63", "weg": "quer-raender-aus-1", "bilder": ["63-raender-aus-1-1s", "63-raender-aus-1-3s", "63-raender-aus-1-6s", "63-raender-aus-1-8s", "63-raender-aus-1-10s"], "aufWunsch": true },
+  { "nr": "63", "weg": "quer-knoepfe-aus-1", "bilder": ["63-knoepfe-aus-1-1s", "63-knoepfe-aus-1-3s", "63-knoepfe-aus-1-6s", "63-knoepfe-aus-1-8s", "63-knoepfe-aus-1-10s"], "aufWunsch": true },
+  { "nr": "63", "weg": "quer-beides-aus-1", "bilder": ["63-beides-aus-1-1s", "63-beides-aus-1-3s", "63-beides-aus-1-6s", "63-beides-aus-1-8s", "63-beides-aus-1-10s"], "aufWunsch": true },
+  { "nr": "63", "weg": "quer-unveraendert-2", "bilder": ["63-unveraendert-2-1s", "63-unveraendert-2-3s", "63-unveraendert-2-6s", "63-unveraendert-2-8s", "63-unveraendert-2-10s"], "aufWunsch": true },
+  { "nr": "63", "weg": "quer-raender-aus-2", "bilder": ["63-raender-aus-2-1s", "63-raender-aus-2-3s", "63-raender-aus-2-6s", "63-raender-aus-2-8s", "63-raender-aus-2-10s"], "aufWunsch": true },
+  { "nr": "63", "weg": "quer-knoepfe-aus-2", "bilder": ["63-knoepfe-aus-2-1s", "63-knoepfe-aus-2-3s", "63-knoepfe-aus-2-6s", "63-knoepfe-aus-2-8s", "63-knoepfe-aus-2-10s"], "aufWunsch": true },
+  { "nr": "63", "weg": "quer-beides-aus-2", "bilder": ["63-beides-aus-2-1s", "63-beides-aus-2-3s", "63-beides-aus-2-6s", "63-beides-aus-2-8s", "63-beides-aus-2-10s"], "aufWunsch": true },
+  { "nr": "63", "weg": "quer-unveraendert-3", "bilder": ["63-unveraendert-3-1s", "63-unveraendert-3-3s", "63-unveraendert-3-6s", "63-unveraendert-3-8s", "63-unveraendert-3-10s"], "aufWunsch": true },
+  { "nr": "63", "weg": "quer-raender-aus-3", "bilder": ["63-raender-aus-3-1s", "63-raender-aus-3-3s", "63-raender-aus-3-6s", "63-raender-aus-3-8s", "63-raender-aus-3-10s"], "aufWunsch": true },
+  { "nr": "63", "weg": "quer-knoepfe-aus-3", "bilder": ["63-knoepfe-aus-3-1s", "63-knoepfe-aus-3-3s", "63-knoepfe-aus-3-6s", "63-knoepfe-aus-3-8s", "63-knoepfe-aus-3-10s"], "aufWunsch": true },
+  { "nr": "63", "weg": "quer-beides-aus-3", "bilder": ["63-beides-aus-3-1s", "63-beides-aus-3-3s", "63-beides-aus-3-6s", "63-beides-aus-3-8s", "63-beides-aus-3-10s"], "aufWunsch": true }
 ]

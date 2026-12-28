@@ -3402,6 +3402,11 @@ extension RundgangUITests {
         // Die Anmeldung kam nicht durch: App zu, kein weiteres Bild. Die Übersicht zählt die fehlenden Bilder als rot.
         if zugangSichtbar { app.terminate(); return }
         weg("00", "thema") { try self.p73Thema() }
+        // Nur auf Wunsch: vier Fälle im Wechsel, dreimal
+        var querWege: [(nr: String, name: String, block: () throws -> Void)] = []
+        for mal in 1...3 {
+            for (n, fall) in Self.querFaelle.enumerated() { querWege.append(("63", "quer-\(fall.name)-\(mal)", { try self.rrQuerFall(n, mal) })) }
+        }
         let wege: [(nr: String, name: String, block: () throws -> Void)] = [
             // zuerst die vier Seiten, an denen die Unschärfe der Ränder zu sehen ist
             ("01", "heute", { try self.rrHeute() }), ("02", "chat", { try self.rrChat() }), ("06", "mail-liste", { try self.rrMailListe() }), ("13", "kalender", { try self.rrKalender() }),
@@ -3430,8 +3435,10 @@ extension RundgangUITests {
             ("54", "zeile-textgroesse", { try self.rrZeileTextgroesse() }),
             ("56", "mail-dreimal-1", { try self.rrMailDreimal(1) }), ("56", "mail-dreimal-2", { try self.rrMailDreimal(2) }),
             ("56", "mail-dreimal-3", { try self.rrMailDreimal(3) }),
-        ]
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || !["3", "4", "5"].contains(w.nr.prefix(1))) { weg(w.nr, w.name) { try w.block() } }
+            ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
+            ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
+        ] + querWege
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || !["3", "4", "5", "6"].contains(w.nr.prefix(1))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -5018,5 +5025,262 @@ extension RundgangUITests {
         let satz = teile.joined(separator: "; ")
         if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ") + " (\(satz))") }
         throw Bestanden(grund: satz)
+    }
+}
+
+// MARK: - Blatt «Antworten» mit offener Tastatur (Auftrag 28.12.2026, Zweig mail-antworten-blatt-leer der Web-App)
+
+/// Wege 57 bis 59, nur auf Wunsch. Gemessen wird in der Seite (Sonde, -RundgangBlatt), dazu die Tastatur des Systems.
+/// «Senden» wird nie getippt, der Knopf in Postinos Feld auch nicht.
+extension RundgangUITests {
+
+    private func wb() -> [String: Any] { sonde()["wb"] as? [String: Any] ?? [:] }
+    private func wbZahl(_ k: String) -> Int { (wb()[k] as? NSNumber)?.intValue ?? -1 }
+    /// Lage eines Teils des Blatts: oben, unten, links, rechts in Punkten
+    private func wbLage(_ stand: [String: Any], _ k: String) -> [Int]? {
+        guard let a = stand[k] as? [NSNumber], a.count == 4 else { return nil }
+        return a.map { $0.intValue }
+    }
+    private func wbTastaturOben() -> Int {
+        let t = app.keyboards.firstMatch
+        return t.exists ? Int(t.frame.minY) : Int(app.windows.firstMatch.frame.height)
+    }
+    private func wbSatz(_ stand: [String: Any]) -> String {
+        var teile: [String] = []
+        for (k, name) in [("ko", "Kopf"), ("an", "An"), ("be", "Betreff"), ("te", "Text"), ("bo", "Postino"), ("sa", "Satzfeld"), ("se", "Senden")] {
+            if let l = wbLage(stand, k) { teile.append("\(name) \(l[0])–\(l[1])") } else { teile.append("\(name) fehlt") }
+        }
+        teile.append("Tastatur ab \(wbTastaturOben())")
+        return teile.joined(separator: ", ")
+    }
+    /// Alles, was über der Tastatur stehen muss; leer, wenn es stimmt
+    private func wbFehler(_ stand: [String: Any]) -> [String] {
+        var fehler: [String] = []
+        let oben: Int = (wbLage(stand, "ko")?[1] ?? 0) - 6
+        let tastatur: Int = wbTastaturOben()
+        let fuss: Int = wbLage(stand, "fu")?[0] ?? tastatur
+        for (k, name) in [("an", "An"), ("be", "Betreff")] {
+            guard let l = wbLage(stand, k) else { fehler.append("\(name) fehlt"); continue }
+            if l[0] < oben || l[1] > fuss + 1 { fehler.append("\(name) nicht ganz sichtbar") }
+        }
+        let marke: Int = (stand["sm"] as? NSNumber)?.intValue ?? -1
+        if marke <= oben || marke > fuss + 1 { fehler.append("Zeile mit der Schreibmarke nicht sichtbar (unten \(marke), Fuss ab \(fuss))") }
+        for (k, name) in [("bo", "Postino"), ("se", "«Senden»")] {
+            guard let l = wbLage(stand, k) else { fehler.append("\(name) fehlt"); continue }
+            if l[1] > tastatur + 1 { fehler.append("\(name) unter der Tastatur") }
+        }
+        return fehler
+    }
+    private func wbOeffnen(_ betreff: String) throws {
+        try neuStarten()
+        try rrMailOeffnen(betreff)
+        guard let knopf = warteAufTreffer(10, label("label == %@", "Antworten"), abY: 300) else { throw Abbruch(grund: "Knopf «Antworten» fehlt") }
+        knopf.tap()
+        guard warteBis(20, { self.wbZahl("da") == 1 }) else { throw Abbruch(grund: "«Antworten» öffnet kein Blatt mit Textfeld") }
+        _ = warteBis(10) { self.app.keyboards.firstMatch.exists && self.wbZahl("kb") == 1 }
+        warte(2)
+    }
+    private func wbTastatur(_ wo: String) throws {
+        guard app.keyboards.firstMatch.exists, wbZahl("kb") == 1 else { throw Abbruch(grund: "\(wo): keine offene Tastatur") }
+    }
+
+    /// 1 bis 4: öffnen, Postinos Feld, zwölf Zeilen, Tastatur zu
+    private func rrAntwortBlatt() throws {
+        try mitArgumenten(["-RundgangBlatt"]) {
+            try self.wbOeffnen("Messestand Bern")
+            self.bild("57-antworten-offen")
+            try self.wbTastatur("nach «Antworten»")
+            var fehler: [String] = []
+            var stand: [String: Any] = self.wb()
+            var saetze: [String] = ["offen: " + self.wbSatz(stand)]
+            fehler += self.wbFehler(stand)
+            if stand["fo"] as? String != "text" { fehler.append("die Schreibmarke steht nicht im Text") }
+            if self.wbZahl("vo") != 0 { fehler.append("Postinos Vorschläge stehen noch da") }
+            if self.wbZahl("wo") != 0 { fehler.append("Postinos Name steht noch da") }
+            if self.wbZahl("hi") != 0 { fehler.append("«Antwort an …» steht noch da") }
+
+            // 2: Postinos Feld. Die Sonde misst Bild für Bild, wie weit sich seine Unterkante bewegt
+            let postino = self.feld("Auftrag an")
+            try self.tippe(postino, "Postinos Feld", sekunden: 8)
+            let kommen = self.warteBis(8) { self.wbZahl("vo") == 1 && (self.wb()["fo"] as? String) == "postino" }
+            self.warte(1.5)
+            self.bild("57-postino-feld")
+            stand = self.wb()
+            let vorher: Int = self.wbLage(stand, "vor")?[1] ?? -1
+            let nachher: Int = self.wbLage(stand, "sa")?[1] ?? -1
+            let unterwegs: Int = self.wbZahl("ab")
+            saetze.append("Postinos Feld: Unterkante vorher \(vorher), nachher \(nachher), unterwegs höchstens \(unterwegs) px daneben, Tastatur ab \(self.wbTastaturOben())")
+            if !kommen { fehler.append("ein Tipp in Postinos Feld holt die Vorschläge nicht") }
+            if vorher < 0 || nachher < 0 { fehler.append("Lage von Postinos Feld nicht messbar") } else if abs(nachher - vorher) > 4 || unterwegs > 4 { fehler.append("Postinos Feld springt") }
+
+            // 3: zwölf Zeilen
+            let text = self.feld("Nachricht")
+            guard text.exists, let lage = self.wbLage(stand, "te") else { throw Abbruch(grund: "Textfeld «Nachricht» fehlt (\(saetze.joined(separator: "; ")))") }
+            self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: CGFloat(lage[2]) + 60, dy: CGFloat(lage[0]) + 22)).tap()
+            let imText = self.warteBis(6) { (self.wb()["fo"] as? String) == "text" }
+            if imText {
+                for n in 1...12 { self.app.typeText("Zeile \(n)" + (n < 12 ? "\n" : "")) }
+                self.warte(1.5)
+                self.bild("57-zwoelf-zeilen")
+                stand = self.wb()
+                let marke: Int = self.wbZahl("sm")
+                let zeilen: Int = self.wbZahl("ze")
+                let fuss: Int = self.wbLage(stand, "fu")?[0] ?? -1
+                let kopf: Int = self.wbLage(stand, "ko")?[1] ?? 0
+                saetze.append("zwölf Zeilen: \(zeilen) geschrieben, Schreibmarke unten \(marke), Postino ab \(fuss)")
+                if zeilen != 12 || self.wbZahl("en") != 1 { fehler.append("es stehen \(zeilen) statt 12 Zeilen, oder die Schreibmarke ist nicht am Ende") }
+                if marke > fuss || marke < kopf { fehler.append("die Schreibmarke liegt nicht über Postino") }
+            } else {
+                self.bild("57-zwoelf-zeilen")
+                fehler.append("ein Tipp in den Text setzt die Schreibmarke nicht")
+            }
+
+            // 4: Tastatur zu
+            self.rrTastaturZu()
+            let ganz = self.warteBis(6) { self.wbZahl("vo") == 1 && self.wbZahl("wo") == 1 && self.wbZahl("kb") == 0 }
+            self.warte(1)
+            self.bild("57-tastatur-zu")
+            saetze.append("Tastatur zu: " + self.wbSatz(self.wb()))
+            if !ganz { fehler.append("ohne Tastatur steht nicht die volle Karte von Postino da") }
+            let satz = saetze.joined(separator: "; ")
+            if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ") + " (\(satz))") }
+            throw Bestanden(grund: satz)
+        }
+    }
+
+    /// 5: lange Adresse und langer Betreff enden in «…»
+    private func rrAntwortLang() throws {
+        try mitArgumenten(["-RundgangBlatt"]) {
+            try self.wbOeffnen("Einladung zur Besichtigung")
+            self.bild("58-antworten-lang")
+            try self.wbTastatur("nach «Antworten»")
+            let stand: [String: Any] = self.wb()
+            var fehler: [String] = self.wbFehler(stand)
+            if self.wbZahl("ka") != 1 { fehler.append("die Adresse endet nicht in «…»") }
+            if self.wbZahl("kb2") != 1 { fehler.append("der Betreff endet nicht in «…»") }
+            if let an = self.wbLage(stand, "an"), let cc = self.wbLage(stand, "cc"), an[3] > cc[2] + 1 { fehler.append("die Adresse liegt unter «CC/BCC»") }
+            self.rrTastaturZu()
+            self.warte(1)
+            self.bild("58-antworten-lang-zu")
+            let satz = self.wbSatz(stand)
+            if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ") + " (\(satz))") }
+            throw Bestanden(grund: satz)
+        }
+    }
+
+    /// 6: kein Ring um das Blatt «Neues To-do»
+    private func rrTodoOhneRing() throws {
+        try mitArgumenten(["-RundgangBlatt"]) {
+            try self.neuStarten()
+            try self.rrGehe("/aufgaben")
+            self.warte(1.5)
+            try self.tippe(self.element("Neues To-do", in: self.app), "Knopf Neues To-do", sekunden: 12)
+            guard self.warteBis(10, { self.wbZahl("ri") >= 0 }) else { throw Abbruch(grund: "Blatt «Neues To-do» öffnet nicht") }
+            var ring = false
+            _ = self.warteBis(3) { if self.wbZahl("ri") == 1 { ring = true }; return false }
+            let inhalt: Double? = self.rrImBild(20, NSPredicate(format: "label == %@ OR label == %@", "An einen Bot geben", "Hinzufügen"))
+            self.warte(1)
+            self.bild("59-neues-todo")
+            if self.wbZahl("ri") == 1 { ring = true }
+            let fokus: Int = self.wbZahl("fv")
+            if ring { throw Abbruch(grund: "um das Blatt «Neues To-do» steht ein Ring") }
+            if inhalt == nil { throw Hinweis(grund: "kein Ring, aber der Inhalt des Blatts stand nach 20 s nicht im Bild") }
+            throw Bestanden(grund: "kein Ring in der Seite (Blatt mit sichtbarem Fokus: \(fokus == 1 ? "ja" : "nein")), Bild 59-neues-todo ansehen")
+        }
+    }
+
+    // MARK: Leeres Bild der offenen Mail im Querformat
+
+    /// Vier Fälle, im Wechsel dreimal gefahren; jeder beginnt mit einem Neustart der App
+    static let querFaelle: [(name: String, wort: String, argumente: [String])] = [
+        ("unveraendert", "unverändert", ["-RundgangKnoepfeSpaeter"]),
+        ("raender-aus", "Ränder aus", ["-RundgangRaenderAus"]),
+        ("knoepfe-aus", "Knöpfe ohne backdrop-filter", ["-RundgangKnoepfeAus"]),
+        ("beides-aus", "Ränder aus und Knöpfe ohne backdrop-filter", ["-RundgangRaenderAus", "-RundgangKnoepfeAus"]),
+    ]
+
+    private func rrQuerFall(_ fall: Int, _ mal: Int) throws {
+        let f = Self.querFaelle[fall]
+        try mitArgumenten(["-RundgangQuer"] + f.argumente) {
+            defer { XCUIDevice.shared.orientation = .portrait }
+            try self.neuStarten()
+            try self.rrMailOeffnen()
+            // Ab hier keine Berührung und keine Abfrage bis zum letzten Bild. Die Sonde liest die Seite von selbst alle 0,5 s
+            let drehen = Date()
+            XCUIDevice.shared.orientation = .landscapeLeft
+            var bilder: [(soll: Int, zeit: TimeInterval, bild: XCUIScreenshot)] = []
+            for s in [1, 3, 6, 8, 10] {
+                let rest: Double = Double(s) - Date().timeIntervalSince(drehen)
+                if rest > 0 { Thread.sleep(forTimeInterval: rest) }
+                let zeit: TimeInterval = Date().timeIntervalSince(drehen)
+                bilder.append((s, zeit, XCUIScreen.main.screenshot()))
+            }
+            let w: [String: Any] = self.sonde()["qu"] as? [String: Any] ?? [:]
+            let flaechen: [CGRect] = self.adressFlaechen()
+            for b in bilder {
+                let png: Data? = flaechen.isEmpty ? b.bild.pngRepresentation : self.geschwaerzt(b.bild.image, flaechen)
+                try? png?.write(to: self.ausgabe.appendingPathComponent("63-\(f.name)-\(mal)-\(b.soll)s-ios-\(self.kennung)-\(self.thema).png"))
+            }
+            let breit: Int = (w["w"] as? NSNumber)?.intValue ?? 0
+            let hoch: Int = (w["h"] as? NSNumber)?.intValue ?? 0
+            guard breit > hoch, let knoepfe = w["k"] as? [[String: Any]], !knoepfe.isEmpty else {
+                throw Abbruch(grund: "Fall «\(f.wort)»: die Seite steht nicht im Querformat oder die Mail ist nicht offen")
+            }
+            let schirm = CGRect(x: 0, y: 0, width: breit, height: hoch)
+            var rahmen: [(ort: String, r: CGRect)] = []
+            var teile: [String] = []
+            var domFehlt = 0
+            for k in knoepfe {
+                let r: CGRect = self.querRahmen(k["r"])
+                let ort: String = k["a"] as? String ?? "?"
+                rahmen.append((ort, r))
+                let d: Double = (k["d"] as? NSNumber)?.doubleValue ?? -1
+                let sd: Double = (k["sd"] as? NSNumber)?.doubleValue ?? -1
+                let glas: Int = (k["f"] as? NSNumber)?.intValue ?? -1
+                let drin: Bool = schirm.contains(r)
+                if d < 1 || sd < 1 || !drin { domFehlt += 1 }
+                teile.append("\(ort) \(self.rahmenText(r)) Deckkraft \(d)/\(sd) Glas \(glas)")
+            }
+            let textRahmen: CGRect = self.querRahmen(w["t"])
+            let betreffRahmen: CGRect = self.querRahmen(w["b"])
+            var verlauf: [String] = []
+            var leer: [Int] = []
+            for b in bilder {
+                let aufrecht: UIImage = self.rrAufrecht(b.bild.image)
+                let oben: [Int] = rahmen.filter { $0.ort == "oben" }.map { self.rrKontrast(aufrecht, $0.r) }
+                let unten: [Int] = rahmen.filter { $0.ort == "unten" }.map { self.rrKontrast(aufrecht, $0.r) }
+                let betreff: Int = betreffRahmen.isEmpty ? -1 : self.rrKontrast(aufrecht, betreffRahmen)
+                // Nur der Teil des Texts zwischen Kopf und Leiste
+                let mitte = CGRect(x: 0, y: 60, width: breit, height: max(1, hoch - 130))
+                let sicht: CGRect = textRahmen.intersection(mitte)
+                let text: Int = (!sicht.isNull && sicht.height > 20) ? self.rrKontrast(aufrecht, sicht) : -1
+                let zeit = String(format: "%.1f", b.zeit)
+                verlauf.append("\(zeit) s: oben \(oben), unten \(unten), Betreff \(betreff), Text \(text)")
+                if (oben.max() ?? 0) < 60 { leer.append(b.soll) }
+            }
+            let nachgesetzt: Int = (w["gz"] as? NSNumber)?.intValue ?? -1
+            var satz: String = "Fall «\(f.wort)», Durchgang \(mal), Stand \(self.querWert(w, "vs"))"
+            satz += "; Kontrast nach dem Drehen ohne Berührung: " + verlauf.joined(separator: "; ")
+            satz += "; Ränder sichtbar \(self.querWert(w, "ra")) mit \(self.querWert(w, "rf")) Unschärfen"
+            if nachgesetzt >= 0 { satz += "; Knöpfe ohne Glas gesetzt nach \(nachgesetzt) ms" }
+            satz += "; Seite: Text \(self.querWert(w, "tl")) Zeichen, \(self.rahmenText(textRahmen)) Deckkraft \(self.querWert(w, "td"))"
+            satz += ", Betreff \(self.rahmenText(betreffRahmen)) Deckkraft \(self.querWert(w, "bd")), "
+            satz += teile.joined(separator: " | ")
+            if domFehlt > 0 { satz += "; \(domFehlt) Knöpfe in der Seite nicht mit Deckkraft 1 im Bild" }
+            if !leer.isEmpty {
+                let wann: String = leer.map { String($0) }.joined(separator: ", ")
+                throw Hinweis(grund: "Kopf leer nach \(wann) s. " + satz)
+            }
+            throw Bestanden(grund: "Kopf in allen fünf Bildern da. " + satz)
+        }
+    }
+
+    private func querWert(_ w: [String: Any], _ k: String) -> String {
+        if let z = w[k] as? NSNumber { return z.stringValue }
+        return w[k] as? String ?? "?"
+    }
+    private func querRahmen(_ wert: Any?) -> CGRect {
+        guard let a = wert as? [NSNumber], a.count == 4 else { return .zero }
+        return CGRect(x: a[0].doubleValue, y: a[1].doubleValue, width: a[2].doubleValue, height: a[3].doubleValue)
     }
 }
