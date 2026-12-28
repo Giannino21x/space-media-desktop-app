@@ -109,7 +109,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();"
+    "var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -424,6 +424,9 @@ static NSString *const kStore =
     "// Hints come from the server; only the card for a missing mailbox goes, the pictures show a connected mailbox\n"
     "if(m==='GET'&&p==='/api/hinweise')return echt(e,i).then(function(r){if(!r.ok)return r;return r.clone().json().then(function(o){if(o&&Array.isArray(o.karten))o.karten=o.karten.filter(function(k){return !k||k.id!=='mail-verbinden'});return new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})}).catch(function(){return r})});\n"
     "if(p==='/api/calendar/konten')return j({kalender:[{schluessel:'google',provider:'google',name:'Kalender (erfunden)',adresse:'lea.muster@example.com'}],getrennt:[]});\n"
+    // Zweites Postfach (-RundgangZweiKonten): eine erfundene Mail; ?konto= zeigt nur das gewählte
+    "var K2='outlook.52525252-5252-4252-8252-525252525252';if(window.__rgKonten2&&p==='/api/mail/inbox'){var ko=url.searchParams.get('konto'),zw=Object.assign({},LISTE[3],{id:K2+':m-zwei',threadId:'t-m-zwei',subject:'Zweites Postfach (erfunden)',konto:K2}),el=LISTE.map(function(e){return Object.assign({konto:'gmail'},e)});return j({emails:ko===K2?[zw]:ko?el:el.slice(0,2).concat([zw],el.slice(2)),hasMore:false,nextPageToken:null,postino:{braucht:Object.keys(BRAUCHT),abgelegt:[],unsortiert:0,gruende:BRAUCHT,worum:{}}})}\n"
+    "if(window.__rgKonten2&&p==='/api/mail/konten')return m==='GET'?j({konten:[{id:null,schluessel:'gmail',provider:'gmail',adresse:LEA.email,name:null,haupt:true,ungelesen:3,standard:true},{id:K2.slice(8),schluessel:K2,provider:'outlook',adresse:'lea@verein.example.com',name:'Verein',haupt:false,ungelesen:1}]}):j({success:true});\n"
     "if(p==='/api/mail/inbox')return j({emails:LISTE,hasMore:false,nextPageToken:null,postino:{braucht:Object.keys(BRAUCHT),abgelegt:[],unsortiert:0,gruende:BRAUCHT,worum:{}}});\n"
     "if(p.indexOf('/api/mail/messages/')===0){var id=decodeURIComponent(p.slice(19)).replace(/^gmail:/,'');if(window.__rgSchub&&id==='m-peter')return Promise.reject(new TypeError('Load failed'));var d=detail(id);return d?j(d):j({error:'Diese Mail gibt es nicht.'},404)}\n"
     "if(p==='/api/mail/sent'||p==='/api/mail/archived')return j({emails:[],hasMore:false,nextPageToken:null});\n"
@@ -512,6 +515,21 @@ static NSString *const kRuhig =
     @"(function(){var echt=window.matchMedia.bind(window);window.matchMedia=function(q){var r=echt(q);if(!/prefers-reduced-motion/.test(q))return r;\n"
     "return new Proxy(r,{get:function(z,k){if(k==='matches')return !/no-preference/.test(q);var w=z[k];return typeof w==='function'?w.bind(z):w}})}})()\n";
 
+// Zeilen der Mail-Liste (Auftrag 28.12.2026, -RundgangZeile): Höhe kleinste/grösste, Lücken (ab), Textgrösse (dt), was aus einer
+// Zeile herausragt (ue). sp/gr: Sprünge, also Bilder, in denen eine Zeile ihren Platz im Rollinhalt wechselt, und der grösste
+static NSString *const kZeile =
+    @"(function(){if(window.__rgZeile)return;var Z=window.__rgZeile={sp:0,gr:0,n:0},alt=null;\n"
+    "function panel(){return document.querySelector('.mail-list-panel')}\n"
+    "function zeilen(p){return [].slice.call(p.querySelectorAll('.mail-list-item')).map(function(z){var r=z.getBoundingClientRect();return {k:z.textContent.slice(0,60),t:r.top,h:r.height,z:z}}).filter(function(z){return z.h>0&&z.t<innerHeight&&z.t>-z.h})}\n"
+    "function bild(){requestAnimationFrame(bild);var p=panel();if(!p||document.querySelector('.mail-detail-container.visible')){alt=null;return}\n"
+    "var s=p.scrollTop,o=p.getBoundingClientRect().top,neu={w:innerWidth,h:p.scrollHeight,l:{}};zeilen(p).forEach(function(z){neu.l[z.k]=z.t-o+s});\n"
+    "if(alt&&alt.w===neu.w){for(var k in neu.l)if(k in alt.l){var d=Math.abs(neu.l[k]-alt.l[k]);if(d>1.5){Z.sp++;if(d>Z.gr)Z.gr=Math.round(d);break}}}alt=neu;Z.n++}\n"
+    "requestAnimationFrame(bild);\n"
+    "Z.lies=function(){var p=panel(),r={sp:Z.sp,gr:Z.gr,n:Z.n,dt:parseFloat(document.documentElement.style.getPropertyValue('--m2-dt'))||0,w:innerWidth,vh:innerHeight};if(!p)return r;\n"
+    "var l=zeilen(p).sort(function(a,b){return a.t-b.t}),h=l.map(function(z){return Math.round(z.h)});r.zn=l.length;r.hmin=Math.min.apply(null,h.concat(999));r.hmax=Math.max.apply(null,h.concat(0));\n"
+    "r.ab=0;for(var k=1;k<l.length;k++)r.ab=Math.max(r.ab,Math.round(Math.abs(l[k].t-l[k-1].t-l[k-1].h)));r.st=Math.round(p.scrollTop);\n"
+    "r.ue=0;l.forEach(function(z){var a=z.z.getBoundingClientRect();[].forEach.call(z.z.querySelectorAll('.mail-row__inner *'),function(e){var b=e.getBoundingClientRect();if(b.height>0&&b.width>0&&(b.bottom>a.bottom+1||b.top<a.top-1||b.right>a.right+1))r.ue++})});return r}})()\n";
+
 // Mail mit bereiter Antwort (Auftrag 28.12.2026, -RundgangBereit): der Entwurf zu m-laura, dieselbe Mail als einzige Sache auf
 // Heute. Was sonst auf Heute wartet, blendet die Antwort aus, auf dem Server ändert sich nichts. «Senden» erreicht den Server
 // nie und zählt (sd). Vom Blatt nur Zahlen: Oberkante, Höhe, Stufe, halb (nh), Heute (he), grösste Lage nach rechts [Blatt, Mail]
@@ -550,6 +568,8 @@ static NSString *const kMailtext =
 
 static BOOL mitMailtext = NO;
 static BOOL mitBereit = NO;
+static BOOL mitZeile = NO;
+static BOOL zweiKonten = NO;
 static BOOL mitSchub = NO;
 static BOOL mitRuhig = NO;
 static IMP echtesInit = NULL;
@@ -595,6 +615,8 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (mitKalender) skriptAnhaengen(konfiguration, kKalender);
         if (mitAntwort) skriptAnhaengen(konfiguration, kAntwort);
         if (mitAnruf) skriptAnhaengen(konfiguration, kAnruf);
+        if (mitZeile) skriptAnhaengen(konfiguration, kZeile);
+        if (zweiKonten) skriptAnhaengen(konfiguration, @"window.__rgKonten2=1");
         if (mitViel) skriptAnhaengen(konfiguration, @"window.__rgViel=1");
         if (mitRuhig) skriptAnhaengen(konfiguration, kRuhig);
         if (mitSchub) skriptAnhaengen(konfiguration, kSchub);
@@ -629,6 +651,8 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     mitPostino = [argumente containsObject:@"-RundgangPostino"];
     mitViel = [argumente containsObject:@"-RundgangViel"];
     mitSchub = [argumente containsObject:@"-RundgangSchub"];
+    mitZeile = [argumente containsObject:@"-RundgangZeile"];
+    zweiKonten = [argumente containsObject:@"-RundgangZweiKonten"];
     mitBereit = [argumente containsObject:@"-RundgangBereit"];
     mitMailtext = [argumente containsObject:@"-RundgangMailtext"];
     mitRuhig = [argumente containsObject:@"-RundgangRuhig"];

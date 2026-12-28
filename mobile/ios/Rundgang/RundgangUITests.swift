@@ -216,7 +216,7 @@ final class RundgangUITests: XCTestCase {
         if release {
             kennung = umgebung["RUNDGANG_KENNUNG"] ?? ""
             app.launchArguments = app.launchArguments.filter { $0 != Name.antwortArgument } + Self.releaseArgumente
-            if nurWege.contains(where: { $0.hasPrefix("3") || $0.hasPrefix("4") }) { app.launchArguments.append("-RundgangSchub") }
+            if nurWege.contains(where: { $0.hasPrefix("3") || $0.hasPrefix("4") || ["51", "52", "53"].contains($0) }) { app.launchArguments.append("-RundgangSchub") }
             if umgebung["RUNDGANG_GEGENPROBE"] != nil { app.launchArguments.append("-RundgangMailtext") }
         }
         app.launch()
@@ -3412,6 +3412,9 @@ extension RundgangUITests {
             ("45", "mail-auswahl", { try self.rrMailAuswahl() }), ("46", "mail-auswahl-filter", { try self.rrMailAuswahlFilter() }),
             ("47", "antwort-halb", { try self.rrAntwortHalb() }), ("48", "antwort-halb-wisch", { try self.rrAntwortHalbWisch() }),
             ("49", "heute-antwort-halb", { try self.rrHeuteAntwortHalb() }),
+            ("51", "postfaecher-wahl", { try self.rrPostfachWahl() }), ("52", "postfaecher-verwalten", { try self.rrPostfachVerwalten() }),
+            ("53", "postfaecher-auswahl", { try self.rrPostfachAuswahl() }),
+            ("54", "zeile-textgroesse", { try self.rrZeileTextgroesse() }),
         ]
         for w in wege where soll(w.nr) && (!nurWege.isEmpty || !["3", "4", "5"].contains(w.nr.prefix(1))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
@@ -4755,5 +4758,188 @@ extension RundgangUITests {
             if ziel == nil { throw Hinweis(grund: "nichts Tippbares über dem Blatt, der Beleg «löst nichts aus» fehlt; \(satz)") }
             throw Bestanden(grund: satz)
         }
+    }
+}
+
+// MARK: - Mail: Blatt «Postfächer» und neue Zeile (Auftrag 28.12.2026, Zweige handy-mail-postfaecher und handy-mail-zeile)
+
+/// Wege 51 bis 54, nur auf Wunsch. Postfächer, Mails und Antworten sind nachgestellt: an Konten und Mails ändert sich nichts.
+extension RundgangUITests {
+
+    private func pfTitel(_ name: String) -> XCUIElement? { warteAufTreffer(12, label("label BEGINSWITH %@", "\(name), Postfach wählen")) }
+    private var pfOffen: Bool { treffbar(label("label BEGINSWITH %@", "Entwürfe")) != nil && treffbar(label("label == %@", "Schliessen")) != nil }
+
+    private func pfAuf(_ titel: String) throws {
+        guard let knopf = pfTitel(titel) else { throw Abbruch(grund: "Titel «\(titel)» ist nicht tippbar") }
+        knopf.tap()
+        guard warteBis(10, { self.pfOffen }) else { throw Abbruch(grund: "der Titel öffnet das Blatt «Postfächer» nicht") }
+        warte(1.2)
+    }
+
+    private func pfBeginn(_ block: () throws -> Void) throws {
+        try mitArgumenten(["-RundgangZweiKonten"]) {
+            try self.neuStarten("/mail")
+            self.systemDialogeWeg()
+            self.p73Wegraeumen()
+            guard self.rrText("label CONTAINS %@", "Messestand Bern").waitForExistence(timeout: 30) else { throw Abbruch(grund: "nachgestellte Mail fehlt in der Liste") }
+            self.warte(1)
+            try block()
+        }
+    }
+
+    /// Titel öffnet «Postfächer»; ein Konto, dann «Alle», dann der Ort «Entwürfe» und zurück
+    private func rrPostfachWahl() throws {
+        try pfBeginn {
+            var fehler: [String] = []
+            self.bild("51-liste")
+            let reiter = self.treffbar(self.label("label == %@", "Kanäle"))
+            if reiter != nil { fehler.append("die Reiter stehen noch über der Liste") }
+            try self.pfAuf("Posteingang")
+            self.bild("51-postfaecher")
+            guard let konto = self.warteAufTreffer(5, self.label("label BEGINSWITH %@", "Verein")) else { throw Abbruch(grund: "zweites Konto fehlt im Blatt") }
+            konto.tap()
+            let nurZweites = self.warteBis(12) { !self.pfOffen && self.rrText("label CONTAINS %@", "Zweites Postfach").exists && !self.rrText("label CONTAINS %@", "Messestand Bern").exists }
+            self.warte(1)
+            self.bild("51-konto")
+            if !nurZweites { fehler.append("nach der Wahl des Kontos zeigt die Liste nicht nur dieses Konto") }
+            try self.pfAuf("Posteingang")
+            guard let alle = self.warteAufTreffer(5, self.label("label BEGINSWITH %@", "Alle")) else { throw Abbruch(grund: "«Alle» fehlt im Blatt") }
+            alle.tap()
+            if !self.warteBis(12, { !self.pfOffen && self.rrText("label CONTAINS %@", "Messestand Bern").exists }) { fehler.append("«Alle» bringt die Liste nicht zurück") }
+            self.warte(1)
+            try self.pfAuf("Posteingang")
+            try self.tippe(self.app.descendants(matching: .any).matching(self.label("label BEGINSWITH %@", "Entwürfe")).firstMatch, "Ort «Entwürfe»", sekunden: 5)
+            let ort = self.pfTitel("Entwürfe") != nil
+            self.warte(1)
+            self.bild("51-ort")
+            if !ort { fehler.append("der Titel wechselt nicht auf «Entwürfe»") } else {
+                try self.pfAuf("Entwürfe")
+                try self.tippe(self.app.descendants(matching: .any).matching(self.label("label BEGINSWITH %@", "Posteingang")).allElementsBoundByIndex.last { $0.isHittable } ?? self.element("Posteingang"), "Ort «Posteingang»", sekunden: 5)
+                if self.pfTitel("Posteingang") == nil { fehler.append("zurück in den Posteingang geht nicht") }
+            }
+            self.warte(1)
+            // Weggerollt: dieselbe Kapsel in der Mitte des Kopfs
+            _ = self.rrRolle(320, anker: self.rrText("label CONTAINS %@", "Messestand Bern"))
+            self.bild("51-kapsel")
+            let kapsel = self.warteAufTreffer(5, self.label("label CONTAINS %@", "Posteingang"))
+            if let kapsel, kapsel.frame.midY < 130 {
+                kapsel.tap()
+                if !self.warteBis(8, { self.pfOffen }) { fehler.append("die Kapsel im Kopf öffnet das Blatt nicht") }
+                self.warte(1)
+                self.bild("51-kapsel-blatt")
+            } else { self.bild("51-kapsel-blatt"); fehler.append("weggerollt fehlt die Kapsel im Kopf") }
+            if self.pfad() != "/mail" { fehler.append("Seite danach \(self.pfad())") }
+            if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ")) }
+            throw Bestanden(grund: "Konto, «Alle», Ort und Kapsel gehen")
+        }
+    }
+
+    /// «Konten verwalten» und zurück. Dort wird nichts getippt: Trennen und Hinzufügen würden etwas ändern
+    private func rrPostfachVerwalten() throws {
+        try pfBeginn {
+            try self.pfAuf("Posteingang")
+            try self.tippe(self.element("Konten verwalten", in: self.app), "«Konten verwalten»", sekunden: 6)
+            let zurueck = self.warteAufTreffer(10, self.label("label == %@", "Zurück zu Postfächer"))
+            self.warte(1.5)
+            self.bild("52-konten-verwalten")
+            guard let zurueck else { throw Abbruch(grund: "«Konten verwalten» öffnet keine Seite mit «Zurück»") }
+            zurueck.tap()
+            let wieder = self.warteBis(8) { self.pfOffen }
+            self.warte(1)
+            self.bild("52-zurueck")
+            var fehler: [String] = []
+            if !wieder { fehler.append("«Zurück» führt nicht auf «Postfächer»") }
+            self.treffbar(self.label("label == %@", "Schliessen"))?.tap()
+            if !self.warteBis(8, { !self.pfOffen }) { fehler.append("das Blatt schliesst nicht") }
+            self.warte(1)
+            self.bild("52-zu")
+            if self.pfTitel("Posteingang") == nil || self.pfad() != "/mail" { fehler.append("danach steht nicht der Posteingang (\(self.pfad()))") }
+            if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ")) }
+            throw Bestanden(grund: "Seite im Blatt, zurück und zu")
+        }
+    }
+
+    /// Auswahl «Alle» und «Fertig» im Kopf, danach eine Mail öffnen und zurück. Archivieren wird nicht getippt
+    private func rrPostfachAuswahl() throws {
+        try pfBeginn {
+            try self.tippe(self.element("Filter", in: self.app), "Knopf «Filter»", sekunden: 10)
+            try self.tippe(self.element("Mehrere auswählen", in: self.app), "«Mehrere auswählen»", sekunden: 8)
+            guard let alle = self.warteAufTreffer(8, self.label("label == %@", "Alle auswählen")) else { self.bild("53-auswahl"); throw Abbruch(grund: "«Alle» fehlt im Kopf der Auswahl") }
+            self.warte(1)
+            self.bild("53-auswahl")
+            var fehler: [String] = []
+            alle.tap()
+            if !self.warteBis(6, { self.treffbar(self.label("label == %@", "Keine auswählen")) != nil }) { fehler.append("«Alle» wechselt nicht auf «Keine»") }
+            let anzahl = self.warteAufElement(5, self.label("label MATCHES %@", "[0-9]+ ausgewählt"))?.label ?? ""
+            self.warte(1)
+            self.bild("53-alle")
+            if anzahl.isEmpty { fehler.append("der Titel zählt nicht") }
+            try self.tippe(self.element("Auswahl beenden", in: self.app), "«Fertig»", sekunden: 6)
+            if self.pfTitel("Posteingang") == nil { fehler.append("nach «Fertig» fehlt der Titel als Menü") }
+            self.warte(1)
+            self.bild("53-fertig")
+            try self.rrSchubAuf("Messestand Bern")
+            self.bild("53-mail")
+            try self.tippe(self.element("Zurück zur Liste", in: self.app), "«‹» der offenen Mail", sekunden: 8)
+            if !self.sbSteht(false, 8) { fehler.append("die Mail geht nicht zu") }
+            self.bild("53-zurueck")
+            if self.pfTitel("Posteingang") == nil || self.pfad() != "/mail" { fehler.append("nach der Mail steht nicht der Posteingang (\(self.pfad()))") }
+            if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ")) }
+            throw Bestanden(grund: "«\(anzahl)», «Fertig», Mail auf und zu")
+        }
+    }
+
+    private func zeZahl(_ k: String) -> Int { ((sonde()["ze"] as? [String: Any])?[k] as? NSNumber)?.intValue ?? -99 }
+
+    /// Liste bei kleinster und grösster Textgrösse des iPhones, hoch und quer; erwartet 88 bzw. 68 px plus drei Zeilen Zuschlag.
+    /// Die Textgrösse stellt das Skript am Simulator um (helfer in rundgang-release.sh)
+    private func rrZeileTextgroesse() throws {
+        let stelle = { (wert: String) -> Bool in
+            let datei = self.ausgabe.appendingPathComponent(".gross-\(wert)").path
+            try? FileManager.default.removeItem(atPath: datei + ".steht")
+            FileManager.default.createFile(atPath: datei, contents: Data())
+            return self.warteBis(20) { FileManager.default.fileExists(atPath: datei + ".steht") }
+        }
+        defer { XCUIDevice.shared.orientation = .portrait; _ = stelle("large") }
+        var fehler: [String] = [], teile: [String] = []
+        try mitArgumenten(["-RundgangZeile"]) {
+            for (wert, name) in [("large", "normal"), ("extra-small", "klein"), ("accessibility-extra-extra-extra-large", "gross")] {
+                guard stelle(wert) else { fehler.append("\(name): Textgrösse liess sich nicht stellen"); continue }
+                try self.neuStarten("/mail")
+                self.systemDialogeWeg()
+                self.p73Wegraeumen()
+                guard self.rrText("label CONTAINS %@", "Messestand Bern").waitForExistence(timeout: 30) else { fehler.append("\(name): Liste fehlt"); continue }
+                self.warte(1.5)
+                for quer in [false, true] {
+                    XCUIDevice.shared.orientation = quer ? .landscapeLeft : .portrait
+                    _ = self.warteBis(10) { let f = self.app.windows.firstMatch.frame; return (f.width > f.height) == quer }
+                    self.warte(2.5)
+                    let lage = "\(name) \(quer ? "quer" : "hoch")", datei = "54-\(name)-\(quer ? "quer" : "hoch")"
+                    self.bild(datei)
+                    let dt = self.zeZahl("dt"), soll = (quer ? 68 : 88) + 3 * dt
+                    let vorher = self.zeZahl("sp"), st = self.zeZahl("st")
+                    let hoehen = (self.zeZahl("hmin"), self.zeZahl("hmax"))
+                    _ = self.rrRolle(quer ? 120 : 300, anker: self.app)
+                    _ = self.rrRolle(quer ? 120 : 300, anker: self.app)
+                    self.bild("\(datei)-gerollt")
+                    let gerollt = self.zeZahl("st") - st, runter = self.zeZahl("sp") - vorher
+                    _ = self.rrRolle(quer ? -110 : -300, anker: self.app)
+                    self.warte(1)
+                    let spruenge = self.zeZahl("sp") - vorher
+                    teile.append("\(lage): Zuschlag \(dt), Zeile \(hoehen.0) bis \(hoehen.1) px (erwartet \(soll)), Lücke \(self.zeZahl("ab")), gerollt \(gerollt) px, Sprünge \(runter) hinunter und \(spruenge - runter) hinauf (grösster \(self.zeZahl("gr")) px), ragt heraus \(self.zeZahl("ue"))")
+                    if hoehen.0 != soll || hoehen.1 != soll { fehler.append("\(lage): Zeile \(hoehen.0) bis \(hoehen.1) statt \(soll) px") }
+                    if spruenge > 0 { fehler.append("\(lage): \(spruenge) Sprünge beim Rollen") }
+                    if gerollt < 40 { fehler.append("\(lage): Liste rollt nicht") }
+                    if self.zeZahl("ab") > 1 { fehler.append("\(lage): Lücke zwischen den Zeilen") }
+                    if wert == "extra-small", dt >= 0 { fehler.append("\(lage): kleinste Textgrösse kommt in der Seite nicht an") }
+                    if wert.hasPrefix("accessibility"), dt <= 0 { fehler.append("\(lage): grösste Textgrösse kommt in der Seite nicht an") }
+                }
+                XCUIDevice.shared.orientation = .portrait
+                self.warte(1)
+            }
+        }
+        let satz = teile.joined(separator: "; ")
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ") + " (\(satz))") }
+        throw Bestanden(grund: satz)
     }
 }

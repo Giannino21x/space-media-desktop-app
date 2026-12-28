@@ -123,6 +123,12 @@ helfer() {
         touch "$AUS/.ruhig-$w.steht"
       fi
     done
+    # Textgrösse des iPhones (Weg 54); der Test legt .gross-<Stufe> an und wartet auf .steht
+    for w in "$AUS"/.gross-*; do
+      case "$w" in *.steht) continue ;; esac
+      if [ ! -f "$w" ] || [ -f "$w.steht" ]; then continue; fi
+      if xcrun simctl ui "$UDID" content_size "${w##*/.gross-}"; then touch "$w.steht"; fi
+    done
     for an in "$AUS"/.film-*.an; do
       [ -f "$an" ] || continue
       an="${an%.an}"

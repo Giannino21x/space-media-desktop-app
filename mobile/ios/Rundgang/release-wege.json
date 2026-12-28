@@ -41,5 +41,9 @@
   { "nr": "46", "weg": "mail-auswahl-filter", "bilder": ["46-filter-blatt", "46-filter-auswahl", "46-filter-nach-wisch"], "aufWunsch": true },
   { "nr": "47", "weg": "antwort-halb", "bilder": ["47-antwort-halb", "47-antwort-halb-gerollt", "47-antwort-voll", "47-hinweis", "47-hinweis-halb"], "aufWunsch": true },
   { "nr": "48", "weg": "antwort-halb-wisch", "bilder": ["48-wisch-abgebrochen", "48-wisch-ganz"], "film": "48-antwort-halb-wisch", "aufWunsch": true },
-  { "nr": "49", "weg": "heute-antwort-halb", "bilder": ["49-heute-vorher", "49-heute-halb", "49-heute-nach-tipp"], "aufWunsch": true }
+  { "nr": "49", "weg": "heute-antwort-halb", "bilder": ["49-heute-vorher", "49-heute-halb", "49-heute-nach-tipp"], "aufWunsch": true },
+  { "nr": "51", "weg": "postfaecher-wahl", "bilder": ["51-liste", "51-postfaecher", "51-konto", "51-ort", "51-kapsel", "51-kapsel-blatt"], "aufWunsch": true },
+  { "nr": "52", "weg": "postfaecher-verwalten", "bilder": ["52-konten-verwalten", "52-zurueck", "52-zu"], "aufWunsch": true },
+  { "nr": "53", "weg": "postfaecher-auswahl", "bilder": ["53-auswahl", "53-alle", "53-fertig", "53-mail", "53-zurueck"], "aufWunsch": true },
+  { "nr": "54", "weg": "zeile-textgroesse", "bilder": ["54-normal-hoch", "54-normal-hoch-gerollt", "54-normal-quer", "54-normal-quer-gerollt", "54-klein-hoch", "54-klein-hoch-gerollt", "54-klein-quer", "54-klein-quer-gerollt", "54-gross-hoch", "54-gross-hoch-gerollt", "54-gross-quer", "54-gross-quer-gerollt"], "aufWunsch": true }
 ]
