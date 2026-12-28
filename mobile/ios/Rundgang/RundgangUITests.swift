@@ -3410,6 +3410,8 @@ extension RundgangUITests {
             ("41", "mail-archivieren", { try self.rrMailArchivieren() }), ("42", "mail-link-links", { try self.rrMailLink() }),
             ("43", "mail-halten", { try self.rrMailHalten() }), ("44", "mail-halten-taten", { try self.rrMailHalteTaten() }),
             ("45", "mail-auswahl", { try self.rrMailAuswahl() }), ("46", "mail-auswahl-filter", { try self.rrMailAuswahlFilter() }),
+            ("47", "antwort-halb", { try self.rrAntwortHalb() }), ("48", "antwort-halb-wisch", { try self.rrAntwortHalbWisch() }),
+            ("49", "heute-antwort-halb", { try self.rrHeuteAntwortHalb() }),
         ]
         for w in wege where soll(w.nr) && (!nurWege.isEmpty || !["3", "4", "5"].contains(w.nr.prefix(1))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
@@ -4568,5 +4570,166 @@ extension RundgangUITests {
         if !leisteLesen().sichtbar { fehler.append("Tab-Leiste kommt nicht zurück") }
         if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ")) }
         throw Bestanden(grund: "Auswahl beendet, Mail bleibt offen, Leiste wieder da")
+    }
+}
+
+// MARK: - Bereite Antwort im halben Blatt (Auftrag 28.12.2026, Zweig handy-mail-welle1 der Web-App)
+
+/// Wege 47 bis 49, nur auf Wunsch. Entwurf und Heute stellt die Sonde nach (-RundgangBereit). «Senden» wird nie getippt; ginge
+/// doch etwas an diesen Weg, bliebe es in der Sonde, zählte (sd) und machte den Weg rot.
+extension RundgangUITests {
+
+    private func br() -> [String: Any] { sonde()["br"] as? [String: Any] ?? [:] }
+    private func brZahl(_ k: String) -> Int { (br()[k] as? NSNumber)?.intValue ?? -1 }
+    private func brLage() -> String {
+        brZahl("da") == 1 ? "Oberkante \(brZahl("o")) von \(brZahl("vh")) px, Höhe \(brZahl("h")), Stufe \(br()["st"] ?? "?")" : "Blatt zu"
+    }
+    /// Das halbe Blatt steht: Oberkante im mittleren Drittel, zweimal gelesen (die Sonde misst nur alle 0,5 s)
+    private func brHalb(_ marke: String, _ sekunden: TimeInterval = 12) -> Bool {
+        let halb = { self.brZahl("da") == 1 && self.brZahl(marke) == 1 && self.brZahl("o") * 3 > self.brZahl("vh") && self.brZahl("o") * 3 < 2 * self.brZahl("vh") }
+        guard warteBis(sekunden, halb) else { return false }
+        warte(1.2)
+        return halb()
+    }
+    private func brNichtsGesendet() throws {
+        guard brZahl("sd") <= 0 else { throw Abbruch(grund: "ein Aufruf zum Senden ging los (von der Sonde aufgehalten)") }
+    }
+    /// Ziehen in der oberen Hälfte, über dem halben Blatt
+    private func brZiehen(von: CGVector, um: CGVector, tempo: CGFloat, halten: TimeInterval) {
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(von)
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(um), withVelocity: XCUIGestureVelocity(rawValue: tempo), thenHoldForDuration: halten)
+    }
+    private func brBereit(_ block: () throws -> Void) throws {
+        try mitArgumenten(["-RundgangBereit"]) {
+            // Der Einschub der Sonde gilt erst nach einem Neustart
+            if self.brZahl("vh") < 0 { try self.neuStarten() }
+            try block()
+        }
+        try brNichtsGesendet()
+    }
+    private func brAntworten() throws {
+        guard let knopf = warteAufTreffer(10, label("label == %@", "Antworten"), abY: 300) else { throw Abbruch(grund: "Knopf «Antworten» fehlt") }
+        knopf.tap()
+        guard brHalb("nh") else { bild("47-kein-halbes-blatt"); throw Abbruch(grund: "«Antworten» öffnet kein halbes Blatt (\(brLage()))") }
+    }
+
+    /// 14: «Antworten» und der Hinweis öffnen das halbe Blatt, die Mail darüber bleibt lesbar und rollbar, ein Tipp in den Text
+    /// zieht es auf volle Höhe
+    private func rrAntwortHalb() throws {
+        try brBereit {
+            try self.rrMailListeBereit()
+            try self.rrSchubAuf("Messestand Bern")
+            var fehler: [String] = []
+            try self.brAntworten()
+            let halbLage = self.brLage()
+            self.bild("47-antwort-halb")
+            if let fehlt = self.rrMailTextDa("Hoi Lea") { fehler.append("Mail über dem Blatt: \(fehlt)") }
+            let f = self.app.windows.firstMatch.frame
+            let vorher = self.sbZahl("ds")
+            self.brZiehen(von: CGVector(dx: f.midX, dy: f.height * 0.42), um: CGVector(dx: 0, dy: -f.height * 0.22), tempo: 500, halten: 0.3)
+            self.warte(1.2)
+            let gerollt = self.sbZahl("ds") - vorher
+            self.bild("47-antwort-halb-gerollt")
+            if gerollt < 40 { fehler.append("die Mail über dem Blatt rollt nicht (\(gerollt) px)") }
+            if !self.brHalb("nh", 3) { fehler.append("nach dem Rollen steht das halbe Blatt nicht mehr (\(self.brLage()))") }
+            // Text der Antwort: nie der Fuss, dort liegt «Senden»
+            guard let feld = self.textEingaben().first(where: { $0.isHittable && $0.frame.minY > f.height * 0.4 }) else { throw Abbruch(grund: "Textfeld der Antwort fehlt im halben Blatt") }
+            feld.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0)).withOffset(CGVector(dx: 0, dy: 14)).tap()
+            let voll = self.warteBis(8) { self.brZahl("da") == 1 && self.brZahl("nh") == 0 && self.brZahl("o") * 4 < self.brZahl("vh") }
+            self.warte(1.5)
+            let vollLage = self.brLage()
+            self.bild("47-antwort-voll")
+            if !voll { fehler.append("ein Tipp in den Text zieht das Blatt nicht auf volle Höhe (\(vollLage))") }
+            self.rrTastaturZu()
+            try self.tippe(self.element("Schliessen", in: self.app), "«Schliessen» im Blatt", sekunden: 8)
+            if !self.warteBis(8, { self.brZahl("da") == 0 }) { fehler.append("«Schliessen» schliesst das Blatt nicht") }
+            if !self.sbSteht(true, 5) { fehler.append("mit dem Blatt ging die Mail zu") }
+            if let hinweis = self.warteAufTreffer(8, self.label("label == %@", "Antwort liegt bereit")) {
+                self.bild("47-hinweis")
+                hinweis.tap()
+                if !self.brHalb("nh") { fehler.append("der Hinweis öffnet das halbe Blatt nicht (\(self.brLage()))") }
+                self.bild("47-hinweis-halb")
+            } else { self.bild("47-hinweis"); fehler.append("Hinweis «Antwort liegt bereit» fehlt oder ist nicht bedienbar") }
+            let satz = "halb: \(halbLage); Mail gerollt \(gerollt) px; voll: \(vollLage)"
+            if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ") + " (\(satz))") }
+            throw Bestanden(grund: satz)
+        }
+    }
+
+    /// 15: vom linken Rand über der Mail wischen, das halbe Blatt steht: abgebrochen bleibt beides, ganz geht beides hinaus
+    private func rrAntwortHalbWisch() throws {
+        try brBereit {
+            try self.rrMailListeBereit()
+            try self.rrSchubAuf("Messestand Bern")
+            try self.brAntworten()
+            let film = self.rrFilmAn("48-antwort-halb-wisch")
+            defer { self.rrFilmAus("48-antwort-halb-wisch") }
+            let f = self.app.windows.firstMatch.frame
+            let rand = CGVector(dx: 6, dy: f.height * 0.3)
+            var fehler: [String] = []
+            let lage = { () -> String in
+                let m = (self.br()["m"] as? [NSNumber])?.map { $0.intValue } ?? []
+                return m.count == 2 ? "Blatt \(m[0]) px, Mail \(m[1]) px" : "nichts bewegt"
+            }
+            self.brZiehen(von: rand, um: CGVector(dx: f.width * 0.35, dy: 0), tempo: 220, halten: 0.4)
+            let steht = self.sbSteht(true, 6)
+            self.bild("48-wisch-abgebrochen")
+            let halb = lage()
+            if self.brZahl("mx") < 40 { fehler.append("Mail und Blatt folgten dem Finger nicht (\(halb))") }
+            if !steht { fehler.append("abgebrochen: die Mail bleibt nicht offen") }
+            if !self.brHalb("nh", 3) { fehler.append("abgebrochen: das halbe Blatt steht nicht mehr (\(self.brLage()))") }
+            if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ")) }
+            self.brZiehen(von: rand, um: CGVector(dx: f.width * 0.8, dy: 0), tempo: 400, halten: 0.2)
+            let zu = self.sbSteht(false, 8)
+            self.warte(1)
+            self.bild("48-wisch-ganz")
+            let ganz = lage()
+            if !zu { fehler.append("ganz: die Mail geht nicht hinaus") }
+            if self.brZahl("da") != 0 { fehler.append("ganz: das Blatt bleibt stehen (\(self.brLage()))") }
+            if self.pfad() != "/mail" { fehler.append("ganz: Seite danach \(self.pfad()) statt der Liste") }
+            if self.warteAufTreffer(5, self.label("label CONTAINS %@", "Messestand Bern"), abY: 100) == nil { fehler.append("ganz: die Liste ist nicht bedienbar") }
+            let m = (self.br()["m"] as? [NSNumber])?.map { $0.intValue } ?? []
+            if m.count == 2, abs(m[0] - m[1]) > 24 { fehler.append("Blatt und Mail laufen auseinander (\(ganz))") }
+            let satz = "abgebrochen: \(halb); ganz: \(ganz), danach \(self.pfad())"
+            if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ") + " (\(satz))") }
+            if !film { throw Hinweis(grund: "Film lief nicht an; \(satz)") }
+            throw Bestanden(grund: satz)
+        }
+    }
+
+    /// 16: Heute, halbes Blatt der bereiten Antwort; ein Tipp daneben schliesst nur das Blatt
+    private func rrHeuteAntwortHalb() throws {
+        try brBereit {
+            try self.rrGehe("/heute")
+            let wahl = NSPredicate(format: "label IN %@", ["Ändern", "Ganz lesen"] as NSArray)
+            let knopf = self.warteAufTreffer(30, wahl, abY: 100)
+            self.warte(1)
+            self.bild("49-heute-vorher")
+            guard let knopf else { throw Abbruch(grund: "die bereite Antwort steht nicht auf der Karte von Heute («Ändern» oder «Ganz lesen» fehlt)") }
+            let knopfRahmen = knopf.frame
+            let senden = self.app.buttons.matching(self.label("label == %@", "Senden")).allElementsBoundByIndex.map { $0.frame.insetBy(dx: -16, dy: -16) }
+            // Was hinter dem Blatt auf einen Tipp hören würde
+            let hoert = self.app.buttons.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }.map { ($0.label, $0.frame) }
+            knopf.tap()
+            guard self.brHalb("he") else { self.bild("49-heute-halb"); throw Abbruch(grund: "«\(knopf.label)» öffnet kein halbes Blatt (\(self.brLage()))") }
+            self.bild("49-heute-halb")
+            let lage = self.brLage(), oben = CGFloat(self.brZahl("o")) - 12
+            let frei = { (r: CGRect) in r.maxY < oben && r.minY > 60 && !senden.contains { $0.intersects(r) } }
+            let ziel = frei(knopfRahmen) ? (knopf.label, knopfRahmen) : hoert.first { frei($0.1) }
+            let punkt = ziel.map { CGPoint(x: $0.1.midX, y: $0.1.midY) } ?? CGPoint(x: 24, y: oben - 40)
+            guard !senden.contains(where: { $0.contains(punkt) }) else { throw Hinweis(grund: "kein Punkt neben dem Blatt ohne «Senden», nicht getippt") }
+            self.app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: punkt.x, dy: punkt.y)).tap()
+            let zu = self.warteBis(6) { self.brZahl("da") == 0 }
+            self.warte(2)
+            self.bild("49-heute-nach-tipp")
+            var fehler: [String] = []
+            if !zu || self.brZahl("da") != 0 { fehler.append("das Blatt ist nach dem Tipp daneben nicht zu (\(self.brLage()))") }
+            if self.pfad() != "/heute" { fehler.append("der Tipp führte nach \(self.pfad())") }
+            if self.treffbar(wahl) == nil { fehler.append("die Karte ist danach nicht mehr bedienbar") }
+            let satz = "\(lage); getippt auf \(ziel.map { "«\($0.0.prefix(24))»" } ?? "freie Fläche") hinter dem Blatt"
+            if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ") + " (\(satz))") }
+            if ziel == nil { throw Hinweis(grund: "nichts Tippbares über dem Blatt, der Beleg «löst nichts aus» fehlt; \(satz)") }
+            throw Bestanden(grund: satz)
+        }
     }
 }

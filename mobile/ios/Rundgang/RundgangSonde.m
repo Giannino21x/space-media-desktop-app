@@ -109,7 +109,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();"
+    "var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -432,9 +432,9 @@ static NSString *const kStore =
     "if(p==='/api/mail/postino'||p==='/api/mail/archive'||p==='/api/mail/mark-read'||p==='/api/mail/star')return j({success:true,vorher:null});\n"
     "// Postino's saved draft comes from the server (email_drafts on Staging); the list of prepared replies is built from it\n"
     "if(p==='/api/mail/drafts'){if(m!=='GET')return j({prepared:0,failed:0});\n"
-    "return echt('/api/mail/drafts/m-laura',{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.ok?r.json():{}}).catch(function(){return {}}).then(function(o){\n"
+    "return echt('/api/mail/drafts/m-laura',{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.ok?r.json():{}}).catch(function(){return {}}).then(function(o){if(window.__rgBereit)o={draft:{draft_text:__rgBereit.text,generated_at:new Date().toISOString(),note:null}};\n"
     "var dr=o&&o.draft&&typeof o.draft.draft_text==='string'?o.draft:null;S.dr=dr?1:0;\n"
-    "var em=dr?[Object.assign({},LISTE[0],{preparedDraft:{text:dr.draft_text,generatedAt:dr.generated_at,note:dr.note||null,offen:null}})]:[];\n"
+    "var em=dr?[Object.assign({},LISTE[0],{preparedDraft:{text:dr.draft_text,generatedAt:dr.generated_at,note:dr.note||null,offen:window.__rgBereit?__rgBereit.offen:null}})]:[];\n"
     "return new Response(JSON.stringify({ownerId:'sonde',emails:em,pending:0}),{status:200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})})}\n"
     "if(p.indexOf('/api/mail/drafts/')===0&&m!=='GET')return j({success:true});\n"
     "if(p==='/api/mail/ai/summary'){nmPlus();return j({summary:{inhalt:'Laura leitet den Vorschlag von Tobias f\\u00fcr den Messestand weiter.',aktion:'Vorschlag vor 9 Uhr ansehen',kategorie:'aktion'}})}\n"
@@ -512,6 +512,30 @@ static NSString *const kRuhig =
     @"(function(){var echt=window.matchMedia.bind(window);window.matchMedia=function(q){var r=echt(q);if(!/prefers-reduced-motion/.test(q))return r;\n"
     "return new Proxy(r,{get:function(z,k){if(k==='matches')return !/no-preference/.test(q);var w=z[k];return typeof w==='function'?w.bind(z):w}})}})()\n";
 
+// Mail mit bereiter Antwort (Auftrag 28.12.2026, -RundgangBereit): der Entwurf zu m-laura, dieselbe Mail als einzige Sache auf
+// Heute. Was sonst auf Heute wartet, blendet die Antwort aus, auf dem Server ändert sich nichts. «Senden» erreicht den Server
+// nie und zählt (sd). Vom Blatt nur Zahlen: Oberkante, Höhe, Stufe, halb (nh), Heute (he), grösste Lage nach rechts [Blatt, Mail]
+static NSString *const kBereit =
+    @"(function(){if(window.__rgBereit)return;\n"
+    "var B=window.__rgBereit={sd:0,mx:0,m:null,text:'Hoi Laura\\n\\nDanke dir. Ich schaue den Vorschlag vor 9 Uhr an und bringe meine Meinung zur Fl\\u00e4che mit.\\n\\nLiebe Gr\\u00fcsse\\nLea',offen:'Nimmst du die gr\\u00f6ssere Fl\\u00e4che?'};\n"
+    "function bl(){return document.querySelector('.m2-blatt .m2-blatt__flaeche.fn-blatt')}\n"
+    "function x(e){var t=getComputedStyle(e).transform;return !t||t==='none'?0:Math.round(new DOMMatrixReadOnly(t).m41)}\n"
+    "function bild(){requestAnimationFrame(bild);var f=bl(),c=document.querySelector('.mail-detail-container.visible');if(!f)return;var a=x(f.closest('.m2-blatt')),b=c?x(c):0;if(b>B.mx||a>B.mx){B.mx=Math.max(a,b);B.m=[a,b]}}\n"
+    "requestAnimationFrame(bild);\n"
+    "B.lies=function(){var f=bl(),r={sd:B.sd,mx:B.mx,m:B.m,da:f?1:0,vh:innerHeight};if(f){var w=f.closest('.m2-blatt'),k=f.getBoundingClientRect();r.o=Math.round(k.top);r.h=Math.round(k.height);r.nh=w.hasAttribute('data-nebenher')?1:0;r.he=w.hasAttribute('data-hell')?1:0;r.st=w.getAttribute('data-stufe')||''}return r};\n"
+    "var echt=window.fetch.bind(window);\n"
+    "function j(o){return Promise.resolve(new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}}))}\n"
+    "window.fetch=function(e,i){try{var u=typeof e==='string'?e:(e&&e.url)||String(e),q=new URL(u,location.href),p=decodeURIComponent(q.pathname),m=String((i&&i.method)||(e&&typeof e==='object'&&e.method)||'GET').toUpperCase();\n"
+    "if(q.origin!==location.origin)return echt(e,i);\n"
+    "if(/^\\/api\\/mail\\/drafts\\/.+\\/senden$/.test(p)){if(m!=='GET'){B.sd++;return j({error:'Im Rundgang wird nichts gesendet.'})}return j(q.searchParams.has('pruefen')?{direkt:true}:{sendung:null})}\n"
+    "if(p.indexOf('/api/mail/sendungen/')===0){B.sd++;return j({sendung:null})}\n"
+    "if(m!=='GET')return echt(e,i);\n"
+    "if(/^\\/api\\/mail\\/drafts\\/(gmail:)?m-laura$/.test(p))return j({draft:{draft_text:B.text,note:null}});\n"
+    "if(p==='/api/arbeitsplatz/prio-inbox'){var l=[{id:'gmail:m-laura',threadId:null,from:'laura.brunner@example.com',fromName:'Laura Brunner',subject:'Messestand Bern 2027',snippet:'',receivedAt:new Date(Date.now()-3600000).toISOString(),isRead:false,grund:'Fragt dich direkt',beantwortet:false,firma:null,frist:null,antworten:true,entwurf:true,offen:null}];return j({gruppen:{braucht:l,kenntnis:[],abgelegt:[]},braucht:l})}\n"
+    "if(p==='/api/calendar/events')return j({events:[],connected:true});\n"
+    "if(p==='/api/approvals'||p==='/api/m2/team/heute')return echt(e,i).then(function(r){if(!r.ok)return r;return r.clone().json().then(function(o){if(p==='/api/approvals'){o.approvals=[];o.stapel=[];o.runs=[]}else{o.warten=[];o.wartet=0}return new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})}).catch(function(){return r})});\n"
+    "}catch(z){}return echt(e,i)}})()\n";
+
 // Gegenprobe «Text der offenen Mail fehlt» (28.12.2026, -RundgangMailtext): Stand der Seite laut /api/version und vom Rahmen
 // der Mail nur Zahlen und Stilwerte: Länge des Texts, Höhen, Deckkraft, laufende Übergänge, Eltern bis zum Rollbereich
 static NSString *const kMailtext =
@@ -525,6 +549,7 @@ static NSString *const kMailtext =
     "var k=[],e=f;while(e&&e!==document.body&&k.length<12){k.push(stil(e));if(e!==f&&/auto|scroll/.test(getComputedStyle(e).overflowY))break;e=e.parentElement}r.k=k.join(' < ');return r}})()\n";
 
 static BOOL mitMailtext = NO;
+static BOOL mitBereit = NO;
 static BOOL mitSchub = NO;
 static BOOL mitRuhig = NO;
 static IMP echtesInit = NULL;
@@ -575,6 +600,8 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (mitSchub) skriptAnhaengen(konfiguration, kSchub);
         if (mitMailtext) skriptAnhaengen(konfiguration, kMailtext);
         if (mitStore) skriptAnhaengen(konfiguration, kStore);
+        // nach kStore: liegt aussen und beantwortet den Entwurf zuerst
+        if (mitBereit) skriptAnhaengen(konfiguration, kBereit);
         if (pilleAlt) skriptAnhaengen(konfiguration, kPilleAlt);
         if (hellerInhalt) skriptAnhaengen(konfiguration, kHellerInhalt);
         if (langerName) skriptAnhaengen(konfiguration, kLangerName);
@@ -602,6 +629,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     mitPostino = [argumente containsObject:@"-RundgangPostino"];
     mitViel = [argumente containsObject:@"-RundgangViel"];
     mitSchub = [argumente containsObject:@"-RundgangSchub"];
+    mitBereit = [argumente containsObject:@"-RundgangBereit"];
     mitMailtext = [argumente containsObject:@"-RundgangMailtext"];
     mitRuhig = [argumente containsObject:@"-RundgangRuhig"];
     pilleAlt = [argumente containsObject:@"-RundgangPilleAlt"];

@@ -38,5 +38,8 @@
   { "nr": "43", "weg": "mail-halten", "bilder": ["43-halten-oben", "43-halten-unten"], "film": "43-mail-halten", "aufWunsch": true },
   { "nr": "44", "weg": "mail-halten-taten", "bilder": ["44-halten-antworten", "44-halten-todo"], "aufWunsch": true },
   { "nr": "45", "weg": "mail-auswahl", "bilder": ["45-auswahl-vorher", "45-auswahl-an", "45-auswahl-fertig"], "film": "45-mail-auswahl", "aufWunsch": true },
-  { "nr": "46", "weg": "mail-auswahl-filter", "bilder": ["46-filter-blatt", "46-filter-auswahl", "46-filter-nach-wisch"], "aufWunsch": true }
+  { "nr": "46", "weg": "mail-auswahl-filter", "bilder": ["46-filter-blatt", "46-filter-auswahl", "46-filter-nach-wisch"], "aufWunsch": true },
+  { "nr": "47", "weg": "antwort-halb", "bilder": ["47-antwort-halb", "47-antwort-halb-gerollt", "47-antwort-voll", "47-hinweis", "47-hinweis-halb"], "aufWunsch": true },
+  { "nr": "48", "weg": "antwort-halb-wisch", "bilder": ["48-wisch-abgebrochen", "48-wisch-ganz"], "film": "48-antwort-halb-wisch", "aufWunsch": true },
+  { "nr": "49", "weg": "heute-antwort-halb", "bilder": ["49-heute-vorher", "49-heute-halb", "49-heute-nach-tipp"], "aufWunsch": true }
 ]
