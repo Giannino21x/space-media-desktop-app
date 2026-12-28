@@ -1,0 +1,143 @@
+# Rundgang in der echten iOS-Hülle vor jedem Release (Item 525, 28.12.2026). Kein Release geht live, bevor diese Bilder
+# angesehen sind. Nur der Simulator: kein TestFlight, keine Signatur; einzige Geheimnisse sind RUNDGANG_EMAIL und
+# RUNDGANG_PASSWORT (Staging-Testkonto mit erfundenen Daten).
+#
+# Starten:   gh workflow run rundgang-release.yml --ref Giannino21x/rundgang-release -f adresse=https://sme-handy-kandidat.vercel.app
+# Bilder:    gh run download <Lauf> -p 'bilder-*' -D rundgang
+# Oder über einen Tag: rundgang-release-<n> (Kandidat), rundgang-release-testflight-redesign-<n> (sme-testflight-redesign).
+#
+# Einmal bauen (Xcode 26, wie TestFlight), dann vier Läufe nebeneinander: iOS neu und iOS 26, hell und dunkel. Nur
+# Standard-Runner (für dieses öffentliche Repo gratis), nie …-xlarge oder …-large. Bewusst ohne pull_request-Auslöser.
+name: Rundgang vor dem Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      adresse:
+        description: 'Adresse, die die Hülle lädt (nur https://sme-….vercel.app, nie Produktion)'
+        default: 'https://sme-handy-kandidat.vercel.app'
+      geraete:
+        description: 'iOS'
+        type: choice
+        options: ['neu,26', 'neu', '26']
+        default: 'neu,26'
+      wege:
+        description: 'Nur diese Wege, z. B. 01,02,06,13 (leer = alle)'
+        default: ''
+      diagnose:
+        description: 'Bedienelemente gescheiterter Wege verschlüsselt ablegen'
+        type: boolean
+        default: false
+  push:
+    tags: ['rundgang-release-*']
+
+permissions:
+  contents: read
+
+jobs:
+  bauen:
+    name: Hülle bauen
+    runs-on: macos-26
+    timeout-minutes: 30
+    outputs:
+      adresse: ${{ steps.wahl.outputs.adresse }}
+      geraete: ${{ steps.wahl.outputs.geraete }}
+      matrix: ${{ steps.wahl.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Adresse und Läufe
+        id: wahl
+        shell: bash
+        env:
+          EINGABE: ${{ inputs.adresse }}
+          GERAETE: ${{ inputs.geraete || 'neu,26' }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: |
+          ADRESSE="${EINGABE:-https://sme-handy-kandidat.vercel.app}"
+          if [[ "$TAG" =~ ^rundgang-release-([a-z][a-z0-9-]*)-[0-9]+$ ]]; then ADRESSE="https://sme-${BASH_REMATCH[1]}.vercel.app"; fi
+          [[ "$ADRESSE" =~ ^https://sme-[a-z0-9-]+\.vercel\.app/?$ ]] || { echo "::error::Adresse nicht erlaubt"; exit 1; }
+          MATRIX=$(node -e '
+            const runner = { neu: "xcode-27", 26: "macos-26" }
+            console.log(JSON.stringify({ include: process.argv[1].split(",").flatMap(kennung =>
+              ["hell", "dunkel"].map(thema => ({ kennung, thema, runner: runner[kennung] }))) }))' "$GERAETE")
+          { echo "adresse=$ADRESSE"; echo "geraete=$GERAETE"; echo "matrix=$MATRIX"; } >> "$GITHUB_OUTPUT"
+          echo "$ADRESSE, $MATRIX"
+      - name: Hülle bauen
+        shell: bash
+        env:
+          ADRESSE: ${{ steps.wahl.outputs.adresse }}
+        run: bash .github/scripts/rundgang-release.sh bauen
+      - uses: actions/upload-artifact@v4
+        with:
+          name: huelle
+          path: ${{ runner.temp }}/rundgang/huelle.tgz
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  fahren:
+    name: iOS ${{ matrix.kennung }} ${{ matrix.thema }}
+    needs: bauen
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.bauen.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: huelle
+          path: ${{ runner.temp }}/rundgang
+      - name: Rundgang fahren
+        shell: bash
+        env:
+          RUNDGANG_EMAIL: ${{ secrets.RUNDGANG_EMAIL }}
+          RUNDGANG_PASSWORT: ${{ secrets.RUNDGANG_PASSWORT }}
+          ADRESSE: ${{ needs.bauen.outputs.adresse }}
+          KENNUNG: ${{ matrix.kennung }}
+          THEMA: ${{ matrix.thema }}
+          WEGE: ${{ inputs.wege }}
+          DIAGNOSE: ${{ inputs.diagnose || false }}
+        run: bash .github/scripts/rundgang-release.sh fahren
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilder-ios-${{ matrix.kennung }}-${{ matrix.thema }}
+          path: ${{ runner.temp }}/rundgang/ablage/
+          retention-days: 7
+          if-no-files-found: warn
+
+  uebersicht:
+    name: Übersicht
+    needs: [bauen, fahren]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: bilder-*
+          path: bilder
+          merge-multiple: true
+      - name: Übersicht
+        shell: bash
+        env:
+          GERAETE: ${{ needs.bauen.outputs.geraete || 'neu,26' }}
+          WEGE: ${{ inputs.wege }}
+        run: |
+          set -o pipefail
+          node .github/scripts/rundgang-uebersicht.mjs bilder mobile/ios/Rundgang/release-wege.json "$GERAETE" "$WEGE" \
+            | tee uebersicht.md | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilder-uebersicht
+          path: uebersicht.md
+          retention-days: 7
+          if-no-files-found: ignore

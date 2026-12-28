@@ -1,0 +1,202 @@
+#!/usr/bin/env bash
+# Rundgang vor jedem Release (Item 525, 28.12.2026) in der echten iOS-Hülle. Workflow: rundgang-release.yml.
+#
+#   bash .github/scripts/rundgang-release.sh bauen     einmal, mit Xcode 26 wie der TestFlight-Build
+#   bash .github/scripts/rundgang-release.sh fahren    je iOS (KENNUNG=neu|26) und Darstellung (THEMA=hell|dunkel)
+#
+# Dieselbe Hülle läuft auf beiden iOS: Mit Xcode 27 gebaut verhielte sie sich anders als der Build auf dem iPhone.
+#
+# Sicherheit (öffentliches Repo) wie in rundgang.sh: Zugangsdaten nur maskiert in der Umgebung des Tests; Protokoll und
+# .xcresult von xcodebuild bleiben auf dem Runner, ins Log und ins Artefakt kommen nur die Zeilen «RUNDGANG|…».
+# Der Film läuft nur auf dem Weg 16, nie beim Anmelden. chat_senden gibt es hier nicht.
+set -euo pipefail
+
+RG="${RUNNER_TEMP:?}/rundgang"
+# Arbeitsordner des Tests; was ins Artefakt darf, kopiert «fahren» am Ende nach ABLAGE
+AUS="$RG/aus"
+ABLAGE="$RG/ablage"
+PROJEKT="mobile/ios/App/App.xcodeproj"
+BUNDLE="ch.spacemedia.app"
+mkdir -p "$AUS" "$ABLAGE"
+
+# Neustes fertiges Xcode einer Hauptversion. Auf dem Runner zeigt z. B. Xcode_27.3.app auf Xcode_27.3_Release_Candidate.app:
+# Verweise zuerst auflösen, dann alles ausser «Xcode_<Zahl>.app» weglassen.
+xcode_waehlen() {
+  local haupt="$1" pfad echt wahl=""
+  wahl=$(for pfad in /Applications/Xcode_"$haupt"*.app; do
+    [ -e "$pfad" ] || continue
+    echt=$(cd "$pfad" && pwd -P)
+    if [[ "$(basename "$echt")" =~ ^Xcode_[0-9]+(\.[0-9]+)*\.app$ ]]; then echo "$echt"; fi
+  done | sort -u -V | tail -1)
+  [ -n "$wahl" ] || { echo "::error::Kein fertiges Xcode $haupt auf dem Runner"; ls -d /Applications/Xcode*.app; exit 1; }
+  sudo xcode-select -s "$wahl"
+  echo "Xcode: $(basename "$wahl"), $(xcodebuild -version | tr '\n' ' ')"
+}
+
+adresse_pruefen() {
+  # Nur Vorschau-Adressen des Teams, nie Produktion
+  if ! [[ "${ADRESSE:-}" =~ ^https://sme-[a-z0-9-]+\.vercel\.app/?$ ]]; then
+    echo "::error::Adresse nicht erlaubt: nur https://sme-….vercel.app, nie Produktion."; exit 1
+  fi
+}
+
+bauen() {
+  adresse_pruefen
+  xcode_waehlen 26
+  (cd mobile && npm ci --no-audit --no-fund --ignore-scripts && npx cap sync ios)
+  node -e '
+    const fs = require("fs"); const [datei, url] = process.argv.slice(1)
+    const c = JSON.parse(fs.readFileSync(datei, "utf8")); c.server = { ...(c.server || {}), url }
+    fs.writeFileSync(datei, JSON.stringify(c, null, 2))' mobile/ios/App/App/capacitor.config.json "${ADRESSE%/}"
+  if ! ruby -e 'require "xcodeproj"' 2>/dev/null; then
+    gem install xcodeproj --no-document >/dev/null 2>&1 || gem install xcodeproj --no-document --user-install >/dev/null
+  fi
+  ruby mobile/ios/Rundgang/ziel-einrichten.rb "$PROJEKT" mobile/ios/Rundgang
+  local status=0
+  xcodebuild build-for-testing -project "$PROJEKT" -scheme Rundgang -configuration Debug \
+    -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RG/dd" \
+    ARCHS=arm64 ONLY_ACTIVE_ARCH=NO COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO \
+    > "$RG/bauen.log" 2>&1 || status=$?
+  grep -E "error:|\*\* TEST BUILD (SUCCEEDED|FAILED) \*\*" "$RG/bauen.log" | sort -u | head -60 || true
+  [ "$status" -eq 0 ] || { tail -5 "$RG/bauen.log"; exit "$status"; }
+  # tar behält Rechte und Verweise, die das Artefakt sonst verliert
+  tar -C "$RG/dd/Build" -czf "$RG/huelle.tgz" Products
+  ls -la "$RG/huelle.tgz" | awk '{print "Hülle gepackt:", int($5 / 1048576), "MB"}'
+}
+
+# Neuste fertige Laufzeit, die zum gewählten Xcode passt und ein iPhone 17 oder 16 kennt (27.1 gibt es nur für iPhone Duo).
+# Ein Build, der auf einen Kleinbuchstaben endet, ist eine Beta.
+laufzeit_waehlen() {
+  local haupt="$1" sdk
+  sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+  xcrun simctl list -j runtimes devicetypes | node -e '
+    const [haupt, sdk] = process.argv.slice(1)
+    const d = JSON.parse(require("fs").readFileSync(0, "utf8"))
+    const vgl = (a, b) => a.localeCompare(b, undefined, { numeric: true })
+    const namen = ["iPhone 17", "iPhone 16", "iPhone 17 Pro", "iPhone 16 Pro"]
+    const wahl = d.runtimes
+      .filter(r => r.isAvailable && r.platform === "iOS" && r.version.split(".")[0] === haupt && !/[a-z]$/.test(r.buildversion || ""))
+      .filter(r => vgl(r.version.split(".").slice(0, 2).join("."), sdk) <= 0)
+      .map(r => { const t = r.supportedDeviceTypes?.length ? r.supportedDeviceTypes : d.devicetypes
+        return { r, typ: namen.map(n => t.find(x => x.name === n)).find(Boolean) } })
+      .filter(x => x.typ).sort((a, b) => vgl(b.r.version, a.r.version))[0]
+    if (!wahl) { console.error("Keine passende iOS-Laufzeit " + haupt + ", vorhanden: " + d.runtimes.map(r => r.name + " " + r.buildversion).join(", ")); process.exit(1) }
+    console.log([wahl.typ.identifier, wahl.r.identifier, wahl.typ.name, wahl.r.version + " (" + wahl.r.buildversion + ")"].join("|"))' "$haupt" "$sdk"
+}
+
+simulator() {
+  local haupt="$1" wahl typ runtime d
+  wahl=$(laufzeit_waehlen "$haupt")
+  IFS='|' read -r typ runtime NAME VERSION <<< "$wahl"
+  GERAET="$NAME, iOS $VERSION"
+  echo "Simulator: $GERAET"
+  defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+  osascript -e 'set volume output muted true' > /dev/null 2>&1 || true
+  UDID=$(xcrun simctl create Rundgang "$typ" "$runtime")
+  xcrun simctl boot "$UDID"
+  xcrun simctl bootstatus "$UDID" -b > /dev/null
+  for d in com.apple.Preferences com.apple.keyboard.preferences; do
+    xcrun simctl spawn "$UDID" defaults write "$d" DidShowContinuousPathIntroduction -bool true || true
+  done
+  xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
+    --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 || true
+  xcrun simctl ui "$UDID" appearance "$([ "$THEMA" = dunkel ] && echo dark || echo light)"
+}
+
+# stdin nach stdout, Adresse und Passwort des Testkontos wörtlich durch *** ersetzt
+ohne_geheimnis() {
+  A="${RUNDGANG_EMAIL:-}" B="${RUNDGANG_PASSWORT:-}" awk '
+    function weg(s, t,   i) { if (t == "") return s; while ((i = index(s, t)) > 0) s = substr(s, 1, i - 1) "***" substr(s, i + length(t)); return s }
+    { print weg(weg($0, ENVIRON["A"]), ENVIRON["B"]); fflush() }'
+}
+
+# Film von Weg 16: der Test legt .film-an hin, wartet auf .film-laeuft und legt am Ende .film-aus hin
+film() {
+  local ziel="$1" log="$2" rec
+  while [ ! -f "$AUS/.film-an" ]; do sleep 0.3; done
+  xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$ziel" > "$log" 2>&1 &
+  rec=$!
+  for _ in $(seq 1 60); do if grep -q "Recording started" "$log"; then break; fi; sleep 0.3; done
+  touch "$AUS/.film-laeuft"
+  while [ ! -f "$AUS/.film-aus" ] && kill -0 "$rec" 2>/dev/null; do sleep 0.3; done
+  kill -INT "$rec" 2>/dev/null || true
+  for _ in $(seq 1 80); do kill -0 "$rec" 2>/dev/null || break; sleep 0.5; done
+  kill -KILL "$rec" 2>/dev/null || true
+}
+
+fahren() {
+  : "${THEMA:?}" "${KENNUNG:?}"
+  adresse_pruefen
+  echo "::add-mask::${RUNDGANG_EMAIL:?Geheimnis RUNDGANG_EMAIL fehlt}"
+  echo "::add-mask::${RUNDGANG_PASSWORT:?Geheimnis RUNDGANG_PASSWORT fehlt}"
+  local haupt=26 app xctestrun stand start=$SECONDS versuch wege filmpid basis
+  basis="$AUS"
+  if [ "$KENNUNG" = neu ]; then haupt=27; fi
+  xcode_waehlen "$haupt"
+  mkdir -p "$RG/dd"
+  tar -C "$RG/dd" -xzf "$RG/huelle.tgz"
+  app="$RG/dd/Products/Debug-iphonesimulator/App.app"
+  xctestrun=$(find "$RG/dd/Products" -maxdepth 1 -name '*.xctestrun' | head -1)
+  [ -d "$app" ] && [ -n "$xctestrun" ] || { echo "::error::Hülle oder Testplan fehlt im Bau"; exit 1; }
+  simulator "$haupt"
+  stand=$(curl -s -m 15 "${ADRESSE%/}/api/version" 2>/dev/null | grep -oE '"sha" *: *"[0-9a-f]{7,40}"' | grep -oE '[0-9a-f]{7,40}' | tail -1 || true)
+  echo "Web-App: ${ADRESSE%/} (${stand:-?})"
+  echo "Bis zum Start des Tests: $((SECONDS - start)) s"
+
+  for versuch in 1 2; do
+    # Jeder Versuch schreibt in einen frischen Ordner: nichts aus einem abgebrochenen Versuch zählt mit
+    AUS="$basis/$versuch"
+    mkdir -p "$AUS"
+    xcrun simctl uninstall "$UDID" "$BUNDLE" 2>/dev/null || true
+    xcrun simctl install "$UDID" "$app"
+    xcrun simctl privacy "$UDID" grant microphone "$BUNDLE" 2>/dev/null || true
+    film "$AUS/16-neues-todo-ios-$KENNUNG-$THEMA.mp4" "$RG/film-$versuch.log" & filmpid=$!
+    TEST_RUNNER_RUNDGANG_RELEASE=1 \
+    TEST_RUNNER_RUNDGANG_KENNUNG="$KENNUNG" \
+    TEST_RUNNER_RUNDGANG_EMAIL="$RUNDGANG_EMAIL" \
+    TEST_RUNNER_RUNDGANG_PASSWORT="$RUNDGANG_PASSWORT" \
+    TEST_RUNNER_RUNDGANG_THEMA="$THEMA" \
+    TEST_RUNNER_RUNDGANG_AUSGABE="$AUS" \
+    TEST_RUNNER_RUNDGANG_WEGE="${WEGE:-}" \
+    TEST_RUNNER_RUNDGANG_DIAGNOSE="$([ "${DIAGNOSE:-false}" = true ] && echo 1 || echo 0)" \
+      xcodebuild test-without-building -xctestrun "$xctestrun" -destination "id=$UDID" \
+        -resultBundlePath "$RG/ergebnis-$versuch.xcresult" \
+        -test-timeouts-enabled YES -default-test-execution-time-allowance 2700 -maximum-test-execution-time-allowance 2700 \
+        2>&1 | tee "$RG/test-$versuch.log" | grep --line-buffered -E '^RUNDGANG\|' | ohne_geheimnis | tee "$RG/zeilen.txt" || true
+    touch "$AUS/.film-aus"
+    if [ -f "$AUS/.film-laeuft" ]; then wait "$filmpid" || true; else kill "$filmpid" 2>/dev/null || true; fi
+    # Hergang aus xcodebuild: nur feste Muster
+    grep -E "Test Case .*(started|passed|failed)|Executed [0-9]+ test|Restarting after|unexpected exit|Early unexpected|Failing tests|error: .*(launch|install|Runner)" "$RG/test-$versuch.log" \
+      | ohne_geheimnis | cut -c1-240 | sort -u | head -12 || true
+    wege=$(grep -c -E '^RUNDGANG\|[0-9]{2}\|' "$RG/zeilen.txt" || true)
+    # Auf einem frischen Simulator bricht der Test manchmal beim Anmelden ab: einmal wiederholen, nie nach dem ersten Weg
+    if [ "${wege:-0}" -ge 3 ] || [ "$versuch" = 2 ]; then break; fi
+    echo "::warning::Durchgang endete nach ${wege:-0} Zeilen beim Anmelden, einmal wiederholt"
+  done
+
+  # Nur diese Dateien kommen ins Artefakt
+  find "$AUS" -maxdepth 1 \( -name '*.png' -o -name '*.mp4' \) -exec cp {} "$ABLAGE/" \;
+  cp "$RG/zeilen.txt" "$ABLAGE/zeilen-ios-$KENNUNG-$THEMA.txt"
+  if [ "${DIAGNOSE:-false}" = true ] && [ -d "$AUS/diagnose" ]; then diagnose_verschluesseln; fi
+  node -e '
+    const [datei, kennung, thema, geraet, adresse, stand, sekunden, versuche] = process.argv.slice(1)
+    require("fs").writeFileSync(datei, JSON.stringify({ kennung, thema, geraet, adresse, stand, sekunden: +sekunden, versuche: +versuche }))' \
+    "$ABLAGE/lauf-ios-$KENNUNG-$THEMA.json" "$KENNUNG" "$THEMA" "$GERAET" "${ADRESSE%/}" "${stand:-?}" "$((SECONDS - start))" "$versuch"
+  xcrun simctl shutdown "$UDID" > /dev/null 2>&1 || true
+  echo "Bilder: $(find "$ABLAGE" -name '*.png' | wc -l | tr -d ' '), Dauer $(((SECONDS - start) / 60)) min $(((SECONDS - start) % 60)) s"
+}
+
+# Bedienelemente gescheiterter Wege nur verschlüsselt (öffentlicher Schlüssel im Repo)
+diagnose_verschluesseln() {
+  local schluessel iv
+  schluessel=$(openssl rand -hex 32); iv=$(openssl rand -hex 16)
+  tar -C "$AUS" -czf "$RG/diagnose.tgz" diagnose
+  openssl enc -aes-256-cbc -K "$schluessel" -iv "$iv" -in "$RG/diagnose.tgz" -out "$ABLAGE/diagnose-ios-$KENNUNG-$THEMA.tgz.enc"
+  printf "%s %s" "$schluessel" "$iv" | openssl pkeyutl -encrypt -pubin -inkey mobile/ios/Rundgang/diagnose.pem \
+    -out "$ABLAGE/diagnose-ios-$KENNUNG-$THEMA.schluessel.enc"
+}
+
+case "${1:-}" in
+  bauen | fahren) "$1" ;;
+  *) echo "Aufruf: rundgang-release.sh bauen | fahren"; exit 2 ;;
+esac

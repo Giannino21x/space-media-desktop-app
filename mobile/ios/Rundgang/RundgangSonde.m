@@ -380,6 +380,9 @@ static NSString *const kStore =
     "mail('m-sandra','Sandra Meier <sandra.meier@example.com>','Danke','Danke dir f\\u00fcr das gute Gespr\\u00e4ch heute.',tag(-1,13,45),{isUnread:false,category:'persoenlich'}),\n"
     "mail('m-peter','Peter Graf <peter.graf@example.com>','Rechnung 2026-118','Anbei die Rechnung f\\u00fcr November.',tag(-3,10,0),{isUnread:false,category:'finanzen',hasAttachments:true}),\n"
     "mail('m-projekt','Projektteam Website <web@projektteam.example.com>','Neue Startseite: zweiter Entwurf','Hier der zweite Entwurf der Startseite.',tag(-3,9,5),{isUnread:false})];\n"
+    // Rundgang vor dem Release (-RundgangViel): genug Zeilen, damit Liste und Kalender unter Kopf und Leiste durchrollen
+    "if(window.__rgViel)['Offerte Fenster','Lieferschein 4410','Protokoll Baustelle','Terminplan Januar','Fotos vom Aufbau','Muster Teppich','Parkplatz Messe','Anfrage Beschriftung','Preisliste 2027','R\\u00fcckmeldung Entwurf'].forEach(function(t,n){"
+    "LISTE.push(mail('m-viel-'+n,'Beispiel '+(n+1)+' <beispiel'+(n+1)+'@example.com>',t+' (erfunden)','Eine erfundene Mail f\\u00fcr den Rundgang, damit die Liste rollt.',tag(-4-n,9,n),{isUnread:false}))});\n"
     "var BRAUCHT={'gmail:m-laura':'Wartet auf dich','gmail:m-druck':'Wartet auf dich'};\n"
     "var LAURA_HTML='<div dir=\"ltr\"><div>Hoi Lea, hoi Jan</div><div><br></div>'+\n"
     "'<div>Zur Info f\\u00fcr morgen: Tobias hat mir nach unserem Treffen Anfang Dezember seinen Vorschlag f\\u00fcr den Messestand in Bern geschickt. Ich habe ihm versprochen, mich bis Freitag zu melden.</div><div><br></div>'+\n"
@@ -402,6 +405,8 @@ static NSString *const kStore =
     "// One appointment today: 09:00 (the meeting Laura's mail names), later in the day if 09:00 is already near\n"
     "function termin(){var n=new Date(),s=tag(0,9,0);if(n.getTime()>s.getTime()-15*60000){s=new Date(n.getTime());s.setMinutes(0,0,0);s.setHours(s.getHours()+2)}\n"
     "var e=new Date(s.getTime()+3600000);return {id:'ev-messe',provider:'googlecalendar',konto:'googlecalendar',title:'Besprechung Messestand Bern',start:s.toISOString(),end:e.toISOString(),location:'Sitzungszimmer',isAllDay:false,allDay:false,attendees:[{email:'laura.brunner@example.com',name:'Laura Brunner'},{email:'jan.moser@example.com',name:'Jan Moser'}]}}\n"
+    "function viele(){var o=[];for(var d=0;d<6;d++)[[8,0,'Tagesstart'],[11,0,'R\\u00fcckruf Offerte'],[13,30,'Baustelle Nord'],[16,0,'Planung Team']].forEach(function(z,n){"
+    "var s=tag(d,z[0],z[1]);o.push(Object.assign({},termin(),{id:'ev-viel-'+d+'-'+n,title:z[2]+' (erfunden)',start:s.toISOString(),end:new Date(s.getTime()+2700000).toISOString(),attendees:[]}))});return o}\n"
     "var MODELL=/^\\/api\\/(chat(\\/(?!laufend)|$)|voice\\/|mail\\/ai|mail\\/termin|agent-sdk|agent\\/|computer|onboarding\\/einlesen|team\\/feedback|meetings\\/[^\\/]+\\/(ablauf|extract|transcribe)|todos\\/vorschlag)/;\n"
     "window.fetch=function(e,i){try{\n"
     "var u=typeof e==='string'?e:(e&&e.url)||String(e);\n"
@@ -410,7 +415,7 @@ static NSString *const kStore =
     "if(p.indexOf('/api/')===0){var key=m+' '+p.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g,':id');S.pf[key]=(S.pf[key]||0)+1}\n"
     "if(m==='GET'&&p==='/api/connections/list')return echt(e,i).then(function(r){return r.json()}).catch(function(){return {}}).then(function(o){o=o||{};var a=Array.isArray(o.apps)?o.apps:[];\n"
     "['gmail','calendar'].forEach(function(x){if(a.indexOf(x)<0)a=a.concat(x)});o.apps=a;return new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json'}})});\n"
-    "if(p==='/api/calendar/events')return j({events:[termin()],connected:true});\n"
+    "if(p==='/api/calendar/events')return j({events:[termin()].concat(window.__rgViel?viele():[]),connected:true});\n"
     "// Hints come from the server; only the card for a missing mailbox goes, the pictures show a connected mailbox\n"
     "if(m==='GET'&&p==='/api/hinweise')return echt(e,i).then(function(r){if(!r.ok)return r;return r.clone().json().then(function(o){if(o&&Array.isArray(o.karten))o.karten=o.karten.filter(function(k){return !k||k.id!=='mail-verbinden'});return new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})}).catch(function(){return r})});\n"
     "if(p==='/api/calendar/konten')return j({kalender:[{schluessel:'google',provider:'google',name:'Kalender (erfunden)',adresse:'lea.muster@example.com'}],getrennt:[]});\n"
@@ -433,6 +438,8 @@ static NSString *const kStore =
     "if(p.indexOf('/api/mail/termin/')===0){nmPlus();return j({termin:null,abgleich:null})}\n"
     "if(p.indexOf('/api/mail/')===0&&p.indexOf('/api/mail/drafts/')!==0)return j({});\n"
     "if(p==='/api/agent-sdk/vorwaermen')return leer();\n"
+    // Läuft die feste Antwort mit (-RundgangAntwort, -RundgangAnruf), beantwortet sie Chat und Stimme, nicht diese Sonde
+    "if(window.__rundgangAntwort&&/^\\/api\\/(chat$|voice\\/)/.test(p))return echt(e,i);\n"
     "if(p==='/api/chat'&&m==='POST'){nmPlus();return Promise.resolve(new Response(new TextEncoder().encode('data: [DONE]\\n\\n'),{status:200,headers:{'Content-Type':'text/event-stream'}}))}\n"
     "if(p.indexOf('/api/voice/')===0&&p!=='/api/voice/status'){nmPlus();return leer()}\n"
     "if(MODELL.test(p)&&m!=='GET'){nmPlus();return leer()}\n"
@@ -484,6 +491,7 @@ static BOOL mitHinaus = NO;
 static BOOL stimmeTakt = NO;
 static BOOL mitStore = NO;
 static BOOL mitPostino = NO;
+static BOOL mitViel = NO;
 static BOOL pilleAlt = NO;
 static BOOL langerName = NO;
 static BOOL hellerInhalt = NO;
@@ -513,6 +521,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (mitKalender) skriptAnhaengen(konfiguration, kKalender);
         if (mitAntwort) skriptAnhaengen(konfiguration, kAntwort);
         if (mitAnruf) skriptAnhaengen(konfiguration, kAnruf);
+        if (mitViel) skriptAnhaengen(konfiguration, @"window.__rgViel=1");
         if (mitStore) skriptAnhaengen(konfiguration, kStore);
         if (pilleAlt) skriptAnhaengen(konfiguration, kPilleAlt);
         if (hellerInhalt) skriptAnhaengen(konfiguration, kHellerInhalt);
@@ -539,6 +548,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     stimmeTakt = [argumente containsObject:@"-RundgangStimmeTakt"];
     mitStore = [argumente containsObject:@"-RundgangStore"];
     mitPostino = [argumente containsObject:@"-RundgangPostino"];
+    mitViel = [argumente containsObject:@"-RundgangViel"];
     pilleAlt = [argumente containsObject:@"-RundgangPilleAlt"];
     hellerInhalt = [argumente containsObject:@"-RundgangHellerInhalt"];
     langerName = [argumente containsObject:@"-RundgangLangerName"];

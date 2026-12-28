@@ -1,0 +1,19 @@
+[
+  { "nr": "01", "weg": "heute", "bilder": ["01-heute", "01-heute-gescrollt"] },
+  { "nr": "02", "weg": "chat", "bilder": ["02-chat", "02-chat-gescrollt"] },
+  { "nr": "03", "weg": "chat-tastatur", "bilder": ["03-chat-tastatur"] },
+  { "nr": "04", "weg": "chat-nach-gespraech", "bilder": ["04-chat-nach-gespraech"] },
+  { "nr": "05", "weg": "todos-aus-chat", "bilder": ["05-todos-aus-chat", "05-todos-zurueck"] },
+  { "nr": "05", "weg": "todos-aus-gespraech", "bilder": ["05-todos-aus-gespraech"] },
+  { "nr": "06", "weg": "mail-liste", "bilder": ["06-mail-liste", "06-mail-liste-gescrollt"] },
+  { "nr": "07", "weg": "mail-offen", "bilder": ["07-mail-offen"] },
+  { "nr": "08", "weg": "mail-antwort", "bilder": ["08-mail-antwort"] },
+  { "nr": "09", "weg": "dateien", "bilder": ["09-dateien"] },
+  { "nr": "10", "weg": "sprach-blatt", "bilder": ["10-sprach-blatt"] },
+  { "nr": "11", "weg": "modell", "bilder": ["11-modell"] },
+  { "nr": "12", "weg": "einstellungen", "bilder": ["12-einstellungen"] },
+  { "nr": "13", "weg": "kalender", "bilder": ["13-kalender", "13-kalender-gescrollt"] },
+  { "nr": "14", "weg": "sitzung", "bilder": ["14-sitzung"] },
+  { "nr": "15", "weg": "auftraege", "bilder": ["15-auftraege"] },
+  { "nr": "16", "weg": "neues-todo", "bilder": ["16-neues-todo"], "film": "16-neues-todo" }
+]

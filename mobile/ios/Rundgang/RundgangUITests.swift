@@ -136,6 +136,8 @@ final class RundgangUITests: XCTestCase {
     private var app: XCUIApplication!
     private var springboard: XCUIApplication!
     private var thema = "hell"
+    /// Rundgang vor dem Release: «neu» oder «26» im Namen der Bilder, sonst leer
+    private var kennung = ""
     private var ausgabe = URL(fileURLWithPath: NSTemporaryDirectory())
     private var diagnose = false
     private var probleme: [String] = []
@@ -210,7 +212,17 @@ final class RundgangUITests: XCTestCase {
         if kurz { app.launchArguments.append("-RundgangNeuLangsam") }
         if nach79 { app.launchArguments.append("-RundgangGlasFarbe") }
         if paket81 { app.launchArguments += ["-RundgangThemaAuto", "-RundgangHinaus"] }
+        let release = umgebung["RUNDGANG_RELEASE"] == "1"
+        if release {
+            kennung = umgebung["RUNDGANG_KENNUNG"] ?? ""
+            app.launchArguments = app.launchArguments.filter { $0 != Name.antwortArgument } + Self.releaseArgumente
+        }
         app.launch()
+        if release {
+            guard !chatSenden else { weg("00", "release") { throw Abbruch(grund: "chat_senden ist im Rundgang vor dem Release aus") }; return }
+            releaseLauf(email: email, passwort: passwort)
+            return
+        }
         if pille93 {
             guard !chatSenden else { weg("00", "pille-93") { throw Abbruch(grund: "chat_senden ist in Auftrag 93 aus") }; return }
             pille93Lauf(email: email, passwort: passwort, teil: String((nurWege.first ?? "").dropFirst(2)))
@@ -3283,6 +3295,7 @@ final class RundgangUITests: XCTestCase {
     /// Bild des Bildschirms. Stehen die Zugangsdaten im Formular, sind alle Textfelder und jedes Element mit «@» im
     /// Label schwarz überdeckt (die Adresse des Kontos kommt nie ins Artefakt); gelingt das nicht, entsteht kein Bild.
     private func bild(_ name: String) {
+        let name = kennung.isEmpty ? name : "\(name)-ios-\(kennung)"
         let aufnahme = XCUIScreen.main.screenshot()
         // Beim Anmelden alle Eingaben; sonst jede Stelle mit der Adresse des Kontos (z. B. Vorschläge unter
         // «Teilnehmer hinzufügen» in «Neuer Termin», Lauf 49951856997)
@@ -3347,5 +3360,394 @@ final class RundgangUITests: XCTestCase {
         } else {
             try? daten.write(to: datei)
         }
+    }
+}
+
+// MARK: - Rundgang vor dem Release (Item 525, 28.12.2026)
+
+/// Die festen Wege vor jedem Release: je Weg feste Bilder, deren Namen in release-wege.json stehen. Eine Sitzung, ohne
+/// Neustart je Weg. Mail, Kalender und Gespräch stellt die Sonde nach, der Chat antwortet fest: kein Modell, kein Versand.
+/// Start über RUNDGANG_RELEASE=1 (.github/scripts/rundgang-release.sh); RUNDGANG_WEGE wählt einzelne Nummern aus.
+extension RundgangUITests {
+
+    static let releaseArgumente = ["-RundgangThemaAuto", "-RundgangHinaus", "-RundgangAntwort", "-RundgangAnruf",
+                                   "-RundgangStore", "-RundgangPostino", "-RundgangViel"]
+
+    private func releaseLauf(email: String, passwort: String) {
+        weg("00", "anmelden") { try self.p73Anmelden(email: email, passwort: passwort) }
+        // Die Anmeldung kam nicht durch: App zu, kein weiteres Bild. Die Übersicht zählt die fehlenden Bilder als rot.
+        if zugangSichtbar { app.terminate(); return }
+        weg("00", "thema") { try self.p73Thema() }
+        let wege: [(nr: String, name: String, block: () throws -> Void)] = [
+            // zuerst die vier Seiten, an denen die Unschärfe der Ränder zu sehen ist
+            ("01", "heute", { try self.rrHeute() }), ("02", "chat", { try self.rrChat() }), ("06", "mail-liste", { try self.rrMailListe() }), ("13", "kalender", { try self.rrKalender() }),
+            ("03", "chat-tastatur", { try self.rrChatTastatur() }), ("04", "chat-nach-gespraech", { try self.rrGespraech() }), ("05", "todos-aus-chat", { try self.rrTodos() }),
+            ("05", "todos-aus-gespraech", { try self.rrTodosAusGespraech() }),
+            ("07", "mail-offen", { try self.rrMailOffen() }), ("08", "mail-antwort", { try self.rrMailAntwort() }), ("09", "dateien", { try self.rrDateien() }),
+            ("10", "sprach-blatt", { try self.rrSprachBlatt() }), ("11", "modell", { try self.rrModell() }), ("12", "einstellungen", { try self.rrEinstellungen() }),
+            ("14", "sitzung", { try self.rrSitzung() }), ("15", "auftraege", { try self.rrAuftraege() }), ("16", "neues-todo", { try self.rrNeuesTodo() }),
+        ]
+        for w in wege where soll(w.nr) { weg(w.nr, w.name) { try w.block() } }
+        weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
+    }
+
+    /// Seite öffnen, ohne die App neu zu starten; kommt der Link nicht an, einmal neu starten
+    private func rrGehe(_ ziel: String) throws {
+        rrTastaturZu()
+        for _ in 0..<3 {
+            guard let zu = treffbar(NSPredicate(format: "label IN %@", ["Schliessen", "Abbrechen", "Verwerfen"] as NSArray)) else { break }
+            zu.tap(); warte(0.8)
+        }
+        do { try oeffne(ziel) } catch { try neuStarten(ziel) }
+        systemDialogeWeg()
+        p73Wegraeumen()
+    }
+
+    private func rrTastaturZu() {
+        guard app.keyboards.firstMatch.exists else { return }
+        tastaturZuOhneRollen()
+        warte(0.8)
+    }
+
+    /// Inhalt um `punkte` nach oben schieben und stehen lassen (ohne Nachlauf), damit etwas unter Kopf und Leiste liegt.
+    /// `anker`: ein Element des Inhalts; bewegt es sich nicht, ist das Bild kein Beleg und der Weg ein Hinweis.
+    private func rrRolle(_ punkte: CGFloat, anker: XCUIElement) -> Bool {
+        let vorher = anker.exists ? anker.frame.minY : nil
+        let fenster = app.windows.firstMatch.frame
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: fenster.midX, dy: fenster.height * (punkte > 0 ? 0.68 : 0.35)))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -punkte)), withVelocity: .default,
+                    thenHoldForDuration: 0.3)
+        warte(1.2)
+        guard let vorher else { return false }
+        return !anker.exists || abs(anker.frame.minY - vorher) > 20
+    }
+
+    private func rrText(_ format: String, _ wert: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(label(format, wert)).firstMatch
+    }
+
+    // MARK: Bildpunkte
+
+    /// Mittlere Helligkeit (0 bis 255) und Anteil fast schwarzer Punkte (0 bis 100) in einem Rechteck in Punkten
+    private func rrMessen(_ bild: UIImage, _ rechteck: CGRect) -> (hell: Int, schwarz: Int)? {
+        guard let ganz = bild.cgImage, bild.size.width > 0 else { return nil }
+        let f = CGFloat(ganz.width) / bild.size.width
+        let r = CGRect(x: rechteck.minX * f, y: rechteck.minY * f, width: rechteck.width * f, height: rechteck.height * f).integral
+        guard let teil = ganz.cropping(to: r), teil.width > 0, teil.height > 0 else { return nil }
+        let b = teil.width, h = teil.height
+        var puffer = [UInt8](repeating: 0, count: b * h * 4)
+        let gezeichnet: Bool = puffer.withUnsafeMutableBytes { speicher in
+            guard let raum = CGColorSpace(name: CGColorSpace.sRGB),
+                  let ctx = CGContext(data: speicher.baseAddress, width: b, height: h, bitsPerComponent: 8, bytesPerRow: b * 4,
+                                      space: raum, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.draw(teil, in: CGRect(x: 0, y: 0, width: b, height: h))
+            return true
+        }
+        guard gezeichnet else { return nil }
+        var summe = 0, schwarz = 0
+        for i in stride(from: 0, to: puffer.count, by: 4) {
+            let hell = (Int(puffer[i]) * 299 + Int(puffer[i + 1]) * 587 + Int(puffer[i + 2]) * 114) / 1000
+            summe += hell
+            if hell < 12 { schwarz += 1 }
+        }
+        let n = b * h
+        return (summe / n, schwarz * 100 / n)
+    }
+
+    /// Knöpfe im Kopf (Mitte oberhalb von 120 pt), von links nach rechts, jeder Rahmen einmal
+    private func rrKopfKnoepfe() -> [XCUIElement] {
+        var gesehen: [CGRect] = []
+        return app.buttons.allElementsBoundByIndex
+            .filter { $0.exists && $0.frame.midY > 50 && $0.frame.midY < 120 && $0.frame.width >= 20 && $0.frame.width < 260 }
+            .sorted { $0.frame.minX < $1.frame.minX }
+            .filter { el in
+                if gesehen.contains(where: { abs($0.midX - el.frame.midX) < 4 && abs($0.midY - el.frame.midY) < 8 }) { return false }
+                gesehen.append(el.frame)
+                return true
+            }
+    }
+
+    /// Beschreibung der Kopf-Knöpfe mit Helligkeit; Beschriftungen mit einer Adresse kommen nie ins Log
+    private func rrKopfSatz(_ knoepfe: [XCUIElement], _ aufnahme: UIImage) -> String {
+        knoepfe.map { k in
+            let name = k.label.contains("@") ? "(Adresse)" : String(k.label.prefix(40))
+            let m = rrMessen(aufnahme, k.frame)
+            return "«\(name)» \(rahmenText(k.frame)) hell \(m?.hell ?? -1)\(k.isHittable ? "" : " nicht bedienbar")"
+        }.joined(separator: ", ")
+    }
+
+    // MARK: Wege
+
+    private func rrHeute() throws {
+        try rrGehe("/heute")
+        _ = warteBis(20) { !self.element("Heute wird geladen").exists }
+        warte(1.5)
+        p73Wegraeumen()
+        bild("01-heute")
+        let gerollt = rrRolle(260, anker: rrText("label BEGINSWITH %@", "Dein Team"))
+        bild("01-heute-gescrollt")
+        if !gerollt { throw Hinweis(grund: "Heute liess sich nicht nachweislich rollen, Bild 01-heute-gescrollt ansehen") }
+    }
+
+    private func rrChat() throws {
+        try rrGehe("/chat")
+        guard warteBis(20, { (self.zahl("ft") ?? -1) >= 0 }) else { throw Abbruch(grund: "Faden erscheint nicht") }
+        warte(2)
+        bild("02-chat")
+        let vorher = zahl("ft") ?? -1
+        _ = rrRolle(-230, anker: web)
+        bild("02-chat-gescrollt")
+        let nachher = zahl("ft") ?? -1
+        if abs(nachher - vorher) < 20 { throw Hinweis(grund: "Faden rollte nicht (\(vorher) auf \(nachher) px), Bild 02-chat-gescrollt ansehen") }
+        throw Bestanden(grund: "Faden um \(abs(nachher - vorher)) px gerollt")
+    }
+
+    private func rrChatTastatur() throws {
+        try rrGehe("/chat")
+        let eingabe = feld(Name.eingabe)
+        try tippe(eingabe, "Eingabefeld im Chat", sekunden: 20)
+        try warteAufTastatur("Eingabefeld im Chat")
+        warte(1.5)
+        bild("03-chat-tastatur")
+        let tastatur = app.keyboards.firstMatch.frame
+        let breite = app.windows.firstMatch.frame.width
+        let aufnahme = XCUIScreen.main.screenshot().image
+        // Streifen links und rechts neben der Tastatur, 3 pt breit, von ihrer Oberkante 60 pt nach unten
+        let links = rrMessen(aufnahme, CGRect(x: 0, y: tastatur.minY + 2, width: 3, height: 60))
+        let rechts = rrMessen(aufnahme, CGRect(x: breite - 3, y: tastatur.minY + 2, width: 3, height: 60))
+        let messung = "Feld unten \(Int(eingabe.frame.maxY)) pt, Tastatur ab \(Int(tastatur.minY)) pt; Rand neben der Tastatur "
+            + "links hell \(links?.hell ?? -1) schwarz \(links?.schwarz ?? -1) %, rechts hell \(rechts?.hell ?? -1) schwarz \(rechts?.schwarz ?? -1) %"
+        try ueberTastatur(eingabe, "Eingabefeld im Chat")
+        throw Bestanden(grund: messung)
+    }
+
+    private func rrGespraech() throws {
+        try rrGehe("/chat")
+        try tippe(element(Name.anrufStarten, typ: .button, in: web), "Sprachgespräch starten", sekunden: 20)
+        warte(1)
+        systemDialogeWeg()
+        let beenden = element(Name.anrufBeenden, beginnt: true, in: app)
+        guard beenden.waitForExistence(timeout: 12) else { throw Abbruch(grund: "nachgestelltes Gespräch beginnt nicht") }
+        warte(3)
+        try tippe(beenden, "Gespräch beenden")
+        let weg = warteBis(10) { !beenden.exists }
+        warte(1.5)
+        bild("04-chat-nach-gespraech")
+        guard weg else { throw Abbruch(grund: "Leiste des Gesprächs steht nach dem Beenden noch") }
+    }
+
+    /// Fehler vom 28.12.2026: auf To-dos, aus dem Chat geöffnet, fehlte «Zurück»
+    private func rrTodos() throws {
+        try rrGehe("/heute")
+        let chat = tabKnopf("Chat")
+        try tippe(chat, "Tab Chat", sekunden: 15)
+        guard warteAufPfad("/team", 12) else { throw Abbruch(grund: "Tab «Chat» öffnet die Chat-Liste nicht (Pfad \(pfad()))") }
+        warte(1.5)
+        p73Wegraeumen()
+        guard let zeile = warteAufElement(12, label("label BEGINSWITH %@", "To-dos")) else { throw Abbruch(grund: "Zeile «To-dos» in der Chat-Liste fehlt") }
+        sichtbarMachen(zeile)
+        try tippe(zeile, "Zeile To-dos")
+        guard warteAufPfad("/aufgaben", 12) else { throw Abbruch(grund: "To-dos öffnen nicht (Pfad \(pfad()))") }
+        warte(2)
+        p73Wegraeumen()
+        bild("05-todos-aus-chat")
+        guard let zurueck = warteAufTreffer(8, label("label BEGINSWITH %@", "Zurück")) else {
+            throw Abbruch(grund: "kein bedienbares «Zurück» auf To-dos")
+        }
+        let name = zurueck.label, rahmen = rahmenText(zurueck.frame)
+        zurueck.tap()
+        let da = warteBis(12) { ["/team", "/chat"].contains(self.pfad()) }
+        warte(1.5)
+        bild("05-todos-zurueck")
+        guard da else { throw Abbruch(grund: "«\(name)» führt nach \(pfad()) statt in den Chat") }
+        throw Bestanden(grund: "«\(name)» (\(rahmen)) führt nach \(pfad())")
+    }
+
+    /// Derselbe Fehler auf dem Weg, der ihn auslöste: aus dem offenen Gespräch über /dashboard/todo, eine Weiterleitung in
+    /// der Seite ohne Neuladen. Ihr Platzhalter löschte beim Abbau den nativen Kopf von /aufgaben, «Zurück» fehlte.
+    private func rrTodosAusGespraech() throws {
+        try rrGehe("/chat")
+        guard warteBis(20, { (self.zahl("ft") ?? -1) >= 0 }) else { throw Abbruch(grund: "Faden erscheint nicht") }
+        warte(2)
+        guard let url = URL(string: "spacemedia://oeffne?pfad=/dashboard/todo") else { throw Abbruch(grund: "Link ungültig") }
+        let dokument = zahl("to") ?? -1
+        app.open(url)
+        guard warteAufPfad("/aufgaben", 15) else { throw Abbruch(grund: "/dashboard/todo führt nicht auf To-dos (Pfad \(pfad()))") }
+        warte(3)
+        bild("05-todos-aus-gespraech")
+        let neuGeladen = (zahl("to") ?? -2) != dokument
+        let gefunden = warteAufTreffer(8, label("label BEGINSWITH %@", "Zurück"))
+        let art = neuGeladen ? "Seite neu geladen, der Fehler zeigt sich so nicht" : "ohne Neuladen"
+        guard let zurueck = gefunden else { throw Abbruch(grund: "kein bedienbares «Zurück» auf To-dos (\(art))") }
+        let name = zurueck.label
+        zurueck.tap()
+        guard warteBis(12, { ["/team", "/chat"].contains(self.pfad()) }) else {
+            throw Abbruch(grund: "«\(name)» führt nach \(pfad()) statt in den Chat (\(art))")
+        }
+        if neuGeladen { throw Hinweis(grund: "«\(name)» führt nach \(pfad()), aber \(art)") }
+        throw Bestanden(grund: "«\(name)» führt nach \(pfad()) (\(art))")
+    }
+
+    /// Fehler vom 28.12.2026: dunkle Flecken statt Knöpfen im Kopf der Mail
+    private func rrMailListe() throws {
+        try rrGehe("/mail")
+        let anker = rrText("label CONTAINS %@", "Messestand Bern")
+        guard anker.waitForExistence(timeout: 25) else { throw Abbruch(grund: "nachgestellte Mail fehlt in der Liste") }
+        warte(1.5)
+        bild("06-mail-liste")
+        let knoepfe = rrKopfKnoepfe()
+        let satz = rrKopfSatz(knoepfe, XCUIScreen.main.screenshot().image)
+        let tot = knoepfe.filter { !$0.isHittable }.count
+        let gerollt = rrRolle(300, anker: anker)
+        bild("06-mail-liste-gescrollt")
+        if knoepfe.isEmpty { throw Abbruch(grund: "keine Knöpfe im Kopf der Mail") }
+        if tot > 0 { throw Abbruch(grund: "\(tot) Kopf-Knöpfe nicht bedienbar: \(satz)") }
+        if !gerollt { throw Hinweis(grund: "Liste rollte nicht nachweislich; Kopf: \(satz)") }
+        throw Bestanden(grund: "Kopf: \(satz)")
+    }
+
+    private func rrMailOeffnen() throws {
+        try rrGehe("/mail")
+        guard let zeile = warteAufTreffer(25, label("label CONTAINS %@", "Messestand Bern"), abY: 100) else {
+            throw Abbruch(grund: "nachgestellte Mail fehlt in der Liste")
+        }
+        zeile.tap()
+        guard warteAufTreffer(15, label("label ENDSWITH %@", "zu dieser Mail")) != nil else { throw Abbruch(grund: "die Mail öffnet nicht") }
+        warte(2)
+    }
+
+    private func rrMailOffen() throws {
+        try rrMailOeffnen()
+        bild("07-mail-offen")
+        let knoepfe = rrKopfKnoepfe()
+        let satz = rrKopfSatz(knoepfe, XCUIScreen.main.screenshot().image)
+        if knoepfe.isEmpty { throw Abbruch(grund: "keine Knöpfe im Kopf der offenen Mail") }
+        let tot = knoepfe.filter { !$0.isHittable }.count
+        if tot > 0 { throw Abbruch(grund: "\(tot) Kopf-Knöpfe nicht bedienbar: \(satz)") }
+        throw Bestanden(grund: "Kopf: \(satz)")
+    }
+
+    private func rrMailAntwort() throws {
+        if treffbar(label("label ENDSWITH %@", "zu dieser Mail")) == nil { try rrMailOeffnen() }
+        guard let antworten = warteAufTreffer(8, label("label BEGINSWITH %@", "Antwort")) else { throw Abbruch(grund: "Knopf «Antworten» fehlt") }
+        let name = antworten.label
+        antworten.tap()
+        warte(2.5)
+        bild("08-mail-antwort")
+        guard warteBis(6, { !self.textEingaben().isEmpty }) else { throw Abbruch(grund: "«\(name.prefix(30))» öffnet kein Blatt mit Textfeld") }
+        throw Bestanden(grund: "über «\(name.prefix(30))»")
+    }
+
+    private func rrDateien() throws {
+        try rrGehe("/dateien")
+        warte(3)
+        bild("09-dateien")
+    }
+
+    /// Blatt des runden Knopfs, «Sprechen» mit stillem Mikrofon; danach «Verwerfen», nie «Senden»
+    private func rrSprachBlatt() throws {
+        try rrGehe("/heute")
+        try tippe(tabKnopf(Name.runderKnopf), "Runder Knopf", sekunden: 15)
+        guard let sprechen = warteAufTreffer(8, label("label == %@", "Sprechen")) else {
+            bild("10-sprach-blatt")
+            throw Abbruch(grund: "«Sprechen» fehlt im Blatt des runden Knopfs")
+        }
+        sprechen.tap()
+        let hoert = warteBis(10) { self.treffbar(self.label("label BEGINSWITH %@", "Ich höre zu")) != nil }
+        warte(1.5)
+        bild("10-sprach-blatt")
+        treffbar(label("label == %@", "Verwerfen"))?.tap()
+        warte(1)
+        guard hoert else { throw Abbruch(grund: "«Ich höre zu» erschien nicht") }
+    }
+
+    private func rrModell() throws {
+        try rrGehe("/chat")
+        try tippe(element(Name.plus, beginnt: true, in: web), "Plus im Eingabefeld", sekunden: 20)
+        warte(0.8)
+        try tippe(element(Name.modell, beginnt: true, in: web, ausser: Name.plus), "Eintrag Modell")
+        warte(1.5)
+        bild("11-modell")
+        guard gewaehlteModelle() == 1 else { throw Hinweis(grund: "Haken bei \(gewaehlteModelle()) Modellen statt einem") }
+    }
+
+    private func rrKonto() throws {
+        try rrGehe("/heute")
+        guard let profil = warteAufTreffer(15, label("label == %@", Name.einstellungen)) else { throw Abbruch(grund: "Profilbild «Einstellungen» fehlt auf Heute") }
+        profil.tap()
+        guard warteBis(12, { self.treffbar(self.label("label BEGINSWITH %@", "Datenschutz und KI"), abY: 140) != nil }) else {
+            throw Abbruch(grund: "Blatt «Einstellungen» öffnet nicht")
+        }
+        warte(1.5)
+    }
+
+    private func rrEinstellungen() throws {
+        try rrKonto()
+        bild("12-einstellungen")
+    }
+
+    private func rrKalender() throws {
+        try rrGehe("/calendar")
+        let anker = rrText("label CONTAINS %@", "(erfunden)")
+        guard anker.waitForExistence(timeout: 25) else {
+            bild("13-kalender")
+            throw Abbruch(grund: "nachgestellte Termine fehlen im Kalender")
+        }
+        warte(1.5)
+        bild("13-kalender")
+        let gerollt = rrRolle(280, anker: anker)
+        bild("13-kalender-gescrollt")
+        if !gerollt { throw Hinweis(grund: "Kalender rollte nicht nachweislich, Bild 13-kalender-gescrollt ansehen") }
+    }
+
+    private func rrSitzung() throws {
+        try rrGehe("/sitzungen")
+        warte(3)
+        bild("14-sitzung")
+    }
+
+    /// Seite der Aufträge: Einstellungen, Zeile «Automatisch»
+    private func rrAuftraege() throws {
+        try rrKonto()
+        guard let zeile = warteAufElement(8, label("label BEGINSWITH %@", "Automatisch")) else { throw Abbruch(grund: "Zeile «Automatisch» in den Einstellungen fehlt") }
+        sichtbarMachen(zeile)
+        try tippe(zeile, "Zeile Automatisch")
+        warte(3)
+        bild("15-auftraege")
+        throw Bestanden(grund: "Pfad \(pfad())")
+    }
+
+    /// Blatt «Neues To-do» auf und zu, als Film (rundgang-release.sh nimmt auf, von .film-an bis .film-aus). Nichts wird angelegt.
+    private func rrNeuesTodo() throws {
+        try rrGehe("/aufgaben")
+        warte(1.5)
+        let an = ausgabe.appendingPathComponent(".film-an"), aus = ausgabe.appendingPathComponent(".film-aus")
+        let laeuft = ausgabe.appendingPathComponent(".film-laeuft")
+        FileManager.default.createFile(atPath: an.path, contents: Data())
+        defer { FileManager.default.createFile(atPath: aus.path, contents: Data()) }
+        let film = warteBis(25) { FileManager.default.fileExists(atPath: laeuft.path) }
+        warte(1)
+        let offen = { self.textEingaben().contains { $0.isHittable } }
+        try tippe(element("Neues To-do", in: app), "Knopf Neues To-do", sekunden: 12)
+        guard warteBis(8, offen) else { throw Abbruch(grund: "Blatt «Neues To-do» öffnet nicht") }
+        warte(1.5)
+        bild("16-neues-todo")
+        guard let zu = blattKopf() ?? treffbar(NSPredicate(format: "label IN %@", Name.schliessen as NSArray)) else {
+            throw Abbruch(grund: "kein Schliessen am Blatt «Neues To-do»")
+        }
+        zu.tap()
+        let geschlossen = warteBis(8) { !offen() }
+        warte(1.5)
+        guard geschlossen else { throw Abbruch(grund: "Blatt «Neues To-do» geht nicht zu") }
+        guard film else { throw Hinweis(grund: "Film lief nicht an") }
+    }
+
+    /// Gegenprobe der Grenze «kein Modell-Lauf, nichts gesendet»: Aufrufe, die den Server wirklich erreichten
+    private func rrNichtsGesendet() throws {
+        let hm = zahl("hm") ?? -1
+        let hinaus = (sonde()["hl"] as? String) ?? "?"
+        guard hm == 0 else { throw Abbruch(grund: "an Modell-Wege hinaus: \(hm)×; Aufrufe: \(hinaus)") }
+        throw Bestanden(grund: "Modell-Wege hinaus 0×; Schreibaufrufe: \(hinaus.isEmpty ? "keine" : hinaus)")
     }
 }
