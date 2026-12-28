@@ -75,5 +75,11 @@
   { "nr": "75", "weg": "kalender-zwei", "bilder": ["75-erster", "75-beide"], "aufWunsch": true },
   { "nr": "76", "weg": "kalender-loeschen", "bilder": ["76-blatt", "76-geloescht", "76-fertig"], "aufWunsch": true },
   { "nr": "77", "weg": "kalender-abbruch", "bilder": ["77-abbruch"], "aufWunsch": true },
-  { "nr": "78", "weg": "pendenzen", "bilder": ["78-rand", "78-kurz", "78-tipp", "78-weit", "78-schraeg"], "film": "78-pendenzen", "aufWunsch": true }
+  { "nr": "78", "weg": "pendenzen", "bilder": ["78-rand", "78-kurz", "78-tipp", "78-weit", "78-schraeg"], "film": "78-pendenzen", "aufWunsch": true },
+  { "nr": "80", "weg": "gross-dokument", "bilder": ["80-dokument-normal", "80-dokument-gross"], "aufWunsch": true },
+  { "nr": "81", "weg": "gross-freigabe", "bilder": ["81-freigabe-normal", "81-freigabe-gross"], "aufWunsch": true },
+  { "nr": "82", "weg": "gross-mail-kopf", "bilder": ["82-mail-kopf-normal", "82-mail-kopf-gross"], "aufWunsch": true },
+  { "nr": "83", "weg": "gross-bot", "bilder": ["83-bot-normal", "83-bot-gross"], "aufWunsch": true },
+  { "nr": "84", "weg": "gross-verschieben", "bilder": ["84-verschieben-normal", "84-verschieben-gross"], "aufWunsch": true },
+  { "nr": "85", "weg": "gross-projekt", "bilder": ["85-projekt-normal", "85-projekt-gross"], "aufWunsch": true }
 ]

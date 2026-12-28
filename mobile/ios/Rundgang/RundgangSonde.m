@@ -109,7 +109,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
+    "var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -575,6 +575,24 @@ static NSString *const kBlatt =
     "if(o.te){var z=getComputedStyle(t);o.sm=o.te[1]-Math.round(parseFloat(z.paddingBottom)||0);if(!t.value)o.sm=o.te[0]+Math.round((parseFloat(z.paddingTop)||0)+(parseFloat(z.lineHeight)||24))}\n"
     "o.vor=Q.vor;o.ab=Q.ab;o.n=Q.n;return o}})()\n";
 
+// Grosse Schrift (29.12.2026, -RundgangGross): Freigabe und Dokument erfunden, Schreiben gesperrt (zu zählt); misst Zuschlag,
+// seitlich Herausragendes und zu enge Knöpfe im obersten Blatt
+static NSString *const kGross =
+    @"(function(){if(window.__rgGross)return;var Q=window.__rgGross={zu:0,bot:''};var DOK='00000000-0000-4000-8000-00000000d0c1';\n"
+    "function vor(m){return new Date(Date.now()-m*60000).toISOString()}\n"
+    "function j(o,s){return Promise.resolve(new Response(JSON.stringify(o),{status:s||200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}}))}\n"
+    "var T='# Offerte Messestand (erfunden)\\n\\nDieser Text ist erfunden und dient nur der Pr\\u00fcfung der Textgr\\u00f6sse.\\n\\n## Leistungen\\n\\n- Aufbau und Abbau des Standes\\n- Beleuchtung und Beschriftung\\n- Betreuung w\\u00e4hrend drei Tagen\\n\\n## Kosten\\n\\n| Position | Betrag |\\n| --- | --- |\\n| Standbau | CHF 4800 |\\n| Beleuchtung | CHF 950 |\\n| Betreuung | CHF 2100 |\\n\\nDie Offerte gilt dreissig Tage. \\u00c4nderungen am Umfang werden vorher besprochen.';\n"
+    "function brief(id,name,m){return {id:id,kind:'mail_reply',title:'Antwort an '+name+' (erfunden)',summary:null,created_at:vor(m),expires_at:null,bot_id:'postino',run_id:null,action_name:'GMAIL_SEND_EMAIL',payload:{to:name.toLowerCase()+'@example.com',subject:'Re: Anfrage zum Messestand in Bern',body:'Guten Tag '+name+'\\n\\nGerne best\\u00e4tige ich den Termin am Donnerstag um 14 Uhr. Die Unterlagen bringe ich mit.\\n\\nFreundliche Gr\\u00fcsse'}}}\n"
+    "Q.lies=function(){var b=[].slice.call(document.querySelectorAll('.m2-blatt__flaeche')).filter(function(e){return e.getBoundingClientRect().height>40}),w=b[b.length-1]||document.body,ue=0,ab=0;[].slice.call(w.querySelectorAll('h1,h2,h3,p,button,a,span,dt,dd,label,input,textarea')).forEach(function(e){var r=e.getBoundingClientRect();if(r.width<2||r.height<2||r.bottom<0||r.top>innerHeight)return;if(r.right>innerWidth+1||r.left<-1)ue++;if(e.tagName==='BUTTON'&&e.scrollWidth>e.clientWidth+1)ab++});\n"
+    "return {dt:Math.round(parseFloat(document.documentElement.style.getPropertyValue('--m2-dt'))||0),ue:ue,ab:ab,bl:b.length,bot:Q.bot,zu:Q.zu}};\n"
+    "var echt=window.fetch.bind(window);\n"
+    "if(window.__rgGrossBot)setTimeout(function(){echt('/api/team',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(o){var l=Array.isArray(o)?o:o.bots||o.team||[];Q.bot=(l[0]&&l[0].id)||''}).catch(function(){})},1500);\n"
+    "window.fetch=function(e,i){try{var u=typeof e==='string'?e:(e&&e.url)||String(e),q=new URL(u,location.href),p=q.pathname,m=String((i&&i.method)||(e&&typeof e==='object'&&e.method)||'GET').toUpperCase();if(q.origin!==location.origin)return echt(e,i);\n"
+    "if(p.indexOf('/api/approvals')===0||p.indexOf('/api/artifacts/'+DOK)===0){if(m!=='GET'){Q.zu++;return j({error:'Im Rundgang gesperrt.'},400)}\n"
+    "if(p==='/api/approvals')return j({approvals:[brief('a1','Anna',20),brief('a2','Bruno',40)],ergebnisse:[],stapel:[],faellig:[],runs:[],bots:{postino:{name:'Postino',figur:'postfach'}}});\n"
+    "if(p==='/api/artifacts/'+DOK)return j({artifact:{id:DOK,type:'markdown',title:'Offerte Messestand (erfunden)',content:T,language:null,updated_at:vor(5),created_at:vor(9),meta:{},conversation_id:null,schreibbar:false}})}\n"
+    "}catch(x){}return echt(e,i)}})()\n";
+
 // Runde 740 (29.12.2026, -RundgangRunde): 14 erfundene Pendenzen, auf Wunsch ein zweiter Kalender, der später antwortet oder abbricht.
 // Erledigen und Löschen bleiben hier und zählen (er, lo); mx: grösste Bewegung einer Zeile zur Seite seit dem Aufsetzen
 static NSString *const kRunde =
@@ -643,6 +661,8 @@ static BOOL mitMailtext = NO;
 static BOOL mitBlatt = NO;
 static BOOL mitQuer = NO;
 static BOOL mitRunde = NO;
+static BOOL mitGross = NO;
+static BOOL grossBot = NO;
 static BOOL rundeKalender = NO;
 static BOOL rundeLang = NO;
 static BOOL rundeAbbruch = NO;
@@ -715,6 +735,8 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (rundeLang) skriptAnhaengen(konfiguration, @"window.__rgRundeWarten=45000");
         if (rundeAbbruch) skriptAnhaengen(konfiguration, @"window.__rgRundeAbbruch=1");
         if (mitRunde) skriptAnhaengen(konfiguration, kRunde);
+        if (grossBot) skriptAnhaengen(konfiguration, @"window.__rgGrossBot=1");
+        if (mitGross) skriptAnhaengen(konfiguration, kGross);
         if (pilleAlt) skriptAnhaengen(konfiguration, kPilleAlt);
         if (hellerInhalt) skriptAnhaengen(konfiguration, kHellerInhalt);
         if (langerName) skriptAnhaengen(konfiguration, kLangerName);
@@ -752,6 +774,8 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitBlatt = [argumente containsObject:@"-RundgangBlatt"];
     mitQuer = [argumente containsObject:@"-RundgangQuer"];
     mitRunde = [argumente containsObject:@"-RundgangRunde"];
+    mitGross = [argumente containsObject:@"-RundgangGross"];
+    grossBot = [argumente containsObject:@"-RundgangGrossBot"];
     rundeKalender = [argumente containsObject:@"-RundgangRundeKalender"];
     rundeLang = [argumente containsObject:@"-RundgangRundeLang"];
     rundeAbbruch = [argumente containsObject:@"-RundgangRundeAbbruch"];

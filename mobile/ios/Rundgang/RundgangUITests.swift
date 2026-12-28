@@ -3412,6 +3412,12 @@ extension RundgangUITests {
             ("76", "kalender-loeschen", { try self.ruKalenderLoeschen() }),
             ("77", "kalender-abbruch", { try self.ruKalenderAbbruch() }),
             ("78", "pendenzen", { try self.ruPendenzen() }),
+            ("80", "gross-dokument", { try self.grDokument() }),
+            ("81", "gross-freigabe", { try self.grFreigabe() }),
+            ("82", "gross-mail-kopf", { try self.grMailKopf() }),
+            ("83", "gross-bot", { try self.grBot() }),
+            ("84", "gross-verschieben", { try self.grVerschieben() }),
+            ("85", "gross-projekt", { try self.grProjekt() }),
         ]
         // Nur auf Wunsch: vier Fälle im Wechsel, dreimal
         var querWege: [(nr: String, name: String, block: () throws -> Void)] = []
@@ -3449,7 +3455,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || !["3", "4", "5", "6", "7"].contains(w.nr.prefix(1))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || !["3", "4", "5", "6", "7", "8"].contains(w.nr.prefix(1))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -5000,12 +5006,7 @@ extension RundgangUITests {
     /// Liste bei kleinster und grösster Textgrösse des iPhones, hoch und quer; erwartet 88 bzw. 68 px plus drei Zeilen Zuschlag.
     /// Die Textgrösse stellt das Skript am Simulator um (helfer in rundgang-release.sh)
     private func rrZeileTextgroesse() throws {
-        let stelle = { (wert: String) -> Bool in
-            let datei = self.ausgabe.appendingPathComponent(".gross-\(wert)").path
-            try? FileManager.default.removeItem(atPath: datei + ".steht")
-            FileManager.default.createFile(atPath: datei, contents: Data())
-            return self.warteBis(20) { FileManager.default.fileExists(atPath: datei + ".steht") }
-        }
+        let stelle = { (wert: String) -> Bool in self.grStelle(wert) }
         defer { XCUIDevice.shared.orientation = .portrait; _ = stelle("large") }
         var fehler: [String] = [], teile: [String] = []
         try mitArgumenten(["-RundgangZeile"]) {
@@ -5646,6 +5647,109 @@ extension RundgangUITests {
             teile.append("nicht geprüft: über die Grenze und zurück in einem Zug (XCTest kann nur gerade Züge), der Puls an der Grenze")
             if !film { teile.append("Film lief nicht an") }
             try self.ruUrteil(fehler, teile)
+        }
+    }
+}
+
+// MARK: - Grosse Schrift (Auftrag 29.12.2026, dev a8b7aadc5)
+
+/// Wege 80 bis 85, nur auf Wunsch: jedes Blatt bei normaler und bei grösster Textgrösse des iPhones. Nur öffnen und
+/// fotografieren; Freigabe, Dokument und Pendenz sind nachgestellt (Sonde, -RundgangGross, -RundgangRunde).
+extension RundgangUITests {
+
+    /// Textgrösse des Simulators; umgestellt wird sie vom Skript (helfer in rundgang-release.sh)
+    private func grStelle(_ wert: String) -> Bool {
+        let datei: String = ausgabe.appendingPathComponent(".gross-\(wert)").path
+        try? FileManager.default.removeItem(atPath: datei + ".steht")
+        FileManager.default.createFile(atPath: datei, contents: Data())
+        return warteBis(20) { FileManager.default.fileExists(atPath: datei + ".steht") }
+    }
+    private func gr(_ k: String) -> Int { ((sonde()["gr"] as? [String: Any])?[k] as? NSNumber)?.intValue ?? -1 }
+
+    private func grPaar(_ name: String, _ dazu: [String] = [], _ auf: () throws -> Void) throws {
+        defer { _ = grStelle("large") }
+        var fehler: [String] = [], teile: [String] = [], hinweise: [String] = []
+        try mitArgumenten(["-RundgangGross"] + dazu) {
+            for (wert, stufe) in [("large", "normal"), ("accessibility-extra-extra-extra-large", "gross")] {
+                guard self.grStelle(wert) else { fehler.append("\(stufe): Textgrösse liess sich nicht stellen"); continue }
+                do {
+                    try self.neuStarten()
+                    try auf()
+                    self.warte(2)
+                } catch let a as Abbruch { fehler.append("\(stufe): \(a.grund)"); self.bild("\(name)-\(stufe)"); continue }
+                self.bild("\(name)-\(stufe)")
+                let dt: Int = self.gr("dt"), ragt: Int = self.gr("ue"), eng: Int = self.gr("ab")
+                teile.append("\(stufe): Zuschlag \(dt) px")
+                if stufe == "gross" && dt < 6 { fehler.append("die grösste Textgrösse kommt in der Seite nicht an (Zuschlag \(dt))") }
+                if stufe == "normal" && dt != 0 { fehler.append("normal: Zuschlag \(dt) statt 0") }
+                if ragt > 0 { hinweise.append("\(stufe): \(ragt) Teile ragen seitlich hinaus") }
+                if eng > 0 { hinweise.append("\(stufe): \(eng) Knöpfe zu eng für ihren Text") }
+            }
+        }
+        let satz: String = (teile + hinweise).joined(separator: "; ")
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ") + " (\(satz))") }
+        if !hinweise.isEmpty { throw Hinweis(grund: satz) }
+        throw Bestanden(grund: satz)
+    }
+
+    private func grDokument() throws {
+        try grPaar("80-dokument") {
+            try self.rrGehe("/chat?dokument=00000000-0000-4000-8000-00000000d0c1")
+            guard self.rrText("label CONTAINS %@", "Aufbau und Abbau").waitForExistence(timeout: 25) else { throw Abbruch(grund: "das nachgestellte Dokument öffnet nicht") }
+        }
+    }
+
+    private func grFreigabe() throws {
+        try grPaar("81-freigabe") {
+            try self.rrGehe("/heute?blatt=freigabe")
+            guard self.rrText("label CONTAINS %@", "Gerne bestätige ich").waitForExistence(timeout: 25) else { throw Abbruch(grund: "das Blatt der nachgestellten Freigabe öffnet nicht") }
+        }
+    }
+
+    private func grMailKopf() throws {
+        try grPaar("82-mail-kopf") {
+            try self.rrMailOeffnen()
+            guard let zeile = self.warteAufTreffer(10, self.label("label ENDSWITH %@", "Adressen zeigen")) else { throw Abbruch(grund: "Zeile mit den Adressen fehlt im Kopf der Mail") }
+            zeile.tap()
+        }
+    }
+
+    private func grBot() throws {
+        try grPaar("83-bot", ["-RundgangGrossBot"]) {
+            var id = ""
+            _ = self.warteBis(20) {
+                id = (self.sonde()["gr"] as? [String: Any])?["bot"] as? String ?? ""
+                return !id.isEmpty
+            }
+            guard !id.isEmpty else { throw Abbruch(grund: "das Testkonto meldet keinen Bot") }
+            try self.rrGehe("/team/\(id)")
+            guard self.warteBis(15, { self.gr("bl") > 0 }) else { throw Abbruch(grund: "das Blatt des Bots öffnet nicht") }
+        }
+    }
+
+    private func grVerschieben() throws {
+        try grPaar("84-verschieben", ["-RundgangRunde"]) {
+            try self.rrGehe("/sitzungen/pendenzen")
+            guard let zeile = self.warteAufTreffer(25, self.label("label CONTAINS %@", "(erfunden)"), abY: 160) else { throw Abbruch(grund: "nachgestellte Pendenzen fehlen") }
+            zeile.tap()
+            self.warte(1.5)
+            try self.tippe(self.element("Verschieben", in: self.app), "Knopf «Verschieben»")
+        }
+    }
+
+    private func grProjekt() throws {
+        try grPaar("85-projekt") {
+            try self.rrGehe("/projekte")
+            let zeile = self.projektZeile()
+            guard zeile.waitForExistence(timeout: 12) else { throw Abbruch(grund: "das Testkonto hat kein Projekt, angelegt wird keines") }
+            try self.tippe(zeile, "Projekt in der Liste")
+            guard self.warteBis(15, { self.pfad().hasPrefix("/projekte/") }) else { throw Abbruch(grund: "das Projekt öffnet nicht") }
+            self.warte(1.5)
+            guard let mehr = self.warteAufTreffer(10, self.label("label BEGINSWITH %@", "Mehr zu «")) else { throw Abbruch(grund: "Menü des Projekts fehlt") }
+            mehr.tap()
+            self.warte(1)
+            try self.tippe(self.element("Bearbeiten", in: self.app), "Eintrag «Bearbeiten»")
+            guard self.rrText("label == %@", "Projekt bearbeiten").waitForExistence(timeout: 8) else { throw Abbruch(grund: "«Projekt bearbeiten» öffnet nicht") }
         }
     }
 }
