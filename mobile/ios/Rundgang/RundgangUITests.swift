@@ -3328,9 +3328,16 @@ final class RundgangUITests: XCTestCase {
     private func adressFlaechen() -> [CGRect] {
         let adresse = geheim.first ?? ""
         guard !adresse.isEmpty else { return [] }
+        // Auch der Teil vor dem «@»: über zwei Zeilen umbrochen meldet die Seite Rahmen, die nur ein Stück der Adresse decken
+        // (Lauf 52387306969, «Firma und Team»). Darum die ganze Breite des Bildschirms und oben und unten je eine Zeile mehr.
+        let kern = String(adresse.prefix { $0 != "@" })
+        let breite = app.windows.firstMatch.frame.width
         return app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS[c] %@ OR placeholderValue CONTAINS[c] %@", adresse, adresse))
+            .matching(NSPredicate(format: "label CONTAINS[c] %@ OR placeholderValue CONTAINS[c] %@ OR label CONTAINS[c] %@",
+                                  adresse, adresse, kern))
             .allElementsBoundByIndex.filter { $0.exists }.map { $0.frame }
+            .filter { $0.height > 0 }
+            .map { CGRect(x: 0, y: $0.minY - 28, width: max(breite, $0.maxX), height: $0.height + 56) }
     }
 
     private func geschwaerzt(_ bild: UIImage, _ flaechen: [CGRect]) -> Data? {
@@ -3532,19 +3539,34 @@ extension RundgangUITests {
     }
 
     /// Knöpfe im Kopf: da, bedienbar, Symbol sichtbar. Scheitert mit der Messung, sonst die Messung als Satz.
+    /// Im Querformat steckt die Drehung nur im Kennzeichen des Bilds: aufrecht zeichnen, sonst misst es daneben
+    private func rrAufrecht(_ roh: UIImage) -> UIImage {
+        guard roh.imageOrientation != .up else { return roh }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = roh.scale
+        return UIGraphicsImageRenderer(size: roh.size, format: format).image { _ in roh.draw(at: .zero) }
+    }
+
+    /// Sekunden, bis eines der Elemente wirklich im Bild steht (am Bild gemessen, unterhalb des Kopfs), sonst nil
+    private func rrImBild(_ sekunden: TimeInterval, _ bedingung: NSPredicate) -> Double? {
+        let beginn = Date()
+        let treffer = app.descendants(matching: .any).matching(bedingung)
+        let da = warteBis(sekunden) {
+            let hoehe = self.app.windows.firstMatch.frame.height
+            let rahmen = treffer.allElementsBoundByIndex.prefix(8).map { $0.frame }.filter { $0.width > 40 && $0.height > 10 && $0.minY > 100 && $0.maxY < hoehe }
+            guard !rahmen.isEmpty else { return false }
+            let aufnahme = XCUIScreen.main.screenshot().image
+            return rahmen.contains { self.rrKontrast(aufnahme, $0) >= 60 }
+        }
+        return da ? Date().timeIntervalSince(beginn) : nil
+    }
+
     private func rrKopfPruefen(_ wo: String) throws -> String {
         var knoepfe: [XCUIElement] = []
         guard warteBis(8, { knoepfe = self.rrKopfKnoepfe(); return knoepfe.count >= 2 }) || !knoepfe.isEmpty else {
             throw Abbruch(grund: "keine Knöpfe im Kopf \(wo)")
         }
-        var aufnahme = XCUIScreen.main.screenshot().image
-        // Im Querformat steckt die Drehung nur im Kennzeichen des Bilds: aufrecht zeichnen, sonst misst es daneben
-        if aufnahme.imageOrientation != .up {
-            let roh = aufnahme
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = roh.scale
-            aufnahme = UIGraphicsImageRenderer(size: roh.size, format: format).image { _ in roh.draw(at: .zero) }
-        }
+        let aufnahme = rrAufrecht(XCUIScreen.main.screenshot().image)
         var fehler: [String] = [], teile: [String] = []
         for k in knoepfe {
             // Beschriftungen mit einer Adresse kommen nie ins Log
@@ -3869,12 +3891,30 @@ extension RundgangUITests {
         if treffbar(label("label ENDSWITH %@", "zu dieser Mail")) == nil { try rrMailOeffnen() }
         _ = rrRolle(-300, anker: app)
         defer { XCUIDevice.shared.orientation = .portrait }
+        // Nach dem Drehen drei Bilder ohne jede Berührung und ohne Abfrage dazwischen: auf iOS 26 hell stand die Seite im ersten
+        // Bild fast leer (Lauf 52387306969). Kommt der Inhalt von selbst?
+        let drehen = Date()
         XCUIDevice.shared.orientation = .landscapeLeft
+        var quer: [(soll: Int, zeit: TimeInterval, bild: XCUIScreenshot)] = []
+        for s in [1, 3, 6] {
+            let rest = Double(s) - Date().timeIntervalSince(drehen)
+            if rest > 0 { Thread.sleep(forTimeInterval: rest) }
+            let zeit = Date().timeIntervalSince(drehen)
+            quer.append((s, zeit, XCUIScreen.main.screenshot()))
+        }
+        let flaechen = adressFlaechen()
+        for q in quer {
+            let png = flaechen.isEmpty ? q.bild.pngRepresentation : geschwaerzt(q.bild.image, flaechen)
+            try? png?.write(to: ausgabe.appendingPathComponent("22-mail-quer-\(q.soll)s-ios-\(kennung)-\(thema).png"))
+        }
         guard warteBis(10, { let f = self.app.windows.firstMatch.frame; return f.width > f.height }) else {
             throw Abbruch(grund: "App dreht nicht ins Querformat")
         }
-        warte(2.5)
-        bild("22-mail-quer")
+        let zweiKnoepfe = rrKopfKnoepfe().map { $0.frame }
+        let verlauf = "nach dem Drehen ohne Berührung: " + quer.map { q in
+            let b = rrAufrecht(q.bild.image)
+            return "\(String(format: "%.1f", q.zeit)) s Kontrast " + zweiKnoepfe.map { String(self.rrKontrast(b, $0)) }.joined(separator: " und ")
+        }.joined(separator: ", ")
         let kopf = Result { try self.rrKopfPruefen("der offenen Mail im Querformat") }
         _ = rrRolle(110, anker: app)
         bild("22-mail-quer-gescrollt")
@@ -3888,7 +3928,8 @@ extension RundgangUITests {
         bild("22-mail-quer-zurueck-5s")
         let breite = app.windows.firstMatch.frame.width
         let knopf = treffbar(label("label == %@", "Antworten"))?.frame ?? .zero
-        let satz = try kopf.get()
+        let satz: String
+        do { satz = try kopf.get() + "; " + verlauf } catch let a as Abbruch { throw Abbruch(grund: a.grund + "; " + verlauf) }
         guard knopf.width > 0, knopf.minX >= 0, knopf.maxX <= breite else {
             throw Abbruch(grund: "nach dem Zurückdrehen steht die Seite nach 7 s falsch («Antworten» \(rahmenText(knopf)); \(satz))")
         }
@@ -4052,10 +4093,14 @@ extension RundgangUITests {
         try tippe(zeile, "Zeile Automatisch")
         // Der Pfad wechselt vor dem Inhalt: warten, bis Heute wirklich weg ist
         let gewechselt = warteAufPfad("/auftraege", 15) && warteBis(20) { !self.rrText("label == %@", "Dein Tag").exists }
-        warte(3)
+        // Im Lauf 52366383679 zeigte das Bild noch das Konto-Blatt: warten, bis Text der Seite im Bild steht und das Blatt weg ist
+        let weg = warteBis(20) { !self.rrText("label BEGINSWITH %@", "Datenschutz und KI").exists }
+        let inhalt = rrImBild(30, NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "Was soll regelmässig", "Oder mit einer Vorlage"))
+        warte(1)
         bild("15-auftraege")
         guard gewechselt else { throw Abbruch(grund: "Seite der Aufträge erscheint nicht (Pfad \(pfad()))") }
-        throw Bestanden(grund: "Pfad \(pfad())")
+        guard weg, let inhalt else { throw Hinweis(grund: "Inhalt der Aufträge nach 30 s nicht im Bild oder das Konto-Blatt steht noch, Bild 15-auftraege ansehen") }
+        throw Bestanden(grund: "Pfad \(pfad()), Inhalt nach \(String(format: "%.1f", inhalt)) s sichtbar")
     }
 
     /// Blatt «Neues To-do» auf und zu, als Film (rundgang-release.sh nimmt auf). Nichts wird angelegt.
@@ -4068,7 +4113,9 @@ extension RundgangUITests {
         try tippe(element("Neues To-do", in: app), "Knopf Neues To-do", sekunden: 12)
         guard warteBis(8, offen) else { throw Abbruch(grund: "Blatt «Neues To-do» öffnet nicht") }
         _ = warteBis(8) { self.app.keyboards.firstMatch.exists }
-        warte(3)
+        // Das Textfeld ist bedienbar, bevor das Blatt gezeichnet ist (Lauf 52366383679, iOS 26 hell: leerer Rahmen)
+        let inhalt = rrImBild(20, NSPredicate(format: "label == %@ OR label == %@", "An einen Bot geben", "Hinzufügen"))
+        warte(1)
         bild("16-neues-todo")
         guard let zu = blattKopf() ?? treffbar(NSPredicate(format: "label IN %@", Name.schliessen as NSArray)) else {
             throw Abbruch(grund: "kein Schliessen am Blatt «Neues To-do»")
@@ -4077,7 +4124,9 @@ extension RundgangUITests {
         let geschlossen = warteBis(8) { !offen() }
         warte(1.5)
         guard geschlossen else { throw Abbruch(grund: "Blatt «Neues To-do» geht nicht zu") }
+        guard let inhalt else { throw Hinweis(grund: "Inhalt des Blatts nach 20 s nicht im Bild, Bild 16-neues-todo ansehen") }
         guard film else { throw Hinweis(grund: "Film lief nicht an") }
+        throw Bestanden(grund: "Inhalt nach \(String(format: "%.1f", inhalt)) s sichtbar")
     }
 
     /// Wörterbuch: am Handy im Konto-Blatt unter «Firma und Team», zweite Zeile. Nichts wird eingetragen.

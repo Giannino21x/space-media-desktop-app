@@ -23,6 +23,11 @@ on:
         type: choice
         options: ['neu,26', 'neu', '26']
         default: 'neu,26'
+      thema:
+        description: 'Darstellung'
+        type: choice
+        options: ['hell,dunkel', 'hell', 'dunkel']
+        default: 'hell,dunkel'
       gegen:
         description: 'Gegenprobe Mailtext: zweite Adresse, im Wechsel mit der ersten (nur hell)'
         required: false
@@ -66,6 +71,7 @@ jobs:
           EINGABE: ${{ inputs.adresse }}
           GEGEN: ${{ inputs.gegen }}
           GERAETE: ${{ inputs.geraete || 'neu,26' }}
+          THEMEN: ${{ inputs.thema || 'hell,dunkel' }}
           TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
         run: |
           ADRESSE="${EINGABE:-https://sme-handy-kandidat.vercel.app}"
@@ -74,7 +80,7 @@ jobs:
           MATRIX=$(node -e '
             const runner = { neu: ["xcode-27", "xcode-27"], 26: ["macos-26", "macos-26-intel"] }
             console.log(JSON.stringify({ include: process.argv[1].split(",").flatMap(kennung =>
-              (process.env.GEGEN ? ["hell"] : ["hell", "dunkel"]).map(thema => ({ kennung, thema, runner: runner[kennung][0], ersatz: runner[kennung][1] }))) }))' "$GERAETE")
+              (process.env.GEGEN ? ["hell"] : process.env.THEMEN.split(",")).map(thema => ({ kennung, thema, runner: runner[kennung][0], ersatz: runner[kennung][1] }))) }))' "$GERAETE")
           { echo "adresse=$ADRESSE"; echo "geraete=$GERAETE"; echo "matrix=$MATRIX"; } >> "$GITHUB_OUTPUT"
           echo "$ADRESSE, $MATRIX"
       - name: Hülle bauen
@@ -145,13 +151,14 @@ jobs:
         env:
           GERAETE: ${{ needs.bauen.outputs.geraete || 'neu,26' }}
           WEGE: ${{ inputs.wege }}
+          THEMEN: ${{ inputs.thema || 'hell,dunkel' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
           # Wartezeit und Laufzeit je Job; ein Job ohne Schritte bekam keinen Mac
           mkdir -p bilder
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=50" > bilder/jobs.json || echo '{}' > bilder/jobs.json
-          node .github/scripts/rundgang-uebersicht.mjs bilder mobile/ios/Rundgang/release-wege.json "$GERAETE" "$WEGE" \
+          node .github/scripts/rundgang-uebersicht.mjs bilder mobile/ios/Rundgang/release-wege.json "$GERAETE" "$WEGE" "$THEMEN" \
             | tee uebersicht.md | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()

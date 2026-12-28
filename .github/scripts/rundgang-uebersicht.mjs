@@ -1,11 +1,11 @@
 // Übersicht des Rundgangs vor dem Release: je Weg, iOS und Darstellung bestanden oder nicht, Bilder ist/soll.
-//   node rundgang-uebersicht.mjs <Ordner mit den Artefakten> <release-wege.json> <Kennungen, z. B. neu,26> [Wege, z. B. 01,02]
+//   node rundgang-uebersicht.mjs <Ordner mit den Artefakten> <release-wege.json> <Kennungen, z. B. neu,26> [Wege, z. B. 01,02] [hell,dunkel]
 // Schreibt Markdown nach stdout. Ausgang 1 (rot), wenn ein Weg scheitert, ein Bild fehlt oder ein Lauf abbrach. Liegt jobs.json
 // (GitHub-API) im Ordner, stehen Wartezeit und Laufzeit getrennt da, und «kein Mac frei» ist von einem App-Befund unterschieden.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
-const [ordner, wegeDatei, kennungen = 'neu,26', auswahl = ''] = process.argv.slice(2)
+const [ordner, wegeDatei, kennungen = 'neu,26', auswahl = '', themen = 'hell,dunkel'] = process.argv.slice(2)
 const nur = auswahl.split(',').map(s => s.trim()).filter(Boolean)
 const wege = JSON.parse(readFileSync(wegeDatei, 'utf8')).filter(w => (nur.length ? nur.includes(w.nr) : !w.aufWunsch))
 const dateien = new Map()
@@ -19,7 +19,7 @@ const sammle = d => {
 }
 sammle(ordner)
 
-const laeufe = kennungen.split(',').flatMap(k => ['hell', 'dunkel'].map(thema => ({ k, thema, id: `ios-${k}-${thema}` })))
+const laeufe = kennungen.split(',').flatMap(k => themen.split(',').map(thema => ({ k, thema, id: `ios-${k}-${thema}` })))
 const rot = []
 const jobs = JSON.parse((dateien.has('jobs.json') && readFileSync(dateien.get('jobs.json'), 'utf8')) || '{}').jobs ?? []
 const jobInfo = name => {
