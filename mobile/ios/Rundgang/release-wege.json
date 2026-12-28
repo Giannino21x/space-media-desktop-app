@@ -63,5 +63,8 @@
   { "nr": "63", "weg": "quer-unveraendert-3", "bilder": ["63-unveraendert-3-1s", "63-unveraendert-3-3s", "63-unveraendert-3-6s", "63-unveraendert-3-8s", "63-unveraendert-3-10s"], "aufWunsch": true },
   { "nr": "63", "weg": "quer-raender-aus-3", "bilder": ["63-raender-aus-3-1s", "63-raender-aus-3-3s", "63-raender-aus-3-6s", "63-raender-aus-3-8s", "63-raender-aus-3-10s"], "aufWunsch": true },
   { "nr": "63", "weg": "quer-knoepfe-aus-3", "bilder": ["63-knoepfe-aus-3-1s", "63-knoepfe-aus-3-3s", "63-knoepfe-aus-3-6s", "63-knoepfe-aus-3-8s", "63-knoepfe-aus-3-10s"], "aufWunsch": true },
-  { "nr": "63", "weg": "quer-beides-aus-3", "bilder": ["63-beides-aus-3-1s", "63-beides-aus-3-3s", "63-beides-aus-3-6s", "63-beides-aus-3-8s", "63-beides-aus-3-10s"], "aufWunsch": true }
+  { "nr": "63", "weg": "quer-beides-aus-3", "bilder": ["63-beides-aus-3-1s", "63-beides-aus-3-3s", "63-beides-aus-3-6s", "63-beides-aus-3-8s", "63-beides-aus-3-10s"], "aufWunsch": true },
+  { "nr": "63", "weg": "quer-todos-1", "bilder": ["63-todos-1-1s", "63-todos-1-3s", "63-todos-1-6s", "63-todos-1-8s", "63-todos-1-10s"], "aufWunsch": true },
+  { "nr": "63", "weg": "quer-todos-2", "bilder": ["63-todos-2-1s", "63-todos-2-3s", "63-todos-2-6s", "63-todos-2-8s", "63-todos-2-10s"], "aufWunsch": true },
+  { "nr": "63", "weg": "quer-todos-3", "bilder": ["63-todos-3-1s", "63-todos-3-3s", "63-todos-3-6s", "63-todos-3-8s", "63-todos-3-10s"], "aufWunsch": true }
 ]

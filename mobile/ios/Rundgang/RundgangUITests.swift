@@ -3871,7 +3871,7 @@ extension RundgangUITests {
     /// nil, wenn der Text der Mail gezeichnet ist. Lauf 52369031214, iOS neu hell: im Baum stand er, im Bild fehlte er
     private func rrMailTextDa(_ anfang: String) -> String? {
         let el = rrText("label BEGINSWITH %@", anfang)
-        guard el.waitForExistence(timeout: 6) else { return "Text der Mail nicht gefunden" }
+        guard el.waitForExistence(timeout: 6) else { return Self.textUnlesbar }
         let kontrast = rrKontrast(XCUIScreen.main.screenshot().image, el.frame)
         return kontrast >= 0 && kontrast < 60 ? "Text der Mail fehlt im Bild (Kontrast \(kontrast))" : nil
     }
@@ -3881,6 +3881,8 @@ extension RundgangUITests {
         bild("07-mail-offen")
         let text = rrMailTextDa("Hoi Lea")
         let satz = try rrKopfPruefen("der offenen Mail")
+        // Auf iOS 27 fehlt der Text der Mail manchmal in der Bedienungshilfe, im Bild steht er (Lauf 52393615724): das Bild entscheidet
+        if text == Self.textUnlesbar { throw Hinweis(grund: "\(Self.textUnlesbar), Bild 07-mail-offen ansehen (\(satz))") }
         if let text { throw Abbruch(grund: "\(text) (\(satz))") }
         throw Bestanden(grund: satz)
     }
@@ -3893,6 +3895,7 @@ extension RundgangUITests {
         let gerollt = rrRolle(330, anker: rrText("label BEGINSWITH %@", "Absatz 5 (erfunden)"))
         bild("23-mail-lang-gescrollt")
         let satz = try rrKopfPruefen("der offenen Mail, gerollt")
+        if text == Self.textUnlesbar { throw Hinweis(grund: "\(Self.textUnlesbar), Bild 23-mail-lang ansehen (\(satz))") }
         if let text { throw Abbruch(grund: "\(text) (\(satz))") }
         if !gerollt { throw Hinweis(grund: "Mail rollte nicht nachweislich; \(satz)") }
         throw Bestanden(grund: satz)
@@ -5199,12 +5202,15 @@ extension RundgangUITests {
 
     // MARK: Leeres Bild der offenen Mail im Querformat
 
+    static let textUnlesbar = "Text der Mail für den Test nicht lesbar"
     /// Vier Fälle, im Wechsel dreimal gefahren; jeder beginnt mit einem Neustart der App
     static let querFaelle: [(name: String, wort: String, argumente: [String])] = [
         ("unveraendert", "unverändert", ["-RundgangKnoepfeSpaeter"]),
         ("raender-aus", "Ränder aus", ["-RundgangRaenderAus"]),
         ("knoepfe-aus", "Knöpfe ohne backdrop-filter", ["-RundgangKnoepfeAus"]),
         ("beides-aus", "Ränder aus und Knöpfe ohne backdrop-filter", ["-RundgangRaenderAus", "-RundgangKnoepfeAus"]),
+        // Zum Vergleich eine Seite ohne Mail: dasselbe Fehlbild dort heisst, es liegt am Drehen oder an der Hülle
+        ("todos", "To-dos statt Mail", []),
     ]
 
     private func rrQuerFall(_ fall: Int, _ mal: Int) throws {
@@ -5212,7 +5218,13 @@ extension RundgangUITests {
         try mitArgumenten(["-RundgangQuer"] + f.argumente) {
             defer { XCUIDevice.shared.orientation = .portrait }
             try self.neuStarten()
-            try self.rrMailOeffnen()
+            if f.name == "todos" {
+                try self.rrGehe("/aufgaben")
+                _ = self.warteBis(15) { self.element("Neues To-do", in: self.app).exists }
+                self.warte(2)
+            } else {
+                try self.rrMailOeffnen()
+            }
             // Ab hier keine Berührung und keine Abfrage bis zum letzten Bild. Die Sonde liest die Seite von selbst alle 0,5 s
             let drehen = Date()
             XCUIDevice.shared.orientation = .landscapeLeft
@@ -5229,8 +5241,13 @@ extension RundgangUITests {
             self.warte(1)
             let w: [String: Any] = self.sonde()["qu"] as? [String: Any] ?? [:]
             let flaechen: [CGRect] = self.adressFlaechen()
+            let gedreht: Double = ((w["t0"] as? NSNumber)?.doubleValue ?? 0) / 1000
+            let groessen: String = self.querWert(w, "gr")
             for b in bilder {
-                let png: Data? = flaechen.isEmpty ? b.bild.pngRepresentation : self.geschwaerzt(b.bild.image, flaechen)
+                let seit: Double = gedreht > 0 ? b.zeit - gedreht : -1
+                let breiteDann: String = self.querBreite(groessen, seit)
+                let text: String = "\(f.wort), Durchgang \(mal): \(String(format: "%.1f", seit)) s seit dem Drehen, innerWidth \(breiteDann)"
+                let png: Data? = self.querBeschriftet(self.rrAufrecht(b.bild.image), flaechen, text)
                 try? png?.write(to: self.ausgabe.appendingPathComponent("63-\(f.name)-\(mal)-\(b.soll)s-ios-\(self.kennung)-\(self.thema).png"))
             }
             let breit: Int = (w["w"] as? NSNumber)?.intValue ?? 0
@@ -5255,7 +5272,6 @@ extension RundgangUITests {
             }
             let textRahmen: CGRect = self.querRahmen(w["t"])
             let betreffRahmen: CGRect = self.querRahmen(w["b"])
-            let gedreht: Double = ((w["t0"] as? NSNumber)?.doubleValue ?? 0) / 1000
             var verlauf: [String] = []
             var leer: [Int] = []
             for b in bilder {
@@ -5289,6 +5305,31 @@ extension RundgangUITests {
         }
     }
 
+    /// Fensterbreite der Seite zu einem Zeitpunkt, aus dem Verlauf der Sonde («Millisekunden:BreitexHöhe», mit Leerzeichen getrennt)
+    private func querBreite(_ verlauf: String, _ seit: Double) -> String {
+        var letzte = "?"
+        for (n, teil) in verlauf.split(separator: " ").enumerated() {
+            let paar = teil.split(separator: ":")
+            guard paar.count == 2, let ms = Double(paar[0]) else { continue }
+            if n == 0 || (seit >= 0 && ms / 1000 <= seit) { letzte = String(paar[1].prefix { $0 != "x" }) }
+        }
+        return letzte
+    }
+    /// Bild aufrecht, Adressen geschwärzt, darunter ein Streifen mit der Beschriftung (verdeckt nichts von der Seite)
+    private func querBeschriftet(_ bild: UIImage, _ flaechen: [CGRect], _ text: String) -> Data? {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = bild.scale
+        let ganz = CGSize(width: bild.size.width, height: bild.size.height + 26)
+        return UIGraphicsImageRenderer(size: ganz, format: format).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(origin: .zero, size: ganz))
+            bild.draw(at: .zero)
+            UIColor.black.setFill()
+            for f in flaechen where f.width > 0 && f.height > 0 { ctx.fill(f.insetBy(dx: -6, dy: -6)) }
+            let art: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 14, weight: .semibold), .foregroundColor: UIColor.black]
+            (text as NSString).draw(at: CGPoint(x: 10, y: bild.size.height + 4), withAttributes: art)
+        }.pngData()
+    }
     private func querWert(_ w: [String: Any], _ k: String) -> String {
         if let z = w[k] as? NSNumber { return z.stringValue }
         return w[k] as? String ?? "?"
