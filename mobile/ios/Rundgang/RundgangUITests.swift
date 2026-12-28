@@ -3924,19 +3924,21 @@ extension RundgangUITests {
         guard film else { throw Hinweis(grund: "Film lief nicht an") }
     }
 
-    /// Wörterbuch: auf Sitzungen im Menü mit den drei Punkten. Nichts wird eingetragen.
+    /// Wörterbuch: am Handy im Konto-Blatt unter «Firma und Team», zweite Zeile. Nichts wird eingetragen.
     private func rrWoerterbuch() throws {
-        try rrGehe("/sitzungen")
-        try tippe(element("Weitere Arten festzuhalten", in: app), "Menü «Weitere Arten festzuhalten»", sekunden: 15)
-        guard let zeile = warteAufTreffer(8, label("label BEGINSWITH %@", "Wörterbuch")) else {
-            bild("21-woerterbuch-menue")
-            throw Abbruch(grund: "«Wörterbuch» fehlt im Menü")
+        try rrKonto()
+        guard let firma = warteAufTreffer(8, label("label BEGINSWITH %@", "Firma und Team"), abY: 140) else {
+            throw Abbruch(grund: "Zeile «Firma und Team» in den Einstellungen fehlt")
         }
-        warte(1)
-        bild("21-woerterbuch-menue")
-        zeile.tap()
-        let offen = warteBis(10) { !self.textEingaben().isEmpty || self.treffbar(NSPredicate(format: "label IN %@", Name.schliessen as NSArray), abY: 60) != nil }
+        firma.tap()
+        let zeile = warteAufTreffer(15, label("label BEGINSWITH %@", "Wörterbuch"), abY: 100)
         warte(1.5)
+        bild("21-woerterbuch-menue")
+        guard let zeile else { throw Abbruch(grund: "«Wörterbuch» fehlt unter «Firma und Team»") }
+        zeile.tap()
+        // «Firmenformat» steht nur in der Liste darüber: ist es weg, steht das Wörterbuch
+        let offen = warteBis(15) { self.treffbar(self.label("label BEGINSWITH %@", "Firmenformat")) == nil }
+        warte(2)
         bild("21-woerterbuch")
         guard offen, element("Wörterbuch", beginnt: true, in: app).exists else { throw Abbruch(grund: "«Wörterbuch» öffnet nicht") }
     }
