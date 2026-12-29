@@ -8315,46 +8315,85 @@ extension RundgangUITests {
         return h[0] < 60 ? "der lange Titel bricht im Formular nicht um" : nil
     }
 
-    /// Vom linken Rand zurück bei offenem Formular mit Titel: «Termin verwerfen?» muss kommen
-    private func kmZurueckFragt(_ wo: String, _ name: String, _ titel: String, _ teile: inout [String]) -> [String] {
+    /// Vom linken Rand zurück bei offenem Formular mit Titel (Fix ca97fcf39): Frage, «Weiter bearbeiten» lässt alles stehen, noch einmal
+    /// wischen, «Verwerfen» schliesst nur das Formular; danach steht `ziel` da
+    private func kmWischFragt(_ wo: String, _ name: String, _ ziel: String, _ teile: inout [String]) -> [String] {
         var fehler: [String] = []
-        teile.append("\(wo): Tastatur \(app.keyboards.firstMatch.exists ? "offen" : "zu"), Titel «\(kmText("tt"))»")
-        ruZurueck(y: kmHoehe * 0.4)
-        _ = warteBis(4) { self.kmText("fr").contains("verwerfen?") || self.kmZahl("fo") != 1 }
-        warte(1)
-        bild(name)
-        let fragt: Bool = kmText("fr").contains("verwerfen?")
-        teile.append("\(wo): \(fragt ? "fragt" : "fragt nicht"), Pfad \(pfad()), Formular \(kmZahl("fo") == 1 ? "offen" : "zu")")
-        if fragt {
-            warteAufTreffer(5, label("label == %@", "Weiter bearbeiten"))?.tap()
-            warte(1.2)
-            if kmText("tt") != titel { fehler.append("\(wo): nach «Weiter bearbeiten» fehlt der Titel") }
-        } else { fehler.append("\(wo): Zurückwischen fragt nicht nach (Pfad \(pfad()), Formular \(kmZahl("fo") == 1 ? "noch offen" : "zu"))") }
+        let titel: String = kmText("tt")
+        teile.append("\(wo): Tastatur \(app.keyboards.firstMatch.exists ? "offen" : "zu"), Titel «\(titel)»")
+        if titel.isEmpty { fehler.append("\(wo): vor dem Wisch steht kein Titel da") }
+        for mal in 1...2 {
+            ruZurueck(y: kmHoehe * 0.4)
+            _ = warteBis(4) { self.kmText("fr").contains("verwerfen?") || self.kmZahl("fo") != 1 }
+            warte(1)
+            bild(mal == 1 ? name : "\(name)-zwei")
+            guard kmText("fr").contains("verwerfen?") else {
+                return fehler + ["\(wo): \(mal). Wisch fragt nicht nach (Pfad \(pfad()), Formular \(kmZahl("fo") == 1 ? "noch offen" : "zu"))"]
+            }
+            if mal == 1 {
+                warteAufTreffer(5, label("label == %@", "Weiter bearbeiten"))?.tap()
+                if !warteBis(5, { !self.kmText("fr").contains("verwerfen?") }) { fehler.append("\(wo): «Weiter bearbeiten» schliesst die Frage nicht") }
+                warte(1)
+                if kmZahl("fo") != 1 || kmText("tt") != titel { fehler.append("\(wo): nach «Weiter bearbeiten» steht der Titel nicht mehr da") }
+                if kmZahl("fo") != 1 { return fehler }
+            } else {
+                warteAufTreffer(5, label("label == %@", "Verwerfen"))?.tap()
+                if !warteBis(6, { self.kmZahl("fo") == 0 }) { fehler.append("\(wo): «Verwerfen» schliesst nicht") }
+            }
+        }
+        warte(2)
+        bild("\(name)-danach")
+        teile.append("\(wo): zweimal gefragt, danach \(pfad())")
+        if pfad() != ziel { fehler.append("\(wo): nach «Verwerfen» steht \(pfad()) statt \(ziel)") }
+        if kmZahl("cr") > 0 { fehler.append("\(wo): ohne «Sichern» ging ein Termin an den Server") }
         return fehler
     }
 
-    /// «+», Titel, vom Rand zurück; dazu, ob «+» der Knopf von iOS war und ob der Verlaufseintrag des Blatts aus einem Tipp in der Seite kam
-    private func kmWischWeg(_ wo: String, _ name: String, _ titel: String, _ teile: inout [String]) throws -> [String] {
+    /// «+» antippen und sagen, wessen Knopf es war: der von iOS liegt neben der WebView, der der Seite in ihr. Dann den Titel tippen
+    private func kmFormularNeu(_ wo: String, _ titel: String, _ teile: inout [String]) throws {
         let plus: NSPredicate = label("label == %@", "Neuer Termin")
-        guard warteAufTreffer(10, plus) != nil else { return ["\(wo): Knopf «Neuer Termin» fehlt"] }
-        // Der Knopf von iOS liegt neben der WebView, der Knopf der Seite in ihr
+        guard warteAufTreffer(10, plus) != nil else { throw Abbruch(grund: "\(wo): Knopf «Neuer Termin» fehlt") }
         let inSeite: Int = web.descendants(matching: .any).matching(plus).allElementsBoundByIndex.filter { $0.exists && $0.isHittable }.count
         teile.append("\(wo): «+» ist der Knopf \(inSeite == 0 ? "von iOS" : "der Seite")")
         try tippe(element("Neuer Termin", in: app), "Knopf «Neuer Termin»", sekunden: 10)
-        guard warteBis(10, { self.kmZahl("fo") == 1 }) else { return ["\(wo): das Formular öffnet nicht"] }
+        guard warteBis(10, { self.kmZahl("fo") == 1 }) else { throw Abbruch(grund: "\(wo): das Formular öffnet nicht") }
+        guard app.keyboards.firstMatch.waitForExistence(timeout: 8) else { throw Abbruch(grund: "\(wo): die Tastatur kommt nicht") }
+        app.typeText(titel)
+        _ = warteBis(5) { self.kmText("tt") == titel }
+        warte(0.8)
+    }
+
+    /// Titel fertig, dann ins Feld «Personen»
+    private func kmPersonenFeld(_ wo: String) throws {
+        if app.keyboards.firstMatch.exists, kmLage("oz") != nil { app.typeText("\n") }
+        _ = warteBis(6) { !self.app.keyboards.firstMatch.exists }
+        warte(0.8)
+        guard let p = kmLage("pe") else { throw Abbruch(grund: "\(wo): Feld «Personen» fehlt") }
+        kmTippe(p)
+        guard app.keyboards.firstMatch.waitForExistence(timeout: 8) else { throw Abbruch(grund: "\(wo): im Feld «Personen» kommt keine Tastatur") }
+        warte(1.5)
+    }
+
+    /// Vorschläge unter oder über dem Feld: wie viele ganz frei und über der Tastatur stehen, dazu das Feld selbst
+    private func kmVorschlaege(_ wo: String, mindestens: Int, _ teile: inout [String]) -> [String] {
+        let grenze: Int = snTastatur() - (app.keyboards.firstMatch.exists ? 44 : 0)
+        let zeilen: [[Int]] = ((km()["vs"] as? [[NSNumber]]) ?? []).map { $0.map { $0.intValue } }.filter { $0.count == 3 }
+        let ganz: Int = zeilen.filter { $0[2] == 1 && $0[1] <= grenze && $0[0] > 50 }.count
         var fehler: [String] = []
-        if app.keyboards.firstMatch.waitForExistence(timeout: 6) {
-            let v: [Int] = (km()["vp"] as? [NSNumber] ?? []).map { $0.intValue }
-            if v.count == 4 {
-                teile.append("\(wo): Eintrag im Verlauf angelegt, Geste \(v[0] == 1 ? "aktiv" : (v[0] == 0 ? "nicht aktiv" : "unbekannt")), letzter Tipp in der Seite \(v[1] < 0 ? "keiner" : "vor \(v[1]) ms"), Verlauf \(v[2]) lang")
-            } else { teile.append("\(wo): kein Eintrag im Verlauf angelegt") }
-            app.typeText(titel)
-            _ = warteBis(5) { self.kmText("tt") == titel }
-            warte(1)
-            fehler += kmZurueckFragt(wo, name, titel, &teile)
-        } else { fehler.append("\(wo): die Tastatur kommt nicht") }
-        if kmZahl("fo") == 1, kmText("tt").isEmpty { kmBlattZu() } else { fehler += kmVerwerfen(nil) }
+        teile.append("\(wo): \(zeilen.count) Vorschläge, \(ganz) ganz frei, Feld \(kmLage("pe")?[0] ?? -1) bis \(kmLage("pe")?[1] ?? -1), Tastatur ab \(grenze)")
+        if ganz < min(mindestens, max(zeilen.count, 1)) { fehler.append("\(wo): nur \(ganz) von \(zeilen.count) Vorschlägen sind ganz zu sehen") }
+        if kmZahl("pf") != 1 || (kmLage("pe")?[1] ?? 9999) > grenze { fehler.append("\(wo): das Feld «Personen» ist nicht ganz zu sehen") }
+        if let q = kmLage("vq"), q[2] < 8 || q[3] > Int(kmBreite) - 8 { fehler.append("\(wo): die Liste reicht an den Rand (\(q[2]) bis \(q[3]))") }
         return fehler
+    }
+
+    /// «Sichern» nur im nachgestellten Kalender und nur, wenn nichts darüber liegt
+    private func kmSichern(_ wo: String) -> String? {
+        guard kmZahl("cr") >= 0 else { return "\(wo): nicht gesichert, der Kalender ist hier nicht nachgestellt" }
+        guard let s = kmLage("si") else { return "\(wo): «Sichern» fehlt" }
+        if kmZahl("sf") != 1 { return "\(wo): «Sichern» ist verdeckt und wurde nicht getippt" }
+        kmTippe(s)
+        return nil
     }
 
     /// «✕» am Formular, dann «Verwerfen»
@@ -8368,25 +8407,6 @@ extension RundgangUITests {
         if !warteBis(6, { self.kmZahl("fo") == 0 }) { fehler.append("«Verwerfen» schliesst nicht") }
         warte(1)
         return fehler
-    }
-
-    /// Eine ganz getippte Adresse bleibt nach «Tab» oder einem Tipp daneben als Text stehen oder wird zum Chip: nur festhalten
-    private func kmLoseAdresse(_ teile: inout [String]) {
-        guard app.keyboards.firstMatch.exists else { teile.append("Adresse: keine Tastatur für «Tab»"); return }
-        app.typeText("\t")
-        warte(1.5)
-        bild("k3-tab")
-        teile.append("Adresse nach «Tab»: \(kmZahl("pn") == 1 ? "Chip" : "kein Chip"), im Feld \(kmText("pv").isEmpty ? "nichts" : "der Text")")
-        if kmZahl("pn") == 1 { return }
-        if let p = kmLage("pe") { kmTippe(p); warte(1.5) }
-        if kmText("pv").isEmpty, app.keyboards.firstMatch.exists { app.typeText("anna.beispiel@example.com"); warte(1) }
-        if let b = kmLage("fl") { kmPunkt(kmBreite / 2, CGFloat(b[0] + 30)) }
-        warte(1.5)
-        bild("k3-daneben")
-        teile.append("Adresse nach Tipp daneben: \(kmZahl("pn") == 1 ? "Chip" : "kein Chip"), im Feld \(kmText("pv").isEmpty ? "nichts" : "der Text")")
-        if kmZahl("pn") == 1 { return }
-        if let p = kmLage("pe") { kmTippe(p); warte(1.5) }
-        if kmText("pv").isEmpty, app.keyboards.firstMatch.exists { app.typeText("anna.beispiel@example.com"); warte(1.5) }
     }
 
     /// «Sichern» über der Tastatur und der Streifen darüber
@@ -8469,70 +8489,95 @@ extension RundgangUITests {
                 self.warte(1)
             } else { fehler.append("Schalter «Ganztägig» fehlt") }
 
-            if let p = self.kmLage("pe") {
-                self.kmTippe(p)
-                try self.warteAufTastatur("Feld «Personen»")
-                self.app.typeText("anna.beispiel@example.com")
-                self.warte(1.5)
-                self.bild("k3-vorschlaege")
-                self.kmLoseAdresse(&teile)
-                if self.kmZahl("pn") != 1 {
-                    let vorschlag: XCUIElement = self.app.descendants(matching: .any).matching(self.label("label CONTAINS %@", "E-Mail hinzufügen")).firstMatch
-                    if vorschlag.exists { vorschlag.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() } else {
-                        teile.append("«E-Mail hinzufügen» fehlt in den Vorschlägen")
-                        if self.app.keyboards.firstMatch.exists { self.app.typeText("\n") }
-                    }
-                }
-                if !self.warteBis(6, { self.kmZahl("pn") == 1 }) { fehler.append("die Person kommt nicht dazu") }
+            // Personen (d): die Vorschläge stehen ganz da; (b) Adresse tippen und in «Ort» tippen: sie wird zur Person
+            try self.kmPersonenFeld("Personen")
+            self.bild("k3-vorschlaege")
+            fehler += self.kmVorschlaege("Vorschläge", mindestens: 3, &teile)
+            self.app.typeText("anna.beispiel@example.com")
+            _ = self.warteBis(5) { self.kmText("pv") == "anna.beispiel@example.com" }
+            self.warte(1)
+            self.bild("k3-adresse")
+            fehler += self.kmVorschlaege("Adresse getippt", mindestens: 1, &teile)
+            if let ort = self.kmLage("oz") {
+                self.kmTippe(ort)
+                if !self.warteBis(5, { self.kmZahl("pn") == 1 && self.kmText("pv").isEmpty }) { fehler.append("nach dem Tipp in «Ort» ist die Adresse keine Person (\(self.kmZahl("pn")) Personen, im Feld \(self.kmText("pv").isEmpty ? "nichts" : "der Text"))") }
                 self.warte(1)
                 self.bild("k3-person")
-                // Ohne Person sagen Satz und Tastatur nichts aus
-                if self.kmZahl("pn") == 1 {
-                    if let f = self.kmTastatur("Personen", &teile) { fehler.append(f) }
-                    teile.append("mit Person: \(self.kmText("sz").suffix(110))")
-                    if !self.kmText("sz").contains("Einladung an") { fehler.append("der Satz zur Einladung fehlt") }
-                }
-                if let weg = self.treffbar(self.label("label CONTAINS %@", "entfernen")) { weg.tap() } else if self.app.keyboards.firstMatch.exists { self.app.typeText(XCUIKeyboardKey.delete.rawValue) }
-                self.warte(1)
-                if self.kmZahl("pn") > 0, self.app.keyboards.firstMatch.exists { self.app.typeText(XCUIKeyboardKey.delete.rawValue) }
+                teile.append("nach «Ort»: \(self.kmZahl("pn")) Person, Cursor \(self.kmZahl("oa") == 1 ? "in «Ort»" : "nicht in «Ort»")")
+                if self.kmZahl("oa") != 1 { fehler.append("der Cursor steht nach dem Tipp nicht in «Ort»") }
+            } else { fehler.append("Feld «Ort» fehlt") }
+            if self.kmZahl("pn") == 1 {
+                if let f = self.kmTastatur("Personen", &teile) { fehler.append(f) }
+                teile.append("mit Person: \(self.kmText("sz").suffix(110))")
+                if !self.kmText("sz").contains("Einladung an") { fehler.append("der Satz zur Einladung fehlt") }
+                self.treffbar(self.label("label CONTAINS %@", "entfernen"))?.tap()
                 if !self.warteBis(5, { self.kmZahl("pn") == 0 }) { fehler.append("die Person lässt sich nicht entfernen") }
                 self.warte(1)
                 self.bild("k3-person-weg")
-            } else { fehler.append("Feld «Personen» fehlt") }
-            // Nicht mit der Eingabetaste: sie nimmt den ersten Vorschlag als Person
+            }
             self.rrTastaturZu()
 
-            fehler += self.kmZurueckFragt("ohne Tastatur", "k3-zurueck", "Probetermin (erfunden)", &teile)
-            fehler += self.kmVerwerfen("k3-frage")
-            // Weg 2: Kalender über die Adresse, mit offener Tastatur; hat der erste Wisch die Seite gewechselt, zurück in den Kalender
-            if self.pfad() != "/calendar" { try self.kmSeite() }
-            fehler += try self.kmWischWeg("über die Adresse", "k3-zurueck-tastatur", "Probetermin zwei", &teile)
-            // Weg 1: Kalender mit der Kachel auf Heute geöffnet, wie von Hand
+            // Zurückwischen, Kalender über die Adresse: zuerst dieses Formular ohne Tastatur, dann ein neues mit Tastatur
+            fehler += self.kmWischFragt("Adresse, ohne Tastatur", "k3-wisch-adresse", "/calendar", &teile)
+            if self.pfad() != "/calendar" || self.kmZahl("fo") == 1 { try self.kmSeite() }
+            do {
+                try self.kmFormularNeu("Adresse, mit Tastatur", "Probetermin zwei", &teile)
+                fehler += self.kmWischFragt("Adresse, mit Tastatur", "k3-wisch-tastatur", "/calendar", &teile)
+            } catch let a as Abbruch { fehler.append(a.grund) }
+            // Dasselbe, Kalender mit der Kachel auf Heute geöffnet
             try self.rrGehe("/heute")
             if let kachel = self.warteAufTreffer(20, self.label("label BEGINSWITH %@", "Kalender"), abY: 200) {
                 self.warte(1)
-                self.bild("k3-kachel")
                 kachel.tap()
                 if self.warteAufPfad("/calendar", 12), self.warteBis(20, { self.kmZahl("zn") > 3 }) {
                     self.warteAufZeichnen("kalender-kachel")
                     self.warte(1.5)
-                    fehler += try self.kmWischWeg("mit der Kachel", "k3-zurueck-kachel", "Probetermin drei", &teile)
-                } else { fehler.append("mit der Kachel: der Kalender öffnet nicht (Pfad \(self.pfad()))") }
+                    do {
+                        try self.kmFormularNeu("Kachel", "Probetermin drei", &teile)
+                        fehler += self.kmWischFragt("Kachel", "k3-wisch-kachel", "/calendar", &teile)
+                    } catch let a as Abbruch { fehler.append(a.grund) }
+                } else { fehler.append("Kachel: der Kalender öffnet nicht (Pfad \(self.pfad()))") }
             } else { fehler.append("auf Heute fehlt die Kachel «Kalender»") }
-            if self.kmZahl("cr") > 0 { fehler.append("ohne «Sichern» ging ein Termin an den Server") }
+            if self.pfad() != "/calendar" || self.kmZahl("fo") == 1 { try self.kmSeite() }
 
-            // Sichern, die Antwort kommt aus der Sonde. Ein Fehler davor darf nicht verloren gehen, wenn die Seite gewechselt hat
-            if self.pfad() != "/calendar" {
-                fehler.append("nach dem Zurückwischen steht die App auf \(self.pfad()) statt im Kalender")
-                try self.kmSeite()
-            }
-            try self.tippe(self.element("Neuer Termin", in: self.app), "Knopf «Neuer Termin»", sekunden: 10)
-            guard self.warteBis(10, { self.kmZahl("fo") == 1 }) else { throw Abbruch(grund: "das Formular öffnet kein zweites Mal") }
-            _ = self.app.keyboards.firstMatch.waitForExistence(timeout: 6)
-            self.app.typeText("Probetermin (erfunden)")
+            // Personen (c): «lena@muster» ist keine Adresse, «Sichern» sagt es am Feld und sendet nichts
+            do {
+                try self.kmFormularNeu("Rest", "Probetermin (erfunden)", &teile)
+                try self.kmPersonenFeld("Rest")
+                self.app.typeText("lena@muster")
+                _ = self.warteBis(5) { self.kmText("pv") == "lena@muster" }
+                self.warte(1)
+                let vorher: Int = self.kmZahl("cr")
+                if let f = self.kmSichern("Rest") { self.bild("k3-satz"); fehler.append(f) } else {
+                    _ = self.warteBis(5) { self.kmLage("ps") != nil || self.kmZahl("fo") == 0 }
+                    self.warte(1.5)
+                    self.bild("k3-satz")
+                    let grenze: Int = min(self.snTastatur() - (self.app.keyboards.firstMatch.exists ? 44 : 0), self.kmLage("si")?[0] ?? 9999)
+                    if let satz = self.kmLage("ps") {
+                        teile.append("Rest: Satz \(satz[0]) bis \(satz[1]), Tastatur \(self.app.keyboards.firstMatch.exists ? "offen" : "zu"), frei bis \(grenze)")
+                        if satz[1] > grenze || self.kmZahl("pq") != 1 { fehler.append("Rest: der Satz am Feld ist nicht ganz zu sehen") }
+                    } else { fehler.append("Rest: am Feld steht kein Satz") }
+                    if self.kmZahl("cr") != vorher { fehler.append("Rest: der Termin ging trotz halber Adresse hinaus (an die Nachstellung)") }
+                    if self.kmZahl("fo") == 1, self.kmText("pv") != "lena@muster" { fehler.append("Rest: der getippte Text ist weg") }
+                }
+                self.rrTastaturZu()
+                fehler += self.kmVerwerfen("k3-frage")
+            } catch let a as Abbruch { fehler.append(a.grund) }
+            if self.pfad() != "/calendar" || self.kmZahl("fo") == 1 { try self.kmSeite() }
+
+            // Personen (a): Adresse tippen und nur «Sichern». Die Antwort kommt aus der Sonde; sie liest im Aufruf mit, ob die Adresse dabei ist
+            try self.kmFormularNeu("Sichern", "Probetermin (erfunden)", &teile)
+            try self.kmPersonenFeld("Sichern")
+            self.app.typeText("lena@muster.test")
+            _ = self.warteBis(5) { self.kmText("pv") == "lena@muster.test" }
             self.warte(1)
-            if let s = self.kmLage("si") { self.kmTippe(s) }
-            if !self.warteBis(8, { self.kmZahl("cr") == 1 && self.kmZahl("fo") == 0 }) { fehler.append("«Sichern» schliesst nicht oder sendet nicht") }
+            let vorher: Int = self.kmZahl("cr")
+            if let f = self.kmSichern("Sichern") { fehler.append(f) } else {
+                if !self.warteBis(8, { self.kmZahl("cr") == vorher + 1 && self.kmZahl("fo") == 0 }) { fehler.append("«Sichern» schliesst nicht oder sendet nicht") }
+                let mit: [String] = (self.km()["le"] as? [String: Any])?["ad"] as? [String] ?? []
+                teile.append("Sichern: \(mit.count) Person im Aufruf, die getippte Adresse \(mit == ["lena@muster.test"] ? "ist dabei" : "fehlt"); der Aufruf blieb in der Seite")
+                if self.kmZahl("cr") == vorher + 1, mit != ["lena@muster.test"] { fehler.append("beim Sichern geht die getippte Adresse nicht mit") }
+            }
             self.warte(2)
             self.bild("k3-gesichert")
             if !self.rrText("label BEGINSWITH %@", "Probetermin").exists { fehler.append("der gesicherte Termin steht nicht in der Liste") }
@@ -8604,6 +8649,17 @@ extension RundgangUITests {
             teile.append("Titel «\(self.kmText("tt"))», Beginn \(self.kmText("startw"))")
             if da && !self.kmText("tt").hasPrefix("Besichtigung mit Sandra") { fehler.append("der Titel aus der Mail fehlt") }
             if self.kmZahl("cr") > 0 { fehler.append("der Termin wurde ohne «Sichern» eingetragen") }
+            // Zurückwischen wie in k3; nach «Verwerfen» steht die Mail noch da
+            if da {
+                try self.tippe(self.feld("Titel"), "Feld «Titel»")
+                try self.warteAufTastatur("Feld «Titel»")
+                let alt: String = self.kmText("tt")
+                self.app.typeText(" neu")
+                if !self.warteBis(5, { self.kmText("tt").count == alt.count + 4 }) { fehler.append("im Titel kommt der getippte Text nicht an") }
+                self.warte(1)
+                fehler += self.kmWischFragt("aus der Mail", "k5-wisch", "/mail", &teile)
+                if self.treffbar(self.label("label ENDSWITH %@", "zu dieser Mail")) == nil, self.warteAufTreffer(4, self.label("label == %@", "Anpassen")) == nil { fehler.append("nach «Verwerfen» steht die Mail nicht mehr da") }
+            }
             try self.kmUrteil(fehler, teile)
         }
     }
