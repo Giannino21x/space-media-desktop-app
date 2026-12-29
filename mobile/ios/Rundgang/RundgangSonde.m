@@ -109,7 +109,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SK=window.__rgSprach;if(SK)try{r.sk=SK.lies()}catch(x){r.sk={x:String(x).slice(0,80)}}var KM=window.__rgTermin;if(KM)try{r.km=KM.lies()}catch(x){r.km={x:String(x).slice(0,80)}}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
+    "var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SK=window.__rgSprach;if(SK)try{r.sk=SK.lies()}catch(x){r.sk={x:String(x).slice(0,80)}}var OZ=window.__rgOffen;if(OZ)try{r.oz=OZ.lies()}catch(x){}var KM=window.__rgTermin;if(KM)try{r.km=KM.lies()}catch(x){r.km={x:String(x).slice(0,80)}}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -893,6 +893,24 @@ static NSString *const kSprach =
     "we:!RUHE()?[]:W.we.map(function(x){var o={w:x.v+'>'+x.n,b:x.b,mx:{},sp:{}};for(var k in x.mx){o.mx[k]=r10(x.mx[k]);o.sp[k]=r10(x.sp[k])}return o})}};\n"
     "})();\n";
 
+// Offene Wisch-Zeile (29.12.2026, -RundgangOffen): welche Zeile offen steht und wo die Zeilen liegen; mit -RundgangOffenSitzungen
+// 14 erfundene Sitzungen, Löschen bleibt hier (lo)
+static NSString *const kOffen =
+    @"(function(){if(window.__rgOffen)return;var Q=window.__rgOffen={lo:0};\n"
+    "var S=[],weg={};function id(n){return '00000000-0000-4000-8000-0000000051'+('0'+n).slice(-2)}\n"
+    "for(var n=1;n<=14;n++)S.push({id:id(n),title:'Sitzung '+('0'+n).slice(-2)+' (erfunden)',meeting_date:new Date(Date.now()-86400000*n).toISOString(),dauer_sek:1500+60*n,personen:[],zu_tun:{gruppe:'erledigt',art:'fertig',text:'Fertig'},ist_besitzer:true});\n"
+    "function j(o){return Promise.resolve(new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}}))}\n"
+    "var echt=window.fetch.bind(window);\n"
+    "window.fetch=function(e,i){try{var u=typeof e==='string'?e:(e&&e.url)||String(e),q=new URL(u,location.href),p=q.pathname,m=String((i&&i.method)||(e&&typeof e==='object'&&e.method)||'GET').toUpperCase();\n"
+    "if(q.origin===location.origin&&window.__rgOffenSitzungen&&(p==='/api/meetings'||p.indexOf('/api/meetings/')===0)){\n"
+    "if(m!=='GET'){Q.lo++;var t=p.split('/')[3];if(t)weg[t]=1;return j({success:true})}\n"
+    "if(p==='/api/meetings')return j({meetings:S.filter(function(s){return !weg[s.id]}),nachladen:false,weiter:null})}\n"
+    "}catch(x){}return echt(e,i)};\n"
+    "function alle(){return [].slice.call(document.querySelectorAll('[data-wisch-zeile]')).filter(function(z){var b=z.getBoundingClientRect();return b.height>0&&b.width>0})}\n"
+    "Q.lies=function(){var a=alle(),o=-1,v=window.visualViewport?visualViewport.offsetTop:0;a.forEach(function(z,k){if(z.hasAttribute('data-offen'))o=k});\n"
+    "return {zn:a.length,of:a.filter(function(z){return z.hasAttribute('data-offen')}).length,ix:o,lo:Q.lo,bl:document.querySelector('.m2-blatt .m2-blatt__flaeche')?1:0,\n"
+    "rw:a.map(function(z,k){var b=z.getBoundingClientRect();return [k,Math.round(b.top-v),Math.round(b.bottom-v)]}).filter(function(r){return r[1]>-200&&r[2]<innerHeight+200}).slice(0,24)}}})();\n";
+
 // Seite «Automatisch» (29.12.2026, -RundgangAuto): 15 erfundene Aufträge; Testen, Pausieren, Fortsetzen, Löschen, Lesen und Einrichten
 // beantwortet das Skript selbst und zählt (te, pa, fo, lo, li, ei), jedes andere Schreiben ist gesperrt (ge); misst Zeile, Blatt und Pfeil
 static NSString *const kAuto =
@@ -1053,6 +1071,8 @@ static BOOL mitAuto = NO;
 static BOOL mitTermin = NO;
 static BOOL mitGross = NO;
 static BOOL mitZug = NO;
+static BOOL mitOffen = NO;
+static BOOL offenSitzungen = NO;
 static BOOL mitConto = NO;
 static NSString *welleFall = nil;
 static NSString *schreibFall = nil;
@@ -1144,6 +1164,8 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (zugMail) skriptAnhaengen(konfiguration, @"window.__rgZugGeste='mail'");
         if (zugPendenz) skriptAnhaengen(konfiguration, @"window.__rgZugGeste='pendenz'");
         if (mitZug) skriptAnhaengen(konfiguration, kZug);
+        if (offenSitzungen) skriptAnhaengen(konfiguration, @"window.__rgOffenSitzungen=1;");
+        if (mitOffen) skriptAnhaengen(konfiguration, kOffen);
         if (mitConto) skriptAnhaengen(konfiguration, kConto);
         if (welleFall) {
             skriptAnhaengen(konfiguration, [NSString stringWithFormat:@"window.__rgWelleFall='%@'", welleFall]);
@@ -1211,6 +1233,8 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitTermin = [argumente containsObject:@"-RundgangTermine"];
     mitGross = [argumente containsObject:@"-RundgangGross"];
     mitZug = [argumente containsObject:@"-RundgangZug"];
+    mitOffen = [argumente containsObject:@"-RundgangOffen"];
+    offenSitzungen = [argumente containsObject:@"-RundgangOffenSitzungen"];
     mitConto = [argumente containsObject:@"-RundgangConto"];
     for (NSString *argument in argumente) if ([argument hasPrefix:@"-RundgangWelle:"]) welleFall = [argument substringFromIndex:15];
     for (NSString *argument in argumente) if ([argument hasPrefix:@"-RundgangSchreiben:"]) schreibFall = [argument substringFromIndex:19];

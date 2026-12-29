@@ -3504,6 +3504,11 @@ extension RundgangUITests {
             ("s2", "sprach-ersatz", { try self.skErsatz() }),
             ("s3", "sprach-gesperrt", { try self.skGesperrt() }),
             ("s4", "sprach-schliessen", { try self.skSchliessen() }),
+            ("r1", "zurueck-ohne-verlauf", { try self.ozOhneVerlauf() }),
+            ("r2", "zurueck-mit-verlauf", { try self.ozMitVerlauf() }),
+            ("r3", "offen-pendenzen", { try self.ozPendenzen() }),
+            ("r4", "offen-sitzungen", { try self.ozSitzungen() }),
+            ("r5", "offen-chats", { try self.ozChats() }),
             ("m1", "kopf-linie", { try self.m1KopfLinie() }),
             ("m2", "senden-mehrmals", { try self.m2SendenMehrmals() }),
             ("30", "start-cache", { try self.stCache() }),
@@ -3588,7 +3593,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -5674,6 +5679,8 @@ extension RundgangUITests {
         for s in seiten {
             let name = String(s.ziel.dropFirst()).replacingOccurrences(of: "/", with: "-")
             var offen: String? = nil
+            // Ein Link über einer unberührten Seite zählt seit bea2cf18c nicht als Herkunft: zuerst die Seite anfassen
+            ruZug(x: 200, y: 500, dx: 0, dy: -60, tempo: 400, halten: 0.1)
             for schritt in ["/heute", s.vor, s.ziel] where offen == nil && pfad() != schritt {
                 if !ruLink(schritt) { offen = schritt }
             }
@@ -8641,6 +8648,242 @@ extension RundgangUITests {
             self.bild("s4-fertig")
             if self.skZahl("mi") != 0 { fehler.append("am Ende ist das Mikrofon noch an") }
             try self.ruUrteil(fehler, teile)
+        }
+    }
+}
+
+// MARK: - Runde 830: Zurück ohne Verlauf, offene Wisch-Zeile (Auftrag 29.12.2026, dev 2078521eb)
+
+/// Wege r1 bis r5, nur auf Wunsch. Pendenzen, Sitzungen und frühere Chats sind erfunden, Erledigen und Löschen bleiben in der Sonde.
+extension RundgangUITests {
+
+    private func oz(_ k: String) -> Int { ((sonde()["oz"] as? [String: Any])?[k] as? NSNumber)?.intValue ?? -1 }
+
+    /// Bedienbare Zeilen: Nummer in der Liste, Oberkante, Unterkante
+    private func ozZeilen() -> [[Int]] {
+        let hoehe: Int = Int(app.windows.firstMatch.frame.height)
+        let roh: [[NSNumber]] = (sonde()["oz"] as? [String: Any])?["rw"] as? [[NSNumber]] ?? []
+        let alle: [[Int]] = roh.map { $0.map { $0.intValue } }
+        return alle.filter { $0.count == 3 && $0[1] > 170 && $0[2] < hoehe - 130 }
+    }
+
+    private func ozTipp(x: CGFloat, y: CGFloat) {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
+        warte(1.2)
+    }
+
+    private func ozMitte(_ zeile: [Int]) -> CGFloat { CGFloat(zeile[1] + zeile[2]) / 2 }
+
+    /// Ein Schritt zurück, mit dem Wisch vom linken Rand oder mit «‹»
+    private func ozZurueck(_ taste: Bool) throws -> String {
+        guard taste else { ruZurueck(); return "Wisch" }
+        guard let knopf = warteAufTreffer(8, label("label BEGINSWITH %@", "Zurück")) else { throw Abbruch(grund: "die Taste «‹» fehlt auf \(pfad())") }
+        let name: String = knopf.label
+        knopf.tap()
+        warte(1.5)
+        return "Taste «\(name)»"
+    }
+
+    /// Ohne Verlauf: Kaltstart über den Link auf die Seite, ein Schritt zurück führt zu «Heute»
+    private func ozOhneVerlauf() throws {
+        try mitArgumenten(["-RundgangGross", "-RundgangGrossBot"]) {
+            try self.neuStarten()
+            var bot = ""
+            _ = self.warteBis(20) {
+                bot = (self.sonde()["gr"] as? [String: Any])?["bot"] as? String ?? ""
+                return !bot.isEmpty
+            }
+            var fehler: [String] = [], teile: [String] = []
+            // Die laufende App steht noch unberührt auf ihrer Startseite, dem Chat; der Link kommt von aussen
+            let start: String = self.pfad()
+            if self.ruLink("/aufgaben") {
+                let wie: String = try self.ozZurueck(false)
+                _ = self.warteAufPfad("/heute", 5)
+                self.bild("r1-todos-laufend")
+                teile.append("To-dos über \(start), unberührt, \(wie): nach \(self.pfad())")
+                if self.pfad() != "/heute" { fehler.append("To-dos über den unberührten Chat: der Wisch endet auf \(self.pfad()) statt /heute") }
+            } else { fehler.append("To-dos: der Link kommt in der laufenden App nicht an") }
+            var faelle: [(name: String, ziel: String)] = [("todos", "/aufgaben")]
+            if bot.isEmpty { fehler.append("das Testkonto meldet keinen Bot, die Seite des Bots ist nicht geprüft") } else { faelle.append(("bot", "/team/\(bot)")) }
+            faelle.append(("pendenzen", "/sitzungen/pendenzen"))
+            for fall in faelle {
+                for taste in [false, true] {
+                    let bildName: String = "r1-\(fall.name)-\(taste ? "taste" : "wisch")"
+                    do {
+                        try self.oeffne(fall.ziel)
+                        self.systemDialogeWeg()
+                        self.warte(2)
+                        if !taste { self.bild("r1-\(fall.name)") }
+                        let wie: String = try self.ozZurueck(taste)
+                        _ = self.warteAufPfad("/heute", 5)
+                        self.warte(0.8)
+                        let ende: String = self.pfad()
+                        self.bild(bildName)
+                        teile.append("\(fall.name) kalt, \(wie): nach \(ende.hasPrefix("/team/") ? "/team/<Bot>" : ende)")
+                        if ende != "/heute" { fehler.append("\(fall.name) nach Kaltstart, \(taste ? "Taste" : "Wisch"): nicht auf Heute") }
+                    } catch let a as Abbruch { self.bild(bildName); fehler.append("\(fall.name) \(taste ? "Taste" : "Wisch"): \(a.grund)") }
+                }
+            }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// Mit Verlauf: genau eine Seite zurück. Heute, To-dos, Finanzen; Heute, Nachrichten, Faden; Chat-Liste, Faden des Bots
+    private func ozMitVerlauf() throws {
+        try neuStarten("/heute")
+        systemDialogeWeg()
+        p73Wegraeumen()
+        warte(1)
+        var fehler: [String] = [], teile: [String] = []
+        let schritt = { (wo: String, taste: Bool, soll: String) throws -> Void in
+            let wie: String = try self.ozZurueck(taste)
+            _ = self.warteAufPfad(soll, 5)
+            self.warte(0.8)
+            teile.append("\(wo), \(wie): nach \(self.pfad())")
+            if self.pfad() != soll { fehler.append("\(wo), \(taste ? "Taste" : "Wisch"): endet auf \(self.pfad()) statt \(soll)") }
+        }
+        guard let todos = warteAufTreffer(15, label("label BEGINSWITH %@", "To-dos"), abY: 300) else { bild("r2-heute"); throw Abbruch(grund: "die Kachel «To-dos» fehlt auf Heute") }
+        let reihe: CGFloat = todos.frame.midY
+        todos.tap()
+        guard warteAufPfad("/aufgaben", 10) else { throw Abbruch(grund: "«To-dos» öffnet nicht") }
+        warte(1.5)
+        if ruLink("/finanzen") {
+            try schritt("Finanzen aus To-dos", false, "/aufgaben")
+            bild("r2-todos")
+        } else { fehler.append("/finanzen öffnet nicht in der laufenden App") }
+        if pfad() != "/aufgaben" { try neuStarten("/aufgaben") } else { try schritt("To-dos aus Heute", true, "/heute"); bild("r2-heute") }
+        if pfad() != "/heute" { try neuStarten("/heute"); p73Wegraeumen(); warte(1) }
+
+        // Heute, Nachrichten, Faden: die Kachel liegt rechts ausserhalb der Reihe
+        ruZug(x: 330, y: reihe, dx: -260, tempo: 500)
+        if let kachel = treffbar(label("label BEGINSWITH %@", "Nachrichten"), abY: 300) {
+            kachel.tap()
+            if warteAufPfad("/dashboard/chat", 10) {
+                warte(2)
+                bild("r2-nachrichten")
+                let hoehe: CGFloat = app.windows.firstMatch.frame.height
+                let kandidaten: [XCUIElement] = app.buttons.allElementsBoundByIndex + app.links.allElementsBoundByIndex
+                let faden = kandidaten.first(where: { $0.exists && $0.isHittable && $0.frame.width > 250 && $0.frame.minY > 150 && $0.frame.maxY < hoehe - 110 })
+                if let faden {
+                    let name: String = faden.label
+                    faden.tap()
+                    warte(2.5)
+                    bild("r2-faden")
+                    ruZurueck()
+                    warte(1)
+                    bild("r2-faden-zurueck")
+                    let wieder: Bool = treffbar(label("label == %@", name)) != nil
+                    teile.append("Faden in Nachrichten, Wisch: nach \(pfad()), Liste \(wieder ? "wieder da" : "nicht gefunden")")
+                    if pfad() != "/dashboard/chat" { fehler.append("aus dem Faden führt der Wisch nach \(pfad()) statt zur Liste der Nachrichten") }
+                } else { teile.append("Nachrichten: das Testkonto zeigt keinen Faden, nicht geprüft") }
+                if pfad() == "/dashboard/chat" { try schritt("Nachrichten aus Heute", true, "/heute") }
+            } else { fehler.append("«Nachrichten» öffnet nicht (Pfad \(pfad()))") }
+        } else { bild("r2-nachrichten"); teile.append("die Kachel «Nachrichten» ist nicht zu sehen, nicht geprüft") }
+
+        if pfad() != "/heute" { try neuStarten("/heute"); p73Wegraeumen(); warte(1) }
+        let chat = tabKnopf("Chat")
+        if chat.waitForExistence(timeout: 10) {
+            chat.tap()
+            _ = warteAufPfad("/team", 10)
+            warte(1.5)
+            for taste in [true, false] where pfad() == "/team" {
+                guard let zeile = warteAufTreffer(10, label("label BEGINSWITH %@", "SPACE Bot"), abY: 110) else { fehler.append("«SPACE Bot» fehlt in der Chat-Liste"); break }
+                zeile.tap()
+                guard warteAufPfad("/chat", 10) else { fehler.append("der Faden des SPACE Bot öffnet nicht"); break }
+                warte(2)
+                try schritt("Faden des Bots", taste, "/team")
+                bild(taste ? "r2-bot-taste" : "r2-bot-wisch")
+            }
+        } else { fehler.append("Tab «Chat» fehlt") }
+        try ruUrteil(fehler, teile)
+    }
+
+    /// Eine Liste mit Wisch-Zeilen: andere Zeile wischen, rollen, Taste, danach Tipp auf eine andere Zeile (erster schliesst, zweiter öffnet)
+    private func ozListe(_ nr: String, nachRechts: Bool, taste: () -> Bool, geoeffnet: () -> Bool) throws {
+        let breite: CGFloat = app.windows.firstMatch.frame.width
+        guard warteBis(20, { self.ozZeilen().count >= 4 }) else { bild("\(nr)-offen"); throw Abbruch(grund: "die nachgestellten Zeilen fehlen (\(ozZeilen().count) bedienbar, \(oz("zn")) im Ganzen, Pfad \(pfad()))") }
+        warte(1)
+        let film = rrFilmAn("\(nr)-wisch")
+        defer { rrFilmAus("\(nr)-wisch") }
+        var fehler: [String] = [], teile: [String] = []
+        let wische = { (zeile: [Int]) -> Void in
+            self.ruZug(x: nachRechts ? 120 : breite * 0.7, y: self.ozMitte(zeile), dx: nachRechts ? 90 : -110, tempo: 250)
+        }
+        // Eine zweite Zeile wischen: die erste schliesst
+        var z: [[Int]] = ozZeilen()
+        wische(z[0])
+        bild("\(nr)-offen")
+        if oz("of") != 1 || oz("ix") != z[0][0] { throw Abbruch(grund: "nach kurzem Wischen steht die Zeile nicht offen (\(oz("of")) offen)") }
+        wische(z[1])
+        bild("\(nr)-zweite")
+        teile.append("zweite Zeile gewischt: \(oz("of")) offen, Nummer \(oz("ix") + 1)")
+        if oz("of") != 1 || oz("ix") != z[1][0] { fehler.append("nach dem Wischen einer anderen Zeile stehen \(oz("of")) offen statt nur der zweiten") }
+        // Rollen schliesst
+        if oz("of") == 0 { wische(z[1]) }
+        ruZug(x: breite / 2, y: ozMitte(z[3]), dx: 0, dy: -120, tempo: 400)
+        bild("\(nr)-gerollt")
+        teile.append("gerollt: \(oz("of")) offen")
+        if oz("of") != 0 { fehler.append("Rollen schliesst die offene Zeile nicht") }
+        if geoeffnet() { fehler.append("Rollen öffnet eine Zeile") }
+        // Die Taste unter der offenen Zeile
+        z = ozZeilen()
+        guard z.count >= 4 else { throw Abbruch(grund: "nach dem Rollen sind nur \(z.count) Zeilen bedienbar (\((fehler + teile).joined(separator: "; ")))") }
+        wische(z[0])
+        ozTipp(x: nachRechts ? 45 : breite - 60, y: ozMitte(z[0]))
+        let getan: Bool = taste()
+        bild("\(nr)-taste")
+        teile.append("Taste unter der Zeile: \(getan ? "wirkt" : "wirkt nicht")")
+        if !getan { fehler.append("die Taste unter der offenen Zeile wirkt nicht") }
+        // Tipp auf eine andere Zeile
+        warte(1.5)
+        z = ozZeilen()
+        guard z.count >= 3 else { throw Abbruch(grund: "nach der Taste sind nur \(z.count) Zeilen bedienbar (\((fehler + teile).joined(separator: "; ")))") }
+        wische(z[0])
+        if oz("of") != 1 { fehler.append("vor dem Tipp steht keine Zeile offen") }
+        ozTipp(x: 110, y: ozMitte(z[1]))
+        let frueh: Bool = geoeffnet()
+        bild("\(nr)-tipp-eins")
+        teile.append("erster Tipp auf die andere: \(oz("of")) offen, \(frueh ? "geöffnet" : "nichts geöffnet")")
+        if frueh { fehler.append("der erste Tipp öffnet die andere Zeile") } else {
+            if oz("of") != 0 { fehler.append("der erste Tipp schliesst die offene Zeile nicht") }
+            ozTipp(x: 110, y: ozMitte(z[1]))
+            let auf: Bool = warteBis(8) { geoeffnet() }
+            warte(1)
+            bild("\(nr)-tipp-zwei")
+            teile.append("zweiter Tipp: \(auf ? "geöffnet" : "nicht geöffnet")")
+            if !auf { fehler.append("der zweite Tipp öffnet die Zeile nicht") }
+        }
+        if !film { teile.append("Film lief nicht an") }
+        try ruUrteil(fehler, teile)
+    }
+
+    private func ozPendenzen() throws {
+        try mitArgumenten(["-RundgangRunde", "-RundgangOffen"]) {
+            try self.neuStarten()
+            try self.rrGehe("/sitzungen/pendenzen")
+            try self.ozListe("r3", nachRechts: true, taste: { self.warteBis(12) { self.ru("er") == 1 } }, geoeffnet: { self.oz("bl") == 1 })
+        }
+    }
+
+    private func ozSitzungen() throws {
+        try mitArgumenten(["-RundgangOffen", "-RundgangOffenSitzungen"]) {
+            try self.neuStarten()
+            try self.rrGehe("/sitzungen")
+            let taste = { () -> Bool in self.warteBis(8) { self.oz("zn") == 13 } }
+            try self.ozListe("r4", nachRechts: false, taste: taste, geoeffnet: { self.pfad().hasPrefix("/sitzungen/") })
+        }
+    }
+
+    private func ozChats() throws {
+        try mitArgumenten(["-RundgangZug", "-RundgangZugChats", "-RundgangOffen"]) {
+            try self.neuStarten()
+            try self.rrGehe("/chat")
+            guard let kapsel = self.warteAufTreffer(20, self.label("label BEGINSWITH %@", "SPACE Bot")) else { throw Abbruch(grund: "Kapsel «SPACE Bot» fehlt") }
+            kapsel.tap()
+            guard let frueher = self.warteAufTreffer(8, self.label("label BEGINSWITH %@", "Frühere Chats")) else { self.bild("r5-offen"); throw Abbruch(grund: "«Frühere Chats» fehlt im Blatt des Bots") }
+            frueher.tap()
+            let taste = { () -> Bool in self.warteBis(8) { self.oz("zn") == 13 } }
+            try self.ozListe("r5", nachRechts: false, taste: taste, geoeffnet: { self.oz("zn") == 0 })
         }
     }
 }
