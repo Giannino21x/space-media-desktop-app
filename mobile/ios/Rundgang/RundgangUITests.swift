@@ -2943,6 +2943,7 @@ final class RundgangUITests: XCTestCase {
         if pfad() == "/login" { throw Abbruch(grund: "nach dem Start abgemeldet") }
         warte(1)
         if let ziel { try oeffne(ziel) }
+        warteAufZeichnen("start")
     }
 
     /// Öffnet einen Pfad über den Link der Hülle (spacemedia://oeffne), wie ein Tipp auf eine Mitteilung.
@@ -3284,6 +3285,21 @@ final class RundgangUITests: XCTestCase {
     }
 
     /// Zeile ausserhalb der Wege (Zusammenfassung «Beobachtungen»): nur feste Texte des Tests, nie Antworten der App.
+    /// Die Seite zeichnet: das zuletzt verlangte Bild kam. Lauf 52590959443, k2 iOS 26 hell: der Kalender blieb rund eine Minute grau,
+    /// die Seite meldete ihre Termine aber schon. Solange tippt der Test ins Leere; die Zeit steht als Beobachtung im Bericht
+    private func warteAufZeichnen(_ wo: String) {
+        let beginn: Date = Date()
+        let steht = { () -> Bool in ((self.sonde()["bf"] as? NSNumber)?.intValue ?? 0) < 700 }
+        warte(0.5)
+        if steht() { return }
+        _ = warteBis(3, { steht() })
+        if steht() { return }
+        bild("nicht-gezeichnet-\(wo)")
+        let kam: Bool = warteBis(120, { steht() })
+        beobachtung("nicht-gezeichnet-\(wo)", "Seite \(pfad()) zeichnet \(Int(Date().timeIntervalSince(beginn).rounded())) s lang kein Bild\(kam ? ", danach schon" : " und bleibt so")")
+        warte(1)
+    }
+
     private func beobachtung(_ name: String, _ text: String) {
         let sauber = text.replacingOccurrences(of: "|", with: "/").replacingOccurrences(of: "\n", with: " ")
         ausgeben("RUNDGANG|--|\(name)|\(thema)|\(sauber)|0|")
@@ -3534,6 +3550,10 @@ extension RundgangUITests {
             ("n9", "nachrichten-gruppe", { try self.nfWegGruppe() }),
             ("n10", "nachrichten-neu", { try self.nfWegNeu() }), ("n11", "nachrichten-fenster-gross", { try self.nfGross() }),
             ("n12", "todo-knopf-nach-nachrichten", { try self.nfTodoKnopf() }),
+            ("u1", "tastatur-todo", { try self.tsTodo() }), ("u2", "tastatur-nachrichten", { try self.tsNachrichten() }),
+            ("u3", "tastatur-termin", { try self.tsTermin() }), ("u4", "tastatur-steno", { try self.tsSteno() }),
+            ("u5", "tastatur-ohne-feld", { try self.tsOhneFeld() }), ("u6", "suche-ring", { try self.tsSuchring() }),
+            ("u7", "leiste-wartet", { try self.tsLeiste() }),
             ("h1", "halten-tastatur", { try self.haHalten(true) }), ("h2", "halten-ohne", { try self.haHalten(false) }),
             ("d1", "datum-mail-hoch", { try self.dpMail(false) }), ("d2", "datum-mail-tief", { try self.dpMail(true) }),
             ("d3", "datum-steno", { try self.dpSteno() }),
@@ -3630,7 +3650,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n", "u"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -8080,6 +8100,7 @@ extension RundgangUITests {
         // Die Seite merkt sich «Tag» auf dem Gerät, auch über einen Neustart: jeder Weg beginnt in der Woche
         if warteBis(12, { self.kmZahl("ax") == 1 || self.kmZahl("zn") > 3 }), kmZahl("ax") == 1 { try kmAnsicht("Woche") }
         guard warteBis(30, { self.kmZahl("zn") > 3 }) else { throw Abbruch(grund: "die nachgestellten Termine fehlen (\(kmZahl("zn")) Zeilen, Pfad \(pfad()))") }
+        warteAufZeichnen("kalender")
         warte(1.5)
     }
     private func kmStart(_ film: String? = nil, _ dazu: [String] = [], _ block: () throws -> Void) throws {
@@ -8356,7 +8377,9 @@ extension RundgangUITests {
                 try self.warteAufTastatur("Feld «Personen»")
                 self.app.typeText("anna.beispiel@example.com")
                 self.warte(1.5)
-                if let vorschlag = self.treffbar(self.label("label CONTAINS %@", "E-Mail hinzufügen")) { vorschlag.tap() } else { self.app.typeText("\n") }
+                self.bild("k3-vorschlaege")
+                let vorschlag: XCUIElement = self.app.descendants(matching: .any).matching(self.label("label CONTAINS %@", "E-Mail hinzufügen")).firstMatch
+                if vorschlag.exists { vorschlag.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() } else { teile.append("«E-Mail hinzufügen» fehlt in den Vorschlägen"); self.app.typeText("\n") }
                 if !self.warteBis(6, { self.kmZahl("pn") == 1 }) { fehler.append("die Person kommt nicht dazu") }
                 self.warte(1)
                 self.bild("k3-person")
@@ -8389,7 +8412,11 @@ extension RundgangUITests {
             }
             if self.kmZahl("cr") > 0 { fehler.append("ohne «Sichern» ging ein Termin an den Server") }
 
-            // Sichern, die Antwort kommt aus der Sonde
+            // Sichern, die Antwort kommt aus der Sonde. Ein Fehler davor darf nicht verloren gehen, wenn die Seite gewechselt hat
+            if self.pfad() != "/calendar" {
+                fehler.append("nach dem Zurückwischen steht die App auf \(self.pfad()) statt im Kalender")
+                try self.kmSeite()
+            }
             try self.tippe(self.element("Neuer Termin", in: self.app), "Knopf «Neuer Termin»", sekunden: 10)
             guard self.warteBis(10, { self.kmZahl("fo") == 1 }) else { throw Abbruch(grund: "das Formular öffnet kein zweites Mal") }
             _ = self.app.keyboards.firstMatch.waitForExistence(timeout: 6)
@@ -9524,6 +9551,22 @@ extension RundgangUITests {
             mitten.append(Double(f.midY)); oben.append(Double(f.minY))
             namen.append("«\(el.label.prefix(24))» Mitte \(nkPt(Double(f.midY)))")
         }
+        // Knöpfe mit aria-haspopup sind für das System keine Knöpfe: Profilbild, Glocke und «…» über Namen oder die Seite
+        var anzahl: Int = alle.count
+        let dazu = { (name: String, oberkante: Double, unterkante: Double) -> Void in
+            if namen.contains(where: { $0.hasPrefix("«\(name.prefix(24))»") }) { return }
+            mitten.append((oberkante + unterkante) / 2); oben.append(oberkante); anzahl += 1
+            namen.append("«\(name.prefix(24))» Mitte \(self.nkPt((oberkante + unterkante) / 2))")
+        }
+        for k in (nk()["kn"] as? [[String: Any]]) ?? [] {
+            guard let l = (k["l"] as? [NSNumber])?.map({ $0.doubleValue }), l.count == 4, (k["w"] as? NSNumber)?.intValue != 1, l[0] > 0, l[1] < Double(grenze) + 12 else { continue }
+            dazu(k["n"] as? String ?? "", l[0], l[1])
+        }
+        if mi == nil, pfad() == "/heute" {
+            for bedingung in [label("label == %@", Name.einstellungen), label("label BEGINSWITH %@", "Mitteilungen")] {
+                if let el = treffbar(bedingung), el.frame.midY < grenze { dazu(el.label, Double(el.frame.minY), Double(el.frame.maxY)) }
+            }
+        }
         if let mi {
             let hoch: Double = mi[1] - mi[0]
             let zweiZeilen: Bool = hoch > 50
@@ -9532,7 +9575,7 @@ extension RundgangUITests {
             if !zweiZeilen { mitten.append((mi[0] + mi[1]) / 2) }
         } else if mitte { fehler.append("\(wo): in der Mitte des Kopfs steht nichts") }
         teile.append("\(wo): " + (namen.isEmpty ? "nichts im Kopf" : namen.joined(separator: ", ")))
-        if alle.count < mindestens { fehler.append("\(wo): \(alle.count) Knöpfe im Kopf statt mindestens \(mindestens)") }
+        if anzahl < mindestens { fehler.append("\(wo): \(anzahl) Knöpfe im Kopf statt mindestens \(mindestens)") }
         if !quer, let a = mitten.min(), let b = mitten.max(), b - a > 1.5 { fehler.append("\(wo): nicht auf einer Linie, \(nkPt(b - a)) pt auseinander") }
         if nkZahl("ue") > 1 { fehler.append("\(wo): die Seite ragt \(nkZahl("ue")) px seitlich hinaus") }
         return fehler
@@ -9974,7 +10017,7 @@ extension RundgangUITests {
                 self.bild("n12-\(wo)")
                 let hoch: Double = (k[1] as? NSNumber)?.doubleValue ?? 0, schrift: Double = (k[2] as? NSNumber)?.doubleValue ?? 0
                 teile.append("\(wo): Hauptknopf \(self.nkPt(hoch)) hoch, Schrift \(self.nkPt(schrift))")
-                if abs(hoch - 48) > 0.6 || abs(schrift - 16) > 0.1 { fehler.append("\(wo): Hauptknopf \(self.nkPt(hoch)) hoch und Schrift \(self.nkPt(schrift)) statt 48 und 16") }
+                if abs(hoch - 50) > 0.6 || abs(schrift - 17) > 0.1 { fehler.append("\(wo): Hauptknopf \(self.nkPt(hoch)) hoch und Schrift \(self.nkPt(schrift)) statt 50 und 17") }
                 if let el = self.blattKopf() ?? self.treffbar(NSPredicate(format: "label IN %@", Name.schliessen as NSArray)) { el.tap() }
                 self.warte(1.5)
             }
@@ -10013,6 +10056,295 @@ extension RundgangUITests {
                 } catch let a as Abbruch { self.bild("n11-abbruch-\(nr)"); fehler.append(a.grund) }
             }
             try self.nkEnde(fehler, teile)
+        }
+    }
+}
+
+// MARK: - Tastatur mit dem Blatt, runder Suchring, Leiste «Wartet auf dich» (Auftrag 29.12.2026, dev 66788629e)
+
+/// Wege u1 bis u7, nur auf Wunsch. Der Test tippt nie selbst in ein Feld, bevor die Tastatur gemessen ist. Sitzung, Personen, Termine,
+/// Mails und Freigabe sind erfunden; nichts wird gespeichert, gesendet, freigegeben oder eingeladen.
+extension RundgangUITests {
+
+    private func ts() -> [String: Any] { sonde()["ta"] as? [String: Any] ?? [:] }
+    private func tsText(_ k: String) -> String { ts()[k] as? String ?? "" }
+    private func tsLage(_ k: String) -> [Int]? {
+        guard let l = ts()[k] as? [NSNumber], l.count == 2 else { return nil }
+        return l.map { $0.intValue }
+    }
+
+    /// Dreieinhalb Sekunden zusehen: kommt die Tastatur von selbst, bleibt sie, und welches Feld hat den Cursor. `feld` nil: sie darf nicht
+    /// kommen; "": irgendein Feld. `offen`: sie stand schon vor dem Tipp und darf nie zugehen
+    private func tsSieh(_ wo: String, _ feld: String?, _ bildName: String, offen: Bool = false, _ teile: inout [String]) -> [String] {
+        let beginn: Date = Date()
+        var erst: Double? = nil
+        var ging: Bool = false, war: Bool = offen
+        while Date().timeIntervalSince(beginn) < 3.5 {
+            let da: Bool = app.keyboards.firstMatch.exists
+            if da, erst == nil { erst = Date().timeIntervalSince(beginn) }
+            if war, !da { ging = true }
+            if da { war = true }
+            warte(0.1)
+        }
+        let steht: Bool = app.keyboards.firstMatch.exists
+        bild(bildName)
+        let aktiv: String = tsText("ak"), spur: String = tsText("ev")
+        var fehler: [String] = []
+        guard let feld else {
+            teile.append("\(wo): \(erst == nil ? "keine Tastatur" : "Tastatur kam")")
+            if erst != nil { fehler.append("\(wo): öffnet mit Tastatur, obwohl es kein Feld hat") }
+            return fehler
+        }
+        let zeit: String = erst.map { String(format: "%.1f s", $0) } ?? "nie"
+        teile.append("\(wo): Tastatur \(steht ? "steht" : "zu") (erstmals gesehen nach \(zeit)), Cursor in «\(aktiv)», Spur \(spur.isEmpty ? "leer" : spur)")
+        if erst == nil { fehler.append("\(wo): die Tastatur kommt nicht") }
+        else if !steht { fehler.append("\(wo): die Tastatur ging wieder zu") }
+        else if ging { fehler.append("\(wo): die Tastatur ging dazwischen zu und wieder auf") }
+        if aktiv.isEmpty { fehler.append("\(wo): kein Feld hat den Cursor") }
+        else if !aktiv.hasPrefix(feld) { fehler.append("\(wo): der Cursor steht in «\(aktiv)» statt «\(feld)»") }
+        if steht, let ort = tsLage("af"), ort[0] >= ktTastatur() { fehler.append("\(wo): das Feld liegt unter der Tastatur (ab \(ort[0]), Tastatur ab \(ktTastatur()))") }
+        return fehler
+    }
+
+    private func tsZu() {
+        rrTastaturZu()
+        for _ in 0..<2 {
+            guard let zu = treffbar(NSPredicate(format: "label IN %@", ["Schliessen", "Abbrechen"] as NSArray)) else { break }
+            zu.tap()
+            warte(1)
+        }
+    }
+
+    /// Ein Teil darf scheitern, die anderen laufen weiter
+    private func tsTeil(_ name: String, _ fehler: inout [String], _ block: () throws -> [String]) {
+        do { fehler += try block() } catch let a as Abbruch { bild("\(name)-abbruch"); fehler.append(a.grund) } catch { fehler.append("\(name): \(error.localizedDescription)") }
+        tsZu()
+    }
+
+    /// u1: «Neues To-do» kalt (App beendet, gestartet, sofort getippt) und zweimal warm
+    private func tsTodo() throws {
+        try mitArgumenten(["-RundgangTast"]) {
+            var fehler: [String] = [], teile: [String] = []
+            try self.starten()
+            if self.pfad() == "/login" { throw Abbruch(grund: "nach dem Start abgemeldet") }
+            try self.oeffne("/aufgaben")
+            self.tsTeil("u1-todo-kalt", &fehler) {
+                try self.tippe(self.element("Neues To-do", in: self.app), "Knopf «Neues To-do» nach dem Kaltstart", sekunden: 15)
+                return self.tsSieh("Neues To-do kalt", "To-do", "u1-todo-kalt", &teile)
+            }
+            let film: Bool = self.rrFilmAn("u1-todo")
+            defer { self.rrFilmAus("u1-todo") }
+            if !film { teile.append("Film lief nicht an") }
+            for mal in 1...2 {
+                self.tsTeil("u1-todo-warm-\(mal)", &fehler) {
+                    try self.tippe(self.element("Neues To-do", in: self.app), "Knopf «Neues To-do» warm", sekunden: 12)
+                    return self.tsSieh("Neues To-do warm \(mal)", "To-do", "u1-todo-warm-\(mal)", &teile)
+                }
+            }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// u2: «Neue Nachricht», von dort «Neue Gruppe» und «Personen finden»: die Tastatur bleibt oben
+    private func tsNachrichten() throws {
+        try mitArgumenten(["-RundgangKopf", "-RundgangTast"]) {
+            try self.neuStarten()
+            try self.rrGehe("/dashboard/chat")
+            var fehler: [String] = [], teile: [String] = []
+            self.warte(2)
+            let film: Bool = self.rrFilmAn("u2-nachrichten")
+            defer { self.rrFilmAus("u2-nachrichten") }
+            if !film { teile.append("Film lief nicht an") }
+            for (nr, ziel) in ["Neue Gruppe", "Personen finden"].enumerated() {
+                let kurz: String = nr == 0 ? "gruppe" : "finden"
+                self.tsTeil("u2-\(kurz)", &fehler) {
+                    try self.nfPlus(&teile)
+                    var f: [String] = self.tsSieh("Neue Nachricht \(nr + 1)", "Person suchen", "u2-neu-\(nr + 1)", &teile)
+                    // «Personen finden» steht unter den Personen, hinter der Tastatur: dorthin rollen
+                    for _ in 0..<5 where self.nfTaste(ziel) == nil { self.ruZug(x: 200, y: 480, dx: 0, dy: -150, tempo: 300, halten: 0.3) }
+                    let vorher: Bool = self.app.keyboards.firstMatch.exists
+                    if !vorher { teile.append("beim Rollen zu «\(ziel)» ging die Tastatur zu") }
+                    guard self.warteBis(8, { self.nfTaste(ziel) != nil }), let ort = self.nfTaste(ziel) else { throw Abbruch(grund: "«\(ziel)» fehlt in «Neue Nachricht»") }
+                    let l: [Double] = self.nfZahlen(ort["l"])
+                    guard l.count == 4 else { throw Abbruch(grund: "«\(ziel)» hat keine Lage") }
+                    self.kmTippe(l.map { Int($0.rounded()) })
+                    f += self.tsSieh(ziel, nr == 0 ? "" : "Name oder E-Mail", "u2-\(kurz)", offen: vorher, &teile)
+                    if self.nfTitel() != ziel { f.append("nach dem Tipp auf «\(ziel)» heisst das Fenster «\(self.nfTitel())»") }
+                    return f
+                }
+            }
+            try self.nkEnde(fehler, teile)
+        }
+    }
+
+    /// u3: Kalender, «Neuer Termin»: der Titel mit Tastatur
+    private func tsTermin() throws {
+        try kmStart(nil, ["-RundgangKopf", "-RundgangTast"]) {
+            var fehler: [String] = [], teile: [String] = []
+            for mal in 1...2 {
+                self.tsTeil("u3-termin-\(mal)", &fehler) {
+                    try self.tippe(self.element("Neuer Termin", in: self.app), "Knopf «Neuer Termin»", sekunden: 10)
+                    return self.tsSieh("Neuer Termin \(mal)", "Titel", "u3-termin-\(mal)", &teile)
+                }
+            }
+            try self.kmUrteil(fehler, teile)
+        }
+    }
+
+    /// u4: Steno (Korrektur, Verteiler, Neue Pendenz, Einladen) und auf Heute «Sagen», dann «Schreiben»
+    private func tsSteno() throws {
+        try mitArgumenten(["-RundgangKopf", "-RundgangSteno", "-RundgangTast"]) {
+            try self.neuStarten()
+            var fehler: [String] = [], teile: [String] = ["Sitzung und Steno nachgestellt, nichts gesendet"]
+            self.tsTeil("u4-korrektur", &fehler) {
+                try self.rrGehe("/sitzungen/00000000-0000-4000-8000-0000000005a1")
+                guard self.rrText("label CONTAINS %@", "Der Ausbau ist abgenommen").waitForExistence(timeout: 30) else { throw Abbruch(grund: "das nachgestellte Protokoll öffnet nicht (Pfad \(self.pfad()))") }
+                self.warte(2)
+                try self.snKnopf("Ändern", 12).tap()
+                return self.tsSieh("Korrektur", "Was soll anders sein", "u4-korrektur", &teile)
+            }
+            self.tsTeil("u4-verteiler", &fehler) {
+                // Öffnet nur das Blatt: ohne Folge-Mail wählt man dort zuerst die Empfänger. Jede Schreib-Anfrage der Sitzung ist gesperrt
+                try self.snKnopf("Freigeben und senden", 12).tap()
+                guard let weitere = self.warteAufTreffer(10, self.label("label CONTAINS %@", "Weitere Adresse")) else { throw Abbruch(grund: "das Blatt des Verteilers zeigt «Weitere Adresse» nicht") }
+                self.warte(1)
+                teile.append("Verteiler: vor «Weitere Adresse» \(self.app.keyboards.firstMatch.exists ? "Tastatur offen" : "keine Tastatur")")
+                weitere.tap()
+                return self.tsSieh("Verteiler, Weitere Adresse", "E-Mail-Adresse", "u4-verteiler", &teile)
+            }
+            self.tsTeil("u4-pendenz", &fehler) {
+                try self.rrGehe("/sitzungen/pendenzen")
+                try self.snKnopf("Neue Pendenz", 20).tap()
+                return self.tsSieh("Neue Pendenz", "Was", "u4-pendenz", &teile)
+            }
+            self.tsTeil("u4-einladen", &fehler) {
+                try self.rrGehe("/sitzungen")
+                try self.snKnopf("Weitere Arten festzuhalten", 25).tap()
+                self.warte(1)
+                guard let punkt = self.warteAufTreffer(8, self.label("label ENDSWITH %@", "Steno ins Online-Meeting einladen")) else { throw Abbruch(grund: "«Steno ins Online-Meeting einladen» fehlt im Menü") }
+                punkt.tap()
+                return self.tsSieh("Steno einladen", "Link zum Meeting", "u4-einladen", &teile)
+            }
+            self.tsTeil("u4-schreiben", &fehler) {
+                try self.rrGehe("/heute")
+                try self.tippe(self.tabKnopf(Name.runderKnopf), "Runder Knopf", sekunden: 15)
+                guard let schreiben = self.warteAufTreffer(10, self.label("label == %@", "Schreiben")) else { throw Abbruch(grund: "«Schreiben» fehlt im Blatt des runden Knopfs") }
+                self.warte(1)
+                if self.app.keyboards.firstMatch.exists { teile.append("Sagen: die Tastatur stand schon vor «Schreiben»") }
+                schreiben.tap()
+                return self.tsSieh("Heute, Sagen, Schreiben", "Schreiben", "u4-schreiben", &teile)
+            }
+            try self.nkEnde(fehler, teile)
+        }
+    }
+
+    /// u5: Gegenprobe, Blätter ohne Feld (Konto, Mitteilungen) öffnen ohne Tastatur
+    private func tsOhneFeld() throws {
+        try mitArgumenten(["-RundgangTast"]) {
+            try self.neuStarten()
+            var fehler: [String] = [], teile: [String] = []
+            self.tsTeil("u5-konto", &fehler) {
+                try self.rrGehe("/heute")
+                try self.snKnopf(Name.einstellungen, 15).tap()
+                let f: [String] = self.tsSieh("Konto", nil, "u5-konto", &teile)
+                if self.treffbar(self.label("label BEGINSWITH %@", "Datenschutz und KI"), abY: 140) == nil { throw Abbruch(grund: "Blatt «Einstellungen» öffnet nicht") }
+                return f
+            }
+            self.tsTeil("u5-mitteilungen", &fehler) {
+                guard let glocke = self.warteAufTreffer(12, self.label("label BEGINSWITH %@", "Mitteilungen")) else { throw Abbruch(grund: "Glocke «Mitteilungen» fehlt auf Heute") }
+                glocke.tap()
+                let f: [String] = self.tsSieh("Mitteilungen", nil, "u5-mitteilungen", &teile)
+                if self.treffbar(self.label("label == %@", "Schliessen")) == nil { throw Abbruch(grund: "Blatt «Mitteilungen» öffnet nicht") }
+                return f
+            }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// u6: Mail-Suche: der Ring um das Feld mit dem Cursor ist rund
+    private func tsSuchring() throws {
+        try snStart("menue", ["-RundgangTast"]) {
+            var fehler: [String] = [], teile: [String] = []
+            try self.ktMailSuche()
+            fehler += self.tsSieh("Mail-Suche", "", "u6-suche", &teile)
+            // Ring in pt, Rundung des Rahmens, Höhe, Rundung des Felds, Cursor darin
+            let m: [Double] = (self.ts()["su"] as? [NSNumber])?.map { $0.doubleValue } ?? []
+            if m.count == 5 {
+                teile.append("Ring \(m[0]) pt, Rundung \(Int(m[1])) bei \(Int(m[2])) pt Höhe, Feld \(Int(m[3]))")
+                if m[4] != 1 { fehler.append("der Cursor steht nicht im Suchfeld") }
+                if m[1] < m[2] / 2 { fehler.append("der Rahmen des Suchfelds ist eckig: Rundung \(m[1]) bei \(m[2]) pt Höhe") }
+                if m[3] < m[2] / 2 { fehler.append("das Suchfeld selbst ist eckig: Rundung \(m[3])") }
+                if m[0] == 0 { teile.append("kein Ring am Rahmen gemessen, Bild ansehen") }
+            } else { teile.append("Suchfeld der Liste nicht gemessen, Bild ansehen") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// Faden so weit ziehen, dass von der Karte `soll` pt über dem Feld stehen (negativ: ganz dahinter)
+    private func tsKarteAuf(_ soll: Int) -> Bool {
+        for _ in 0..<10 {
+            guard let feld = tsLage("fe") else { return false }
+            guard let karte = tsLage("ka") else {
+                // Aus der Liste gefallen: ganz weg
+                if soll < 0 { return true }
+                ruZug(x: kmBreite - 12, y: 520, dx: 0, dy: -120, tempo: 250, halten: 0.4)
+                continue
+            }
+            let steht: Int = feld[0] - karte[0]
+            let gut: Bool = soll < 0 ? steht < -10 : (abs(steht - soll) <= 12 && steht > 0)
+            if gut { return true }
+            var weg: Int = max(-260, min(260, steht - soll))
+            // Der erste Weg des Fingers zählt noch nicht als Rollen
+            weg += weg > 0 ? 10 : -10
+            ruZug(x: kmBreite - 12, y: weg > 0 ? 260 : 520, dx: 0, dy: CGFloat(weg), tempo: 250, halten: 0.4)
+        }
+        return false
+    }
+
+    /// u7: die offene Freigabe hinter das Feld rollen. Schaut die Karte noch hervor, ist die Leiste «Wartet auf dich» weg; ist die Karte ganz weg, kommt sie
+    private func tsLeiste() throws {
+        try snStart("menue", ["-RundgangTast"], ziel: "/chat") {
+            var fehler: [String] = [], teile: [String] = ["Antworten und Karte nachgestellt, nichts freigegeben"]
+            for text in ["Rundgang Fall riesig", "Rundgang Fall freigabe"] {
+                let eingabe = self.feld(Name.eingabe)
+                try self.tippe(eingabe, "Eingabefeld im Chat", sekunden: 20)
+                try self.warteAufTastatur("Eingabefeld im Chat")
+                eingabe.typeText(text)
+                try self.tippe(self.element(Name.senden, typ: .button, in: self.web), "Knopf Senden")
+                _ = self.warteBis(6) { (self.zahl("al") ?? 0) > 0 }
+                _ = self.warteBis(45) { self.zahl("al") == 0 }
+                self.warte(1.5)
+            }
+            self.rrTastaturZu()
+            guard self.warteBis(20, { self.tsLage("ka") != nil }) else { self.bild("u7-abbruch"); throw Abbruch(grund: "die nachgestellte Freigabe-Karte erscheint nicht") }
+            self.warte(1)
+            self.bild("u7-karte-ganz")
+            if self.tsLage("le") != nil { fehler.append("die Leiste steht, obwohl die Karte zu sehen ist") }
+            let film: Bool = self.rrFilmAn("u7-leiste")
+            defer { self.rrFilmAus("u7-leiste") }
+            if !film { teile.append("Film lief nicht an") }
+            for soll in [100, 50, 25, -60, 50] {
+                let zurueck: Bool = soll == 50 && teile.contains { $0.hasPrefix("ganz weg") }
+                let name: String = soll < 0 ? "u7-weg" : (zurueck ? "u7-zurueck" : "u7-rest-\(soll)")
+                guard self.tsKarteAuf(soll) else {
+                    self.bild(name)
+                    fehler.append("die Karte liess sich nicht auf \(soll) pt rollen (Karte \(self.tsLage("ka")?.first ?? -1), Feld \(self.tsLage("fe")?.first ?? -1))")
+                    continue
+                }
+                self.warte(1.5)
+                let feld: Int = self.tsLage("fe")?.first ?? 0
+                let rest: String = self.tsLage("ka").map { "\(feld - $0[0])" } ?? "keine"
+                let leiste: [Int]? = self.tsLage("le")
+                self.bild(name)
+                if soll < 0 {
+                    teile.append("ganz weg: Leiste \(leiste == nil ? "fehlt" : "da")")
+                    if leiste == nil { fehler.append("die Karte ist ganz weg, die Leiste kommt nicht") }
+                } else {
+                    teile.append("\(zurueck ? "zurück, " : "")\(rest) pt der Karte über dem Feld: Leiste \(leiste == nil ? "weg" : "da")")
+                    if leiste != nil { fehler.append("\(rest) pt der Karte schauen hervor, die Leiste liegt trotzdem da") }
+                }
+            }
+            try self.ruUrteil(fehler, teile)
         }
     }
 }

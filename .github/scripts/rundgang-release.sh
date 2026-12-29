@@ -233,7 +233,7 @@ fahren() {
     TEST_RUNNER_RUNDGANG_DIAGNOSE="$([ "${DIAGNOSE:-false}" = true ] && echo 1 || echo 0)" \
       xcodebuild test-without-building -xctestrun "$xctestrun" -destination "id=$UDID" \
         -resultBundlePath "$RG/ergebnis-$versuch.xcresult" \
-        -test-timeouts-enabled YES -default-test-execution-time-allowance 2700 -maximum-test-execution-time-allowance 2700 \
+        -test-timeouts-enabled YES -default-test-execution-time-allowance 3900 -maximum-test-execution-time-allowance 3900 \
         2>&1 | tee "$RG/test-$versuch.log" | grep --line-buffered -E '^RUNDGANG\|' | ohne_geheimnis | tee "$RG/zeilen.txt" || true
     touch "$AUS/.helfer-ende"
     wait "$filmpid" || true
