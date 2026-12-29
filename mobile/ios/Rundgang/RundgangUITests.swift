@@ -6524,7 +6524,15 @@ extension RundgangUITests {
                 zurueck.tap()
                 if !self.warteBis(10, { self.weZahl("zu") == 1 }) { fehler.append("«Rückgängig» nimmt nichts zurück") }
                 if self.warteAufElement(6, laura) == nil { fehler.append("nach «Rückgängig» steht die Antwort nicht wieder da") }
-            } else { fehler.append("«Rückgängig» fehlt") }
+            } else {
+                let alle: [XCUIElement] = self.app.descendants(matching: .any).matching(self.label("label CONTAINS %@", "Rückgängig")).allElementsBoundByIndex
+                let lagen: [String] = alle.prefix(4).map { (el: XCUIElement) -> String in "«\(el.label.prefix(30))» Art \(el.elementType.rawValue) \(Int(el.frame.minX)),\(Int(el.frame.minY)) \(Int(el.frame.width))×\(Int(el.frame.height)) tippbar \(el.isHittable ? "ja" : "nein")" }
+                fehler.append("«Rückgängig» nicht tippbar (\(alle.count) im Baum: \(lagen.joined(separator: "; ")))")
+                if let el = alle.last, el.frame.width > 0 {
+                    el.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                    teile.append(self.warteBis(8, { self.weZahl("zu") == 1 }) ? "ein Tipp auf die Stelle nimmt zurück" : "auch ein Tipp auf die Stelle nimmt nichts zurück")
+                }
+            }
             self.warte(1.5)
             self.bild("96-zurueckgeholt")
             try self.weSenden("postino")
@@ -6561,7 +6569,7 @@ extension RundgangUITests {
             if let f = self.weBrief("halbes Blatt", &teile) { fehler.append(f) }
             let h: CGFloat = self.app.windows.firstMatch.frame.height
             guard let feld = self.textEingaben().first(where: { $0.isHittable && $0.frame.minY > h * 0.3 }) else { throw Abbruch(grund: "Textfeld der Antwort fehlt im Blatt") }
-            feld.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0)).withOffset(CGVector(dx: 0, dy: 14)).tap()
+            feld.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0)).withOffset(CGVector(dx: 0, dy: 62)).tap()
             let voll = self.warteBis(10) { self.brZahl("da") == 1 && self.brZahl("o") * 4 < self.brZahl("vh") }
             guard self.app.keyboards.firstMatch.waitForExistence(timeout: 8) else { throw Abbruch(grund: "keine Tastatur im Brief") }
             feld.typeText("Probewort ")
@@ -6575,7 +6583,7 @@ extension RundgangUITests {
             self.warte(1.5)
             self.bild("97-karte-geaendert")
             if !self.rrText("label CONTAINS %@", "Probewort").exists { fehler.append("die Karte über der Liste zeigt die Änderung nicht") }
-            try self.rrGehe("/heute")
+            _ = self.ruLink("/heute")
             _ = self.warteAufTreffer(30, aendern, abY: 100)
             let gleich = self.rrText("label CONTAINS %@", "Probewort").waitForExistence(timeout: 8)
             self.bild("97-heute-nachher")
