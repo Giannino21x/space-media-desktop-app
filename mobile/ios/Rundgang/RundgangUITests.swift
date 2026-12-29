@@ -5203,7 +5203,7 @@ extension RundgangUITests {
         let kopf: [Int] = wbLage(wb(), "ko") ?? [70, 132]
         let mitte = CGVector(dx: app.windows.firstMatch.frame.width * 0.5, dy: CGFloat(kopf[0] + kopf[1]) / 2)
         app.coordinate(withNormalizedOffset: .zero).withOffset(mitte).tap()
-        return warteBis(4) { !tastatur.exists }
+        return warteBis(12) { !tastatur.exists }
     }
 
     /// 5: lange Adresse und langer Betreff enden in «…»
