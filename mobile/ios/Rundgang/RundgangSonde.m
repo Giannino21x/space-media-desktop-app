@@ -917,9 +917,14 @@ static NSString *const kKante =
     "function sicht(l){return [].slice.call(document.querySelectorAll(l)).filter(function(e){var b=e.getBoundingClientRect();return b.height>0&&b.width>0})}\n"
     "function rest(e){for(var p=e;p;p=p.parentElement)if(p.scrollHeight>p.clientHeight+2&&/auto|scroll/.test(getComputedStyle(p).overflowY))return Math.round(p.scrollHeight-p.clientHeight-p.scrollTop);return -1}\n"
     "function lage(l){var z=sicht(l),e=z[z.length-1];if(!e)return null;var v=window.visualViewport?visualViewport.offsetTop:0;return [z.length,Math.round(e.getBoundingClientRect().bottom-v),rest(e)]}\n"
+    "function re(e){if(!e)return null;var b=e.getBoundingClientRect(),v=window.visualViewport?visualViewport.offsetTop:0;return b.width>0&&b.height>0?[b.top-v,b.bottom-v,b.left,b.right].map(Math.round):null}\n"
+    "Q.dp=function(){var d=document.querySelector('.dp-dropdown-portal'),g=[].slice.call(document.querySelectorAll('.gla-liste')).filter(re).pop(),s=getComputedStyle(document.documentElement),px=function(n){return Math.round(parseFloat(s.getPropertyValue(n))||0)},o={li:re(g),ra:[px('--safe-top'),innerHeight-Math.max(px('--safe-bottom'),px('--vv-obstruction-bottom'))]};\n"
+    "if(!d)return o;var c=getComputedStyle(d),h=new Date().getDate();o.ka=re(d);o.mo=(d.querySelector('.dp-month-label')||{}).textContent||'';\n"
+    "var t=[].slice.call(d.querySelectorAll('button.dp-day'));o.ta=[t.length,t.filter(function(b){return b.disabled}).length,t.filter(function(b){return !b.disabled&&+b.textContent<h}).length];\n"
+    "o.ze=(d.querySelector('.dp-time-section')||{}).textContent||'';o.na=d.querySelector('input[type=time]')?1:0;o.gr=(c.backgroundColor+' '+(c.backdropFilter||c.webkitBackdropFilter||'')+' '+c.opacity).slice(0,90);o.ro=d.scrollHeight>d.clientHeight+2?1:0;return o};\n"
     "Q.lies=function(){var f=document.activeElement,b=f&&f.getBoundingClientRect(),v=window.visualViewport?visualViewport.offsetTop:0,k=document.querySelector('.chat-main > .chat-input-area .chat-input-container')||document.querySelector('.chat-input-area');return {\n"
     "ml:lage('.mail-list-panel .mail-row'),pz:lage('.m2-wisch'),ch:lage('.chat-messages .chat-message'),\n"
-    "bl:lage('.m2-blatt .m2-blatt__flaeche'),fe:b?[Math.round(b.top-v),Math.round(b.bottom-v)]:null,ce:k?[Math.round(k.getBoundingClientRect().top-v),Math.round(k.getBoundingClientRect().bottom-v)]:null,\n"
+    "bl:lage('.m2-blatt .m2-blatt__flaeche'),dp:Q.dp(),fe:b?[Math.round(b.top-v),Math.round(b.bottom-v)]:null,ce:k?[Math.round(k.getBoundingClientRect().top-v),Math.round(k.getBoundingClientRect().bottom-v)]:null,\n"
     "kb:document.documentElement.dataset.kbOpen==='true'?1:0,ko:Math.round(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb-offset-global'))||0)}}})();\n";
 
 // Seite «Automatisch» (29.12.2026, -RundgangAuto): 15 erfundene Aufträge; Testen, Pausieren, Fortsetzen, Löschen, Lesen und Einrichten

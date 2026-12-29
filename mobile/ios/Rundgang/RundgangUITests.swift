@@ -3504,6 +3504,8 @@ extension RundgangUITests {
             ("s2", "sprach-ersatz", { try self.skErsatz() }),
             ("s3", "sprach-gesperrt", { try self.skGesperrt() }),
             ("s4", "sprach-schliessen", { try self.skSchliessen() }),
+            ("d1", "datum-mail-hoch", { try self.dpMail(false) }), ("d2", "datum-mail-tief", { try self.dpMail(true) }),
+            ("d3", "datum-steno", { try self.dpSteno() }),
             ("t1", "kante-chat", { try self.ktChat() }), ("t2", "kante-mail", { try self.ktMail() }),
             ("t3", "kante-todo", { try self.ktTodo() }), ("t4", "kante-pendenzen", { try self.ktPendenzen() }),
             ("r1", "zurueck-ohne-verlauf", { try self.ozOhneVerlauf() }),
@@ -3596,7 +3598,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -7093,7 +7095,8 @@ extension RundgangUITests {
         var fehler: [String] = []
         let oben: Int = snTastatur(), offen: Bool = app.keyboards.firstMatch.exists
         teile.append("\(wo): Liste \(m[0]) bis \(m[1]), \(snZahl("mn")) Einträge, Tastatur \(offen ? "ab \(oben)" : "zu")")
-        if !offen { fehler.append("\(wo): die Tastatur geht zu") }
+        // Manche Stände schliessen sie mit Absicht: dann muss sie nach dem Menü zurückkommen (snMenueZuUndWeiter)
+        if !offen { teile.append("\(wo): die Tastatur geht beim Öffnen zu") }
         if m[1] > oben { fehler.append("\(wo): die Liste liegt \(m[1] - oben) pt unter der Tastatur") }
         if m[0] < 40 || m[2] < 0 || m[3] > Int(app.windows.firstMatch.frame.width) { fehler.append("\(wo): die Liste ragt aus dem Bild") }
         return fehler
@@ -7104,7 +7107,7 @@ extension RundgangUITests {
         app.coordinate(withNormalizedOffset: .zero).withOffset(punkt).tap()
         guard warteBis(6, { self.snLage("me") == nil }) else { return "\(wo): ein Tipp daneben schliesst die Liste nicht" }
         warte(0.5)
-        guard app.keyboards.firstMatch.exists else { return "\(wo): nach dem Schliessen ist die Tastatur weg" }
+        guard warteBis(4, { self.app.keyboards.firstMatch.exists }) else { return "\(wo): nach dem Schliessen kommt die Tastatur nicht zurück" }
         app.typeText(wort)
         return warteBis(6, { self.snText("fw").hasSuffix(wort) }) ? nil : "\(wo): weiter tippen geht nicht, im Feld steht «\(snText("fw"))»"
     }
@@ -7465,9 +7468,11 @@ extension RundgangUITests {
             var fehler: [String] = [], teile: [String] = ["zweites Postfach nachgestellt"]
             try self.snNeu()
             self.bild("69-von-zu")
-            guard let zeile = self.warteAufTreffer(8, self.label("label BEGINSWITH %@", "Kopie, Blindkopie, Von:")) else { throw Abbruch(grund: "mit zwei Postfächern steht «Von» nicht in der Zeile") }
-            teile.append("Zeile «\(zeile.label)»")
-            zeile.tap()
+            // Neuer Aufbau: «Von» steckt hinter «Kopie, Blindkopie, Von»; davor steht das Feld gleich da
+            if let zeile = self.warteAufTreffer(4, self.label("label BEGINSWITH %@", "Kopie, Blindkopie, Von:")) {
+                teile.append("Zeile «\(zeile.label)»")
+                zeile.tap()
+            }
             self.warte(1)
             let vorher: String = self.snText("vo")
             guard !vorher.isEmpty, let von = self.warteAufTreffer(8, NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@ AND NOT (label CONTAINS %@)", "Von", "@", "Kopie")) else { self.bild("69-von-felder"); throw Abbruch(grund: "das Feld «Von» fehlt oder ist nicht tippbar") }
@@ -7482,6 +7487,9 @@ extension RundgangUITests {
                 self.bild("69-von-liste-zweiter-tipp")
             }
             guard let verein else { throw Abbruch(grund: "in der Liste «Von» fehlt das zweite Postfach") }
+            self.warte(2)
+            teile.append("Tastatur bei offener Liste \(self.app.keyboards.firstMatch.exists ? "offen" : "zu"), Liste nach 2 s \(verein.exists ? "noch da" : "weg")")
+            if !verein.exists { fehler.append("die Liste «Von» geht von selbst wieder zu") }
             verein.tap()
             let gewaehlt = self.warteBis(8) { self.snText("vo").contains("Verein") }
             self.warte(1)
@@ -9111,6 +9119,159 @@ extension RundgangUITests {
             self.bild("t4-pendenzen")
             if let f = self.ktEnde("Pendenzen", "pz", bis: { self.ktTastatur() }, &teile) { fehler.append(f) }
             self.bild("t4-pendenzen-ende")
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+}
+
+// MARK: - Datumswähler am Handy (Auftrag 29.12.2026, Zweig datepicker-handy)
+
+/// Wege d1 bis d3, nur auf Wunsch: Kalender von «Senden am» in zwei Lagen und im Steno-Blatt, je mit offener und geschlossener
+/// Tastatur. Nichts wird gesendet, eingeplant oder eingeladen.
+extension RundgangUITests {
+
+    private func dp() -> [String: Any] { (sonde()["kt"] as? [String: Any])?["dp"] as? [String: Any] ?? [:] }
+    private func dpText(_ k: String) -> String { dp()[k] as? String ?? "" }
+    private func dpZahlen(_ k: String) -> [Int]? {
+        guard let l = dp()[k] as? [NSNumber] else { return nil }
+        return l.map { $0.intValue }
+    }
+
+    /// Lage eines schwebenden Fensters zwischen Statusleiste und Tastatur (oder unterem Rand)
+    private func dpLage(_ wo: String, _ k: String, _ teile: inout [String]) -> [String] {
+        guard let f = dpZahlen(k), f.count == 4 else { return ["\(wo): nicht offen"] }
+        let raum: [Int] = dpZahlen("ra") ?? [0, 874]
+        let offen: Bool = app.keyboards.firstMatch.exists
+        let unten: Int = offen ? ktTastatur() : raum[1]
+        let oben: Int = max(raum[0], 54)
+        teile.append("\(wo): \(f[0]) bis \(f[1]) pt, \(f[0] - oben) unter der Statusleiste, \(unten - f[1]) über \(offen ? "der Tastatur" : "dem unteren Rand")")
+        var fehler: [String] = []
+        if f[0] < oben { fehler.append("\(wo): ragt \(oben - f[0]) pt unter die Statusleiste") }
+        if f[1] > unten { fehler.append("\(wo): ragt \(f[1] - unten) pt unter \(offen ? "die Tastatur" : "den unteren Rand")") }
+        if f[2] < 0 || f[3] > Int(app.windows.firstMatch.frame.width) { fehler.append("\(wo): ragt seitlich hinaus") }
+        return fehler
+    }
+
+    /// Auf eine freie Stelle neben dem Kalender tippen
+    private func dpZu() {
+        guard let f = dpZahlen("ka"), f.count == 4 else { return }
+        let y: Int = f[0] > 150 ? f[0] - 14 : f[1] + 14
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: CGFloat(y))).tap()
+        _ = warteBis(4) { self.dpZahlen("ka") == nil }
+        warte(0.6)
+    }
+
+    /// Kalender öffnen, messen, blättern; `name` für die Bilder
+    private func dpPruefe(_ name: String, _ wo: String, _ ausloeser: NSPredicate, blaettern: Bool, _ teile: inout [String]) -> [String] {
+        guard let el = warteAufTreffer(6, ausloeser) else { return ["\(wo): das Datumsfeld ist nicht zu sehen oder nicht tippbar"] }
+        let tastatur: Bool = app.keyboards.firstMatch.exists
+        teile.append("\(wo): Feld bei \(Int(el.frame.midY)) pt, Tastatur vorher \(tastatur ? "offen" : "zu")")
+        el.tap()
+        guard warteBis(6, { self.dpZahlen("ka") != nil }) else { return ["\(wo): der Kalender öffnet nicht"] }
+        warte(1.2)
+        bild(name)
+        var fehler: [String] = dpLage(wo, "ka", &teile)
+        if (dp()["ro"] as? NSNumber)?.intValue == 1 { teile.append("\(wo): der Kalender rollt in sich") }
+        if let t = dpZahlen("ta"), t.count == 3 {
+            teile.append("\(wo): \(t[1]) von \(t[0]) Tagen gesperrt")
+            if t[2] > 0 { fehler.append("\(wo): \(t[2]) vergangene Tage sind wählbar") }
+        }
+        guard blaettern else { return fehler }
+        let erst: String = dpText("mo")
+        if let vor = treffbar(label("label == %@", "Nächster Monat")) { vor.tap(); warte(0.8) } else { fehler.append("\(wo): «Nächster Monat» ist nicht tippbar") }
+        let zweit: String = dpText("mo")
+        bild(name + "-naechster")
+        fehler += dpLage(wo + ", nächster Monat", "ka", &teile)
+        if let rueck = treffbar(label("label == %@", "Vorheriger Monat")) { rueck.tap(); warte(0.8) } else { fehler.append("\(wo): «Vorheriger Monat» ist nicht tippbar") }
+        let dritt: String = dpText("mo")
+        teile.append("\(wo): \(erst), \(zweit), \(dritt)")
+        if erst == zweit { fehler.append("\(wo): «Nächster Monat» blättert nicht") }
+        if dritt != erst { fehler.append("\(wo): zurück blättern geht nicht") }
+        return fehler
+    }
+
+    /// Stundenliste öffnen, messen, zweite sichtbare Zeile wählen
+    private func dpStunde(_ name: String, _ wo: String, _ teile: inout [String]) -> [String] {
+        let vorher: String = dpText("ze")
+        teile.append("\(wo): Zeit «\(vorher)», Grund \(dpText("gr"))")
+        if (dp()["na"] as? NSNumber)?.intValue == 1 || vorher.contains("AM") || vorher.contains("PM") { return ["\(wo): die Zeit steht nicht in 24 Stunden"] }
+        guard let el = warteAufTreffer(5, label("label BEGINSWITH %@", "Stunde")) else { return ["\(wo): die Stunde ist nicht tippbar"] }
+        el.tap()
+        guard warteBis(5, { self.dpZahlen("li") != nil }) else { return ["\(wo): die Stundenliste öffnet nicht"] }
+        warte(1.2)
+        bild(name)
+        var fehler: [String] = dpLage(wo + ", Stundenliste", "li", &teile)
+        if let l = dpZahlen("li"), l.count == 4 {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: CGFloat(l[2] + l[3]) / 2, dy: CGFloat(l[0] + 70))).tap()
+            if !warteBis(4, { self.dpZahlen("li") == nil }) { fehler.append("\(wo): die Wahl schliesst die Stundenliste nicht") }
+            warte(0.6)
+            teile.append("\(wo): nach der Wahl «\(dpText("ze"))»")
+            if dpZahlen("ka") == nil { fehler.append("\(wo): die Wahl der Stunde schliesst auch den Kalender") }
+        }
+        return fehler
+    }
+
+    private func dpMail(_ tief: Bool) throws {
+        let kurz: String = tief ? "d2-tief" : "d1-hoch"
+        try snStart("senden", ["-RundgangKante"]) {
+            var fehler: [String] = [], teile: [String] = []
+            try self.snNeu()
+            if tief, let kopie = self.warteAufTreffer(6, NSPredicate(format: "label == %@ OR label BEGINSWITH %@", "CC/BCC", "Kopie, Blindkopie")) {
+                kopie.tap()
+                self.warte(1)
+            }
+            try self.snAdresse("anna.muster@example.com", "An", "an", 0)
+            if tief { try self.snAdresse("bruno.test@example.com", "An", "an", 0) }
+            try self.snSchreibe("Hallo Anna")
+            if let uhr = self.treffbar(self.label("label == %@", "Später senden")) { uhr.tap() } else { try self.snMehr("Später senden") }
+            guard self.warteBis(8, { !self.snText("zz").isEmpty }) else { throw Abbruch(grund: "nach «Später senden» fehlt «Senden am»") }
+            self.warte(1)
+            let feld: NSPredicate = self.label("label ENDSWITH %@", "Zeitpunkt ändern")
+            if !self.app.keyboards.firstMatch.exists { try self.snSchreibe(".") }
+            self.warte(0.8)
+            self.bild(kurz + "-feld")
+            fehler += self.dpPruefe(kurz + "-tastatur-offen", "Tastatur offen", feld, blaettern: false, &teile)
+            self.dpZu()
+            _ = self.snTastaturZu()
+            self.warte(1)
+            fehler += self.dpPruefe(kurz + "-tastatur-zu", "Tastatur zu", feld, blaettern: true, &teile)
+            fehler += self.dpStunde(kurz + "-stunde", "Tastatur zu", &teile)
+            self.dpZu()
+            teile.append("Zeile danach «\(self.snText("zz"))»")
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    private func dpSteno() throws {
+        try mitArgumenten(["-RundgangKante"]) {
+            try self.neuStarten()
+            try self.rrGehe("/sitzungen")
+            var fehler: [String] = [], teile: [String] = ["Steno wird nicht eingeladen"]
+            try self.snKnopf("Weitere Arten festzuhalten", 25).tap()
+            self.warte(1)
+            guard let punkt = self.warteAufTreffer(8, self.label("label ENDSWITH %@", "Steno ins Online-Meeting einladen")) else { throw Abbruch(grund: "«Steno ins Online-Meeting einladen» fehlt im Menü") }
+            punkt.tap()
+            _ = self.app.keyboards.firstMatch.waitForExistence(timeout: 10)
+            self.warte(1.2)
+            try self.snKnopf("Später", 8).tap()
+            self.warte(1)
+            let feld: NSPredicate = self.label("label == %@", "Datum wählen")
+            if !self.app.keyboards.firstMatch.exists { teile.append("beim Tipp auf «Später» ging die Tastatur zu"); try self.tippe(self.feld("Link zum Meeting"), "Link zum Meeting"); self.warte(1) }
+            self.bild("d3-steno-feld")
+            fehler += self.dpPruefe("d3-steno-tastatur-offen", "Tastatur offen", feld, blaettern: false, &teile)
+            self.dpZu()
+            self.rrTastaturZu()
+            self.warte(1)
+            fehler += self.dpPruefe("d3-steno-tastatur-zu", "Tastatur zu", feld, blaettern: true, &teile)
+            self.dpZu()
+            if let zeit = self.warteAufTreffer(6, self.label("label BEGINSWITH %@", "Uhrzeit")) {
+                teile.append("«\(zeit.label)»")
+                zeit.tap()
+                _ = self.warteBis(5) { self.dpZahlen("li") != nil }
+                self.warte(1.2)
+                self.bild("d3-steno-zeit")
+                fehler += self.dpLage("Zeitliste", "li", &teile)
+            } else { fehler.append("die Uhrzeit ist nicht tippbar") }
             try self.ruUrteil(fehler, teile)
         }
     }
