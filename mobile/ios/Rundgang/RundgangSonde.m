@@ -109,7 +109,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
+    "var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -602,6 +602,28 @@ static NSString *const kZug =
     "if(art==='mail'){zug(innerWidth/2,430,weg2(innerWidth/2,430,0,190),ende)}\n"
     "else{var b=z.getBoundingClientRect(),i=z.querySelector('.m2-wisch__inhalt');x=120;y=b.top+b.height/2;Q.messe=function(){var v=Math.round(i.getBoundingClientRect().left-z.getBoundingClientRect().left);if(v>Q.gw)Q.gw=v};zug(x,y,weg2(x,y,b.width*0.6+50,0),ende)}}catch(e){Q.gf=-1}},5000)},500)})()\n";
 
+// Prüfliste in Conto (29.12.2026, -RundgangConto): Vorschau 8 s zurückgehalten, Schreiben unter /api/finanzen gesperrt (ge zählt);
+// Lage der ersten Zeilen der Seite (sa, se, sx) und Höhe des Blatts beim Laden und danach (f_hl, f_hf, f_mx)
+static NSString *const kConto =
+    @"(function(){if(window.__rgConto)return;var Q=window.__rgConto={ge:0,vo:0},S=null,F=null,nr=0;\n"
+    "var echt=window.fetch.bind(window);\n"
+    "window.fetch=function(e,i){try{var u=typeof e==='string'?e:(e&&e.url)||String(e),q=new URL(u,location.href),p=q.pathname,m=String((i&&i.method)||(e&&typeof e==='object'&&e.method)||'GET').toUpperCase();\n"
+    "if(q.origin===location.origin&&p.indexOf('/api/finanzen/')===0&&m!=='GET'){if(p!=='/api/finanzen/pruefliste/vorschau'){Q.ge++;return Promise.resolve(new Response(JSON.stringify({error:'Im Rundgang gesperrt'}),{status:403,headers:{'Content-Type':'application/json'}}))}\n"
+    "Q.vo++;return Promise.all([echt(e,i),new Promise(function(f){setTimeout(f,8000)})]).then(function(a){return a[0]})}\n"
+    "}catch(x){}return echt(e,i)};\n"
+    "function r1(x){return Math.round(x*10)/10}\n"
+    "function seite(){var f=document.querySelector('.fpl'),z=f?[].slice.call(f.querySelectorAll('.fpl-seite .fpl-zeile')).slice(0,3):[];if(!z.length||document.querySelector('.fpl-fenster')||(S&&S.zu))return;\n"
+    "var o=f.getBoundingClientRect().top,l=z.map(function(n){return n.getBoundingClientRect().top-o}),b=z[0].getBoundingClientRect().top;\n"
+    "if(!S)S={t:performance.now(),l:l,b:b,e:b,mx:0};S.e=b;l.forEach(function(v,n){if(S.l[n]===undefined)S.l[n]=v;else S.mx=Math.max(S.mx,Math.abs(v-S.l[n]))});if(performance.now()-S.t>8000)S.zu=1}\n"
+    "function blatt(){var w=document.querySelector('.fpl-fenster');if(!w){if(F)F.fo=0;return}if(!F||!F.fo)F={fo:1,nr:++nr,hl:-1,hf:-1,tl:-1,tf:-1,il:-1,if:-1,mx:0,er:0,ta:0};\n"
+    "var la=w.querySelector('.fpl-laedt'),i=w.querySelector('.ef-inhalt'),h=w.offsetHeight,t=w.getBoundingClientRect().top,k=i?i.getBoundingClientRect().top:-1;F.la=la?1:0;\n"
+    "if(la){if(!F.ta)F.ta=performance.now();if(performance.now()-F.ta>1500){F.hl=h;F.tl=t;F.il=k}}\n"
+    "else if(F.ta){F.hf=h;F.tf=t;F.if=k;if(F.hl>=0)F.mx=Math.max(F.mx,Math.abs(h-F.hl));if(w.querySelector('.fpl-inhalt--wartet'))F.er=1}}\n"
+    "function bild(){requestAnimationFrame(bild);try{seite();blatt()}catch(x){}}requestAnimationFrame(bild);\n"
+    "document.addEventListener('touchstart',function(){if(S)S.zu=1},true);\n"
+    "Q.lies=function(){var o={ge:Q.ge,vo:Q.vo,da:document.querySelector('.fpl')?1:0,zn:document.querySelectorAll('.fpl-seite .fpl-zeile').length,fr:document.querySelectorAll('.fpl-seite .fpl-zeile__satz').length,le:document.querySelector('[data-test=fpl-leer]')?1:0,nf:/Diese Seite gibt es nicht|nicht gefunden/.test(document.body?document.body.innerText:'')?1:0};\n"
+    "if(S){o.sa=r1(S.b);o.se=r1(S.e);o.sx=r1(S.mx)}if(F)['fo','nr','la','er','hl','hf','tl','tf','il','if','mx'].forEach(function(k){o['f_'+k]=r1(F[k])});return o}})()\n";
+
 // Grosse Schrift (29.12.2026, -RundgangGross): Freigabe und Dokument erfunden, Schreiben gesperrt (zu zählt); misst Zuschlag,
 // seitlich Herausragendes und zu enge Knöpfe im obersten Blatt
 static NSString *const kGross =
@@ -690,6 +712,7 @@ static BOOL mitQuer = NO;
 static BOOL mitRunde = NO;
 static BOOL mitGross = NO;
 static BOOL mitZug = NO;
+static BOOL mitConto = NO;
 static BOOL zugChats = NO;
 static BOOL zugMail = NO;
 static BOOL zugPendenz = NO;
@@ -772,6 +795,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (zugMail) skriptAnhaengen(konfiguration, @"window.__rgZugGeste='mail'");
         if (zugPendenz) skriptAnhaengen(konfiguration, @"window.__rgZugGeste='pendenz'");
         if (mitZug) skriptAnhaengen(konfiguration, kZug);
+        if (mitConto) skriptAnhaengen(konfiguration, kConto);
         if (pilleAlt) skriptAnhaengen(konfiguration, kPilleAlt);
         if (hellerInhalt) skriptAnhaengen(konfiguration, kHellerInhalt);
         if (langerName) skriptAnhaengen(konfiguration, kLangerName);
@@ -811,6 +835,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitRunde = [argumente containsObject:@"-RundgangRunde"];
     mitGross = [argumente containsObject:@"-RundgangGross"];
     mitZug = [argumente containsObject:@"-RundgangZug"];
+    mitConto = [argumente containsObject:@"-RundgangConto"];
     zugChats = [argumente containsObject:@"-RundgangZugChats"];
     zugMail = [argumente containsObject:@"-RundgangZugMail"];
     zugPendenz = [argumente containsObject:@"-RundgangZugPendenz"];

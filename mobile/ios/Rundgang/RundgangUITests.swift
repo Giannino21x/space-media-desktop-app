@@ -3421,6 +3421,7 @@ extension RundgangUITests {
             ("86", "mail-ziehen", { try self.zgMailZiehen() }),
             ("87", "fruehere-chats", { try self.zgChats() }),
             ("88", "pendenz-zurueck", { try self.zgPendenzZurueck() }),
+            ("89", "pruefliste", { try self.coPruefliste() }),
         ]
         // Nur auf Wunsch: vier Fälle im Wechsel, dreimal
         var querWege: [(nr: String, name: String, block: () throws -> Void)] = []
@@ -5911,6 +5912,91 @@ extension RundgangUITests {
             let grenze: Int = Int(self.app.windows.firstMatch.frame.width * 0.55)
             if weg < grenze { throw Hinweis(grund: "die Zeile ging nur \(weg) px weit, die Grenze ist nicht belegt") }
             try self.zgUrteil(fehler, ["Berührung in der Seite nachgestellt: \(weg) px hinaus und zurück, Haptik \(self.zg("gp")) mal, erledigt \(erledigt)"])
+        }
+    }
+}
+
+// MARK: - Prüfliste in Conto: springt beim Laden etwas? (Auftrag 29.12.2026, Fix 3787e6348)
+
+/// Weg 89, nur auf Wunsch. Misst die Lage der ersten Zeilen der Seite und die Höhe des Blatts einer Buchung, bevor und nachdem
+/// die Vorschau da ist (Sonde, -RundgangConto, hält die Vorschau 8 s zurück). Nur öffnen und schliessen: jedes Schreiben unter
+/// /api/finanzen ist in der Sonde gesperrt.
+extension RundgangUITests {
+
+    private func co(_ k: String) -> Double { ((sonde()["co"] as? [String: Any])?[k] as? NSNumber)?.doubleValue ?? -1 }
+
+    /// Die Zeile einer Buchung, ins Bild geholt; der Name für VoiceOver trägt Betrag, Konto und die Rückfrage des Bots
+    private func coZeile(frage: Bool) -> XCUIElement? {
+        let art: String = frage ? "label CONTAINS '?'" : "NOT (label CONTAINS '?')"
+        let regel = NSPredicate(format: "label CONTAINS ' Franken, ' AND NOT (label CONTAINS ' zeigen, ') AND NOT (label ENDSWITH 'wählen') AND " + art)
+        let el = app.descendants(matching: .any).matching(regel).firstMatch
+        guard el.waitForExistence(timeout: 5) else { return nil }
+        let hoehe: CGFloat = app.windows.firstMatch.frame.height
+        for _ in 0..<12 {
+            let mitte: CGFloat = el.frame.midY
+            if mitte > 190 && mitte < hoehe - 170 && el.isHittable { return el }
+            let schub: CGFloat = min(260, max(-260, hoehe * 0.45 - mitte))
+            ruZug(x: app.windows.firstMatch.frame.width / 2, y: hoehe * 0.5, dx: 0, dy: schub, tempo: 400)
+        }
+        return nil
+    }
+
+    private func coBlatt(_ name: String, frage: Bool, _ fehler: inout [String], _ teile: inout [String]) {
+        let was: String = frage ? "mit Rückfrage" : "ohne Rückfrage"
+        guard let zeile = coZeile(frage: frage) else {
+            bild("89-\(name)-laedt")
+            fehler.append("Blatt \(was) nicht geprüft: das Testkonto zeigt keine solche Buchung")
+            return
+        }
+        let vorher: Double = co("f_nr")
+        zeile.tap()
+        guard warteBis(10, { self.co("f_nr") > max(0, vorher) && self.co("f_hl") > 0 }) else {
+            bild("89-\(name)-laedt")
+            fehler.append("Blatt \(was) geht nicht auf oder zeigt keinen Ladekreis")
+            return
+        }
+        bild("89-\(name)-laedt")
+        if co("f_la") != 1 { teile.append("Bild \(name)-laedt kam erst nach dem Laden") }
+        let fertig = warteBis(30) { self.co("f_la") == 0 && self.co("f_hf") > 0 }
+        warte(1.5)
+        bild("89-\(name)-da")
+        let hoeheVor: Double = co("f_hl"), hoeheNach: Double = co("f_hf"), sprung: Double = co("f_mx")
+        let obenVor: Double = co("f_il"), obenNach: Double = co("f_if")
+        teile.append("Blatt \(was): \(hoeheVor) px beim Laden, \(hoeheNach) px danach, Inhalt beginnt bei \(obenVor) und \(obenNach) px")
+        if !fertig { fehler.append("Blatt \(was): die Vorschau kommt nicht") }
+        else if co("f_er") == 1 { fehler.append("Blatt \(was): die Vorschau meldet einen Fehler, nicht geprüft") }
+        else if sprung > 1 || abs(obenNach - obenVor) > 1 { fehler.append("Blatt \(was) springt um \(max(sprung, abs(obenNach - obenVor))) px") }
+        if let zu = warteAufTreffer(5, label("label == %@", "Schliessen")) { zu.tap() }
+        _ = warteBis(6) { self.co("f_fo") == 0 }
+        warte(1)
+    }
+
+    private func coPruefliste() throws {
+        try mitArgumenten(["-RundgangConto"]) {
+            try self.neuStarten()
+            do { try self.rrGehe("/finanzen/pruefliste") } catch let a as Abbruch {
+                self.bild("89-seite-sofort")
+                throw Abbruch(grund: "Prüfliste öffnet nicht, vielleicht fehlt dem Testkonto der Zugang zu Conto (\(a.grund))")
+            }
+            self.bild("89-seite-sofort")
+            guard self.warteBis(25, { self.co("da") == 1 || self.co("nf") == 1 }), self.co("da") == 1 else {
+                self.bild("89-seite-fertig")
+                throw Abbruch(grund: self.co("nf") == 1 ? "das Testkonto hat keinen Zugang zu Conto («Diese Seite gibt es nicht»)" : "die Prüfliste erscheint nicht")
+            }
+            self.warte(6)
+            self.bild("89-seite-fertig")
+            let zeilen: Int = Int(self.co("zn")), fragen: Int = Int(self.co("fr"))
+            guard zeilen > 0 else { throw Abbruch(grund: "nicht prüfbar: in der Prüfliste des Testkontos wartet keine Buchung") }
+            var fehler: [String] = [], teile: [String] = []
+            let anfang: Double = self.co("sa"), ende: Double = self.co("se"), sprung: Double = self.co("sx")
+            teile.append("Seite: \(zeilen) Zeilen, \(fragen) mit Satz darunter, erste Zeile bei \(anfang) px, danach \(ende) px, Verschiebung \(sprung) px")
+            if sprung > 1 { fehler.append("die Zeilen der Seite springen um \(sprung) px") }
+            self.coBlatt("frage", frage: true, &fehler, &teile)
+            self.coBlatt("ohne", frage: false, &fehler, &teile)
+            if self.co("ge") > 0 { fehler.append("\(Int(self.co("ge"))) Schreiben unter Finanzen abgefangen") }
+            let satz: String = teile.joined(separator: "; ")
+            if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ") + " (\(satz))") }
+            throw Bestanden(grund: satz)
         }
     }
 }

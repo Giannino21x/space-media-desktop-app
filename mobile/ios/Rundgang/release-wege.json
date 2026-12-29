@@ -84,5 +84,6 @@
   { "nr": "85", "weg": "gross-projekt", "bilder": ["85-projekt-normal", "85-projekt-gross"], "aufWunsch": true },
   { "nr": "86", "weg": "mail-ziehen", "bilder": ["86-mail-losgelassen", "86-mail-zurueckgeschoben"], "film": "86-mail-ziehen", "aufWunsch": true },
   { "nr": "87", "weg": "fruehere-chats", "bilder": ["87-kurz", "87-weit", "87-rueckgaengig", "87-gerollt"], "aufWunsch": true },
-  { "nr": "88", "weg": "pendenz-zurueck", "bilder": ["88-pendenz-zurueck"], "aufWunsch": true }
+  { "nr": "88", "weg": "pendenz-zurueck", "bilder": ["88-pendenz-zurueck"], "aufWunsch": true },
+  { "nr": "89", "weg": "pruefliste", "bilder": ["89-seite-sofort", "89-seite-fertig", "89-frage-laedt", "89-frage-da", "89-ohne-laedt", "89-ohne-da"], "aufWunsch": true }
 ]
