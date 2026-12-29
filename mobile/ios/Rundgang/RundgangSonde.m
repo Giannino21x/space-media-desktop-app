@@ -706,6 +706,16 @@ static NSString *const kMailtext =
     "try{var d=f.contentDocument,b=d&&d.body;r.rs=d?d.readyState:'kein Dokument';r.tl=b?(b.innerText||'').length:-1;r.dh=b?b.scrollHeight:-1;r.fa=b?d.defaultView.getComputedStyle(b).color:'?'}catch(x){r.rs='gesperrt'}\n"
     "var k=[],e=f;while(e&&e!==document.body&&k.length<12){k.push(stil(e));if(e!==f&&/auto|scroll/.test(getComputedStyle(e).overflowY))break;e=e.parentElement}r.k=k.join(' < ');return r}})()\n";
 
+static NSString *const kStart =
+    @"(function(){if(window.__rgStart)return;var S=window.__rgStart={of:0,ga:0},echt=window.fetch;\n"
+    "window.fetch=function(){S.of++;S.ga++;var w=echt.apply(window,arguments);function zu(){S.of--}w.then(zu,zu);return w};\n"
+    "function ort(u){try{var q=new URL(u,location.href);if(q.origin!==location.origin)return 'fremde Adresse';var p=q.pathname;if(p.indexOf('/_next/static/')===0)return '/_next/static/*.'+p.split('.').pop().slice(0,5).replace(/[^a-z0-9]/g,'');if(p.indexOf('/_next/')===0)return '/_next/*';\n"
+    "return p.split('/').slice(0,5).map(function(t){return /^[a-z][a-z_-]{0,24}$/.test(t)||t===''?t:'*'}).join('/')}catch(x){return '?'}}\n"
+    "S.lies=function(){var n=performance.getEntriesByType('navigation')[0]||{},f=performance.getEntriesByName('first-contentful-paint')[0],l=performance.getEntriesByType('resource'),e=n.loadEventEnd||performance.now(),z=null,g=null;\n"
+    "l.forEach(function(r){if(r.responseEnd>0&&r.responseEnd<=e&&(!z||r.responseEnd>z.responseEnd))z=r;if(r.responseEnd>0&&(!g||r.duration>g.duration))g=r});\n"
+    "function m(x){return Math.round(x||0)}\n"
+    "return {to:m(performance.timeOrigin),p:ort(location.href),rs:document.readyState,ih:innerHeight,q:m(n.requestStart),a:m(n.responseStart),ae:m(n.responseEnd),dc:m(n.domContentLoadedEventEnd),lo:m(n.loadEventEnd),fc:f?m(f.startTime):-1,rz:l.length,of:S.of,ga:S.ga,zw:z?ort(z.name):'',ze:z?m(z.responseEnd):-1,gw:g?ort(g.name):'',gd:g?m(g.duration):-1}}})()\n";
+
 static BOOL mitMailtext = NO;
 static BOOL mitBlatt = NO;
 static BOOL mitQuer = NO;
@@ -761,6 +771,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     if (konfiguration) {
         // Zuerst: alles Spätere (auch die feste Antwort) geht durch die Sperre
         if (mitHinaus) skriptAnhaengen(konfiguration, kHinaus);
+        skriptAnhaengen(konfiguration, kStart);
         if (nurLesen) skriptAnhaengen(konfiguration, kNurLesen);
         if (themaAuto) skriptAnhaengen(konfiguration, kThemaAuto);
         if (themaFest) skriptAnhaengen(konfiguration, [NSString stringWithFormat:kThemaFest, themaFest]);
@@ -805,6 +816,9 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     return ((id (*)(id, SEL, CGRect, WKWebViewConfiguration *))echtesInit)(selbst, wahl, rahmen, konfiguration);
 }
 
+static UIView *startAnsicht = nil;
+static NSMutableDictionary *startWerte = nil;
+static NSTimeInterval startBeginn = 0, startZuletzt = 0;
 static BOOL jetztOhneGlas = NO;
 static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName n, const void *o, CFDictionaryRef i) { jetztOhneGlas = YES; }
 
@@ -867,7 +881,10 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     if (knoepfeSpaeter) {
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, knoepfeJetzt, CFSTR("rundgang.knoepfe"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     }
+    startBeginn = startZuletzt = [NSDate timeIntervalSinceReferenceDate];
+    startWerte = [NSMutableDictionary dictionaryWithObject:@((long long)([[NSDate date] timeIntervalSince1970] * 1000)) forKey:@"t0"];
     dispatch_async(dispatch_get_main_queue(), ^{
+        [[NSRunLoop mainRunLoop] addTimer:[NSTimer timerWithTimeInterval:0.2 repeats:YES block:^(NSTimer *t) { [RundgangSonde startTakt:t]; }] forMode:NSRunLoopCommonModes];
         NSTimer *zeitgeber = [NSTimer timerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *t) {
             [RundgangSonde messen];
         }];
@@ -882,6 +899,67 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
         if (gefunden) return gefunden;
     }
     return nil;
+}
+
+// Neustart messen (29.12.2026): App oder Simulator? Zeiten ab dem Start der App in ms: wd WebView da, pr Web-Prozess läuft, ur Adresse
+// gesetzt, pa Anfrage hinaus, pw erste Antwort, js Web-Prozess antwortet, jc Seite steht; vs/ve/vc /api/version ohne WebView; hg längste
+// Pause des Hauptthreads. se: Zeiten der Seite selbst. Pfade ohne Suche und ohne Kennungen, nie Inhalte (das Protokoll ist öffentlich).
+
++ (void)startSetzen:(NSString *)name {
+    if (!startWerte[name]) startWerte[name] = @((long)(([NSDate timeIntervalSinceReferenceDate] - startBeginn) * 1000));
+}
+
++ (void)startTakt:(NSTimer *)zeitgeber {
+    NSTimeInterval jetzt = [NSDate timeIntervalSinceReferenceDate];
+    long pause = (long)((jetzt - startZuletzt) * 1000);
+    startZuletzt = jetzt;
+    if (pause > [startWerte[@"hg"] longValue]) startWerte[@"hg"] = @(pause);
+    if (jetzt - startBeginn > 300) { [zeitgeber invalidate]; return; }
+    WKWebView *web = nil;
+    UIWindow *fenster = nil;
+    for (UIScene *szene in UIApplication.sharedApplication.connectedScenes) {
+        if (![szene isKindOfClass:[UIWindowScene class]]) continue;
+        for (UIWindow *w in ((UIWindowScene *)szene).windows) {
+            WKWebView *gefunden = [self webIn:w];
+            if (gefunden) { web = gefunden; fenster = w; break; }
+        }
+        if (web) break;
+    }
+    if (!web || !fenster) return;
+    [self startSetzen:@"wd"];
+    @try { if ([[web valueForKey:@"_webProcessIdentifier"] intValue] > 0) [self startSetzen:@"pr"]; } @catch (NSException *e) { startWerte[@"pr"] = @(-1); }
+    if (web.URL.host) [self startSetzen:@"ur"];
+    if (web.estimatedProgress > 0) [self startSetzen:@"pa"];
+    if (web.estimatedProgress > 0.11) [self startSetzen:@"pw"];
+    if (web.URL.host && !startWerte[@"vs"]) {
+        [self startSetzen:@"vs"];
+        NSURL *ziel = [NSURL URLWithString:[NSString stringWithFormat:@"%@://%@/api/version", web.URL.scheme, web.URL.host]];
+        [[[NSURLSession sessionWithConfiguration:[NSURLSessionConfiguration ephemeralSessionConfiguration]] dataTaskWithURL:ziel completionHandler:^(NSData *d, NSURLResponse *r, NSError *f) {
+            long code = [r isKindOfClass:[NSHTTPURLResponse class]] ? (long)((NSHTTPURLResponse *)r).statusCode : -1;
+            dispatch_async(dispatch_get_main_queue(), ^{ [RundgangSonde startSetzen:@"ve"]; startWerte[@"vc"] = @(code); });
+        }] resume];
+    }
+    [web evaluateJavaScript:@"JSON.stringify(window.__rgStart&&location.protocol==='https:'?window.__rgStart.lies():{})" completionHandler:^(id ergebnis, NSError *fehler) {
+        if (![ergebnis isKindOfClass:[NSString class]]) return;
+        [RundgangSonde startSetzen:@"js"];
+        NSDictionary *seite = [NSJSONSerialization JSONObjectWithData:[(NSString *)ergebnis dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+        if (![seite isKindOfClass:[NSDictionary class]] || !seite[@"to"]) return;
+        // Bis die Seite steht und eine Sekunde danach, dann bleibt der Stand
+        if (startWerte[@"jc"] && ([NSDate timeIntervalSinceReferenceDate] - startBeginn) * 1000 > [startWerte[@"jc"] doubleValue] + 1000) { startWerte[@"zu"] = @1; return; }
+        startWerte[@"se"] = seite;
+        if ([seite[@"rs"] isEqual:@"complete"] && [seite[@"ih"] intValue] > 0) [RundgangSonde startSetzen:@"jc"];
+    }];
+    if (!startAnsicht) {
+        startAnsicht = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 2, 2)];
+        startAnsicht.userInteractionEnabled = NO;
+        startAnsicht.isAccessibilityElement = YES;
+        startAnsicht.accessibilityIdentifier = @"rundgang.start";
+        startAnsicht.accessibilityLabel = @"rundgang.start";
+    }
+    if (startAnsicht.superview != fenster) [fenster insertSubview:startAnsicht atIndex:0];
+    NSData *daten = [NSJSONSerialization dataWithJSONObject:startWerte options:0 error:nil];
+    if (daten) startAnsicht.accessibilityValue = [[NSString alloc] initWithData:daten encoding:NSUTF8StringEncoding];
+    if (startWerte[@"zu"]) [zeitgeber invalidate];
 }
 
 + (void)messen {
