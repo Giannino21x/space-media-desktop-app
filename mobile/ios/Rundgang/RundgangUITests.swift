@@ -8421,17 +8421,21 @@ extension RundgangUITests {
 
     /// 7: Blätter ausserhalb des Kalenders (Rand aller Blätter: saum.css, blatt-tief.css), nur geöffnet
     private func kmWegRand() throws {
-        try neuStarten()
-        try rrGehe("/aufgaben")
-        try tippe(element("Neues To-do", in: app), "Knopf Neues To-do", sekunden: 12)
-        _ = rrImBild(20, NSPredicate(format: "label == %@ OR label == %@", "An einen Bot geben", "Hinzufügen"))
-        warte(1)
-        bild("k7-todo-neu")
-        try rrGehe("/aufgaben")
-        guard let zeile = warteAufTreffer(12, label("label CONTAINS %@", "(erfund"), abY: 130) else { throw Hinweis(grund: "Blatt «Neues To-do» fotografiert, das Testkonto zeigt kein offenes To-do") }
-        zeile.tap()
-        warte(2.5)
-        bild("k7-todo-blatt")
+        // Schreiben am To-do hält die Sonde zurück: in Lauf 52522113991 traf der Tipp den Kreis und hakte im Testkonto ab
+        try mitArgumenten(["-RundgangSchreiben:menue"]) {
+            try self.neuStarten()
+            try self.rrGehe("/aufgaben")
+            try self.tippe(self.element("Neues To-do", in: self.app), "Knopf Neues To-do", sekunden: 12)
+            _ = self.rrImBild(20, NSPredicate(format: "label == %@ OR label == %@", "An einen Bot geben", "Hinzufügen"))
+            self.warte(1)
+            self.bild("k7-todo-neu")
+            try self.rrGehe("/aufgaben")
+            guard let zeile = self.warteAufTreffer(12, self.label("label CONTAINS %@", "(erfund"), abY: 130) else { throw Hinweis(grund: "Blatt «Neues To-do» fotografiert, das Testkonto zeigt kein offenes To-do") }
+            // rechts vom Kreis, auf den Titel
+            self.kmPunkt(max(zeile.frame.midX, 190), zeile.frame.midY)
+            self.warte(2.5)
+            self.bild("k7-todo-blatt")
+        }
         throw Bestanden(grund: "zwei Blätter geöffnet, nichts geändert, Bilder k7 ansehen")
     }
 }
