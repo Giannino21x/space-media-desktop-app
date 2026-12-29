@@ -3490,6 +3490,15 @@ extension RundgangUITests {
             ("97", "postino-blatt", { try self.wePostinoBlatt() }),
             ("98", "postino-ordner", { try self.wePostinoOrdner() }),
             ("99", "suche-fehler", { try self.weSucheFehler() }),
+            // Blatt «Mail schreiben» und Menü des Baukastens bei offener Tastatur
+            ("38", "menue-mail-suche", { try self.snMenueMail() }), ("38", "menue-chat", { try self.snMenueChat() }),
+            ("39", "menue-freigabe", { try self.snMenueFreigabe() }), ("39", "menue-todo", { try self.snMenueTodo() }),
+            ("40", "schreiben-senden", { try self.snSendenWeg(false) }), ("40", "schreiben-ohne-netz", { try self.snSendenWeg(true) }),
+            ("50", "schreiben-gross", { try self.snGross() }), ("64", "schreiben-neu", { try self.snNeueMail() }),
+            ("65", "schreiben-antworten", { try self.snAntwort() }), ("66", "schreiben-spaeter", { try self.snSpaeter() }),
+            ("66", "schreiben-entwurf", { try self.snEntwurf() }), ("67", "schreiben-anhang", { try self.snAnhang() }),
+            ("68", "schreiben-bot", { try self.snBot() }), ("69", "schreiben-weiterleiten", { try self.snWeiterleiten() }),
+            ("69", "schreiben-von", { try self.snVon() }),
         ]
         // Nur auf Wunsch: vier Fälle im Wechsel, dreimal
         var querWege: [(nr: String, name: String, block: () throws -> Void)] = []
@@ -6689,5 +6698,706 @@ extension RundgangUITests {
             teile.append("Feld: \(grund.joined(separator: " ")), Blatt \(self.weText("bf"))")
             try self.ruUrteil(fehler, teile)
         }
+    }
+}
+
+// MARK: - Blatt «Mail schreiben» und Menü des Baukastens (Auftrag 29.12.2026, Zweig handy-mail-schreiben der Web-App)
+
+/// Wege 38 bis 40, 50 und 64 bis 69, nur auf Wunsch. Mails, Entwürfe, Zeiten, die Texte des Bots und jede Antwort auf «Senden» und
+/// «Einplanen» stellt die Sonde nach (-RundgangSchreiben:<Fall>): den Server erreicht davon nichts, ein Modell läuft nicht.
+extension RundgangUITests {
+
+    private func sn() -> [String: Any] { sonde()["sn"] as? [String: Any] ?? [:] }
+    private func snZahl(_ k: String) -> Int { (sn()[k] as? NSNumber)?.intValue ?? -1 }
+    private func snText(_ k: String) -> String { sn()[k] as? String ?? "" }
+    private func snLage(_ k: String) -> [Int]? {
+        guard let l = sn()[k] as? [NSNumber], l.count == 4 else { return nil }
+        return l.map { $0.intValue }
+    }
+    /// Was die Seite zuletzt senden wollte (die Nachstellung hat es angenommen)
+    private func snLetzte(_ k: String) -> Int { ((sn()["le"] as? [String: Any])?[k] as? NSNumber)?.intValue ?? -1 }
+    private func snPersonen() -> [Int] { (sn()["pe"] as? [NSNumber])?.map { $0.intValue } ?? [] }
+    private func snTastatur() -> Int {
+        let t = app.keyboards.firstMatch
+        return t.exists ? Int(t.frame.minY) : Int(app.windows.firstMatch.frame.height)
+    }
+
+    private func snStart(_ fall: String, _ dazu: [String] = [], ziel: String = "/mail", _ block: () throws -> Void) throws {
+        var argumente: [String] = ["-RundgangSchreiben:\(fall)"] + dazu
+        if !app.launchArguments.contains("-RundgangSchub") { argumente.append("-RundgangSchub") }
+        try mitArgumenten(argumente) {
+            try self.neuStarten(ziel)
+            self.systemDialogeWeg()
+            self.p73Wegraeumen()
+            guard self.warteBis(40, { self.snText("f") == fall }) else { throw Abbruch(grund: "die Nachstellung «\(fall)» läuft nicht") }
+            if ziel == "/mail" {
+                guard self.rrText("label CONTAINS %@", "Messestand Bern").waitForExistence(timeout: 40) else { throw Abbruch(grund: "nachgestellte Mail fehlt in der Liste") }
+            }
+            self.warte(1.5)
+            try block()
+        }
+    }
+
+    private func snKnopf(_ name: String, _ sekunden: TimeInterval = 10) throws -> XCUIElement {
+        guard let el = warteAufTreffer(sekunden, label("label == %@", name)) else { throw Abbruch(grund: "«\(name)» fehlt oder ist nicht tippbar") }
+        return el
+    }
+
+    private func snBlatt(_ was: String) throws {
+        guard warteBis(20, { self.snZahl("da") == 1 }) else { throw Abbruch(grund: "\(was) öffnet kein Blatt mit Textfeld") }
+        _ = warteBis(10) { self.app.keyboards.firstMatch.exists && self.snZahl("kb") == 1 }
+        warte(1.5)
+    }
+
+    private func snNeu() throws {
+        try snKnopf("Neue Mail", 20).tap()
+        try snBlatt("«Neue Mail»")
+    }
+
+    /// Offene Mail, dann «Antworten», «Allen antworten» oder «Weiterleiten» (die beiden stehen je nach Breite hinter «…»)
+    private func snAus(_ betreff: String, _ tat: String) throws {
+        try rrMailOeffnen(betreff)
+        if treffbar(label("label == %@", tat), abY: 120) == nil {
+            guard let mehr = treffbar(label("label == %@", "Mehr zu dieser Mail")) ?? treffbar(label("label ENDSWITH %@", "zu dieser Mail")) else { throw Abbruch(grund: "«…» der offenen Mail fehlt") }
+            mehr.tap()
+            warte(1)
+        }
+        try snKnopf(tat).tap()
+        try snBlatt("«\(tat)»")
+    }
+
+    /// Ein Feld nach seinem Namen antippen, bis die Schreibmarke darin steht
+    private func snInsFeld(_ name: String, _ kurz: String) throws -> XCUIElement {
+        let el = feld(name)
+        guard el.waitForExistence(timeout: 8) else { throw Abbruch(grund: "Feld «\(name)» fehlt") }
+        if snText("fo") != kurz { try tippe(el, "Feld «\(name)»") }
+        guard warteBis(8, { self.snText("fo") == kurz && self.app.keyboards.firstMatch.exists }) else { throw Abbruch(grund: "die Schreibmarke steht nicht im Feld «\(name)» (sondern «\(snText("fo"))»)") }
+        return el
+    }
+
+    /// Adresse tippen und den Vorschlag darunter antippen; wie viele danach im Feld stehen, sagt die Sonde
+    private func snAdresse(_ adresse: String, _ name: String, _ kurz: String, _ stelle: Int) throws {
+        let vorher: Int = snPersonen().count > stelle ? snPersonen()[stelle] : 0
+        _ = try snInsFeld(name, kurz)
+        app.typeText(adresse)
+        let vorschlag = warteAufTreffer(8, label("label CONTAINS %@", "E-Mail hinzufügen"))
+        if let vorschlag { vorschlag.tap() } else { app.typeText("\n") }
+        guard warteBis(8, { self.snPersonen().count > stelle && self.snPersonen()[stelle] == vorher + 1 }) else { throw Abbruch(grund: "«\(adresse)» kommt nicht ins Feld «\(name)»") }
+        warte(0.8)
+    }
+
+    private func snSchreibe(_ text: String) throws {
+        let lage = snLage("te")
+        if snText("fo") != "text" {
+            guard let lage else { throw Abbruch(grund: "Textfeld «Nachricht» fehlt") }
+            let y: Int = min(lage[0] + 22, snTastatur() - 120)
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: CGFloat(lage[2]) + 60, dy: CGFloat(y))).tap()
+        }
+        guard warteBis(8, { self.snText("fo") == "text" }) else { throw Abbruch(grund: "ein Tipp in den Text setzt die Schreibmarke nicht") }
+        app.typeText(text)
+        warte(1)
+    }
+
+    /// «Senden» steht ganz im Bild und direkt über der Tastatur (höchstens 24 pt Luft)
+    private func snSendenLage(_ wo: String, _ teile: inout [String]) -> String? {
+        let oben: Int = snTastatur()
+        guard let s = snLage("s") else { return "\(wo): «Senden» fehlt" }
+        let luft: Int = oben - s[1]
+        teile.append("\(wo): «\(snText("sw"))» bis \(s[1]), Tastatur ab \(oben)")
+        if luft < 0 { return "\(wo): «Senden» liegt \(-luft) pt unter der Tastatur" }
+        return app.keyboards.firstMatch.exists && luft > 24 ? "\(wo): zwischen «Senden» und Tastatur sind \(luft) pt leer" : nil
+    }
+
+    /// Die Schreibmarke steht zwischen Kopf und Fuss des Blatts
+    private func snMarke(_ wo: String, _ teile: inout [String]) -> String? {
+        let marke: Int = snZahl("sm"), fuss: Int = snLage("fu")?[0] ?? -1, kopf: Int = snLage("ko2")?[1] ?? 0
+        teile.append("\(wo): Schreibmarke bis \(marke), Fuss ab \(fuss)")
+        return marke > fuss + 1 || marke < kopf ? "\(wo): die Schreibmarke ist nicht zu sehen (\(marke), Blatt zeigt \(kopf) bis \(fuss))" : nil
+    }
+
+    private func snTastaturZu() -> Bool {
+        let tastatur = app.keyboards.firstMatch
+        guard tastatur.exists else { return true }
+        let kopf: [Int] = snLage("ko2") ?? [70, 132, 0, 390]
+        let punkt = CGVector(dx: app.windows.firstMatch.frame.width * 0.5, dy: CGFloat(kopf[0] + kopf[1]) / 2)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(punkt).tap()
+        return warteBis(12) { !tastatur.exists }
+    }
+
+    /// «Senden» nur, solange die Nachstellung antwortet
+    private func snSenden(_ fall: String, _ wort: String = "Senden") throws {
+        guard snText("f") == fall else { throw Abbruch(grund: "Nachstellung läuft nicht, «\(wort)» nicht getippt") }
+        try snKnopf(wort).tap()
+    }
+
+    private func snMehr(_ eintrag: String) throws {
+        try snKnopf("Mehr zu dieser Mail").tap()
+        warte(1)
+        try snKnopf(eintrag).tap()
+        warte(1)
+    }
+
+    /// Das offene Menü liegt ganz im Bild und ganz über der offenen Tastatur
+    private func snMenue(_ wo: String, _ teile: inout [String]) -> [String] {
+        guard warteBis(6, { self.snLage("me") != nil }), let m = snLage("me") else { return ["\(wo): die Liste öffnet nicht"] }
+        warte(0.8)
+        var fehler: [String] = []
+        let oben: Int = snTastatur(), offen: Bool = app.keyboards.firstMatch.exists
+        teile.append("\(wo): Liste \(m[0]) bis \(m[1]), \(snZahl("mn")) Einträge, Tastatur \(offen ? "ab \(oben)" : "zu")")
+        if !offen { fehler.append("\(wo): die Tastatur geht zu") }
+        if m[1] > oben { fehler.append("\(wo): die Liste liegt \(m[1] - oben) pt unter der Tastatur") }
+        if m[0] < 40 || m[2] < 0 || m[3] > Int(app.windows.firstMatch.frame.width) { fehler.append("\(wo): die Liste ragt aus dem Bild") }
+        return fehler
+    }
+
+    /// Menü ohne Wahl schliessen: Tipp auf eine freie Stelle, dann weiter tippen
+    private func snMenueZuUndWeiter(_ wo: String, _ punkt: CGVector, _ wort: String) -> String? {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(punkt).tap()
+        guard warteBis(6, { self.snLage("me") == nil }) else { return "\(wo): ein Tipp daneben schliesst die Liste nicht" }
+        warte(0.5)
+        guard app.keyboards.firstMatch.exists else { return "\(wo): nach dem Schliessen ist die Tastatur weg" }
+        app.typeText(wort)
+        return warteBis(6, { self.snText("fw").hasSuffix(wort) }) ? nil : "\(wo): weiter tippen geht nicht, im Feld steht «\(snText("fw"))»"
+    }
+
+    // MARK: Neue Mail
+
+    /// 1 bis 3: Tastatur und «Senden», zwei Adressen, eine weg mit ×, «Kopie, Blindkopie» bei offener Tastatur
+    private func snNeueMail() throws {
+        try snStart("senden") {
+            var fehler: [String] = [], teile: [String] = []
+            let film = self.rrFilmAn("64-neue-mail")
+            defer { self.rrFilmAus("64-neue-mail") }
+            try self.snNeu()
+            self.bild("64-neu")
+            if !self.app.keyboards.firstMatch.exists { fehler.append("nach «Neue Mail» kommt keine Tastatur") }
+            if self.snText("fo") != "an" { fehler.append("die Schreibmarke steht nicht in «An», sondern in «\(self.snText("fo"))»") }
+            if let f = self.snSendenLage("neu", &teile) { fehler.append(f) }
+            do { teile.append(try self.rrTastaturRand(self.feld("An"))) } catch let h as Hinweis { fehler.append(h.grund) }
+            try self.snAdresse("anna.muster@example.com", "An", "an", 0)
+            try self.snAdresse("bruno.test@example.com", "An", "an", 0)
+            self.bild("64-zwei-adressen")
+            if !self.app.keyboards.firstMatch.exists { fehler.append("nach der zweiten Adresse ist die Tastatur weg") }
+            try self.snKnopf("anna.muster@example.com entfernen").tap()
+            if !self.warteBis(6, { self.snPersonen().first == 1 }) { fehler.append("× entfernt die Adresse nicht") }
+            self.warte(1)
+            self.bild("64-eine-entfernt")
+            _ = try self.snInsFeld("An", "an")
+            let vorher: Int = self.snTastatur()
+            try self.snKnopf("Kopie, Blindkopie").tap()
+            let felder = self.warteBis(6) { self.snPersonen().count == 3 && self.snPersonen()[1] >= 0 && self.snPersonen()[2] >= 0 }
+            self.warte(1)
+            self.bild("64-kopie-offen")
+            if !felder { fehler.append("«Kopie, Blindkopie» öffnet die Felder nicht") }
+            teile.append("Tastatur vor dem Tipp ab \(vorher), danach ab \(self.snTastatur())")
+            if !self.app.keyboards.firstMatch.exists { fehler.append("«Kopie, Blindkopie» schliesst die Tastatur") }
+            try self.snAdresse("carla.probe@example.com", "Kopie", "cc", 1)
+            self.bild("64-kopie-gefuellt")
+            if let f = self.snSendenLage("mit Kopie", &teile) { fehler.append(f) }
+            if !film { teile.append("Film lief nicht an") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// 4 und 5: zwölf Zeilen, Tastatur zu ohne Sprung und mit ganzem Kopf, sehr langer Text
+    private func snAntwort() throws {
+        try snStart("senden") {
+            var fehler: [String] = [], teile: [String] = []
+            try self.snAus("Messestand Bern", "Antworten")
+            self.bild("65-antworten")
+            if self.snText("fo") != "text" { fehler.append("die Schreibmarke steht nicht im Text") }
+            if let f = self.snSendenLage("offen", &teile) { fehler.append(f) }
+            let film = self.rrFilmAn("65-tastatur-zu")
+            for n in 1...12 { self.app.typeText("Zeile \(n)" + (n < 12 ? "\n" : "")) }
+            self.warte(1.5)
+            self.bild("65-zwoelf-zeilen")
+            if self.snZahl("tz") != 12 { fehler.append("es stehen \(self.snZahl("tz")) statt 12 Zeilen") }
+            if let f = self.snMarke("zwölf Zeilen", &teile) { fehler.append(f) }
+            if !self.snTastaturZu() { fehler.append("die Tastatur liess sich nicht schliessen") }
+            self.warte(3)
+            self.rrFilmAus("65-tastatur-zu")
+            self.bild("65-tastatur-zu")
+            let kopf: Int = self.snLage("ko2")?[1] ?? 0
+            if let a = self.snLage("fa") {
+                teile.append("Tastatur zu: «An» ab \(a[0]), Kopf des Blatts bis \(kopf)")
+                if a[0] < kopf - 2 { fehler.append("ohne Tastatur ist «An» nicht ganz zu sehen (\(a[0]) statt ab \(kopf))") }
+            } else { fehler.append("ohne Tastatur fehlt die Zeile «An»") }
+            let sprung: Int = max(self.snZahl("sp"), self.snZahl("st"))
+            teile.append("Bewegung über Anfang und Ende hinaus: Kopf \(self.snZahl("sp")), Brief \(self.snZahl("st")) px")
+            if sprung > 4 { fehler.append("beim Schliessen der Tastatur springt das Blatt um \(sprung) px") }
+            // Sehr langer Text: ein Tipp ans Ende, dann weiter schreiben
+            try self.snSchreibe("")
+            let satz = "Dieser erfundene Satz macht den Brief lang, damit er unter Kopf und Fuss durchrollt. "
+            for n in 1...6 { self.app.typeText("\nAbsatz \(n): " + satz + satz) }
+            self.warte(1.5)
+            self.bild("65-langer-text")
+            teile.append("\(self.snZahl("tl")) Zeichen")
+            if let f = self.snMarke("langer Text", &teile) { fehler.append(f) }
+            if let f = self.snSendenLage("langer Text", &teile) { fehler.append(f) }
+            if !film { teile.append("Film lief nicht an") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// 6: «…» bei offener Tastatur, «Später senden», Tag wählen, «Einplanen», zurücknehmen
+    private func snSpaeter() throws {
+        try snStart("senden") {
+            var fehler: [String] = [], teile: [String] = []
+            try self.snNeu()
+            try self.snAdresse("anna.muster@example.com", "An", "an", 0)
+            _ = try self.snInsFeld("Betreff", "betreff")
+            self.app.typeText("Rundgang (erfunden)")
+            try self.snSchreibe("Hallo Anna")
+            try self.snKnopf("Mehr zu dieser Mail").tap()
+            fehler += self.snMenue("«…»", &teile)
+            self.bild("66-mehr")
+            try self.snKnopf("Später senden").tap()
+            let zeile = self.warteBis(8) { !self.snText("zz").isEmpty && self.snText("sw") == "Einplanen" }
+            self.warte(1)
+            self.bild("66-spaeter")
+            if !zeile { fehler.append("nach «Später senden» fehlt die Zeile «Senden am» oder der Knopf «Einplanen»") }
+            let vorschlag: String = self.snText("zz")
+            guard let wahl = self.warteAufTreffer(8, self.label("label ENDSWITH %@", "Zeitpunkt ändern")) else { throw Abbruch(grund: "«Zeitpunkt ändern» ist nicht tippbar (\(teile.joined(separator: "; ")))") }
+            wahl.tap()
+            try self.snKnopf("Nächster Monat").tap()
+            self.warte(0.6)
+            self.bild("66-kalender")
+            let kalender: [XCUIElement] = ["Nächster Monat", "15"].compactMap { self.treffbar(self.label("label == %@", $0)) }
+            let fenster: CGRect = self.app.windows.firstMatch.frame
+            for el in kalender where !fenster.contains(el.frame) { fehler.append("der Kalender ragt aus dem Bild") }
+            try self.snKnopf("15").tap()
+            self.warte(1)
+            self.bild("66-zeit-gewaehlt")
+            if self.treffbar(self.label("label == %@", "Nächster Monat")) != nil {
+                let kopf: [Int] = self.snLage("ko2") ?? [70, 132, 0, 390]
+                self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: fenster.midX, dy: CGFloat(kopf[0] + kopf[1]) / 2)).tap()
+                self.warte(1)
+            }
+            teile.append("Vorschlag «\(vorschlag)», gewählt «\(self.snText("zz"))»")
+            if self.snText("zz") == vorschlag { fehler.append("der gewählte Tag steht nicht in der Zeile") }
+            try self.snSenden("senden", "Einplanen")
+            let zurueck = self.warteAufTreffer(10, self.label("label == %@", "Zurücknehmen"))
+            self.bild("66-eingeplant")
+            guard let zurueck else { throw Abbruch(grund: "nach «Einplanen» fehlt die Meldung mit «Zurücknehmen» (\(teile.joined(separator: "; ")))") }
+            zurueck.tap()
+            let wieder = self.warteBis(12) { self.snZahl("da") == 1 && self.snText("ta").hasPrefix("Hallo Anna") }
+            self.warte(1.5)
+            self.bild("66-zurueckgenommen")
+            teile.append("Antwort des Servers nachgestellt, zurückgenommen \(self.snZahl("zu"))×, Zeile danach «\(self.snText("zz"))»")
+            if !wieder { fehler.append("nach «Zurücknehmen» steht der Entwurf nicht wieder da") }
+            if self.snZahl("zu") != 1 || self.snZahl("hi") != 0 { fehler.append("die eingeplante Mail wurde nicht genau einmal zurückgenommen") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// 7: Schliessen mit Text sichert den Entwurf, «Verwerfen» leert ihn; neue Mail und Antwort
+    private func snEntwurf() throws {
+        try snStart("senden") {
+            var fehler: [String] = [], teile: [String] = []
+            let schliessen = { () throws -> Void in
+                try self.snKnopf("Schliessen").tap()
+                if !self.warteBis(8, { self.snZahl("da") != 1 }) { throw Abbruch(grund: "«Schliessen» schliesst das Blatt nicht") }
+            }
+            try self.snNeu()
+            try self.snAdresse("anna.muster@example.com", "An", "an", 0)
+            try self.snSchreibe("Entwurf eins")
+            if self.warteBis(8, { self.snText("gs").contains("Entwurf gesichert") }) { teile.append("«Entwurf gesichert» steht unter dem Brief") } else { teile.append("«Entwurf gesichert» in 8 s nicht gesehen") }
+            self.bild("66-gesichert")
+            try schliessen()
+            self.warte(1)
+            self.bild("66-geschlossen")
+            try self.snNeu()
+            self.bild("66-wieder-da")
+            if self.snText("ta") != "Entwurf eins" || self.snPersonen().first ?? 1 == 0 { fehler.append("der Entwurf der neuen Mail ist nicht wieder da («\(self.snText("ta"))»)") }
+            try self.snMehr("Verwerfen")
+            if !self.warteBis(8, { self.snZahl("da") != 1 }) { fehler.append("«Verwerfen» schliesst das Blatt nicht") }
+            self.warte(1)
+            try self.snNeu()
+            self.bild("66-verworfen")
+            if self.snZahl("tl") != 0 || (self.snPersonen().first ?? 0) > 0 { fehler.append("nach «Verwerfen» ist das Blatt nicht leer («\(self.snText("ta"))»)") }
+            try schliessen()
+            try self.snAus("Termin nächste Woche", "Antworten")
+            try self.snSchreibe("Entwurf zwei")
+            try schliessen()
+            let meldung = self.rrText("label CONTAINS %@", "Entwurf gesichert").waitForExistence(timeout: 5)
+            self.bild("66-antwort-gesichert")
+            if !meldung { fehler.append("beim Schliessen der Antwort fehlt «Entwurf gesichert»") }
+            try self.snKnopf("Antworten").tap()
+            try self.snBlatt("«Antworten»")
+            self.bild("66-antwort-wieder-da")
+            if !self.snText("ta").hasPrefix("Entwurf zwei") { fehler.append("der Entwurf der Antwort ist nicht wieder da («\(self.snText("ta"))»)") }
+            try self.snMehr("Verwerfen")
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// Auswahl des Systems hinter der Büroklammer: «Fotomediathek» oder «Datei auswählen»
+    private func snAuswahl(_ namen: [String]) throws {
+        guard let klammer = warteAufTreffer(8, label("label BEGINSWITH %@", "Datei anhängen")) else { throw Abbruch(grund: "die Büroklammer fehlt") }
+        klammer.tap()
+        guard let eintrag = warteAufTreffer(10, NSPredicate(format: "label IN %@", namen as NSArray)) else { throw Abbruch(grund: "in der Auswahl des Systems fehlt «\(namen[0])»") }
+        warte(0.6)
+        bild("67-auswahl")
+        eintrag.tap()
+        warte(2)
+    }
+
+    /// 8: Foto und Datei anhängen und entfernen, Zahl an der Büroklammer
+    private func snAnhang() throws {
+        try snStart("senden") {
+            var fehler: [String] = [], teile: [String] = []
+            try self.snNeu()
+            try self.snAdresse("anna.muster@example.com", "An", "an", 0)
+            try self.snSchreibe("Mit Anhang")
+            do {
+                try self.snAuswahl(["Fotomediathek", "Photo Library"])
+                guard let foto = self.neuestesFoto(warten: 40), self.mitteTippen(foto) else { self.bild("67-foto"); self.auswahlAbbrechen(); throw Abbruch(grund: "kein Bild in der Fotomediathek gefunden") }
+                self.warte(1)
+                self.tippeFallsDa(["Hinzufügen", "Add", "Fertig", "Done"])
+                guard self.warteBis(25, { self.snText("an") == "1" }) else { self.bild("67-foto"); throw Abbruch(grund: "das Foto kommt nicht als Anhang an") }
+            } catch let a as Abbruch { fehler.append(a.grund) }
+            self.warte(1)
+            self.bild("67-foto")
+            let mitFoto: Int = Int(self.snText("an")) ?? 0
+            do {
+                try self.snAuswahl(["Dateien auswählen", "Datei auswählen", "Choose Files", "Choose File"])
+                guard let datei = self.belegInDateien() else { self.bild("67-datei"); self.auswahlAbbrechen(); throw Abbruch(grund: "die erfundene PDF fehlt in «Dateien»") }
+                datei.tap()
+                self.warte(1)
+                self.tippeFallsDa(["Öffnen", "Open"])
+                guard self.warteBis(25, { self.snText("an") == "\(mitFoto + 1)" }) else { self.bild("67-datei"); throw Abbruch(grund: "die Datei kommt nicht als Anhang an") }
+            } catch let a as Abbruch { fehler.append(a.grund) }
+            _ = self.snTastaturZu()
+            self.warte(1)
+            self.bild("67-datei")
+            let anzahl: Int = Int(self.snText("an")) ?? 0
+            let name = self.treffbar(self.label("label == %@", "Datei anhängen, \(anzahl) angehängt"))
+            teile.append("Büroklammer zeigt \(self.snText("an")), Name für VoiceOver \(name == nil ? "fehlt" : "stimmt")")
+            if anzahl > 0, name == nil { fehler.append("die Büroklammer nennt die Zahl nicht") }
+            for rest in stride(from: anzahl - 1, through: 0, by: -1) {
+                guard let weg = self.weRolleZu(NSPredicate(format: "label ENDSWITH %@ AND NOT (label CONTAINS %@)", " entfernen", "@"), 4) else { fehler.append("× am Anhang ist nicht tippbar"); break }
+                weg.tap()
+                if !self.warteBis(6, { (Int(self.snText("an")) ?? 0) == rest }) { fehler.append("× entfernt den Anhang nicht"); break }
+                self.warte(0.6)
+            }
+            self.bild("67-entfernt")
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// 9: Bot öffnen, Vorschlag antippen, eigenen Wunsch schreiben (die Texte stellt die Sonde nach, kein Modell)
+    private func snBot() throws {
+        try snStart("senden") {
+            var fehler: [String] = [], teile: [String] = ["Text des Bots nachgestellt"]
+            try self.snNeu()
+            try self.snAdresse("anna.muster@example.com", "An", "an", 0)
+            guard let bot = self.warteAufTreffer(8, self.label("label ENDSWITH %@", "schreibt mit")) else { throw Abbruch(grund: "das Zeichen des Bots fehlt") }
+            bot.tap()
+            let auf = self.warteBis(8) { self.snText("fo") == "bot" && self.app.keyboards.firstMatch.exists }
+            self.warte(1.5)
+            self.bild("68-bot-offen")
+            if !auf { fehler.append("nach dem Tipp auf den Bot steht die Schreibmarke nicht in seinem Feld") }
+            if let f = self.snSendenLage("Bot offen", &teile) { fehler.append(f) }
+            let film = self.rrFilmAn("68-bot-schreibt")
+            guard let reihe = self.warteAufTreffer(8, NSPredicate(format: "label IN %@", ["Nachfassen", "Termin vorschlagen"] as NSArray)) else { self.rrFilmAus("68-bot-schreibt"); throw Abbruch(grund: "kein Vorschlag des Bots tippbar") }
+            teile.append("Vorschlag «\(reihe.label)»")
+            reihe.tap()
+            let schreibt = self.warteBis(6) { self.snZahl("ko") == 1 }
+            self.warte(1.4)
+            self.bild("68-bot-schreibt")
+            let fertig = self.warteBis(25) { self.snText("tu").hasSuffix("Lea") && self.snZahl("br") == 0 }
+            self.warte(1.5)
+            self.rrFilmAus("68-bot-schreibt")
+            self.bild("68-bot-fertig")
+            if !schreibt { fehler.append("der Vorschlag löst nichts aus") }
+            if !fertig { fehler.append("der Text des Bots steht nicht ganz im Brief") }
+            if self.snText("be").isEmpty { fehler.append("der Betreff des Bots fehlt") }
+            let feldBot = self.feld("Auftrag an")
+            try self.tippe(feldBot, "Feld des Bots")
+            _ = self.warteBis(6) { self.snText("fo") == "bot" }
+            self.app.typeText("Bitte kürzer")
+            self.warte(1)
+            self.bild("68-wunsch")
+            if let f = self.snSendenLage("Wunsch", &teile) { fehler.append(f) }
+            let lang: Int = self.snZahl("tl")
+            try self.snKnopf("Auftrag senden").tap()
+            let neu = self.warteBis(25) { self.snZahl("ko") == 2 && self.snZahl("br") == 0 && self.snText("tu").hasSuffix("Lea") && self.snZahl("tl") < lang }
+            self.warte(1.5)
+            self.bild("68-wunsch-fertig")
+            teile.append("Brief \(lang) Zeichen, nach dem Wunsch \(self.snZahl("tl"))")
+            if !neu { fehler.append("der eigene Wunsch ändert den Brief nicht") }
+            try self.snKnopf("Rückgängig").tap()
+            let alt = self.warteBis(8) { self.snZahl("tl") == lang }
+            self.warte(1)
+            self.bild("68-rueckgaengig")
+            if !alt { fehler.append("«Rückgängig» holt den Text davor nicht zurück") }
+            if !film { teile.append("Film lief nicht an") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// 10: Weiterleiten mit Original und Anhang, Allen antworten mit Kopie
+    private func snWeiterleiten() throws {
+        try snStart("senden") {
+            var fehler: [String] = [], teile: [String] = []
+            try self.snAus("Gut zum Druck", "Weiterleiten")
+            self.bild("69-weiterleiten")
+            if self.snText("ti2") != "Weiterleiten" { fehler.append("der Titel heisst «\(self.snText("ti2"))»") }
+            if self.snText("an") != "1" { fehler.append("der Anhang der Originalmail fehlt (Zahl «\(self.snText("an"))»)") }
+            if !self.snText("be").hasPrefix("Fwd:") { fehler.append("im Betreff fehlt «Fwd:»") }
+            try self.snAdresse("anna.muster@example.com", "An", "an", 0)
+            _ = self.snTastaturZu()
+            self.warte(1)
+            guard let original = self.weRolleZu(self.label("label BEGINSWITH %@", "Original anzeigen"), 5) else { self.bild("69-original"); throw Abbruch(grund: "«Original anzeigen» fehlt (\((fehler + teile).joined(separator: "; ")))") }
+            original.tap()
+            self.warte(1.2)
+            self.bild("69-original")
+            if !self.rrText("label CONTAINS %@", "Gut zum Druck für die Flyer").exists { fehler.append("das Original zeigt den Text nicht") }
+            try self.snSenden("senden")
+            let hin = self.warteBis(10) { self.snZahl("se") == 1 }
+            teile.append("Weiterleitung: \(self.snLetzte("an")) Empfänger, Anhänge der Originalmail \(self.snLetzte("oa"))")
+            if !hin || self.snLetzte("oa") < 1 { fehler.append("die Weiterleitung nimmt den Anhang nicht mit") }
+            if let zurueck = self.warteAufTreffer(8, self.label("label == %@", "Rückgängig")) { zurueck.tap() }
+            _ = self.warteBis(10) { self.snZahl("da") == 1 }
+            self.warte(1.5)
+            self.bild("69-weiterleiten-zurueck")
+            if self.snText("ti2") != "Weiterleiten" { fehler.append("nach «Rückgängig» ist es keine Weiterleitung mehr («\(self.snText("ti2"))»)") }
+            try self.snMehr("Verwerfen")
+            _ = self.warteBis(8) { self.snZahl("da") != 1 }
+            try self.snAus("Messestand Bern", "Allen antworten")
+            self.bild("69-allen")
+            let zeile: String = self.snText("zt")
+            teile.append("Allen antworten: «\(zeile)»")
+            if !zeile.contains("laura.brunner@example.com") || !zeile.contains("jan.moser@example.com") { fehler.append("unter «An» stehen nicht alle") }
+            if !zeile.contains("Kopie: tina.roth@example.com") { fehler.append("die Kopie fehlt in der Zeile") }
+            guard let l = self.snLage("zu2") else { throw Abbruch(grund: "die Zeile «An» mit Betreff fehlt (\((fehler + teile).joined(separator: "; ")))") }
+            self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: CGFloat(l[2] + l[3]) / 2, dy: CGFloat(l[0]) + 20)).tap()
+            let offen = self.warteBis(8) { self.snZahl("of") == 1 }
+            self.warte(1)
+            self.bild("69-allen-felder")
+            if !offen || self.snPersonen() != [2, 1, 0] { fehler.append("die offenen Felder zeigen \(self.snPersonen()) statt zwei, eine und keine Person") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// 11: zwei Postfächer, «Von» wählen (die Konten stellt die Sonde nach)
+    private func snVon() throws {
+        try snStart("senden", ["-RundgangZweiKonten"]) {
+            var fehler: [String] = [], teile: [String] = ["zweites Postfach nachgestellt"]
+            try self.snNeu()
+            self.bild("69-von-zu")
+            guard let zeile = self.warteAufTreffer(8, self.label("label BEGINSWITH %@", "Kopie, Blindkopie, Von:")) else { throw Abbruch(grund: "mit zwei Postfächern steht «Von» nicht in der Zeile") }
+            teile.append("Zeile «\(zeile.label)»")
+            zeile.tap()
+            self.warte(1)
+            let vorher: String = self.snText("vo")
+            guard !vorher.isEmpty, let von = self.warteAufTreffer(8, NSPredicate(format: "label BEGINSWITH %@ AND NOT (label CONTAINS %@)", "Von", "Kopie")) else { self.bild("69-von-felder"); throw Abbruch(grund: "das Feld «Von» fehlt oder ist nicht tippbar") }
+            self.bild("69-von-felder")
+            von.tap()
+            self.warte(1)
+            self.bild("69-von-liste")
+            guard let verein = self.warteAufTreffer(8, self.label("label CONTAINS %@", "Verein")) else { throw Abbruch(grund: "in der Liste «Von» fehlt das zweite Postfach") }
+            verein.tap()
+            let gewaehlt = self.warteBis(8) { self.snText("vo").contains("Verein") }
+            self.warte(1)
+            self.bild("69-von-gewaehlt")
+            teile.append("vorher «\(vorher)», danach «\(self.snText("vo"))»")
+            if !gewaehlt { fehler.append("die Wahl steht nicht im Feld «Von»") }
+            try self.snAdresse("anna.muster@example.com", "An", "an", 0)
+            try self.snSchreibe("Aus dem Verein")
+            try self.snSenden("senden")
+            _ = self.warteBis(10) { self.snZahl("se") == 1 }
+            let mit: String = (self.sn()["le"] as? [String: Any])?["von"] as? String ?? ""
+            if !mit.hasPrefix("outlook") { fehler.append("die Mail nennt das gewählte Postfach nicht («\(mit)»)") }
+            if let zurueck = self.warteAufTreffer(8, self.label("label == %@", "Rückgängig")) { zurueck.tap() }
+            _ = self.warteBis(10) { self.snZahl("da") == 1 }
+            try self.snMehr("Verwerfen")
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// 12: grösste Schrift, «Senden» unter den drei Zeichen und erreichbar
+    private func snGross() throws {
+        defer { _ = grStelle("large") }
+        guard grStelle("accessibility-extra-extra-extra-large") else { throw Abbruch(grund: "Textgrösse liess sich nicht stellen") }
+        try snStart("senden") {
+            var fehler: [String] = [], teile: [String] = []
+            try self.snNeu()
+            teile.append("Zuschlag \(self.snZahl("dt")) px")
+            if self.snZahl("dt") < 6 { fehler.append("die grösste Schrift kommt in der Seite nicht an") }
+            self.bild("50-gross-neu")
+            let pruefe = { (wo: String) -> Void in
+                if let f = self.snSendenLage(wo, &teile) { fehler.append(f) }
+                let zeichen: [[NSNumber]] = (self.sn()["zk"] as? [[NSNumber]]) ?? []
+                let unten: Int = zeichen.compactMap { $0.count == 4 ? $0[1].intValue : nil }.max() ?? 0
+                if let s = self.snLage("s"), zeichen.count == 3, s[0] < unten - 1 { fehler.append("\(wo): «Senden» steht nicht unter den drei Zeichen") }
+                if zeichen.count != 3 { fehler.append("\(wo): es stehen \(zeichen.count) statt drei Zeichen da") }
+                if self.snZahl("ue") > 0 { fehler.append("\(wo): \(self.snZahl("ue")) Teile ragen seitlich hinaus") }
+            }
+            pruefe("mit Tastatur")
+            try self.snAdresse("anna.muster@example.com", "An", "an", 0)
+            try self.snSchreibe("Hallo Anna\nEin kurzer Satz in grosser Schrift.")
+            self.bild("50-gross-text")
+            if let f = self.snMarke("Text", &teile) { fehler.append(f) }
+            _ = self.snTastaturZu()
+            self.warte(1.5)
+            self.bild("50-gross-ohne-tastatur")
+            pruefe("ohne Tastatur")
+            if self.treffbar(self.label("label == %@", "Senden")) == nil { fehler.append("«Senden» ist nicht tippbar") }
+            try self.snKnopf("Mehr zu dieser Mail").tap()
+            _ = self.warteBis(6) { self.snLage("me") != nil }
+            self.warte(1)
+            self.bild("50-gross-mehr")
+            if let m = self.snLage("me"), m[0] < 40 || m[1] > Int(self.app.windows.firstMatch.frame.height) { fehler.append("die Liste hinter «…» ragt aus dem Bild") }
+            try self.snKnopf("Später senden").tap()
+            self.warte(1)
+            self.bild("50-gross-einplanen")
+            pruefe("«Einplanen»")
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// 13: Senden und «Rückgängig»; danach dieselbe Mail ohne Netz, der Fehler steht über den Knöpfen
+    private func snSendenWeg(_ ohneNetz: Bool) throws {
+        let fall = ohneNetz ? "ohne-netz" : "senden"
+        try snStart(fall) {
+            var fehler: [String] = [], teile: [String] = ["Antwort des Servers nachgestellt, nichts ging hinaus"]
+            try self.snNeu()
+            try self.snAdresse("lea.muster@example.com", "An", "an", 0)
+            _ = try self.snInsFeld("Betreff", "betreff")
+            self.app.typeText("Rundgang (erfunden)")
+            try self.snSchreibe("Hallo Lea")
+            try self.snSenden(fall)
+            if ohneNetz {
+                let da = self.warteBis(15) { !self.snText("ft").isEmpty }
+                self.warte(1)
+                self.bild("40-ohne-netz")
+                guard da, let f = self.snLage("fh") else { throw Abbruch(grund: "ohne Netz erscheint kein Fehler im Blatt") }
+                teile.append("Satz «\(self.snText("ft"))», bis \(f[1])")
+                if let z = (self.sn()["zk"] as? [[NSNumber]])?.first, z.count == 4, f[1] > z[0].intValue + 1 { fehler.append("der Fehler steht nicht über den Knöpfen") }
+                if f[1] > self.snTastatur() { fehler.append("der Fehler liegt unter der Tastatur") }
+                if self.snText("ta") != "Hallo Lea" { fehler.append("der Text ist nach dem Fehler weg") }
+                try self.snSenden(fall)
+                let hin = self.warteBis(12) { self.snZahl("se") == 2 }
+                if !hin { fehler.append("nochmals «Senden» geht nicht") }
+            }
+            let zurueck = self.warteAufTreffer(10, self.label("label == %@", "Rückgängig"))
+            self.bild(ohneNetz ? "40-nochmals" : "40-gesendet")
+            guard let zurueck else { throw Abbruch(grund: "nach «Senden» fehlt «Rückgängig» (\((fehler + teile).joined(separator: "; ")))") }
+            zurueck.tap()
+            let wieder = self.warteBis(12) { self.snZahl("da") == 1 && self.snText("ta") == "Hallo Lea" }
+            self.warte(1.5)
+            if !ohneNetz { self.bild("40-rueckgaengig") }
+            if !wieder { fehler.append("nach «Rückgängig» steht die Mail nicht wieder da") }
+            if self.snText("be") != "Rundgang (erfunden)", !self.snText("zt").contains("Rundgang (erfunden)") { fehler.append("nach «Rückgängig» fehlt der Betreff") }
+            teile.append("zurückgenommen \(self.snZahl("zu"))×, hinaus \(self.snZahl("hi"))×")
+            if self.snZahl("hi") != 0 || self.snZahl("zu") != 1 { fehler.append("«Rückgängig» nahm die Mail nicht genau einmal zurück") }
+            try self.snMehr("Verwerfen")
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    // MARK: Menü des Baukastens bei offener Tastatur
+
+    /// a: in der Suche der Mail-Liste tippen und eine Zeile halten
+    private func snMenueMail() throws {
+        try snStart("menue") {
+            var fehler: [String] = [], teile: [String] = []
+            try self.snKnopf("Mail durchsuchen").tap()
+            guard self.app.keyboards.firstMatch.waitForExistence(timeout: 10) else { throw Abbruch(grund: "keine Tastatur im Suchfeld") }
+            self.app.typeText("Termin")
+            guard let zeile = self.warteAufTreffer(12, self.label("label CONTAINS %@", "Termin nächste Woche"), abY: 100) else { throw Abbruch(grund: "der Treffer fehlt") }
+            self.warte(1.5)
+            self.bild("38-suche")
+            zeile.press(forDuration: 1.0)
+            fehler += self.snMenue("Zeile halten", &teile)
+            self.bild("38-suche-menue")
+            let breite: CGFloat = self.app.windows.firstMatch.frame.width
+            if let f = self.snMenueZuUndWeiter("Zeile halten", CGVector(dx: breite / 2, dy: 60), "e") { fehler.append(f) }
+            self.warte(1)
+            self.bild("38-suche-weiter")
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// b: im Eingabefeld des Chats tippen und «…» an einer Freigabe-Karte (die Karte stellt die Sonde nach)
+    private func snMenueChat() throws {
+        try snStart("menue", ziel: "/chat") {
+            var fehler: [String] = [], teile: [String] = ["Karte nachgestellt, nichts freigegeben"]
+            let eingabe = self.feld(Name.eingabe)
+            try self.tippe(eingabe, "Eingabefeld im Chat", sekunden: 20)
+            try self.warteAufTastatur("Eingabefeld im Chat")
+            eingabe.typeText("Rundgang Fall freigabe")
+            try self.tippe(self.element(Name.senden, typ: .button, in: self.web), "Knopf Senden")
+            guard self.warteAufTreffer(25, self.label("label BEGINSWITH %@", "Mehr zu «Termin eintragen")) != nil else { self.bild("38-chat"); throw Abbruch(grund: "die nachgestellte Freigabe-Karte mit «…» erscheint nicht") }
+            _ = self.warteBis(15) { self.zahl("al") == 0 }
+            try self.tippe(self.feld(Name.eingabe), "Eingabefeld im Chat")
+            try self.warteAufTastatur("Eingabefeld im Chat")
+            self.app.typeText("Dazu noch")
+            self.warte(1.5)
+            self.bild("38-chat")
+            guard let mehr = self.warteAufTreffer(8, self.label("label BEGINSWITH %@", "Mehr zu «Termin eintragen"), abY: 90) else { throw Abbruch(grund: "«…» der Karte ist bei offener Tastatur nicht zu sehen") }
+            mehr.tap()
+            fehler += self.snMenue("Freigabe-Karte", &teile)
+            self.bild("38-chat-menue")
+            let breite: CGFloat = self.app.windows.firstMatch.frame.width
+            if let f = self.snMenueZuUndWeiter("Freigabe-Karte", CGVector(dx: breite / 2, dy: 120), " das") { fehler.append(f) }
+            self.warte(1)
+            self.bild("38-chat-weiter")
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// c: im Wunschfeld des Freigabe-Blatts tippen und «…» oben rechts (zwei Freigaben nachgestellt, Schreiben gesperrt)
+    private func snMenueFreigabe() throws {
+        try snStart("menue", ["-RundgangGross"], ziel: "/heute?blatt=freigabe") {
+            var fehler: [String] = [], teile: [String] = ["Freigaben nachgestellt, nichts freigegeben"]
+            guard self.rrText("label CONTAINS %@", "Gerne bestätige ich").waitForExistence(timeout: 25) else { throw Abbruch(grund: "das Blatt der nachgestellten Freigabe öffnet nicht") }
+            self.warte(1)
+            guard let wunsch = self.textEingaben().last(where: { $0.frame.width > 100 }) else { self.bild("39-freigabe"); throw Abbruch(grund: "das Wunschfeld fehlt") }
+            try self.tippe(wunsch, "Wunschfeld")
+            try self.warteAufTastatur("Wunschfeld")
+            self.app.typeText("Bitte kürzer")
+            self.warte(1.5)
+            self.bild("39-freigabe")
+            try self.snKnopf("Mehr dazu").tap()
+            fehler += self.snMenue("Freigabe-Blatt", &teile)
+            self.bild("39-freigabe-menue")
+            if let f = self.snMenueZuUndWeiter("Freigabe-Blatt", self.snNebenListe(), " bitte") { fehler.append(f) }
+            self.warte(1)
+            self.bild("39-freigabe-weiter")
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// d: im Titel eines To-dos tippen und «…» (Änderungen am To-do nimmt die Sonde an, der Server sieht sie nicht)
+    private func snMenueTodo() throws {
+        try snStart("menue", ziel: "/aufgaben") {
+            var fehler: [String] = [], teile: [String] = ["Änderung am To-do bleibt auf dem Gerät"]
+            guard self.warteBis(25, { !self.snText("ti").isEmpty }) else { throw Hinweis(grund: "das Testkonto hat kein offenes To-do, nicht prüfbar") }
+            try self.rrGehe("/aufgaben?todo=\(self.snText("ti"))")
+            guard let mehr = self.warteAufTreffer(15, self.label("label == %@", "Mehr zu diesem To-do")) else { self.bild("39-todo"); throw Abbruch(grund: "das To-do öffnet nicht oder «…» fehlt") }
+            let titel = self.feld("Titel")
+            try self.tippe(titel, "Titel des To-dos")
+            try self.warteAufTastatur("Titel des To-dos")
+            self.app.typeText(" neu")
+            self.warte(1.5)
+            self.bild("39-todo")
+            guard mehr.exists, mehr.isHittable else { throw Abbruch(grund: "«…» ist bei offener Tastatur nicht tippbar") }
+            mehr.tap()
+            fehler += self.snMenue("To-do", &teile)
+            self.bild("39-todo-menue")
+            if let f = self.snMenueZuUndWeiter("To-do", self.snNebenListe(), "er") { fehler.append(f) }
+            self.warte(1)
+            self.bild("39-todo-weiter")
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// Freie Stelle links neben oder unter der offenen Liste, über der Tastatur
+    private func snNebenListe() -> CGVector {
+        let m: [Int] = snLage("me") ?? [100, 200, 100, 300]
+        if m[2] > 60 { return CGVector(dx: CGFloat(m[2]) / 2, dy: CGFloat(m[0] + m[1]) / 2) }
+        return CGVector(dx: app.windows.firstMatch.frame.width / 2, dy: CGFloat(m[1] + max(12, (snTastatur() - m[1]) / 2)))
     }
 }

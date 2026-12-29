@@ -100,5 +100,20 @@
   { "nr": "96", "weg": "postino-oben", "bilder": ["96-kurz", "96-naechste-rueckgaengig", "96-zurueckgeholt", "96-lang", "96-nichts-fertig"], "aufWunsch": true },
   { "nr": "97", "weg": "postino-blatt", "bilder": ["97-heute-vorher", "97-blatt-halb", "97-blatt-ganz", "97-karte-geaendert", "97-heute-nachher"], "aufWunsch": true },
   { "nr": "98", "weg": "postino-ordner", "bilder": ["98-ordner", "98-ging-nicht-hinaus", "98-bereit", "98-eingeplant", "98-ordner-unten", "98-schreibt"], "aufWunsch": true },
-  { "nr": "99", "weg": "suche-fehler", "bilder": ["99-sucht", "99-fehler", "99-nochmals"], "aufWunsch": true }
+  { "nr": "99", "weg": "suche-fehler", "bilder": ["99-sucht", "99-fehler", "99-nochmals"], "aufWunsch": true },
+  { "nr": "38", "weg": "menue-mail-suche", "bilder": ["38-suche", "38-suche-menue", "38-suche-weiter"], "aufWunsch": true },
+  { "nr": "38", "weg": "menue-chat", "bilder": ["38-chat", "38-chat-menue", "38-chat-weiter"], "aufWunsch": true },
+  { "nr": "39", "weg": "menue-freigabe", "bilder": ["39-freigabe", "39-freigabe-menue", "39-freigabe-weiter"], "aufWunsch": true },
+  { "nr": "39", "weg": "menue-todo", "bilder": ["39-todo", "39-todo-menue", "39-todo-weiter"], "aufWunsch": true },
+  { "nr": "40", "weg": "schreiben-senden", "bilder": ["40-gesendet", "40-rueckgaengig"], "aufWunsch": true },
+  { "nr": "40", "weg": "schreiben-ohne-netz", "bilder": ["40-ohne-netz", "40-nochmals"], "aufWunsch": true },
+  { "nr": "50", "weg": "schreiben-gross", "bilder": ["50-gross-neu", "50-gross-text", "50-gross-ohne-tastatur", "50-gross-mehr", "50-gross-einplanen"], "aufWunsch": true },
+  { "nr": "64", "weg": "schreiben-neu", "bilder": ["64-neu", "64-zwei-adressen", "64-eine-entfernt", "64-kopie-offen", "64-kopie-gefuellt"], "film": "64-neue-mail", "aufWunsch": true },
+  { "nr": "65", "weg": "schreiben-antworten", "bilder": ["65-antworten", "65-zwoelf-zeilen", "65-tastatur-zu", "65-langer-text"], "film": "65-tastatur-zu", "aufWunsch": true },
+  { "nr": "66", "weg": "schreiben-spaeter", "bilder": ["66-mehr", "66-spaeter", "66-kalender", "66-zeit-gewaehlt", "66-eingeplant", "66-zurueckgenommen"], "aufWunsch": true },
+  { "nr": "66", "weg": "schreiben-entwurf", "bilder": ["66-gesichert", "66-geschlossen", "66-wieder-da", "66-verworfen", "66-antwort-gesichert", "66-antwort-wieder-da"], "aufWunsch": true },
+  { "nr": "67", "weg": "schreiben-anhang", "bilder": ["67-auswahl", "67-foto", "67-datei", "67-entfernt"], "aufWunsch": true },
+  { "nr": "68", "weg": "schreiben-bot", "bilder": ["68-bot-offen", "68-bot-schreibt", "68-bot-fertig", "68-wunsch", "68-wunsch-fertig", "68-rueckgaengig"], "film": "68-bot-schreibt", "aufWunsch": true },
+  { "nr": "69", "weg": "schreiben-weiterleiten", "bilder": ["69-weiterleiten", "69-original", "69-weiterleiten-zurueck", "69-allen", "69-allen-felder"], "aufWunsch": true },
+  { "nr": "69", "weg": "schreiben-von", "bilder": ["69-von-zu", "69-von-felder", "69-von-liste", "69-von-gewaehlt"], "aufWunsch": true }
 ]
