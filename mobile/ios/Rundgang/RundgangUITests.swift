@@ -5904,9 +5904,16 @@ extension RundgangUITests {
 
     private func grFreigabe() throws {
         try grPaar("81-freigabe") {
-            try self.rrGehe("/heute?blatt=freigabe")
-            guard self.rrText("label CONTAINS %@", "Gerne bestätige ich").waitForExistence(timeout: 25) else { throw Abbruch(grund: "das Blatt der nachgestellten Freigabe öffnet nicht") }
+            try self.blattFreigabe()
         }
+    }
+
+    /// Blatt der nachgestellten Freigabe über den Link. Ohne rrGehe: dessen Aufräumen tippt «Schliessen» und schloss das Blatt
+    /// gleich wieder. Der Text allein beweist nichts, er steht auch auf der Karte von «Heute»; «Mehr dazu» gibt es nur im Blatt
+    private func blattFreigabe() throws {
+        try oeffne("/heute?blatt=freigabe")
+        guard warteAufTreffer(30, label("label == %@", "Mehr dazu")) != nil else { throw Abbruch(grund: "das Blatt der nachgestellten Freigabe öffnet nicht") }
+        warte(1)
     }
 
     private func grMailKopf() throws {
@@ -6909,11 +6916,11 @@ extension RundgangUITests {
     private func snAus(_ betreff: String, _ tat: String) throws {
         try rrMailOeffnen(betreff)
         if treffbar(label("label == %@", tat), abY: 120) == nil {
-            guard let mehr = treffbar(label("label == %@", "Mehr zu dieser Mail")) ?? treffbar(label("label ENDSWITH %@", "zu dieser Mail")) else { throw Abbruch(grund: "«…» der offenen Mail fehlt") }
-            mehr.tap()
-            warte(1)
+            try snKnopf("Weitere Aktionen").tap()
+            warte(1.2)
         }
-        try snKnopf(tat).tap()
+        guard let eintrag = warteAufTreffer(8, label("label BEGINSWITH %@", tat)) else { throw Abbruch(grund: "«\(tat)» fehlt an der offenen Mail und hinter «…»") }
+        eintrag.tap()
         try snBlatt("«\(tat)»")
     }
 
@@ -7376,9 +7383,15 @@ extension RundgangUITests {
             guard !vorher.isEmpty, let von = self.warteAufTreffer(8, NSPredicate(format: "label BEGINSWITH %@ AND NOT (label CONTAINS %@)", "Von", "Kopie")) else { self.bild("69-von-felder"); throw Abbruch(grund: "das Feld «Von» fehlt oder ist nicht tippbar") }
             self.bild("69-von-felder")
             von.tap()
-            self.warte(1)
+            var verein: XCUIElement? = self.warteAufTreffer(3, self.label("label CONTAINS %@", "Verein"))
             self.bild("69-von-liste")
-            guard let verein = self.warteAufTreffer(8, self.label("label CONTAINS %@", "Verein")) else { throw Abbruch(grund: "in der Liste «Von» fehlt das zweite Postfach") }
+            if verein == nil, let nochmals = self.treffbar(NSPredicate(format: "label BEGINSWITH %@ AND NOT (label CONTAINS %@)", "Von", "Kopie")) {
+                fehler.append("der erste Tipp auf «Von» bei offener Tastatur zeigt keine Liste")
+                nochmals.tap()
+                verein = self.warteAufTreffer(5, self.label("label CONTAINS %@", "Verein"))
+                self.bild("69-von-liste-zweiter-tipp")
+            }
+            guard let verein else { throw Abbruch(grund: "in der Liste «Von» fehlt das zweite Postfach") }
             verein.tap()
             let gewaehlt = self.warteBis(8) { self.snText("vo").contains("Verein") }
             self.warte(1)
@@ -7494,8 +7507,7 @@ extension RundgangUITests {
             zeile.press(forDuration: 1.0)
             fehler += self.snMenue("Zeile halten", &teile)
             self.bild("38-suche-menue")
-            let breite: CGFloat = self.app.windows.firstMatch.frame.width
-            if let f = self.snMenueZuUndWeiter("Zeile halten", CGVector(dx: breite / 2, dy: 60), "e") { fehler.append(f) }
+            if let f = self.snMenueZuUndWeiter("Zeile halten", self.snNebenListe(), "e") { fehler.append(f) }
             self.warte(1)
             self.bild("38-suche-weiter")
             try self.ruUrteil(fehler, teile)
@@ -7532,8 +7544,9 @@ extension RundgangUITests {
 
     /// c: im Wunschfeld des Freigabe-Blatts tippen und «…» oben rechts (zwei Freigaben nachgestellt, Schreiben gesperrt)
     private func snMenueFreigabe() throws {
-        try snStart("menue", ["-RundgangGross"], ziel: "/heute?blatt=freigabe") {
+        try snStart("menue", ["-RundgangGross"], ziel: "/heute") {
             var fehler: [String] = [], teile: [String] = ["Freigaben nachgestellt, nichts freigegeben"]
+            try self.blattFreigabe()
             guard self.rrText("label CONTAINS %@", "Gerne bestätige ich").waitForExistence(timeout: 25) else { throw Abbruch(grund: "das Blatt der nachgestellten Freigabe öffnet nicht") }
             self.warte(1)
             guard let wunsch = self.textEingaben().last(where: { $0.frame.width > 100 }) else { self.bild("39-freigabe"); throw Abbruch(grund: "das Wunschfeld fehlt") }
@@ -7557,7 +7570,8 @@ extension RundgangUITests {
         try snStart("menue", ziel: "/aufgaben") {
             var fehler: [String] = [], teile: [String] = ["Änderung am To-do bleibt auf dem Gerät"]
             guard self.warteBis(25, { !self.snText("ti").isEmpty }) else { throw Hinweis(grund: "das Testkonto hat kein offenes To-do, nicht prüfbar") }
-            try self.rrGehe("/aufgaben?todo=\(self.snText("ti"))")
+            // Ohne rrGehe: dessen Aufräumen tippt «Schliessen» und schloss das Blatt gleich wieder
+            try self.oeffne("/aufgaben?todo=\(self.snText("ti"))")
             guard let mehr = self.warteAufTreffer(15, self.label("label == %@", "Mehr zu diesem To-do")) else { self.bild("39-todo"); throw Abbruch(grund: "das To-do öffnet nicht oder «…» fehlt") }
             let titel = self.feld("Titel")
             try self.tippe(titel, "Titel des To-dos")

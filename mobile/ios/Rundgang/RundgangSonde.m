@@ -146,7 +146,7 @@ static NSString *const kAntwort =
     "if(f==='karte')return teile(1000,2,2000).concat([[300,{email_draft:{to:'anna.muster@beispiel.ch',subject:'Rundgang (erfunden)',"
     "body:'Hallo Anna\\n\\nDas ist ein erfundener Entwurf f\\u00fcr den Rundgang.\\n\\nGruss'}}]]);"
     // Freigabe-Karte mit «…» (Menü bei offener Tastatur), nur zum Ansehen
-    "if(f==='freigabe')return teile(700,1,900).concat([[300,{approval_request:{approvalId:'rundgang-frei-1',toolCallId:'rundgang-ruf-1',action:'GOOGLECALENDAR_CREATE_EVENT',"
+    "if(f==='freigabe')return teile(700,1,900).concat([[300,{approval_request:{approvalId:'rundgang-frei-1',toolCallId:'rundgang-ruf-1',action:'SPACE_CALENDAR_CREATE',"
     "label:'Termin eintragen (erfunden)',prompt:'Soll ich den Termin am Donnerstag um 14 Uhr eintragen?',toolClass:'write',scopes:['once','session'],"
     "preview:{Titel:'Besprechung Messestand (erfunden)',Beginn:'Donnerstag, 14:00'},params:{title:'Besprechung Messestand (erfunden)'},botId:null}}]]);"
     "return teile(900,1,1500)}"
