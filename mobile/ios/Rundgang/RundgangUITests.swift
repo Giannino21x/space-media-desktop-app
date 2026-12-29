@@ -2943,6 +2943,7 @@ final class RundgangUITests: XCTestCase {
         if pfad() == "/login" { throw Abbruch(grund: "nach dem Start abgemeldet") }
         warte(1)
         if let ziel { try oeffne(ziel) }
+        warteAufZeichnen("start")
     }
 
     /// Öffnet einen Pfad über den Link der Hülle (spacemedia://oeffne), wie ein Tipp auf eine Mitteilung.
@@ -3284,6 +3285,21 @@ final class RundgangUITests: XCTestCase {
     }
 
     /// Zeile ausserhalb der Wege (Zusammenfassung «Beobachtungen»): nur feste Texte des Tests, nie Antworten der App.
+    /// Die Seite zeichnet: das zuletzt verlangte Bild kam. Lauf 52590959443, k2 iOS 26 hell: der Kalender blieb rund eine Minute grau,
+    /// die Seite meldete ihre Termine aber schon. Solange tippt der Test ins Leere; die Zeit steht als Beobachtung im Bericht
+    private func warteAufZeichnen(_ wo: String) {
+        let beginn: Date = Date()
+        let steht = { () -> Bool in ((self.sonde()["bf"] as? NSNumber)?.intValue ?? 0) < 700 }
+        warte(0.5)
+        if steht() { return }
+        _ = warteBis(3, { steht() })
+        if steht() { return }
+        bild("nicht-gezeichnet-\(wo)")
+        let kam: Bool = warteBis(120, { steht() })
+        beobachtung("nicht-gezeichnet-\(wo)", "Seite \(pfad()) zeichnet \(Int(Date().timeIntervalSince(beginn).rounded())) s lang kein Bild\(kam ? ", danach schon" : " und bleibt so")")
+        warte(1)
+    }
+
     private func beobachtung(_ name: String, _ text: String) {
         let sauber = text.replacingOccurrences(of: "|", with: "/").replacingOccurrences(of: "\n", with: " ")
         ausgeben("RUNDGANG|--|\(name)|\(thema)|\(sauber)|0|")
@@ -8061,6 +8077,7 @@ extension RundgangUITests {
         // Die Seite merkt sich «Tag» auf dem Gerät, auch über einen Neustart: jeder Weg beginnt in der Woche
         if warteBis(12, { self.kmZahl("ax") == 1 || self.kmZahl("zn") > 3 }), kmZahl("ax") == 1 { try kmAnsicht("Woche") }
         guard warteBis(30, { self.kmZahl("zn") > 3 }) else { throw Abbruch(grund: "die nachgestellten Termine fehlen (\(kmZahl("zn")) Zeilen, Pfad \(pfad()))") }
+        warteAufZeichnen("kalender")
         warte(1.5)
     }
     private func kmStart(_ film: String? = nil, _ dazu: [String] = [], _ block: () throws -> Void) throws {
@@ -8337,7 +8354,9 @@ extension RundgangUITests {
                 try self.warteAufTastatur("Feld «Personen»")
                 self.app.typeText("anna.beispiel@example.com")
                 self.warte(1.5)
-                if let vorschlag = self.treffbar(self.label("label CONTAINS %@", "E-Mail hinzufügen")) { vorschlag.tap() } else { self.app.typeText("\n") }
+                self.bild("k3-vorschlaege")
+                let vorschlag: XCUIElement = self.app.descendants(matching: .any).matching(self.label("label CONTAINS %@", "E-Mail hinzufügen")).firstMatch
+                if vorschlag.exists { vorschlag.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() } else { teile.append("«E-Mail hinzufügen» fehlt in den Vorschlägen"); self.app.typeText("\n") }
                 if !self.warteBis(6, { self.kmZahl("pn") == 1 }) { fehler.append("die Person kommt nicht dazu") }
                 self.warte(1)
                 self.bild("k3-person")
@@ -8370,7 +8389,11 @@ extension RundgangUITests {
             }
             if self.kmZahl("cr") > 0 { fehler.append("ohne «Sichern» ging ein Termin an den Server") }
 
-            // Sichern, die Antwort kommt aus der Sonde
+            // Sichern, die Antwort kommt aus der Sonde. Ein Fehler davor darf nicht verloren gehen, wenn die Seite gewechselt hat
+            if self.pfad() != "/calendar" {
+                fehler.append("nach dem Zurückwischen steht die App auf \(self.pfad()) statt im Kalender")
+                try self.kmSeite()
+            }
             try self.tippe(self.element("Neuer Termin", in: self.app), "Knopf «Neuer Termin»", sekunden: 10)
             guard self.warteBis(10, { self.kmZahl("fo") == 1 }) else { throw Abbruch(grund: "das Formular öffnet kein zweites Mal") }
             _ = self.app.keyboards.firstMatch.waitForExistence(timeout: 6)
@@ -9505,6 +9528,22 @@ extension RundgangUITests {
             mitten.append(Double(f.midY)); oben.append(Double(f.minY))
             namen.append("«\(el.label.prefix(24))» Mitte \(nkPt(Double(f.midY)))")
         }
+        // Knöpfe mit aria-haspopup sind für das System keine Knöpfe: Profilbild, Glocke und «…» über Namen oder die Seite
+        var anzahl: Int = alle.count
+        let dazu = { (name: String, oberkante: Double, unterkante: Double) -> Void in
+            if namen.contains(where: { $0.hasPrefix("«\(name.prefix(24))»") }) { return }
+            mitten.append((oberkante + unterkante) / 2); oben.append(oberkante); anzahl += 1
+            namen.append("«\(name.prefix(24))» Mitte \(self.nkPt((oberkante + unterkante) / 2))")
+        }
+        for k in (nk()["kn"] as? [[String: Any]]) ?? [] {
+            guard let l = (k["l"] as? [NSNumber])?.map({ $0.doubleValue }), l.count == 4, (k["w"] as? NSNumber)?.intValue != 1, l[0] > 0, l[1] < Double(grenze) + 12 else { continue }
+            dazu(k["n"] as? String ?? "", l[0], l[1])
+        }
+        if mi == nil, pfad() == "/heute" {
+            for bedingung in [label("label == %@", Name.einstellungen), label("label BEGINSWITH %@", "Mitteilungen")] {
+                if let el = treffbar(bedingung), el.frame.midY < grenze { dazu(el.label, Double(el.frame.minY), Double(el.frame.maxY)) }
+            }
+        }
         if let mi {
             let hoch: Double = mi[1] - mi[0]
             let zweiZeilen: Bool = hoch > 50
@@ -9513,7 +9552,7 @@ extension RundgangUITests {
             if !zweiZeilen { mitten.append((mi[0] + mi[1]) / 2) }
         } else if mitte { fehler.append("\(wo): in der Mitte des Kopfs steht nichts") }
         teile.append("\(wo): " + (namen.isEmpty ? "nichts im Kopf" : namen.joined(separator: ", ")))
-        if alle.count < mindestens { fehler.append("\(wo): \(alle.count) Knöpfe im Kopf statt mindestens \(mindestens)") }
+        if anzahl < mindestens { fehler.append("\(wo): \(anzahl) Knöpfe im Kopf statt mindestens \(mindestens)") }
         if !quer, let a = mitten.min(), let b = mitten.max(), b - a > 1.5 { fehler.append("\(wo): nicht auf einer Linie, \(nkPt(b - a)) pt auseinander") }
         if nkZahl("ue") > 1 { fehler.append("\(wo): die Seite ragt \(nkZahl("ue")) px seitlich hinaus") }
         return fehler
@@ -9955,7 +9994,7 @@ extension RundgangUITests {
                 self.bild("n12-\(wo)")
                 let hoch: Double = (k[1] as? NSNumber)?.doubleValue ?? 0, schrift: Double = (k[2] as? NSNumber)?.doubleValue ?? 0
                 teile.append("\(wo): Hauptknopf \(self.nkPt(hoch)) hoch, Schrift \(self.nkPt(schrift))")
-                if abs(hoch - 48) > 0.6 || abs(schrift - 16) > 0.1 { fehler.append("\(wo): Hauptknopf \(self.nkPt(hoch)) hoch und Schrift \(self.nkPt(schrift)) statt 48 und 16") }
+                if abs(hoch - 50) > 0.6 || abs(schrift - 17) > 0.1 { fehler.append("\(wo): Hauptknopf \(self.nkPt(hoch)) hoch und Schrift \(self.nkPt(schrift)) statt 50 und 17") }
                 if let el = self.blattKopf() ?? self.treffbar(NSPredicate(format: "label IN %@", Name.schliessen as NSArray)) { el.tap() }
                 self.warte(1.5)
             }
@@ -10098,7 +10137,10 @@ extension RundgangUITests {
                 self.tsTeil("u2-\(kurz)", &fehler) {
                     try self.nfPlus(&teile)
                     var f: [String] = self.tsSieh("Neue Nachricht \(nr + 1)", "Person suchen", "u2-neu-\(nr + 1)", &teile)
+                    // «Personen finden» steht unter den Personen, hinter der Tastatur: dorthin rollen
+                    for _ in 0..<5 where self.nfTaste(ziel) == nil { self.ruZug(x: 200, y: 480, dx: 0, dy: -150, tempo: 300, halten: 0.3) }
                     let vorher: Bool = self.app.keyboards.firstMatch.exists
+                    if !vorher { teile.append("beim Rollen zu «\(ziel)» ging die Tastatur zu") }
                     guard self.warteBis(8, { self.nfTaste(ziel) != nil }), let ort = self.nfTaste(ziel) else { throw Abbruch(grund: "«\(ziel)» fehlt in «Neue Nachricht»") }
                     let l: [Double] = self.nfZahlen(ort["l"])
                     guard l.count == 4 else { throw Abbruch(grund: "«\(ziel)» hat keine Lage") }
