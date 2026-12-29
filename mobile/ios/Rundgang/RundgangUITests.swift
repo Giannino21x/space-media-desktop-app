@@ -3484,6 +3484,13 @@ extension RundgangUITests {
         // der erste Weg dafür (57 iOS neu hell, Läufe 52417464141 und 52443017351). Server und Netz sind es nicht
         neustartMessen("neustart-angemeldet-1", 240)
         let rundeWege: [(nr: String, name: String, block: () throws -> Void)] = [
+            ("24", "auto-seite", { try self.auWegSeite() }),
+            ("25", "auto-wischen", { try self.auWegWischen() }),
+            ("26", "auto-blatt", { try self.auWegBlatt() }),
+            ("27", "auto-neu", { try self.auWegNeu() }),
+            ("28", "auto-gross-karte", { try self.auWegGross() }),
+            ("28", "auto-gross-zeile", { try self.auWegGrossZeile() }),
+            ("29", "helle-blaetter", { try self.auWegBlaetter() }),
             ("30", "start-cache", { try self.stCache() }),
             ("70", "zurueck-mail", { try self.ruZurueckMail() }),
             ("71", "zurueck-blatt", { try self.ruZurueckBlatt() }),
@@ -3566,7 +3573,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || !["3", "4", "5", "6", "7", "8", "9"].contains(w.nr.prefix(1))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -7509,5 +7516,297 @@ extension RundgangUITests {
         let m: [Int] = snLage("me") ?? [100, 200, 100, 300]
         if m[2] > 60 { return CGVector(dx: CGFloat(m[2]) / 2, dy: CGFloat(m[0] + m[1]) / 2) }
         return CGVector(dx: app.windows.firstMatch.frame.width / 2, dy: CGFloat(m[1] + max(12, (snTastatur() - m[1]) / 2)))
+    }
+}
+
+// MARK: - Seite «Automatisch» (Auftrag 29.12.2026, Zweig handy-automatisch-seite)
+
+/// Wege 24 bis 29, nur auf Wunsch. Aufträge, Läufe und alle Antworten sind erfunden (Sonde, -RundgangAuto): kein Auftrag läuft, kein
+/// Modell startet, am Konto ändert sich nichts.
+extension RundgangUITests {
+
+    private func au() -> [String: Any] { sonde()["au"] as? [String: Any] ?? [:] }
+    private func auZahl(_ k: String) -> Int { (au()[k] as? NSNumber)?.intValue ?? -1 }
+    private func auText(_ k: String) -> String { au()[k] as? String ?? "" }
+    private func auLage(_ k: String) -> [Int]? {
+        guard let l = au()[k] as? [NSNumber], l.count == 4 else { return nil }
+        return l.map { $0.intValue }
+    }
+
+    private func auSeite() throws {
+        try rrGehe("/auftraege")
+        guard warteBis(30, { self.auZahl("zn") > 5 }) else { throw Abbruch(grund: "die nachgestellten Aufträge fehlen (\(auZahl("zn")) Zeilen, Pfad \(pfad()))") }
+        warte(1.5)
+    }
+
+    private func auStart(_ block: () throws -> Void) throws {
+        try mitArgumenten(["-RundgangAuto"]) {
+            try self.neuStarten()
+            try self.auSeite()
+            try block()
+        }
+    }
+
+    private func auUrteil(_ fehler: [String], _ teile: [String]) throws {
+        let gesperrt: Int = auZahl("ge")
+        try ruUrteil(fehler, gesperrt > 0 ? teile + ["\(gesperrt) unerwartete Anfragen gesperrt"] : teile)
+    }
+
+    /// Zeile der Liste mit diesem Titel, ins Bild gerollt und nicht unter Kopf oder Leiste
+    private func auZeile(_ titel: String) throws -> XCUIElement {
+        let hoehe: CGFloat = app.windows.firstMatch.frame.height
+        for _ in 0..<7 {
+            let knoepfe: [XCUIElement] = app.buttons.matching(label("label CONTAINS %@", titel)).allElementsBoundByIndex
+            if let z = knoepfe.first(where: { $0.exists && $0.isHittable && !$0.label.hasPrefix("Mehr zu") && $0.frame.width > 150 && $0.frame.minY > 130 && $0.frame.maxY < hoehe - 110 }) { return z }
+            ruZug(x: 200, y: hoehe * 0.65, dx: 0, dy: -hoehe * 0.25, tempo: 400, halten: 0.3)
+        }
+        throw Abbruch(grund: "Zeile «\(titel)» ist nicht bedienbar")
+    }
+
+    /// Punkt 1: Karte oben, drei Abschnitte, Rollen unter dem Kopf
+    private func auWegSeite() throws {
+        try auStart {
+            let film: Bool = self.rrFilmAn("24-auto-seite")
+            defer { self.rrFilmAus("24-auto-seite") }
+            var fehler: [String] = [], teile: [String] = []
+            self.bild("24-seite")
+            let buehne: String = self.auText("bt")
+            teile.append("Karte oben «\(buehne.prefix(60))»")
+            if self.auLage("bu") == nil { fehler.append("die Karte oben fehlt") }
+            teile.append("\(self.auZahl("ab")) von 3 Abschnitten, \(self.auZahl("zn")) Zeilen")
+            if self.auZahl("ab") != 3 { fehler.append("nicht alle drei Abschnitte stehen da") }
+            if self.auZahl("ue") > 0 { teile.append("\(self.auZahl("ue")) Teile ragen seitlich hinaus") }
+            let hoehe: CGFloat = self.app.windows.firstMatch.frame.height
+            for mal in 1...4 {
+                self.ruZug(x: 200, y: hoehe * 0.7, dx: 0, dy: mal == 4 ? -hoehe * 0.5 : -110, tempo: 300, halten: 0.3)
+                self.bild("24-gerollt-\(mal)")
+            }
+            do { teile.append(try self.rrKopfPruefen("beim Rollen")) } catch let a as Abbruch { fehler.append(a.grund) }
+            if !film { teile.append("Film lief nicht an") }
+            try self.auUrteil(fehler, teile)
+        }
+    }
+
+    /// Punkt 2: Wischen nach links und rechts, Tipp auf eine andere Zeile, «Jetzt testen» im Halte-Menü
+    private func auWegWischen() throws {
+        try auStart {
+            let film: Bool = self.rrFilmAn("25-auto-wischen")
+            defer { self.rrFilmAus("25-auto-wischen") }
+            var fehler: [String] = [], teile: [String] = []
+            let breite: CGFloat = self.app.windows.firstMatch.frame.width
+            let zeilen: Int = self.auZahl("zn")
+
+            var f: CGRect = try self.auZeile("Tagesstart").frame
+            self.ruZug(x: breite - 60, y: f.midY, dx: -100, tempo: 250)
+            self.bild("25-links")
+            teile.append("nach links: «\(self.auText("of"))»")
+            if !self.auText("of").contains("loeschen") { fehler.append("nach dem Zug nach links steht «Löschen» nicht offen") }
+            let andere: CGRect = try self.auZeile("Wochenplan").frame
+            self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: andere.minX + 90, dy: andere.midY)).tap()
+            self.warte(1.5)
+            self.bild("25-tipp-andere")
+            if !self.auText("of").isEmpty { fehler.append("ein Tipp auf eine andere Zeile schliesst die offene nicht") }
+            if self.auZahl("bl") == 1 {
+                fehler.append("ein Tipp auf eine andere Zeile öffnet zugleich deren Blatt")
+                try self.auSeite()
+            }
+
+            f = try self.auZeile("Tagesstart").frame
+            self.ruZug(x: 120, y: f.midY, dx: 110, tempo: 250)
+            self.bild("25-rechts-pausieren")
+            teile.append("nach rechts, aktiv: «\(self.auText("of"))»")
+            if self.auText("of").contains("pausieren"), let l = self.auLage("ot") {
+                self.auTippe(l)
+                if !self.warteBis(8, { self.auZahl("pa") == 1 }) { fehler.append("«Pausieren» wirkt nicht") }
+            } else { fehler.append("nach dem Zug nach rechts steht «Pausieren» nicht offen") }
+            self.warte(1.5)
+            self.bild("25-pausiert")
+
+            f = try self.auZeile("Spesen sortieren").frame
+            self.ruZug(x: 120, y: f.midY, dx: 110, tempo: 250)
+            self.bild("25-rechts-fortsetzen")
+            teile.append("nach rechts, pausiert: «\(self.auText("of"))»")
+            if self.auText("of").contains("fortsetzen"), let l = self.auLage("ot") {
+                self.auTippe(l)
+                if !self.warteBis(8, { self.auZahl("fo") == 1 }) { fehler.append("«Fortsetzen» wirkt nicht") }
+            } else { fehler.append("nach dem Zug nach rechts steht «Fortsetzen» nicht offen") }
+            self.warte(1.5)
+
+            try self.auSeite()
+            f = try self.auZeile("Offerten nachfassen").frame
+            self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.minX + 90, dy: f.midY)).press(forDuration: 0.9)
+            self.warte(1.2)
+            self.bild("25-halten")
+            if let testen = self.treffbar(self.label("label == %@", "Jetzt testen")) {
+                testen.tap()
+                if !self.warteBis(8, { self.auZahl("te") == 1 }) { fehler.append("«Jetzt testen» im Halte-Menü wirkt nicht") }
+                self.warte(1)
+                self.bild("25-testet")
+            } else { fehler.append("im Halte-Menü fehlt «Jetzt testen»") }
+
+            // Löschen: zuerst mit «Rückgängig», dann ein weiter Zug bis zum Ende der Bedenkzeit
+            f = try self.auZeile("Lagerbestand").frame
+            self.ruZug(x: breite - 60, y: f.midY, dx: -100, tempo: 250)
+            if self.auText("of").contains("loeschen"), let l = self.auLage("ot") { self.auTippe(l) }
+            if let zurueck = self.warteAufTreffer(4, self.label("label == %@", "Rückgängig")) {
+                self.bild("25-geloescht")
+                zurueck.tap()
+                self.warte(1.5)
+                if !self.rrText("label CONTAINS %@", "Lagerbestand").exists { fehler.append("«Rückgängig» bringt den Auftrag nicht zurück") }
+            } else { self.bild("25-geloescht"); fehler.append("nach «Löschen» fehlt «Rückgängig»") }
+            if self.auZahl("lo") > 0 { fehler.append("trotz «Rückgängig» ging das Löschen an den Server") }
+            f = try self.auZeile("Lagerbestand").frame
+            self.ruZug(x: breite - 60, y: f.midY, dx: -(breite * 0.75), tempo: 600)
+            self.bild("25-weit")
+            if !self.warteBis(20, { self.auZahl("lo") == 1 }) { fehler.append("ein weiter Zug nach links löscht nicht") }
+            teile.append("\(zeilen) Zeilen am Anfang, \(self.auZahl("zn")) am Ende")
+            if !film { teile.append("Film lief nicht an") }
+            try self.auUrteil(fehler, teile)
+        }
+    }
+
+    private func auTippe(_ l: [Int]) {
+        let punkt = CGVector(dx: CGFloat(l[2] + l[3]) / 2, dy: CGFloat(l[0] + l[1]) / 2)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(punkt).tap()
+    }
+
+    /// Punkt 3: Blatt eines Auftrags mit Schalter, Bericht und «Jetzt testen»
+    private func auWegBlatt() throws {
+        try auStart {
+            var fehler: [String] = [], teile: [String] = []
+            try self.auZeile("Wochenplan").tap()
+            guard self.warteBis(10, { self.auZahl("bl") == 1 }) else { throw Abbruch(grund: "das Blatt des Auftrags öffnet nicht") }
+            self.warte(2)
+            self.bild("26-blatt")
+            teile.append("Schalter \(self.auText("sa")), \(self.auZahl("lae")) Läufe im Verlauf")
+            let schalter = self.label("label ENDSWITH %@", "läuft von selbst")
+            if let s = self.warteAufTreffer(5, schalter) {
+                s.tap()
+                if !self.warteBis(8, { self.auText("sa") == "false" && self.auZahl("pa") == 1 }) { fehler.append("der Schalter pausiert nicht") }
+                self.warte(1)
+                self.bild("26-aus")
+                self.treffbar(schalter)?.tap()
+                if !self.warteBis(8, { self.auText("sa") == "true" && self.auZahl("fo") == 1 }) { fehler.append("der Schalter setzt nicht fort") }
+                self.warte(1)
+            } else { fehler.append("der Schalter fehlt") }
+            if let testen = self.warteAufTreffer(8, self.label("label == %@", "Jetzt testen")) {
+                testen.tap()
+                self.warte(2)
+                self.bild("26-testet")
+                if self.auZahl("te") != 1 { fehler.append("«Jetzt testen» wirkt nicht") }
+                let da: Bool = self.rrText("label CONTAINS %@", "zusammen CHF 3050").waitForExistence(timeout: 30)
+                self.warte(1)
+                if !da { fehler.append("der Bericht des Probelaufs erscheint nicht") }
+            } else { fehler.append("«Jetzt testen» fehlt im Blatt") }
+            self.bild("26-bericht")
+            let hoehe: CGFloat = self.app.windows.firstMatch.frame.height
+            self.ruZug(x: 200, y: hoehe * 0.75, dx: 0, dy: -hoehe * 0.4, tempo: 500)
+            self.bild("26-verlauf")
+            try self.auUrteil(fehler, teile)
+        }
+    }
+
+    /// Lage des Pfeils und der Streifen über der Tastatur. Schwarze Punkte sagen nur im hellen Thema etwas
+    private func auTastaturPruefen(_ wo: String, _ teile: inout [String]) -> String? {
+        let oben: Int = snTastatur()
+        guard let pfeil = auLage("sp") else { return "\(wo): der Pfeil «Weiter» fehlt" }
+        let breite: CGFloat = app.windows.firstMatch.frame.width
+        let streifen: [Int] = rrHelligkeit(rrAufrecht(XCUIScreen.main.screenshot().image), CGRect(x: 0, y: CGFloat(oben - 24), width: breite, height: 24))
+        let schwarz: Int = streifen.isEmpty ? -1 : streifen.filter { $0 < 12 }.count * 100 / streifen.count
+        teile.append("\(wo): Pfeil bis \(pfeil[1]), Tastatur ab \(oben), \(schwarz) % schwarz im Streifen darüber")
+        if pfeil[1] > oben { return "\(wo): der Pfeil liegt hinter der Tastatur" }
+        if schwarz > 20, thema == "hell" { return "\(wo): schwarzer Balken über der Tastatur" }
+        return nil
+    }
+
+    /// Punkt 4: «Neuer Auftrag» mit Tastatur, Beispiele, Bestätigung, «Ändern», «Einrichten» (Antworten nachgestellt)
+    private func auWegNeu() throws {
+        try auStart {
+            let film: Bool = self.rrFilmAn("27-auto-neu")
+            defer { self.rrFilmAus("27-auto-neu") }
+            var fehler: [String] = [], teile: [String] = []
+            try self.tippe(self.element("Neuer Auftrag", in: self.app), "Knopf «Neuer Auftrag»", sekunden: 12)
+            guard self.warteBis(10, { self.auText("sc") == "satz" }) else { throw Abbruch(grund: "das Blatt «Neuer Auftrag» öffnet nicht") }
+            if !self.app.keyboards.firstMatch.waitForExistence(timeout: 6) {
+                teile.append("die Tastatur kommt nicht von selbst")
+                try self.tippe(self.feld("Was soll regelmässig erledigt werden?"), "Feld des Auftrags")
+                try self.warteAufTastatur("«Neuer Auftrag»")
+            }
+            self.warte(1.5)
+            self.bild("27-leer")
+            if let f = self.auTastaturPruefen("leer", &teile) { fehler.append(f) }
+            if !self.rrText("label == %@", "Oder eines davon").exists { fehler.append("die Beispiele fehlen") }
+            self.app.typeText("Sag mir jeden Donnerstag um 7 Uhr, welche Rechnungen offen sind und wer schon gemahnt wurde")
+            self.warte(1.5)
+            self.bild("27-text")
+            if let f = self.auTastaturPruefen("mit Text", &teile) { fehler.append(f) }
+            let laenge: Int = self.auZahl("wt")
+            guard let l = self.auLage("sp") else { throw Abbruch(grund: "der Pfeil «Weiter» fehlt") }
+            self.auTippe(l)
+            self.warte(0.8)
+            self.bild("27-liest")
+            guard self.warteBis(12, { self.auText("sc") == "karte" }) else { throw Abbruch(grund: "die Bestätigung erscheint nicht (Schritt \(self.auText("sc")))") }
+            self.warte(1.5)
+            self.bild("27-karte")
+            try self.tippe(self.element("Ändern", in: self.app), "«Ändern»")
+            if !self.warteBis(8, { self.auText("sc") == "satz" }) { fehler.append("«Ändern» führt nicht zurück zum Satz") }
+            self.warte(1.5)
+            self.bild("27-aendern")
+            if self.auZahl("wt") != laenge { fehler.append("nach «Ändern» fehlt Text (\(self.auZahl("wt")) statt \(laenge) Zeichen)") }
+            if let p = self.auLage("sp") { self.auTippe(p) }
+            guard self.warteBis(12, { self.auText("sc") == "karte" }) else { throw Abbruch(grund: "die zweite Bestätigung erscheint nicht") }
+            self.warte(1)
+            try self.tippe(self.element("Einrichten", in: self.app), "«Einrichten»")
+            if !self.warteBis(12, { self.auZahl("ei") == 1 && self.auZahl("bl") == 0 }) { fehler.append("nach «Einrichten» geht das Blatt nicht zu") }
+            self.warte(2)
+            self.bild("27-eingerichtet")
+            teile.append("danach oben «\(self.auText("bt").prefix(50))»")
+
+            // Ein Beispiel antippen: sein Satz steht im Feld
+            try self.tippe(self.element("Neuer Auftrag", in: self.app), "Knopf «Neuer Auftrag»", sekunden: 12)
+            guard self.warteBis(10, { self.auText("sc") == "satz" }) else { throw Abbruch(grund: "das Blatt öffnet kein zweites Mal") }
+            self.warte(2)
+            let kopf = self.rrText("label == %@", "Oder eines davon")
+            if kopf.exists {
+                self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: kopf.frame.minX + 90, dy: kopf.frame.maxY + 34)).tap()
+                self.warte(1.5)
+                self.bild("27-beispiel")
+                if self.auZahl("wt") < 5 { fehler.append("ein Tipp auf ein Beispiel füllt das Feld nicht") }
+            }
+            if !film { teile.append("Film lief nicht an") }
+            try self.auUrteil(fehler, teile)
+        }
+    }
+
+    /// Punkt 5: grösste Schrift, Karte oben und eine Zeile der Liste. Danach die Zeile im Bild
+    private func auWegGross() throws {
+        try grPaar("28-auto-karte", ["-RundgangAuto"]) { try self.auSeite() }
+    }
+    private func auWegGrossZeile() throws {
+        try grPaar("28-auto-zeile", ["-RundgangAuto"]) {
+            try self.auSeite()
+            _ = try self.auZeile("Offerten nachfassen")
+        }
+    }
+
+    /// Punkt 6: drei Blätter ausserhalb von «Automatisch», nur geöffnet
+    private func auWegBlaetter() throws {
+        var fehler: [String] = [], teile: [String] = []
+        let sicher = { (name: String, block: () throws -> Void) -> Void in
+            do { try block(); teile.append("\(name) offen") } catch let a as Abbruch { fehler.append("\(name): \(a.grund)") } catch { teile.append("\(name) offen") }
+            self.warte(1.5)
+            self.bild("29-\(name)")
+        }
+        try neuStarten()
+        do {
+            sicher("modell") { try self.rrModell() }
+            sicher("mail-blatt") { try self.rrGehe("/mail"); try self.pfAuf("Posteingang") }
+            sicher("todo-blatt") {
+                try self.rrGehe("/aufgaben")
+                try self.tippe(self.element("Neues To-do", in: self.app), "Knopf Neues To-do", sekunden: 12)
+                guard self.rrImBild(20, NSPredicate(format: "label == %@ OR label == %@", "An einen Bot geben", "Hinzufügen")) != nil else { throw Abbruch(grund: "der Inhalt steht nach 20 s nicht im Bild") }
+            }
+        }
+        try ruUrteil(fehler, teile)
     }
 }

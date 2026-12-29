@@ -109,7 +109,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
+    "var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -771,6 +771,50 @@ static NSString *const kSchreiben =
     "r.og=[].some.call(f.querySelectorAll('.mc-original,.mc-orig,[class*=mc-original]'),re)?1:0;\n"
     "var ue=0;f.querySelectorAll('button,input,textarea,h2,p,span').forEach(function(k){if(k.closest('.mc-bot__reihe')||k.closest('.sr-only'))return;var b=k.getBoundingClientRect();if(b.width>2&&b.height>2&&(b.right>innerWidth+1||b.left<-1))ue++});r.ue=ue;return r}})()\n";
 
+// Seite «Automatisch» (29.12.2026, -RundgangAuto): 15 erfundene Aufträge; Testen, Pausieren, Fortsetzen, Löschen, Lesen und Einrichten
+// beantwortet das Skript selbst und zählt (te, pa, fo, lo, li, ei), jedes andere Schreiben ist gesperrt (ge); misst Zeile, Blatt und Pfeil
+static NSString *const kAuto =
+    @"(function(){if(window.__rgAuto)return;var W=window.__rgAuto={te:0,pa:0,fo:0,lo:0,li:0,ei:0,ge:0,mx:0};\n"
+    "var echt=window.fetch.bind(window),H=3600000,T=24*H;\n"
+    "function j(o,s,ms){return new Promise(function(f){setTimeout(function(){f(new Response(JSON.stringify(o),{status:s||200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}}))},ms||150)})}\n"
+    "function vor(ms){return new Date(Date.now()-ms).toISOString()}\n"
+    "function um(tage,h,m){var d=new Date();d.setDate(d.getDate()+tage);d.setHours(h,m||0,0,0);return d}\n"
+    "function id(n){return '00000000-0000-4000-8000-0000000a0a'+('0'+n).slice(-2)}\n"
+    "var BERICHT='Drei Rechnungen sind offen, zusammen CHF 4820.\\n\\n- Muster AG, CHF 2100, seit 12 Tagen fällig\\n- Beispiel GmbH, CHF 1770, fällig am Freitag\\n- Garten Nord, CHF 950, fällig nächste Woche\\n\\nMuster AG hat auf die erste Erinnerung nicht geantwortet. (Alles erfunden.)';\n"
+    "function lauf(ms,text,status){return {at:vor(ms),status:status||'ok',ausgang:status==='error'?'fehler':status==='skipped'?null:'fertig',summary:text,freigaben:0,notsperre:false}}\n"
+    "function auf(n,titel,wann,tage,h,mehr){var a={id:id(n),kind:'auftrag',titel:titel,anweisung:'Stelle zusammen, was dazu ansteht, und berichte in wenigen Sätzen. (Erfunden.)',ausloeser:'zeitplan',wann:wann,frequency:'weekly',hour:h,minute:0,weekday:um(tage,h).getDay(),einmalAm:null,trigger_kind:'schedule',aktiv:true,erledigt:false,webhookBereit:false,naechsterLauf:um(tage,h).toISOString(),letzterLauf:lauf((7-tage)*T,'Nichts Dringendes. (Erfunden.)'),botId:null};for(var k in mehr||{})a[k]=mehr[k];return a}\n"
+    "var P={aktiv:false,naechsterLauf:null};function fertig(tage){var d=um(-tage,9);return {aktiv:false,erledigt:true,naechsterLauf:null,frequency:'once',einmalAm:d.toISOString().slice(0,10),letzterLauf:lauf(tage*T,'Erledigt. (Erfunden.)')}}\n"
+    "var L=[auf(1,'Offene Rechnungen','donnerstags um 07:00',2,7,{letzterLauf:lauf(2*H,BERICHT)}),\n"
+    "auf(2,'Wochenplan','montags um 08:00',3,8),auf(3,'Tagesstart zusammenstellen','täglich um 07:00',1,7,{frequency:'daily',weekday:null}),auf(4,'Offerten nachfassen, die länger als zwei Wochen offen sind','mittwochs um 09:00',4,9),\n"
+    "auf(5,'Lagerbestand prüfen','freitags um 16:00',5,16),auf(6,'Newsletter vorbereiten','dienstags um 10:00',6,10),auf(7,'Bewertungen lesen','samstags um 09:00',4,11),\n"
+    "auf(8,'Spesen sortieren','freitags um 14:00',5,14,P),auf(9,'Messestand Bern vorbereiten','montags um 09:00',3,9,P),\n"
+    "auf(10,'An die Offerte erinnern','einmal',1,9,fertig(3)),auf(11,'Sitzung vorbereiten','einmal',1,9,fertig(5)),auf(12,'Geschenk bestellen','einmal',1,9,fertig(8)),auf(13,'Vertrag prüfen','einmal',1,9,fertig(12)),auf(14,'Reise buchen','einmal',1,9,fertig(15)),auf(15,'Steuern ablegen','einmal',1,9,fertig(20))];\n"
+    "function finde(x){return L.filter(function(a){return a.id===x})[0]}\n"
+    "function laeufe(a){var l=a.letzterLauf,z=[];if(!l)return z;for(var n=0;n<7;n++){var e=n?lauf(Date.now()-new Date(l.at)+n*7*T,n===2?null:n===4?'Es gab nichts zu tun. (Erfunden.)':'Bericht der Woche '+(52-n)+', erfunden. Zwei Rechnungen waren offen.',n===2?'error':'ok'):Object.assign({},l);e.id=a.id.slice(0,-4)+'b'+n+a.id.slice(-2);e.bis=e.at;e.fehler=n===2?'Die Quelle war nicht erreichbar. (Erfunden.)':null;e.kette=null;z.push(e)}return z}\n"
+    "window.fetch=function(e,i){try{var u=typeof e==='string'?e:(e&&e.url)||String(e),q=new URL(u,location.href),p=q.pathname,m=String((i&&i.method)||(e&&typeof e==='object'&&e.method)||'GET').toUpperCase(),x;\n"
+    "if(q.origin!==location.origin||p.indexOf('/api/auftraege')!==0)return echt(e,i);\n"
+    "var leib={};try{leib=i&&typeof i.body==='string'?JSON.parse(i.body):{}}catch(z){}\n"
+    "if(p==='/api/auftraege'&&m==='GET')return echt(e,i).then(function(r){return r.ok?r.json():{}}).catch(function(){return {}}).then(function(o){return j({auftraege:L.map(function(a){return Object.assign({},a)}),bots:o.bots||[],kannAnlegen:true,jetzt:new Date().toISOString()},200,1)});\n"
+    "if(p==='/api/auftraege'&&m==='POST'){var s=String(leib.satz||'');if(!leib.kennung){W.li++;return j({art:'gelesen',kennung:new Array(65).join('a'),vorschau:{titel:'Offene Rechnungen melden',wann:'Donnerstags um 07:00',bot:'SPACE Bot',was:'Prüfe, welche Rechnungen offen sind, und melde Kunde, Betrag und Fälligkeit. (Erfunden.)',erstesMal:um(2,7).toISOString(),termin:null,ablage:null,nimmtFirmaOrdnerWeg:null,hindernis:null}},200,2500)}\n"
+    "W.ei++;if(!finde(id(20)))L.push(auf(20,'Offene Rechnungen melden','donnerstags um 07:00',2,7,{letzterLauf:null}));return j({art:'eingerichtet',auftragId:id(20)},200,1500)}\n"
+    "if((x=p.match(/^\\/api\\/auftraege\\/([0-9a-f-]+)(\\/[a-z]+)?$/))){var a=finde(x[1]);if(!a)return j({error:'Diesen Auftrag gibt es nicht mehr.'},404);\n"
+    "if(x[2]==='/laeufe'&&m==='GET')return j({laeufe:laeufe(a)});\n"
+    "if(x[2]==='/test'&&m==='POST'){W.te++;a.letzterLauf={at:vor(0),status:'running',ausgang:null,summary:null,freigaben:0,notsperre:false};setTimeout(function(){a.letzterLauf=lauf(0,'Probelauf fertig: zwei Rechnungen sind offen, zusammen CHF 3050. (Erfunden.)');W.tf=1},9000);return j({lauf:{runId:'probe',summary:'Gestartet'}},200,600)}\n"
+    "if(!x[2]&&m==='PATCH'){leib.aktiv?W.fo++:W.pa++;a.aktiv=!!leib.aktiv;a.naechsterLauf=a.aktiv?um(3,8).toISOString():null;var k=Object.assign({},a);delete k.letzterLauf;return j({auftrag:k,beendeteLaeufe:0})}\n"
+    "if(!x[2]&&m==='DELETE'){W.lo++;L=L.filter(function(b){return b!==a});return j({ok:true})}}\n"
+    "if(m==='GET')return echt(e,i);W.ge++;return j({error:'Im Rundgang gesperrt.'},400)\n"
+    "}catch(z){W.ge++;W.x=String(z).slice(0,60);return j({error:'Im Rundgang gesperrt.'},400)}};\n"
+    "function re(k){if(!k)return null;var b=k.getBoundingClientRect();return b.width>0&&b.height>0?[Math.round(b.top),Math.round(b.bottom),Math.round(b.left),Math.round(b.right)]:null}\n"
+    "function eins(s,w){return (w||document).querySelector(s)}\n"
+    "W.lies=function(){var r={};for(var k in W)if(typeof W[k]!=='function')r[k]=W[k];\n"
+    "var o=[].filter.call(document.querySelectorAll('.auh-tat[aria-hidden=false]'),re)[0];r.of=o?(o.classList.contains('auh-tat--links')?'links ':'rechts ')+o.dataset.art:'';r.ot=re(o);\n"
+    "r.zn=document.querySelectorAll('.auh-zeile').length;r.ab=['aktiv','pausiert','erledigt'].filter(function(a){return re(eins('[data-test=automatisch-'+a+']'))}).length;\n"
+    "var bu=eins('[data-test=automatisch-buehne]');r.bu=re(bu);r.bt=bu?(bu.textContent||'').slice(0,90):'';\n"
+    "var f=[].filter.call(document.querySelectorAll('.m2-blatt__flaeche'),function(b){return b.getBoundingClientRect().height>40}).pop();r.bl=f?1:0;r.vh=innerHeight;\n"
+    "if(f){r.fl=re(f);var n=eins('[data-test=automatisch-neu]',f);r.sc=n?n.dataset.schritt:'';r.sf=re(eins('.bk-satz',f));r.sp=re(eins('.bk-satz__los',f));r.sa=eins('[role=switch]',f)?eins('[role=switch]',f).getAttribute('aria-checked'):'';r.wt=eins('textarea',f)?eins('textarea',f).value.length:-1;\n"
+    "r.kf=getComputedStyle(f).getPropertyValue('--platte-bg').trim().slice(0,60);r.lae=f.querySelectorAll('[data-test=auftrag-lauf]').length}\n"
+    "var ue=0;(f||document).querySelectorAll('.auh h2,.auh h3,.auh p,.auh button,.auh-zeile span,.auh-blatt h2,.auh-blatt h3,.auh-blatt p,.auh-blatt button').forEach(function(k){if(k.closest('.auh-tat')||k.closest('.sr-only'))return;var b=k.getBoundingClientRect();if(b.width>2&&b.height>2&&(b.right>innerWidth+1||b.left<-1))ue++});r.ue=ue;return r}})()\n";
+
 // Grosse Schrift (29.12.2026, -RundgangGross): Freigabe und Dokument erfunden, Schreiben gesperrt (zu zählt); misst Zuschlag,
 // seitlich Herausragendes und zu enge Knöpfe im obersten Blatt
 static NSString *const kGross =
@@ -883,6 +927,7 @@ static BOOL mitMailtext = NO;
 static BOOL mitBlatt = NO;
 static BOOL mitQuer = NO;
 static BOOL mitRunde = NO;
+static BOOL mitAuto = NO;
 static BOOL mitGross = NO;
 static BOOL mitZug = NO;
 static BOOL mitConto = NO;
@@ -967,6 +1012,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (rundeLang) skriptAnhaengen(konfiguration, @"window.__rgRundeWarten=45000");
         if (rundeAbbruch) skriptAnhaengen(konfiguration, @"window.__rgRundeAbbruch=1");
         if (mitRunde) skriptAnhaengen(konfiguration, kRunde);
+        if (mitAuto) skriptAnhaengen(konfiguration, kAuto);
         if (grossBot) skriptAnhaengen(konfiguration, @"window.__rgGrossBot=1");
         if (mitGross) skriptAnhaengen(konfiguration, kGross);
         if (zugChats) skriptAnhaengen(konfiguration, @"window.__rgZugChats=1");
@@ -1032,6 +1078,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitBlatt = [argumente containsObject:@"-RundgangBlatt"];
     mitQuer = [argumente containsObject:@"-RundgangQuer"];
     mitRunde = [argumente containsObject:@"-RundgangRunde"];
+    mitAuto = [argumente containsObject:@"-RundgangAuto"];
     mitGross = [argumente containsObject:@"-RundgangGross"];
     mitZug = [argumente containsObject:@"-RundgangZug"];
     mitConto = [argumente containsObject:@"-RundgangConto"];
