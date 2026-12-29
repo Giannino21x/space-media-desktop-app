@@ -7470,12 +7470,12 @@ extension RundgangUITests {
             zeile.tap()
             self.warte(1)
             let vorher: String = self.snText("vo")
-            guard !vorher.isEmpty, let von = self.warteAufTreffer(8, NSPredicate(format: "label BEGINSWITH %@ AND NOT (label CONTAINS %@)", "Von", "Kopie")) else { self.bild("69-von-felder"); throw Abbruch(grund: "das Feld «Von» fehlt oder ist nicht tippbar") }
+            guard !vorher.isEmpty, let von = self.warteAufTreffer(8, NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@ AND NOT (label CONTAINS %@)", "Von", "@", "Kopie")) else { self.bild("69-von-felder"); throw Abbruch(grund: "das Feld «Von» fehlt oder ist nicht tippbar") }
             self.bild("69-von-felder")
             von.tap()
             var verein: XCUIElement? = self.warteAufTreffer(3, self.label("label CONTAINS %@", "Verein"))
             self.bild("69-von-liste")
-            if verein == nil, let nochmals = self.treffbar(NSPredicate(format: "label BEGINSWITH %@ AND NOT (label CONTAINS %@)", "Von", "Kopie")) {
+            if verein == nil, let nochmals = self.treffbar(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@ AND NOT (label CONTAINS %@)", "Von", "@", "Kopie")) {
                 fehler.append("der erste Tipp auf «Von» bei offener Tastatur zeigt keine Liste")
                 nochmals.tap()
                 verein = self.warteAufTreffer(5, self.label("label CONTAINS %@", "Verein"))
@@ -7619,6 +7619,11 @@ extension RundgangUITests {
             try self.warteAufTastatur("Eingabefeld im Chat")
             self.app.typeText("Dazu noch")
             self.warte(1.5)
+            // Die Karte ist höher als der Platz über der Tastatur: ihren Kopf mit «…» ins Bild ziehen
+            for _ in 0..<4 where self.treffbar(self.label("label BEGINSWITH %@", "Mehr zu «Termin eintragen"), abY: 125) == nil {
+                self.ruZug(x: self.app.windows.firstMatch.frame.width - 12, y: 180, dx: 0, dy: 120, tempo: 400)
+            }
+            if !self.app.keyboards.firstMatch.exists { teile.append("beim Rollen ging die Tastatur zu") }
             self.bild("38-chat")
             guard let mehr = self.warteAufTreffer(8, self.label("label BEGINSWITH %@", "Mehr zu «Termin eintragen"), abY: 90) else { throw Abbruch(grund: "«…» der Karte ist bei offener Tastatur nicht zu sehen") }
             mehr.tap()
