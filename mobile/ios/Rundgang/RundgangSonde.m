@@ -723,6 +723,7 @@ static NSString *const kSchreiben =
     @"(function(){if(window.__rgSchreiben)return;var F=window.__rgSchreibenFall||'senden';\n"
     "var W=window.__rgSchreiben={se:0,hi:0,zu:0,ko:0,ge:0,nf:0,le:null,ti:'',sp:-1,st:-1};\n"
     "var PLAN={},FRIST=25000,VERSUCH=0;\n"
+    "try{if(!sessionStorage.getItem('rg-entwurf-leer')){sessionStorage.setItem('rg-entwurf-leer','1');Object.keys(localStorage).forEach(function(k){if(k.indexOf('mail-compose-draft')===0)localStorage.removeItem(k)})}}catch(z){}\n"
     "function j(o,s,ms){var a=new Response(JSON.stringify(o),{status:s||200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});return new Promise(function(f){setTimeout(function(){f(a)},ms||150)})}\n"
     "function zahl(t){return String(t||'').split(',').filter(function(x){return x.trim()}).length}\n"
     "var echt=window.fetch.bind(window),enc=new TextEncoder();\n"

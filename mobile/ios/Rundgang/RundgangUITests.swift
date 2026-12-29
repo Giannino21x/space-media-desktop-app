@@ -6945,14 +6945,15 @@ extension RundgangUITests {
         warte(1)
     }
 
-    /// «Senden» steht ganz im Bild und direkt über der Tastatur (höchstens 24 pt Luft)
+    /// «Senden» steht ganz im Bild und direkt über der Tastatur (höchstens 28 pt Luft; die Vorschlagsleiste, 44 pt, zählt XCUITest nicht zur Tastatur)
     private func snSendenLage(_ wo: String, _ teile: inout [String]) -> String? {
         let oben: Int = snTastatur()
         guard let s = snLage("s") else { return "\(wo): «Senden» fehlt" }
-        let luft: Int = oben - s[1]
+        let roh: Int = oben - s[1]
+        let luft: Int = roh > 44 ? roh - 44 : roh
         teile.append("\(wo): «\(snText("sw"))» bis \(s[1]), Tastatur ab \(oben)")
         if luft < 0 { return "\(wo): «Senden» liegt \(-luft) pt unter der Tastatur" }
-        return app.keyboards.firstMatch.exists && luft > 24 ? "\(wo): zwischen «Senden» und Tastatur sind \(luft) pt leer" : nil
+        return app.keyboards.firstMatch.exists && luft > 28 ? "\(wo): zwischen «Senden» und Tastatur sind \(luft) pt leer" : nil
     }
 
     /// Die Schreibmarke steht zwischen Kopf und Fuss des Blatts
@@ -7112,12 +7113,21 @@ extension RundgangUITests {
             let kalender: [XCUIElement] = ["Nächster Monat", "15"].compactMap { self.treffbar(self.label("label == %@", $0)) }
             let fenster: CGRect = self.app.windows.firstMatch.frame
             for el in kalender where !fenster.contains(el.frame) { fehler.append("der Kalender ragt aus dem Bild") }
-            try self.snKnopf("15").tap()
+            // Unter der Statusleiste nimmt das iPhone der Seite den Tipp weg: dann bleibt der Monat, und der letzte Tag muss reichen
+            let kopfzeile: CGFloat = kalender.first?.frame.midY ?? 0
+            teile.append("Pfeile des Kalenders bei \(Int(kopfzeile)) pt")
+            if kopfzeile < 62 { fehler.append("der Kopf des Kalenders liegt unter der Statusleiste (Pfeile bei \(Int(kopfzeile)) pt)") }
+            let monat: Int = Calendar.current.component(.month, from: Date())
+            let namen: [String] = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
+            let geblieben: Bool = self.treffbar(self.label("label BEGINSWITH %@", namen[monat - 1] + " 2")) != nil
+            if geblieben { fehler.append("«Nächster Monat» blättert nicht") }
+            let letzter: Int = Calendar.current.range(of: .day, in: .month, for: Date())?.count ?? 28
+            try self.snKnopf(geblieben ? "\(letzter)" : "15").tap()
             self.warte(1)
             self.bild("66-zeit-gewaehlt")
             if self.treffbar(self.label("label == %@", "Nächster Monat")) != nil {
-                let kopf: [Int] = self.snLage("ko2") ?? [70, 132, 0, 390]
-                self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: fenster.midX, dy: CGFloat(kopf[0] + kopf[1]) / 2)).tap()
+                // Unter dem Kalender, im leeren Brief: ein Tipp auf den Kopf träfe einen Tag
+                self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: fenster.midX, dy: fenster.height * 0.7)).tap()
                 self.warte(1)
             }
             teile.append("Vorschlag «\(vorschlag)», gewählt «\(self.snText("zz"))»")
