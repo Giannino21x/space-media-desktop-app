@@ -914,6 +914,11 @@ static NSString *const kOffen =
     "return {zn:a.length,of:a.filter(function(z){return z.hasAttribute('data-offen')}).length,ix:o,lo:Q.lo,bl:document.querySelector('.m2-blatt .m2-blatt__flaeche')?1:0,\n"
     "rw:a.map(function(z,k){var b=z.getBoundingClientRect();return [k,Math.round(b.top-v),Math.round(b.bottom-v)]}).filter(function(r){return r[1]>-200&&r[2]<innerHeight+200}).slice(0,24)}}})();\n";
 
+// Zwei erfundene Dateien auf einmal statt des Auswahlfensters von iOS (-RundgangDateien, Weg 67)
+static NSString *const kDateien =
+    @"(function(){if(window.__rgDateien)return;window.__rgDateien=1;var klick=HTMLInputElement.prototype.click;HTMLInputElement.prototype.click=function(){if(this.type!=='file')return klick.call(this);var f=this,c=document.createElement('canvas'),x;c.width=600;c.height=400;x=c.getContext('2d');x.fillStyle='#8fb7d8';x.fillRect(0,0,600,400);x.fillStyle='#7a3b2e';x.fillRect(180,160,240,240);\n"
+    "c.toBlob(function(b){var d=new DataTransfer();d.items.add(new File([b],'baustelle.jpg',{type:'image/jpeg'}));d.items.add(new File(['%PDF-1.4\\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\\ntrailer<</Root 1 0 R>>\\n%%EOF'],'offerte.pdf',{type:'application/pdf'}));f.files=d.files;f.dispatchEvent(new Event('change',{bubbles:true}))},'image/jpeg',0.9)}})()\n";
+
 // Köpfe und «Nachrichten» am Handy (29.12.2026, -RundgangKopf, mit Fall -RundgangKopf:ohne-konto): Unterhaltungen, zwei Sitzungen und
 // der Kalender ohne Konto sind erfunden, Schreiben wird zurückgehalten (ge). Misst die Mitte des Kopfs, seine Knöpfe und die Blasen
 static NSString *const kKopf =
@@ -1136,6 +1141,7 @@ static BOOL mitGross = NO;
 static BOOL mitZug = NO;
 static BOOL mitOffen = NO;
 static BOOL mitKante = NO;
+static BOOL mitDateien = NO;
 static BOOL offenSitzungen = NO;
 static BOOL mitConto = NO;
 static NSString *welleFall = nil;
@@ -1234,6 +1240,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (offenSitzungen) skriptAnhaengen(konfiguration, @"window.__rgOffenSitzungen=1;");
         if (mitOffen) skriptAnhaengen(konfiguration, kOffen);
         if (mitKante) skriptAnhaengen(konfiguration, kKante);
+        if (mitDateien) skriptAnhaengen(konfiguration, kDateien);
         if (kopfFall) {
             skriptAnhaengen(konfiguration, [NSString stringWithFormat:@"window.__rgKopfFall='%@'", kopfFall]);
             skriptAnhaengen(konfiguration, kKopf);
@@ -1308,6 +1315,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitZug = [argumente containsObject:@"-RundgangZug"];
     mitOffen = [argumente containsObject:@"-RundgangOffen"];
     mitKante = [argumente containsObject:@"-RundgangKante"];
+    mitDateien = [argumente containsObject:@"-RundgangDateien"];
     offenSitzungen = [argumente containsObject:@"-RundgangOffenSitzungen"];
     mitConto = [argumente containsObject:@"-RundgangConto"];
     for (NSString *argument in argumente) if ([argument hasPrefix:@"-RundgangWelle:"]) welleFall = [argument substringFromIndex:15];

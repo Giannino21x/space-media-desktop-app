@@ -154,6 +154,7 @@
   { "nr": "66", "weg": "schreiben-spaeter", "bilder": ["66-mehr", "66-spaeter", "66-kalender", "66-zeit-gewaehlt", "66-eingeplant", "66-zurueckgenommen"], "aufWunsch": true },
   { "nr": "66", "weg": "schreiben-entwurf", "bilder": ["66-gesichert", "66-geschlossen", "66-wieder-da", "66-verworfen", "66-antwort-gesichert", "66-antwort-wieder-da"], "aufWunsch": true },
   { "nr": "67", "weg": "schreiben-anhang", "bilder": ["67-auswahl", "67-foto", "67-datei", "67-entfernt"], "aufWunsch": true },
+  { "nr": "67", "weg": "schreiben-zwei-dateien", "bilder": ["67-zwei-tastatur", "67-zwei"], "aufWunsch": true },
   { "nr": "68", "weg": "schreiben-bot", "bilder": ["68-bot-offen", "68-bot-getippt", "68-bot-schreibt", "68-bot-fertig", "68-wunsch", "68-wunsch-fertig", "68-rueckgaengig"], "film": "68-bot-schreibt", "aufWunsch": true },
   { "nr": "69", "weg": "schreiben-weiterleiten", "bilder": ["69-weiterleiten", "69-original", "69-weiterleiten-zurueck", "69-allen", "69-allen-felder"], "aufWunsch": true },
   { "nr": "69", "weg": "schreiben-von", "bilder": ["69-von-zu", "69-von-felder", "69-von-liste", "69-von-gewaehlt"], "aufWunsch": true },

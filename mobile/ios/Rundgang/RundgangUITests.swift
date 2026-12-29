@@ -3590,6 +3590,7 @@ extension RundgangUITests {
             ("50", "schreiben-gross", { try self.snGross() }), ("64", "schreiben-neu", { try self.snNeueMail() }),
             ("65", "schreiben-antworten", { try self.snAntwort() }), ("66", "schreiben-spaeter", { try self.snSpaeter() }),
             ("66", "schreiben-entwurf", { try self.snEntwurf() }), ("67", "schreiben-anhang", { try self.snAnhang() }),
+            ("67", "schreiben-zwei-dateien", { try self.snZweiDateien() }),
             ("68", "schreiben-bot", { try self.snBot() }), ("69", "schreiben-weiterleiten", { try self.snWeiterleiten() }),
             ("69", "schreiben-von", { try self.snVon() }),
         ]
@@ -7332,6 +7333,28 @@ extension RundgangUITests {
         bild("67-auswahl")
         eintrag.tap()
         warte(2)
+    }
+
+    /// 8: zwei Dateien auf einmal. Die Sonde liefert Foto und PDF an Stelle des Auswahlfensters von iOS; dieses prüft der Weg davor
+    private func snZweiDateien() throws {
+        try snStart("senden", ["-RundgangDateien"]) {
+            var fehler: [String] = [], teile: [String] = ["beide Dateien von der Sonde, ohne das Auswahlfenster von iOS"]
+            try self.snNeu()
+            try self.snAdresse("anna.muster@example.com", "An", "an", 0)
+            try self.snSchreibe("Mit zwei Anhängen")
+            guard let klammer = self.warteAufTreffer(8, self.label("label BEGINSWITH %@", "Datei anhängen")) else { throw Abbruch(grund: "die Büroklammer fehlt") }
+            klammer.tap()
+            if !self.warteBis(20, { self.snText("an") == "2" }) { fehler.append("es hängen \(self.snText("an")) statt 2 Dateien an") }
+            self.warte(1)
+            self.bild("67-zwei-tastatur")
+            _ = self.snTastaturZu()
+            self.warte(1)
+            self.bild("67-zwei")
+            let name: XCUIElement? = self.treffbar(self.label("label == %@", "Datei anhängen, 2 angehängt"))
+            teile.append("Name der Büroklammer \(name == nil ? "nennt die Zahl nicht" : "nennt 2 Dateien")")
+            if name == nil { fehler.append("die Büroklammer nennt nicht 2 Dateien") }
+            try self.ruUrteil(fehler, teile)
+        }
     }
 
     /// 8: Foto und Datei anhängen und entfernen, Zahl an der Büroklammer
