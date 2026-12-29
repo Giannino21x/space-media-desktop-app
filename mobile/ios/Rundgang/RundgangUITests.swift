@@ -3526,6 +3526,10 @@ extension RundgangUITests {
             ("s2", "sprach-ersatz", { try self.skErsatz() }),
             ("s3", "sprach-gesperrt", { try self.skGesperrt() }),
             ("s4", "sprach-schliessen", { try self.skSchliessen() }),
+            ("n1", "kopf-kalender", { try self.nkKalender() }), ("n2", "kalender-monat-termin", { try self.nkMonat() }),
+            ("n3", "kopf-sitzung", { try self.nkSitzung() }), ("n4", "kopf-heute-todos", { try self.nkHeute() }),
+            ("n5", "koepfe-seiten", { try self.nkKoepfe() }), ("n6", "unterhaltung", { try self.nkUnterhaltung() }),
+            ("n7", "unterhaltung-gross", { try self.nkGross() }),
             ("h1", "halten-tastatur", { try self.haHalten(true) }), ("h2", "halten-ohne", { try self.haHalten(false) }),
             ("d1", "datum-mail-hoch", { try self.dpMail(false) }), ("d2", "datum-mail-tief", { try self.dpMail(true) }),
             ("d3", "datum-steno", { try self.dpSteno() }),
@@ -3621,7 +3625,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -9408,6 +9412,260 @@ extension RundgangUITests {
                 self.warte(1)
             }
             try self.ruUrteil(fehler, teile)
+        }
+    }
+}
+
+// MARK: - Köpfe auf einer Linie und «Nachrichten» am Handy (Auftrag 29.12.2026, übernächste Runde)
+
+/// Wege n1 bis n7, nur auf Wunsch. Sonde -RundgangKopf: Unterhaltungen, zwei Sitzungen und der Kalender ohne Konto sind erfunden,
+/// nichts wird geschrieben. Die Knöpfe misst das System (auch die von iOS gezeichneten), die Mitte des Kopfs misst die Seite.
+extension RundgangUITests {
+
+    private func nk() -> [String: Any] { sonde()["nk"] as? [String: Any] ?? [:] }
+    private func nkZahl(_ k: String) -> Int { (nk()[k] as? NSNumber)?.intValue ?? -1 }
+    private func nkText(_ k: String) -> String { nk()[k] as? String ?? "" }
+    private func nkReihe(_ k: String) -> [Double] { (nk()[k] as? [NSNumber])?.map { $0.doubleValue } ?? [] }
+    private func nkLage(_ k: String) -> [Double]? { let l: [Double] = nkReihe(k); return l.count == 4 ? l : nil }
+    private func nkPt(_ w: Double) -> String { String(format: "%.1f", w) }
+
+    /// Knöpfe im Kopf und, wo die Seite dort etwas zeigt, dessen Mitte: alle auf einer Linie (höchstens 1,5 pt). Bei zwei Zeilen Titel
+    /// zählt die Oberkante. `mitte`: es muss etwas in der Mitte stehen; `quer`: nur messen, der Vergleich mit vorher geschieht am Bild
+    private func nkLinie(_ wo: String, mitte: Bool, quer: Bool = false, mindestens: Int = 1, _ teile: inout [String]) -> [String] {
+        let grenze: CGFloat = quer ? 66 : 124
+        let mi: [Double]? = nkLage("mi")
+        var fehler: [String] = [], mitten: [Double] = [], oben: [Double] = [], namen: [String] = []
+        let alle: [XCUIElement] = app.buttons.allElementsBoundByIndex.filter { (el: XCUIElement) -> Bool in
+            guard el.exists else { return false }
+            let f: CGRect = el.frame
+            guard f.midY > 0, f.midY < grenze, f.height >= 20, f.width >= 20, el.isHittable else { return false }
+            // Die Kapsel in der Mitte ist selbst ein Knopf: sie zählt unten
+            if let mi { return abs(Double(f.midX) - (mi[2] + mi[3]) / 2) > 3 || abs(Double(f.width) - (mi[3] - mi[2])) > 6 }
+            return true
+        }
+        for el in alle {
+            let f: CGRect = el.frame
+            mitten.append(Double(f.midY)); oben.append(Double(f.minY))
+            namen.append("«\(el.label.prefix(24))» Mitte \(nkPt(Double(f.midY)))")
+        }
+        if let mi {
+            let hoch: Double = mi[1] - mi[0]
+            let zweiZeilen: Bool = hoch > 50
+            namen.append("in der Mitte «\(nkText("mt").prefix(40))» \(nkPt(mi[0])) bis \(nkPt(mi[1])), Mitte \(nkPt((mi[0] + mi[1]) / 2))")
+            if !quer, zweiZeilen, let o = oben.min(), abs(mi[0] - o) > 1.5 { fehler.append("\(wo): die Kapsel beginnt \(nkPt(mi[0] - o)) pt neben den Knöpfen") }
+            if !zweiZeilen { mitten.append((mi[0] + mi[1]) / 2) }
+        } else if mitte { fehler.append("\(wo): in der Mitte des Kopfs steht nichts") }
+        teile.append("\(wo): " + (namen.isEmpty ? "nichts im Kopf" : namen.joined(separator: ", ")))
+        if alle.count < mindestens { fehler.append("\(wo): \(alle.count) Knöpfe im Kopf statt mindestens \(mindestens)") }
+        if !quer, let a = mitten.min(), let b = mitten.max(), b - a > 1.5 { fehler.append("\(wo): nicht auf einer Linie, \(nkPt(b - a)) pt auseinander") }
+        if nkZahl("ue") > 1 { fehler.append("\(wo): die Seite ragt \(nkZahl("ue")) px seitlich hinaus") }
+        return fehler
+    }
+
+    private func nkEnde(_ fehler: [String], _ teile: [String]) throws {
+        let hinweis: String = nkText("x")
+        try ruUrteil(fehler, hinweis.isEmpty ? teile : teile + ["Sonde: \(hinweis)"])
+    }
+
+    /// n1: Kalender gerollt und Kalender ohne Konto: der Monat steht auf der Linie der Knöpfe
+    private func nkKalender() throws {
+        var fehler: [String] = [], teile: [String] = []
+        try mitArgumenten(["-RundgangTermine", "-RundgangKopf"]) {
+            try self.neuStarten()
+            try self.kmSeite()
+            self.bild("n1-kalender")
+            self.ruZug(x: 200, y: self.kmHoehe * 0.7, dx: 0, dy: -self.kmHoehe * 0.35, tempo: 300, halten: 0.3)
+            self.warte(1.5)
+            self.bild("n1-kalender-gerollt")
+            fehler += self.nkLinie("Kalender gerollt", mitte: true, mindestens: 2, &teile)
+        }
+        try mitArgumenten(["-RundgangTermine", "-RundgangKopf:ohne-konto"]) {
+            try self.neuStarten()
+            try self.rrGehe("/calendar")
+            _ = self.warteBis(20) { self.nkLage("mi") != nil }
+            self.warte(2)
+            self.bild("n1-kalender-ohne-konto")
+            fehler += self.nkLinie("Kalender ohne Konto", mitte: true, &teile)
+        }
+        try nkEnde(fehler, teile)
+    }
+
+    /// n2: Monat offen, Termin antippen: er steht frei zwischen Streifen und Blatt. Dazu der Streifen beim Rollen
+    private func nkMonat() throws {
+        try kmStart("n2-monat-termin") {
+            var fehler: [String] = [], teile: [String] = []
+            self.ruZug(x: 200, y: self.kmHoehe * 0.7, dx: 0, dy: -self.kmHoehe * 0.3, tempo: 300, halten: 0.3)
+            self.warte(1)
+            self.bild("n2-streifen-gerollt")
+            teile.append("gerollt: Streifen \(self.kmZahl("sh") == 1 ? "deckt" : "deckt nicht")")
+            if self.kmZahl("sh") != 1 { fehler.append("der Wochenstreifen deckt die gerollte Liste nicht") }
+            try self.kmSeite()
+            guard let griff = self.warteAufTreffer(8, self.label("label ENDSWITH[c] %@", "ganzen Monat zeigen")) else { throw Abbruch(grund: "«Ganzen Monat zeigen» fehlt") }
+            griff.tap()
+            guard self.warteBis(6, { self.kmZahl("mo") == 1 }) else { throw Abbruch(grund: "der Monat geht nicht auf") }
+            self.warte(1)
+            self.bild("n2-monat-offen")
+            let unter: CGFloat = CGFloat((self.kmLage("ls") ?? [0, 200, 0, 0])[1])
+            let alle: [XCUIElement] = self.app.buttons.matching(self.label("label CONTAINS %@", "(erfunden)")).allElementsBoundByIndex
+            guard let termin = alle.first(where: { $0.exists && $0.isHittable && $0.frame.width > 150 && $0.frame.minY > unter && $0.frame.maxY < self.kmHoehe - 90 }) else { throw Abbruch(grund: "unter dem offenen Monat ist kein Termin bedienbar") }
+            teile.append("getippt bei \(Int(termin.frame.midY))")
+            termin.tap()
+            if let f = self.kmFrei("aus dem offenen Monat", &teile) { fehler.append(f) }
+            self.bild("n2-termin-frei")
+            self.kmBlattZu()
+            try self.kmUrteil(fehler, teile)
+        }
+    }
+
+    /// n3: offene Sitzung mit kurzem und langem Titel, dieselbe quer; dazu die Liste der Sitzungen
+    private func nkSitzung() throws {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        try mitArgumenten(["-RundgangKopf"]) {
+            try self.neuStarten()
+            var fehler: [String] = [], teile: [String] = []
+            for (nr, name) in [("5a1", "kurz"), ("5a2", "lang")] {
+                try self.rrGehe("/sitzungen/00000000-0000-4000-8000-000000000\(nr)")
+                guard self.rrText("label CONTAINS %@", "Der Ausbau ist abgenommen").waitForExistence(timeout: 30) else {
+                    self.bild("n3-sitzung-\(name)")
+                    fehler.append("Sitzung \(name): das nachgestellte Protokoll öffnet nicht (Pfad \(self.pfad()))")
+                    continue
+                }
+                self.warte(1.5)
+                self.bild("n3-sitzung-\(name)")
+                fehler += self.nkLinie("Sitzung \(name)", mitte: true, &teile)
+                if name == "kurz" {
+                    try self.weQuer(true)
+                    self.bild("n3-sitzung-quer")
+                    fehler += self.nkLinie("Sitzung quer", mitte: true, quer: true, &teile)
+                    try self.weQuer(false)
+                }
+            }
+            try self.rrGehe("/sitzungen")
+            self.warte(3)
+            self.bild("n3-sitzungen")
+            fehler += self.nkLinie("Sitzungen", mitte: false, mindestens: 2, &teile)
+            try self.nkEnde(fehler, teile)
+        }
+    }
+
+    /// n4: Heute (Profilbild und Glocke) und To-dos («‹» und «+»)
+    private func nkHeute() throws {
+        try mitArgumenten(["-RundgangKopf"]) {
+            try self.neuStarten()
+            var fehler: [String] = [], teile: [String] = []
+            for (pfad, name) in [("/heute", "heute"), ("/aufgaben", "todos")] {
+                try self.rrGehe(pfad)
+                self.warte(3)
+                self.bild("n4-\(name)")
+                fehler += self.nkLinie(name == "heute" ? "Heute" : "To-dos", mitte: false, mindestens: 2, &teile)
+                _ = self.rrRolle(160, anker: self.app)
+                self.bild("n4-\(name)-gerollt")
+                fehler += self.nkLinie("\(name == "heute" ? "Heute" : "To-dos") gerollt", mitte: false, mindestens: 2, &teile)
+            }
+            try self.nkEnde(fehler, teile)
+        }
+    }
+
+    /// n5: gemeinsamer Kopf auf Projekte, Papierkorb und Nachrichten
+    private func nkKoepfe() throws {
+        try mitArgumenten(["-RundgangKopf"]) {
+            try self.neuStarten()
+            var fehler: [String] = [], teile: [String] = []
+            for (pfad, name) in [("/projekte", "projekte"), ("/papierkorb", "papierkorb"), ("/dashboard/chat", "nachrichten")] {
+                try self.rrGehe(pfad)
+                self.warte(3)
+                self.bild("n5-\(name)")
+                let titel: String = (self.nk()["gt"] as? [String: Any])?["t"] as? String ?? ""
+                teile.append("\(name): Titel «\(titel)», \(self.nkZahl("kz")) Kopf")
+                if self.nkZahl("kz") != 1 { fehler.append("\(name): \(self.nkZahl("kz")) Köpfe statt einem") }
+                if titel.isEmpty { fehler.append("\(name): der grosse Titel fehlt") }
+                fehler += self.nkLinie(name, mitte: false, &teile)
+                _ = self.rrRolle(200, anker: self.app)
+                self.bild("n5-\(name)-gerollt")
+            }
+            try self.nkEnde(fehler, teile)
+        }
+    }
+
+    /// Unterhaltung aus der Liste öffnen, am Ort, den die Seite meldet
+    private func nkOeffnen(_ name: String) throws {
+        try rrGehe("/dashboard/chat")
+        let zeile = { () -> [Int]? in
+            for z in (self.nk()["li"] as? [[String: Any]]) ?? [] {
+                guard let n = z["n"] as? String, n.hasPrefix(name), let l = z["l"] as? [NSNumber], l.count == 4 else { continue }
+                return l.map { $0.intValue }
+            }
+            return nil
+        }
+        guard warteBis(30, { zeile() != nil }), let ort = zeile() else { throw Abbruch(grund: "die nachgestellte Unterhaltung «\(name)» fehlt in der Liste (\(nkText("x")))") }
+        warte(1)
+        kmTippe(ort)
+        guard warteBis(15, { self.nkZahl("nz") > 5 }) else { throw Abbruch(grund: "«\(name)» öffnet nicht") }
+        warte(2)
+    }
+
+    /// Blasen, Schriftgrösse und «nach unten» in der offenen Unterhaltung
+    private func nkBlasen(_ wo: String, _ bilder: String, schrift: Double?, _ teile: inout [String]) -> [String] {
+        var fehler: [String] = []
+        let rechts: [Double] = nkReihe("er"), links: [Double] = nkReihe("al"), gross: [Double] = nkReihe("sc")
+        teile.append("\(wo): eigene rechts \(rechts.map(nkPt).joined(separator: "/")), andere links \(links.map(nkPt).joined(separator: "/")), Text \(gross.map(nkPt).joined(separator: "/"))")
+        if rechts.isEmpty { fehler.append("\(wo): keine eigene Nachricht erkannt") }
+        if rechts.contains(where: { abs($0 - 16) > 1 }) { fehler.append("\(wo): eigene Blasen enden nicht 16 pt vor dem rechten Rand") }
+        if let schrift, gross.contains(where: { abs($0 - schrift) > 0.6 }) { fehler.append("\(wo): Text ist nicht \(nkPt(schrift))") }
+        if let l = nkLage("la"), let f = nkLage("fe") {
+            teile.append("\(wo): letzte Nachricht \(nkPt(f[0] - l[1])) pt über dem Feld")
+            if f[0] - l[1] < 8 { fehler.append("\(wo): die letzte Nachricht liegt am oder hinter dem Feld") }
+        }
+        for _ in 0..<2 { ruZug(x: 200, y: kmHoehe * 0.4, dx: 0, dy: kmHoehe * 0.3, tempo: 500, halten: 0.2) }
+        _ = warteBis(6) { self.nkLage("nu") != nil }
+        warte(1)
+        bild(bilder)
+        guard let k = nkLage("nu"), let f = nkLage("fe") else { fehler.append("\(wo): der Knopf «nach unten» fehlt nach dem Hochrollen"); return fehler }
+        teile.append("\(wo): Knopf \(nkPt(k[3] - k[2])) breit, \(nkPt(f[0] - k[1])) pt über dem Feld, Ecken \(nkText("nr")), \(nkText("ng"))")
+        if abs((k[3] - k[2]) - (k[1] - k[0])) > 1 { fehler.append("\(wo): der Knopf «nach unten» ist nicht rund") }
+        if !nkText("ng").contains("blur") { fehler.append("\(wo): der Knopf «nach unten» ist kein Glas") }
+        if k[1] > f[0] { fehler.append("\(wo): der Knopf «nach unten» liegt auf dem Feld") }
+        kmTippe(k.map { Int($0.rounded()) })
+        if !warteBis(6, { self.nkZahl("rest") >= 0 && self.nkZahl("rest") <= 4 }) { fehler.append("\(wo): der Knopf führt nicht ans Ende (Rest \(nkZahl("rest")))") }
+        return fehler
+    }
+
+    /// n6: Kopf einer offenen Unterhaltung, einzeln, langer Name und Gruppe; Blasen, Schrift, «nach unten», Tastatur
+    private func nkUnterhaltung() throws {
+        try mitArgumenten(["-RundgangKopf"]) {
+            try self.neuStarten()
+            var fehler: [String] = [], teile: [String] = []
+            for (name, kurz) in [("Anna Beispiel", "einzeln"), ("Alexandra-Magdalena", "lang"), ("Baustelle Seeblick", "gruppe")] {
+                do { try self.nkOeffnen(name) } catch let a as Abbruch { fehler.append(a.grund); self.bild("n6-\(kurz)"); continue }
+                self.bild("n6-\(kurz)")
+                fehler += self.nkLinie("Unterhaltung \(kurz)", mitte: true, &teile)
+                if kurz == "lang" { continue }
+                fehler += self.nkBlasen("Unterhaltung \(kurz)", "n6-\(kurz)-gerollt", schrift: 17, &teile)
+            }
+            if let f = self.nkLage("fe") {
+                self.kmPunkt(CGFloat((f[2] + f[3]) / 2), CGFloat((f[0] + f[1]) / 2))
+                if self.app.keyboards.firstMatch.waitForExistence(timeout: 8) {
+                    self.warte(1.5)
+                    self.bild("n6-tastatur")
+                    fehler += self.nkLinie("Gruppe mit Tastatur", mitte: true, &teile)
+                    if let n = self.nkLage("la"), let g = self.nkLage("fe"), g[0] - n[1] < 8 { fehler.append("mit Tastatur: die letzte Nachricht liegt am oder hinter dem Feld") }
+                } else { fehler.append("im Feld der Unterhaltung kommt keine Tastatur") }
+            }
+            try self.nkEnde(fehler, teile)
+        }
+    }
+
+    /// n7: dieselbe Gruppe und die Liste mit der grössten Schrift
+    private func nkGross() throws {
+        try grPaar("n7-unterhaltung", ["-RundgangKopf"]) {
+            try self.rrGehe("/dashboard/chat")
+            self.warte(3)
+            self.bild("n7-liste-\(self.gr("dt") > 0 ? "gross" : "normal")")
+            try self.nkOeffnen("Baustelle Seeblick")
+            var teile: [String] = []
+            let gross: Bool = self.gr("dt") > 0
+            let fehler: [String] = self.nkLinie("Gruppe", mitte: true, &teile) + self.nkBlasen("Gruppe", "n7-gerollt-\(gross ? "gross" : "normal")", schrift: Double(17 + max(self.gr("dt"), 0)), &teile)
+            if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ") + " [" + teile.joined(separator: "; ") + "]") }
         }
     }
 }

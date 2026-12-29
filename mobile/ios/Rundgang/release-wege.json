@@ -156,5 +156,12 @@
   { "nr": "67", "weg": "schreiben-anhang", "bilder": ["67-auswahl", "67-foto", "67-datei", "67-entfernt"], "aufWunsch": true },
   { "nr": "68", "weg": "schreiben-bot", "bilder": ["68-bot-offen", "68-bot-getippt", "68-bot-schreibt", "68-bot-fertig", "68-wunsch", "68-wunsch-fertig", "68-rueckgaengig"], "film": "68-bot-schreibt", "aufWunsch": true },
   { "nr": "69", "weg": "schreiben-weiterleiten", "bilder": ["69-weiterleiten", "69-original", "69-weiterleiten-zurueck", "69-allen", "69-allen-felder"], "aufWunsch": true },
-  { "nr": "69", "weg": "schreiben-von", "bilder": ["69-von-zu", "69-von-felder", "69-von-liste", "69-von-gewaehlt"], "aufWunsch": true }
+  { "nr": "69", "weg": "schreiben-von", "bilder": ["69-von-zu", "69-von-felder", "69-von-liste", "69-von-gewaehlt"], "aufWunsch": true },
+  { "nr": "n1", "weg": "kopf-kalender", "bilder": ["n1-kalender", "n1-kalender-gerollt", "n1-kalender-ohne-konto"], "aufWunsch": true },
+  { "nr": "n2", "weg": "kalender-monat-termin", "bilder": ["n2-streifen-gerollt", "n2-monat-offen", "n2-termin-frei"], "film": "n2-monat-termin", "aufWunsch": true },
+  { "nr": "n3", "weg": "kopf-sitzung", "bilder": ["n3-sitzung-kurz", "n3-sitzung-quer", "n3-sitzung-lang", "n3-sitzungen"], "aufWunsch": true },
+  { "nr": "n4", "weg": "kopf-heute-todos", "bilder": ["n4-heute", "n4-heute-gerollt", "n4-todos", "n4-todos-gerollt"], "aufWunsch": true },
+  { "nr": "n5", "weg": "koepfe-seiten", "bilder": ["n5-projekte", "n5-projekte-gerollt", "n5-papierkorb", "n5-papierkorb-gerollt", "n5-nachrichten", "n5-nachrichten-gerollt"], "aufWunsch": true },
+  { "nr": "n6", "weg": "unterhaltung", "bilder": ["n6-einzeln", "n6-einzeln-gerollt", "n6-lang", "n6-gruppe", "n6-gruppe-gerollt", "n6-tastatur"], "aufWunsch": true },
+  { "nr": "n7", "weg": "unterhaltung-gross", "bilder": ["n7-liste-normal", "n7-gerollt-normal", "n7-unterhaltung-normal", "n7-liste-gross", "n7-gerollt-gross", "n7-unterhaltung-gross"], "aufWunsch": true }
 ]
