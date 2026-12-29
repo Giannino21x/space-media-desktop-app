@@ -809,7 +809,7 @@ static NSString *const kTermin =
     "function re(k){if(!k)return null;var b=k.getBoundingClientRect();return b.width>0&&b.height>0?[Math.round(b.top),Math.round(b.bottom),Math.round(b.left),Math.round(b.right)]:null}\n"
     "function eins(s,w){return (w||document).querySelector(s)}\n"
     "W.lies=function(){var r={};['cr','pu','lo','ge','am','le','x'].forEach(function(k){if(W[k]!==undefined)r[k]=W[k]});r.vh=innerHeight;\n"
-    "var t=eins('.klh .m2-grosstitel h1');r.ti=t?t.textContent.trim():'';r.ls=re(eins('.klh-leiste'));r.mo=eins('.klh[data-monat]')?1:0;r.ax=eins('[data-test=kalender-achse]')?1:0;\n"
+    "var t=eins('.klh .m2-grosstitel h1');r.ti=t?t.textContent.trim():'';r.ls=re(eins('.klh-leiste'));r.sh=eins('.klh-leiste[data-steht]')?1:0;r.mo=eins('.klh[data-monat]')?1:0;r.ax=eins('[data-test=kalender-achse]')?1:0;\n"
     "r.zn=document.querySelectorAll('.klh-termin').length;r.bn=document.querySelectorAll('.klh-seite--hier .klh-block').length;\n"
     "r.gw=[].filter.call(document.querySelectorAll('.klh-termin[data-gewaehlt],.klh-block[data-gewaehlt]'),function(k){return !k.closest('[inert]')}).map(re).filter(Boolean)[0]||null;\n"
     "var b=[].filter.call(document.querySelectorAll('.klh-seite--hier .klh-block'),function(k){return /Projektgespr/.test(k.textContent)})[0];r.pb=re(b);r.pt=b?b.textContent.trim().slice(0,60):'';\n"

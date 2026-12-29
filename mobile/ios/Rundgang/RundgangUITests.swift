@@ -8018,6 +8018,8 @@ extension RundgangUITests {
 
     private func kmSeite() throws {
         try rrGehe("/calendar")
+        // Die Seite merkt sich «Tag» auf dem Gerät, auch über einen Neustart: jeder Weg beginnt in der Woche
+        if warteBis(12, { self.kmZahl("ax") == 1 || self.kmZahl("zn") > 3 }), kmZahl("ax") == 1 { try kmAnsicht("Woche") }
         guard warteBis(30, { self.kmZahl("zn") > 3 }) else { throw Abbruch(grund: "die nachgestellten Termine fehlen (\(kmZahl("zn")) Zeilen, Pfad \(pfad()))") }
         warte(1.5)
     }
@@ -8100,15 +8102,16 @@ extension RundgangUITests {
             for mal in 1...4 {
                 self.ruZug(x: 200, y: self.kmHoehe * 0.7, dx: 0, dy: mal == 4 ? -self.kmHoehe * 0.45 : -60, tempo: 300, halten: 0.3)
                 self.bild("k1-gerollt-\(mal)")
+                teile.append("gerollt \(mal): Streifen \(self.kmZahl("sh") == 1 ? "deckt" : "deckt nicht")")
             }
             do { teile.append(try self.rrKopfPruefen("beim Rollen")) } catch let a as Abbruch { fehler.append(a.grund) }
             try self.kmSeite()
-            if let griff = self.warteAufTreffer(6, self.label("label == %@", "Ganzen Monat zeigen")) {
+            if let griff = self.warteAufTreffer(6, self.label("label ENDSWITH[c] %@", "ganzen Monat zeigen")) {
                 griff.tap()
                 if !self.warteBis(6, { self.kmZahl("mo") == 1 }) { fehler.append("der Monat geht nicht auf") }
                 self.warte(1)
                 self.bild("k1-monat")
-                self.warteAufTreffer(6, self.label("label == %@", "Nur die Woche zeigen"))?.tap()
+                self.warteAufTreffer(6, self.label("label ENDSWITH[c] %@", "nur die Woche zeigen"))?.tap()
                 if !self.warteBis(6, { self.kmZahl("mo") == 0 }) { fehler.append("der Monat geht nicht zu") }
                 self.warte(1)
                 self.bild("k1-monat-zu")
@@ -8121,6 +8124,7 @@ extension RundgangUITests {
             self.warte(1)
             self.bild("k1-achse-morgen")
             if self.kmLage("pb") == nil { fehler.append("ein Wisch auf der Achse blättert nicht zu morgen") }
+            try? self.kmAnsicht("Woche")
             if self.kmZahl("ue") > 0 { teile.append("\(self.kmZahl("ue")) Teile ragen seitlich hinaus") }
             try self.kmUrteil(fehler, teile)
         }
