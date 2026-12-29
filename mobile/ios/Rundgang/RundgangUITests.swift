@@ -3460,7 +3460,7 @@ extension RundgangUITests {
             ("71", "zurueck-blatt", { try self.ruZurueckBlatt() }),
             ("72", "mail-mitte", { try self.ruMailMitte() }),
             ("73", "zurueck-kalender", { try self.ruZurueckKalender() }),
-            ("74", "zurueck-seiten", { try self.ruZurueckSeiten() }),
+            ("74", "zurueck-seiten", { try self.mitArgumenten(["-RundgangVerlauf"]) { try self.neuStarten(); try self.ruZurueckSeiten() } }),
             ("75", "kalender-zwei", { try self.ruKalenderZwei() }),
             ("76", "kalender-loeschen", { try self.ruKalenderLoeschen() }),
             ("77", "kalender-abbruch", { try self.ruKalenderAbbruch() }),
@@ -5613,7 +5613,8 @@ extension RundgangUITests {
             _ = warteAufPfad(s.vor, 4)
             let ende: String = pfad()
             bild("74-\(name)")
-            teile.append("\(name): nach \(ende)")
+            let verlauf: String = sonde()["vl"] as? String ?? "?"
+            teile.append("\(name): nach \(ende) [\(verlauf)]")
             if ende == s.ziel { fehler.append("\(name): der Wisch tut nichts") } else if ende != s.vor { fehler.append("\(name): endet auf \(ende) statt \(s.vor)") }
         }
         try rrGehe("/projekte")

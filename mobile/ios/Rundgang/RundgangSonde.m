@@ -109,7 +109,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
+    "var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -853,6 +853,17 @@ static NSString *const kMailtext =
     "try{var d=f.contentDocument,b=d&&d.body;r.rs=d?d.readyState:'kein Dokument';r.tl=b?(b.innerText||'').length:-1;r.dh=b?b.scrollHeight:-1;r.fa=b?d.defaultView.getComputedStyle(b).color:'?'}catch(x){r.rs='gesperrt'}\n"
     "var k=[],e=f;while(e&&e!==document.body&&k.length<12){k.push(stil(e));if(e!==f&&/auto|scroll/.test(getComputedStyle(e).overflowY))break;e=e.parentElement}r.k=k.join(' < ');return r}})()\n";
 
+// Verlauf (-RundgangVerlauf, Weg 74): jeder Schritt mit Zeit in 0.1 s. + push, = replace, < zurück, g go, p popstate, k Tipp auf «‹»,
+// f Finger auf/ab. Nur Pfade ohne Abfrage.
+static NSString *const kVerlauf =
+    @"(function(){if(window.__rgVl)return;var V=window.__rgVl=[];\n"
+    "function w(a,u){var p='';try{p=u===undefined?location.pathname:new URL(String(u),location.href).pathname}catch(x){}V.push(Math.round(performance.now()/100)+a+p);if(V.length>24)V.shift()}\n"
+    "var H=History.prototype;[['pushState','+'],['replaceState','=']].forEach(function(z){var o=H[z[0]];H[z[0]]=function(d,t,u){w(z[1],u==null?undefined:u);return o.apply(this,arguments)}});\n"
+    "[['back','<'],['go','g']].forEach(function(z){var o=H[z[0]];H[z[0]]=function(){w(z[1]);return o.apply(this,arguments)}});\n"
+    "addEventListener('popstate',function(){w('p')},true);\n"
+    "addEventListener('touchstart',function(){w('f1')},true);addEventListener('touchend',function(){w('f0')},true);\n"
+    "addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('[aria-label^=\"Zurück\"]');w(b?'k':'t')},true)})()\n";
+
 static NSString *const kStart =
     @"(function(){if(window.__rgStart)return;var S=window.__rgStart={of:0,ga:0},echt=window.fetch;\n"
     "window.fetch=function(){S.of++;S.ga++;var w=echt.apply(window,arguments);function zu(){S.of--}w.then(zu,zu);return w};\n"
@@ -903,6 +914,7 @@ static BOOL mitPostino = NO;
 static BOOL mitViel = NO;
 static BOOL pilleAlt = NO;
 static BOOL langerName = NO;
+static BOOL mitVerlauf = NO;
 static BOOL hellerInhalt = NO;
 static NSString *themaFest = nil;
 static long spaetBilder = 0;
@@ -921,6 +933,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         // Zuerst: alles Spätere (auch die feste Antwort) geht durch die Sperre
         if (mitHinaus) skriptAnhaengen(konfiguration, kHinaus);
         skriptAnhaengen(konfiguration, kStart);
+        if (mitVerlauf) skriptAnhaengen(konfiguration, kVerlauf);
         if (nurLesen) skriptAnhaengen(konfiguration, kNurLesen);
         if (themaAuto) skriptAnhaengen(konfiguration, kThemaAuto);
         if (themaFest) skriptAnhaengen(konfiguration, [NSString stringWithFormat:kThemaFest, themaFest]);
@@ -983,6 +996,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     NSDictionary *umgebung = [[NSProcessInfo processInfo] environment];
     if (![umgebung[@"RUNDGANG_SONDE"] isEqualToString:@"1"]) return;
     NSArray *argumente = [[NSProcessInfo processInfo] arguments];
+    mitVerlauf = [argumente containsObject:@"-RundgangVerlauf"];
     mitKalender = [argumente containsObject:@"-RundgangKalender"];
     mitAntwort = [argumente containsObject:@"-RundgangAntwort"];
     mitAnruf = [argumente containsObject:@"-RundgangAnruf"];
