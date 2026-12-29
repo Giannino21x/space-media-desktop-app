@@ -9134,7 +9134,7 @@ extension RundgangUITests {
             var fehler: [String] = [], teile: [String] = []
             let auf = { () throws -> Void in
                 try self.tippe(self.element("Neues To-do", in: self.app), "Knopf Neues To-do", sekunden: 12)
-                self.warte(1.2)
+                self.warte(3) // iOS 26 dunkel: die Tastatur blitzte auf und ging wieder zu
                 // Das Blatt öffnet ohne Tastatur: ins Feld tippen
                 if !self.app.keyboards.firstMatch.exists, let el = self.textEingaben().first(where: { $0.frame.width > 100 && $0.isHittable }) { el.tap() }
             }
