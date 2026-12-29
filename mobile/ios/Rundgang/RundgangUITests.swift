@@ -3504,6 +3504,8 @@ extension RundgangUITests {
             ("s2", "sprach-ersatz", { try self.skErsatz() }),
             ("s3", "sprach-gesperrt", { try self.skGesperrt() }),
             ("s4", "sprach-schliessen", { try self.skSchliessen() }),
+            ("t1", "kante-chat", { try self.ktChat() }), ("t2", "kante-mail", { try self.ktMail() }),
+            ("t3", "kante-todo", { try self.ktTodo() }), ("t4", "kante-pendenzen", { try self.ktPendenzen() }),
             ("r1", "zurueck-ohne-verlauf", { try self.ozOhneVerlauf() }),
             ("r2", "zurueck-mit-verlauf", { try self.ozMitVerlauf() }),
             ("r3", "offen-pendenzen", { try self.ozPendenzen() }),
@@ -3594,7 +3596,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -8965,6 +8967,146 @@ extension RundgangUITests {
             frueher.tap()
             let taste = { () -> Bool in self.warteBis(8) { self.oz("zn") == 13 } }
             try self.ozListe("r5", nachRechts: false, taste: taste, geoeffnet: { self.oz("zn") == 0 })
+        }
+    }
+}
+
+// MARK: - Kante neben der Tastatur (Auftrag 29.12.2026, Zweig handy-tastatur-kante)
+
+/// Wege t1 bis t4, nur auf Wunsch: Seite hinter der offenen Tastatur, letzte Zeile darüber, Film vom Öffnen und Schliessen.
+/// Die Ecken der Tastatur werden aus den Bildern in voller Auflösung ausgeschnitten. Mails und Pendenzen sind erfunden.
+extension RundgangUITests {
+
+    private func kt(_ k: String) -> [Int]? {
+        guard let l = (sonde()["kt"] as? [String: Any])?[k] as? [NSNumber] else { return nil }
+        return l.map { $0.intValue }
+    }
+
+    /// Oberkante der Tastatur mit der Vorschlagsleiste; XCUITest nennt nur den Teil darunter (44 pt)
+    private func ktTastatur() -> Int { Int(app.keyboards.firstMatch.frame.minY.rounded()) - 44 }
+
+    /// Bis ans Ende rollen und den Abstand der letzten Zeile zu `bis` (Tastatur oder Feld) nennen
+    private func ktEnde(_ wo: String, _ was: String, bis: () -> Int, _ teile: inout [String]) -> String? {
+        let breite: CGFloat = app.windows.firstMatch.frame.width
+        guard let anfang = kt(was) else { return "\(wo): keine Zeile gemessen" }
+        var stand: [Int] = anfang
+        for _ in 0..<16 where stand.count == 3 && stand[2] > 1 {
+            ruZug(x: breite - 40, y: CGFloat(bis() - 60), dx: 0, dy: -230, tempo: 900, halten: 0.1)
+            stand = kt(was) ?? stand
+            if !app.keyboards.firstMatch.exists { return "\(wo): beim Rollen geht die Tastatur zu" }
+        }
+        warte(1)
+        stand = kt(was) ?? stand
+        let luft: Int = bis() - stand[1]
+        teile.append("\(wo): \(stand[0]) Zeilen, Rest \(stand[2]) px, letzte Zeile bis \(stand[1]), Abstand \(luft) pt")
+        if stand[2] > 1 { return "\(wo): das Ende ist nach 16 Zügen nicht erreicht" }
+        return luft < 0 ? "\(wo): die letzte Zeile liegt \(-luft) pt zu tief" : nil
+    }
+
+    /// Film: Feld antippen, Tastatur steht, Tastatur zu
+    private func ktFilm(_ name: String, auf: () throws -> Void, zu: () -> Void, _ teile: inout [String]) throws {
+        let film = rrFilmAn(name)
+        defer { rrFilmAus(name) }
+        warte(0.8)
+        try auf()
+        guard app.keyboards.firstMatch.waitForExistence(timeout: 12) else { throw Abbruch(grund: "\(name): die Tastatur kommt nicht") }
+        warte(2.5)
+        zu()
+        _ = warteBis(6) { !self.app.keyboards.firstMatch.exists }
+        warte(1.5)
+        if app.keyboards.firstMatch.exists { teile.append("die Tastatur ging im Film nicht zu") }
+        if !film { teile.append("Film lief nicht an") }
+    }
+
+    private func ktChat() throws {
+        try mitArgumenten(["-RundgangKante"]) {
+            try self.neuStarten()
+            try self.rrGehe("/chat")
+            var fehler: [String] = [], teile: [String] = []
+            guard self.warteBis(25, { (self.kt("ch")?.first ?? 0) > 1 }) else { throw Abbruch(grund: "der Faden zeigt keine Nachrichten") }
+            let eingabe = self.feld(Name.eingabe)
+            try self.ktFilm("t1-chat", auf: { try self.tippe(eingabe, "Eingabefeld im Chat", sekunden: 20) }, zu: { self.tastaturZuOhneRollen() }, &teile)
+            try self.tippe(eingabe, "Eingabefeld im Chat")
+            try self.warteAufTastatur("Eingabefeld im Chat")
+            self.warte(3)
+            self.bild("t1-chat-leer")
+            if let f = self.ktEnde("Chat, Abstand zum Feld", "ch", bis: { self.kt("ce")?.first ?? -1 }, &teile) { fehler.append(f) }
+            self.app.typeText("Eine Zeile zur Probe")
+            self.warte(1.5)
+            self.bild("t1-chat-eine-zeile")
+            self.app.typeText(" und noch mehr Text" + String(repeating: ", damit das Feld weiter waechst", count: 9))
+            self.warte(2)
+            self.bild("t1-chat-acht-zeilen")
+            if let feld = self.kt("ce"), feld.count == 2 {
+                teile.append("Feld mit langem Text \(feld[1] - feld[0]) pt hoch, Unterkante \(self.ktTastatur() - feld[1]) pt über der Tastatur")
+                if feld[1] > self.ktTastatur() + 1 { fehler.append("das Feld liegt unter der Tastatur") }
+            }
+            // Der Text im Feld bleibt nicht stehen: der nächste Weg beginnt leer
+            let wert: String = eingabe.value as? String ?? ""
+            self.app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: wert.count))
+            self.ruZug(x: self.app.windows.firstMatch.frame.width - 40, y: 260, dx: 0, dy: 130, tempo: 500)
+            self.bild("t1-chat-gerollt")
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    private func ktMail() throws {
+        try weStart("suche", ["-RundgangKante"]) {
+            var fehler: [String] = [], teile: [String] = []
+            try self.ktFilm("t2-mail", auf: { try self.weSucheAuf() }, zu: { self.app.typeText("\n") }, &teile)
+            try self.weTippen("erfunden")
+            self.warte(1.5)
+            self.bild("t2-mail-suche")
+            if let f = self.ktEnde("Mail-Suche", "ml", bis: { self.ktTastatur() }, &teile) { fehler.append(f) }
+            self.bild("t2-mail-ende")
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    private func ktTodo() throws {
+        try mitArgumenten(["-RundgangKante"]) {
+            try self.neuStarten()
+            try self.rrGehe("/aufgaben")
+            self.warte(1.5)
+            var fehler: [String] = [], teile: [String] = []
+            let auf = { () throws -> Void in try self.tippe(self.element("Neues To-do", in: self.app), "Knopf Neues To-do", sekunden: 12) }
+            let zu = { () -> Void in
+                if let el = self.blattKopf() ?? self.treffbar(NSPredicate(format: "label IN %@", Name.schliessen as NSArray)) { el.tap() }
+            }
+            try self.ktFilm("t3-todo", auf: auf, zu: zu, &teile)
+            try auf()
+            try self.warteAufTastatur("«Neues To-do»")
+            self.warte(2.5)
+            self.bild("t3-todo")
+            if let blatt = self.kt("bl"), blatt.count == 3 {
+                let luft: Int = self.ktTastatur() - blatt[1]
+                teile.append("Unterkante des Blatts \(luft) pt über der Tastatur")
+            }
+            if let feld = self.kt("fe"), feld.count == 2 {
+                teile.append("Feld bis \(feld[1]), Tastatur ab \(self.ktTastatur())")
+                if feld[1] > self.ktTastatur() { fehler.append("das Feld liegt unter der Tastatur") }
+            }
+            zu()
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    private func ktPendenzen() throws {
+        try ruRunde(["-RundgangKante"]) {
+            try self.rrGehe("/sitzungen/pendenzen")
+            guard self.warteBis(25, { (self.kt("pz")?.first ?? 0) > 5 }) else { throw Abbruch(grund: "die nachgestellten Pendenzen fehlen") }
+            self.warte(1)
+            var fehler: [String] = [], teile: [String] = []
+            let auf = { () throws -> Void in try self.tippe(self.feld("Pendenzen suchen"), "Suchfeld der Pendenzen") }
+            try self.ktFilm("t4-pendenzen", auf: auf, zu: { self.app.typeText("\n"); self.rrTastaturZu() }, &teile)
+            if !self.app.keyboards.firstMatch.exists { try auf() }
+            try self.warteAufTastatur("Suchfeld der Pendenzen")
+            self.app.typeText("erfunden")
+            self.warte(2)
+            self.bild("t4-pendenzen")
+            if let f = self.ktEnde("Pendenzen", "pz", bis: { self.ktTastatur() }, &teile) { fehler.append(f) }
+            self.bild("t4-pendenzen-ende")
+            try self.ruUrteil(fehler, teile)
         }
     }
 }
