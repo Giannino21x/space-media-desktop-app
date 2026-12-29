@@ -1339,6 +1339,34 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     if (!startWerte[name]) startWerte[name] = @((long)(([NSDate timeIntervalSinceReferenceDate] - startBeginn) * 1000));
 }
 
+// Gegenprobe zur leeren Seite: steht nach 20 s nichts, lädt daneben eine zweite WebView (eigener Prozess, ohne Sonde, nicht im Fenster)
+// nacheinander: kh eine Zeile HTML ohne Netz, kv /api/version, kl /login der App. ka ihr Beginn. Hängt schon kh, liegt es nicht an der Seite
++ (void)startKontrolle:(WKWebView *)web {
+    static WKWebView *zweite;
+    if (startWerte[@"kl"]) return;
+    NSString *ort = [NSString stringWithFormat:@"%@://%@", web.URL.scheme, web.URL.host];
+    if (!zweite) {
+        WKWebViewConfiguration *k = [[WKWebViewConfiguration alloc] init];
+        k.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
+        zweite = ((id (*)(id, SEL, CGRect, WKWebViewConfiguration *))echtesInit)([WKWebView alloc], @selector(initWithFrame:configuration:), CGRectMake(0, 0, 390, 800), k);
+        [self startSetzen:@"ka"];
+        [zweite loadHTMLString:@"<html><body><p id='kh'>ok</p></body></html>" baseURL:nil];
+        return;
+    }
+    [zweite evaluateJavaScript:@"document.readyState==='complete'?(document.getElementById('kh')?'kh':location.pathname):''" completionHandler:^(id wert, NSError *fehler) {
+        if (![wert isKindOfClass:[NSString class]]) return;
+        if ([wert isEqualToString:@"kh"] && !startWerte[@"kh"]) {
+            [RundgangSonde startSetzen:@"kh"];
+            [zweite loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:[ort stringByAppendingString:@"/api/version"]]]];
+        } else if ([wert isEqualToString:@"/api/version"] && !startWerte[@"kv"]) {
+            [RundgangSonde startSetzen:@"kv"];
+            [zweite loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:[ort stringByAppendingString:@"/login"]]]];
+        } else if ([wert isEqualToString:@"/login"]) {
+            [RundgangSonde startSetzen:@"kl"];
+        }
+    }];
+}
+
 + (void)startTakt:(NSTimer *)zeitgeber {
     NSTimeInterval jetzt = [NSDate timeIntervalSinceReferenceDate];
     long pause = (long)((jetzt - startZuletzt) * 1000);
@@ -1381,6 +1409,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
         startWerte[@"se"] = seite;
         if ([seite[@"rs"] isEqual:@"complete"] && [seite[@"ih"] intValue] > 0) [RundgangSonde startSetzen:@"jc"];
     }];
+    if (!startWerte[@"jc"] && web.URL.host && jetzt - startBeginn > 20) [self startKontrolle:web];
     if (!startAnsicht) {
         startAnsicht = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 2, 2)];
         startAnsicht.userInteractionEnabled = NO;

@@ -2920,8 +2920,14 @@ final class RundgangUITests: XCTestCase {
         var geladen = false
         for frist in [45.0, 60.0, 120.0] where !geladen {
             app.terminate()
+            let uhr = DateFormatter()
+            uhr.locale = Locale(identifier: "en_US_POSIX")
+            uhr.timeZone = TimeZone(identifier: "UTC")
+            uhr.dateFormat = "dd.MM. HH:mm:ss"
+            let anfang: String = uhr.string(from: Date())
             app.launch()
             geladen = warteBis(frist, { self.seiteGeladen() })
+            if !geladen && !kennung.isEmpty { startBericht("start-leer", anfang, false, frist) }
         }
         let sekunden = Int(Date().timeIntervalSince(beginn).rounded())
         if sekunden > 30 {
@@ -3413,6 +3419,12 @@ extension RundgangUITests {
         let beginn: String = uhr.string(from: Date())
         app.launch()
         let geladen = warteBis(frist) { self.seiteGeladen() }
+        return startBericht(name, beginn, geladen, frist)
+    }
+
+    /// Zeile zu einem Start aus der Messung der App; ist die Seite leer, auch die zweite WebView daneben
+    @discardableResult
+    private func startBericht(_ name: String, _ beginn: String, _ geladen: Bool, _ frist: TimeInterval) -> String {
         if geladen { warte(2) }
         let el = app.descendants(matching: .other).matching(identifier: "rundgang.start").firstMatch
         var w: [String: Any] = [:]
@@ -3444,6 +3456,7 @@ extension RundgangUITests {
         teile.append("Stylesheets und Skripte nicht fertig: \(nichtFertig) \(s["ol"] as? String ?? "")")
         teile.append("\(Int(zahl(s, "ca") ?? -1)) Dateien ohne Netz, die längste \(s["gn"] as? String ?? "") mit \(Int(zahl(s, "gt") ?? -1)) Bytes aus dem Netz")
         teile.append("Fortschritt \(Int(zahl(w, "fo") ?? -1)) %, Web-Prozess antwortete zuletzt bei \(sek(zahl(w, "jz")))")
+        if zahl(w, "ka") != nil { teile.append("zweite WebView ab \(sek(zahl(w, "ka"))): eine Zeile HTML \(sek(zahl(w, "kh"))), /api/version \(sek(zahl(w, "kv"))), /login \(sek(zahl(w, "kl")))") }
         let anzahl: Int = Int(zahl(w, "cd") ?? 0), groesse: Int = Int((zahl(w, "cb") ?? 0) / 1024)
         if app.launchArguments.contains("-RundgangCacheStand") { teile.append("Platten-Cache vor dem Start: \(anzahl) Dateien, \(groesse) KB") }
         beobachtung(name, teile.joined(separator: "; "))
