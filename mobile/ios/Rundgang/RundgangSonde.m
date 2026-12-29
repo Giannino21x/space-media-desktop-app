@@ -699,7 +699,11 @@ static NSString *const kWelle =
     "function re(k){var b=k.getBoundingClientRect();return b.width>0&&b.height>0?[Math.round(b.left),Math.round(b.right),Math.round(b.top),Math.round(b.bottom)]:null}\n"
     "function eins(s,w){return (w||document).querySelector(s)}\n"
     "function deckt(k){for(var n=0;k&&n<12;k=k.parentElement,n++){var c=getComputedStyle(k).backgroundColor,a=c.match(/[\\d.]+/g)||[];if(a.length===3||(a.length===4&&+a[3]>0.02)||/^color/.test(c)&&!/\\/ 0\\)/.test(c))return [String(k.className).split(' ')[0],c]}return null}\n"
-    "W.lies=function(){var r={f:F};['in','su','sy','ge','pu','se','hi','zu','te','vo','sx'].forEach(function(k){r[k]=W[k]});\n"
+    "W.hm=0;W.br=0;W.bp=0;new MutationObserver(function(l){l.forEach(function(x){[].forEach.call(x.addedNodes,function(k){if(k.nodeType===1&&(k.matches('.m2-halte')||k.querySelector('.m2-halte')))W.hm++})})}).observe(document,{childList:true,subtree:true});\n"
+    // Fall «langsam»: ab der fertigen Liste hält die Seite alle 145 ms für 130 ms an
+    "if(F==='langsam')var bw=setInterval(function(){if(!document.querySelector('.mail-list-item'))return;clearInterval(bw);setTimeout(function(){W.br=1;setInterval(function(){var t=performance.now();while(performance.now()-t<130);},145)},9000)},500);\n"
+    "var bz=0;function takt(t){if(bz&&document.visibilityState==='visible'&&document.querySelector('.mail-list-item')&&t-bz>W.bp&&t-bz<3000)W.bp=Math.round(t-bz);bz=t;requestAnimationFrame(takt)}requestAnimationFrame(takt);\n"
+    "W.lies=function(){var r={f:F};['in','su','sy','ge','pu','se','hi','zu','te','vo','sx','hm','br','bp'].forEach(function(k){r[k]=W[k]});\n"
     "var a=eins('.bk-suchfeld input');r.sf=a?1:0;if(a){var d=a.getAttribute('aria-describedby'),b=d&&document.getElementById(d);r.fw=a.value;r.fp=a.placeholder;r.fl=a.getAttribute('aria-label');r.fm=b?b.textContent:'';r.fk=document.activeElement===a?1:0}\n"
     "r.kb=document.documentElement.dataset.kbOpen==='true'?1:0;\n"
     "var p=eins('.mail-list-panel--handy-kopf');if(p){r.li=Math.round(p.scrollTop);r.lm=Math.round(p.scrollHeight-p.clientHeight);r.zn=p.querySelectorAll('.mail-list-item').length;r.pz=p.dataset.pull?1:0}\n"

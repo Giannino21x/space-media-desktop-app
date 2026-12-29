@@ -3480,7 +3480,8 @@ extension RundgangUITests {
             ("61", "termin-belegt", { try self.weTerminBelegt() }),
             ("61", "termin-unklar", { try self.weTerminUnklar() }),
             ("61", "termin-ohne-kalender", { try self.weTerminOhne() }),
-            ("62", "mail-gerollt", { try self.weGerollt() }),
+            ("62", "mail-gerollt", { try self.weGerollt() }), ("62", "mail-wisch", { try self.weWisch(false) }),
+            ("62", "mail-wisch-langsam", { try self.weWisch(true) }),
             ("90", "suche-beginn", { try self.weSucheBeginn() }),
             ("91", "suche-treffer", { try self.weSucheTreffer() }),
             ("92", "suche-auswahl", { try self.weSucheAuswahl() }),
@@ -6404,10 +6405,10 @@ extension RundgangUITests {
             self.warte(2)
             self.bild("99-fehler")
             guard gescheitert else { throw Abbruch(grund: "die Suche fragte den Server nicht (\(self.weZahl("su")) Abrufe)") }
-            let satz = NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@", "fehlgeschlagen", "nicht geklappt", "nochmals", "antwortet nicht")
+            let satz = NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@", "fehlgeschlagen", "nur geladene Mails", "nochmals", "antwortet nicht")
             if !self.app.descendants(matching: .any).matching(satz).firstMatch.exists { fehler.append("nach dem Fehler steht kein Satz dazu da") }
             self.rrTastaturZu()
-            let nochmals = self.warteAufTreffer(4, NSPredicate(format: "label IN %@", ["Nochmals versuchen", "Erneut versuchen", "Nochmals suchen"] as NSArray), abY: 100)
+            let nochmals = self.warteAufTreffer(4, NSPredicate(format: "label IN %@", ["Suche nochmals versuchen", "Nochmals", "Nochmals versuchen", "Erneut versuchen"] as NSArray), abY: 100)
             if let nochmals {
                 nochmals.tap()
                 let da = self.warteAufElement(10, self.label("label CONTAINS %@", "Parkkarten Messe")) != nil
@@ -6505,10 +6506,10 @@ extension RundgangUITests {
     }
 
     /// Wie viele Zeilen des Briefs im Blatt zu lesen sind, ohne zu rollen
-    private func weBrief(_ wo: String, _ teile: inout [String]) -> String? {
+    private func weBrief(_ wo: String, _ teile: inout [String], mindestens: Double = 2.9) -> String? {
         let zeilen: Double = (we()["bz"] as? NSNumber)?.doubleValue ?? -1
         teile.append("\(wo): \(zeilen) Zeilen des Briefs im Bild")
-        return zeilen < 2 ? "\(wo): der Brief ist nicht zu lesen (\(zeilen) Zeilen)" : nil
+        return zeilen < mindestens ? "\(wo): vom Brief sind nur \(zeilen) Zeilen zu lesen" : nil
     }
 
     private func weSache(_ name: String, _ titel: String, _ bildName: String, _ knoepfe: [String]) throws -> [String] {
@@ -6624,7 +6625,8 @@ extension RundgangUITests {
             if !da { throw Abbruch(grund: "der Satz «inzwischen belegt» fehlt") }
             var fehler: [String] = [], teile: [String] = ["Antwort des Servers nachgestellt"]
             if self.weZahl("gu") == 1 { fehler.append("der Satz überdeckt «Betreff»") }
-            if let f = self.weBrief("mit Satz", &teile) { fehler.append(f) }
+            if let f = self.weBrief("mit Satz", &teile, mindestens: 2) { fehler.append(f) }
+            if self.treffbar(self.label("label == %@", "Senden")) != nil { fehler.append("«Senden» steht bei belegter Zeit noch da") }
             try self.weKnopf("Andere Zeit").tap()
             let wieder = self.warteBis(12) { self.weZahl("vo") >= 2 && self.weZahl("kz") > 0 }
             self.warte(2)
@@ -6662,7 +6664,55 @@ extension RundgangUITests {
             self.warte(1)
             self.bild("61-ohne-kalender")
             if !da { throw Abbruch(grund: "der Hinweis zum Verbinden fehlt") }
-            throw Bestanden(grund: "der Hinweis steht unter der Mail (Zustand nachgestellt)")
+            // Nur das Blatt öffnen, kein Anbieter wird gewählt
+            guard let zeile = self.treffbar(self.label("label BEGINSWITH %@", "Kalender verbinden"), abY: 120) else { throw Abbruch(grund: "«Kalender verbinden» ist keine Zeile zum Antippen") }
+            let hoch: Int = Int(zeile.frame.height)
+            zeile.tap()
+            let blatt = self.warteAufTreffer(10, self.label("label == %@", "Schliessen")) != nil
+            self.warte(2.5)
+            self.bild("61-kalender-blatt")
+            if !blatt { throw Abbruch(grund: "die Zeile öffnet kein Blatt") }
+            throw Bestanden(grund: "Zeile \(hoch) pt hoch, Blatt offen, nichts verbunden (Zustand nachgestellt)")
+        }
+    }
+
+    /// Ein kurzer Wisch auf einer Zeile öffnet nie das Halte-Menü. `langsam`: die Seite zeichnet nur etwa siebenmal pro Sekunde,
+    /// wie ein Gerät unter Last; die Bremse sitzt in der Sonde
+    private func weWisch(_ langsam: Bool) throws {
+        let fall = langsam ? "langsam" : "suche"
+        let kurz = langsam ? "62-wisch-langsam" : "62-wisch"
+        try weStart(fall) {
+            if langsam, !self.warteBis(20, { self.weZahl("br") == 1 }) { throw Abbruch(grund: "die Bremse läuft nicht") }
+            let film = self.rrFilmAn(kurz)
+            defer { self.rrFilmAus(kurz) }
+            let f: CGRect = self.app.windows.firstMatch.frame
+            var auf: [String] = [], gerollt = 0
+            let zeit = DateFormatter()
+            zeit.locale = Locale(identifier: "en_US_POSIX")
+            zeit.timeZone = TimeZone(identifier: "UTC")
+            zeit.dateFormat = "HH:mm:ss"
+            let zuege: [(name: String, dx: CGFloat, dy: CGFloat, tempo: CGFloat)] = [
+                ("hoch 60 schnell", 0, -60, 900), ("hoch 60 langsam", 0, -60, 200), ("runter 40 schnell", 0, 40, 900), ("hoch 25", 0, -25, 300),
+                ("links 45", -45, 0, 600), ("hoch 120", 0, -120, 1500), ("runter 60 langsam", 0, 60, 200), ("links 30 langsam", -30, 0, 200),
+            ]
+            for zug in zuege {
+                let vorher: Int = self.weZahl("hm"), stand: Int = self.weZahl("li")
+                self.ruZug(x: f.width * 0.55, y: f.height * 0.5, dx: zug.dx, dy: zug.dy, tempo: zug.tempo, halten: 0)
+                _ = self.warteBis(2) { self.weZahl("hm") > vorher }
+                if abs(self.weZahl("li") - stand) > 5 { gerollt += 1 }
+                if self.weZahl("hm") > vorher {
+                    auf.append("\(zug.name) um \(zeit.string(from: Date())) UTC")
+                    self.bild("\(kurz)-menue")
+                    self.rrHalteZu()
+                }
+                // Ein Wisch zur Seite kann die Aktionen der Zeile stehen lassen
+                if zug.dx != 0 { self.ruZug(x: f.width * 0.4, y: f.height * 0.5, dx: 60, dy: 0, tempo: 600, halten: 0) }
+                self.warte(0.6)
+            }
+            self.bild(kurz)
+            let satz = "\(zuege.count) kurze Wische, Liste rollte \(gerollt)×, grösster Abstand zwischen zwei Bildern \(self.weZahl("bp")) ms\(film ? "" : ", Film lief nicht an")"
+            if !auf.isEmpty { throw Abbruch(grund: "das Halte-Menü ging bei einem Wisch auf: \(auf.joined(separator: ", ")) (\(satz))") }
+            throw Bestanden(grund: "kein Menü; \(satz)")
         }
     }
 
