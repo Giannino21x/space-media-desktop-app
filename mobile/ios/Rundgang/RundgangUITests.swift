@@ -3488,6 +3488,7 @@ extension RundgangUITests {
             ("96", "postino-oben", { try self.wePostinoOben() }),
             ("97", "postino-blatt", { try self.wePostinoBlatt() }),
             ("98", "postino-ordner", { try self.wePostinoOrdner() }),
+            ("99", "suche-fehler", { try self.weSucheFehler() }),
         ]
         // Nur auf Wunsch: vier Fälle im Wechsel, dreimal
         var querWege: [(nr: String, name: String, block: () throws -> Void)] = []
@@ -6186,7 +6187,9 @@ extension RundgangUITests {
             self.warte(1)
             self.bild("90-suche-leer")
             let gruppen = self.weText("vo2")
-            teile.append("Gruppen: \(gruppen)")
+            let kapsel = self.weZahl("kr")
+            teile.append("Gruppen: \(gruppen), Kapseln der Reihe \(kapsel) px")
+            if kapsel < 44 { fehler.append("die Kapseln in «Kategorien» sind zu klein (\(kapsel) statt 44 px)") }
             for g in ["Ansichten", "Kategorien", "Personen"] where !gruppen.contains(g) { fehler.append("Gruppe «\(g)» fehlt") }
             let f: CGRect = self.app.windows.firstMatch.frame
             let vorher = self.weZahl("li")
@@ -6376,6 +6379,40 @@ extension RundgangUITests {
         try ruUrteil(fehler, teile)
     }
 
+    /// Suche im Fehlerfall: der Server antwortet 12 s nicht, dann bricht die Verbindung ab; nochmals versuchen geht
+    private func weSucheFehler() throws {
+        try weStart("suche-fehler") {
+            var fehler: [String] = [], teile: [String] = []
+            try self.weSucheAuf()
+            // Kommt in den geladenen Mails nicht vor: der Treffer kann nur vom Server kommen
+            try self.weTippen("Parkkarten")
+            self.bild("99-sucht")
+            let sucht = self.rrText("label CONTAINS %@", "Suche im ganzen Postfach").exists
+            teile.append("während der Server schweigt: \(sucht ? "«Suche im ganzen Postfach …»" : "kein Satz")")
+            if self.rrText("label BEGINSWITH %@", "Keine").exists { fehler.append("während der Suche steht schon «Keine …» da") }
+            let gescheitert = self.warteBis(40) { self.weZahl("sx") > 0 }
+            self.warte(2)
+            self.bild("99-fehler")
+            guard gescheitert else { throw Abbruch(grund: "die Suche fragte den Server nicht (\(self.weZahl("su")) Abrufe)") }
+            let satz = NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@", "fehlgeschlagen", "nicht geklappt", "nochmals", "antwortet nicht")
+            if !self.app.descendants(matching: .any).matching(satz).firstMatch.exists { fehler.append("nach dem Fehler steht kein Satz dazu da") }
+            self.rrTastaturZu()
+            let nochmals = self.warteAufTreffer(4, NSPredicate(format: "label IN %@", ["Nochmals versuchen", "Erneut versuchen", "Nochmals suchen"] as NSArray), abY: 100)
+            if let nochmals {
+                nochmals.tap()
+                let da = self.warteAufElement(10, self.label("label CONTAINS %@", "Parkkarten Messe")) != nil
+                self.warte(1)
+                self.bild("99-nochmals")
+                if !da { fehler.append("nochmals versuchen bringt den Treffer nicht") }
+            } else {
+                self.bild("99-nochmals")
+                fehler.append("kein Knopf, um es nochmals zu versuchen")
+            }
+            if self.weText("fw") != "Parkkarten" { fehler.append("das Wort steht nicht mehr im Feld") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
     // MARK: Postino
 
     /// Postino 1 bis 3: kurz, «Senden», die nächste mit «Rückgängig», zurückgeholt, lang, nichts fertig
@@ -6430,6 +6467,7 @@ extension RundgangUITests {
             self.bild("97-blatt-halb")
             teile.append("halb: \(self.brLage())")
             if !halb { fehler.append("das Blatt steht nicht auf halber Höhe") }
+            if let f = self.weBrief("halbes Blatt", &teile) { fehler.append(f) }
             let h: CGFloat = self.app.windows.firstMatch.frame.height
             guard let feld = self.textEingaben().first(where: { $0.isHittable && $0.frame.minY > h * 0.3 }) else { throw Abbruch(grund: "Textfeld der Antwort fehlt im Blatt") }
             feld.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0)).withOffset(CGVector(dx: 0, dy: 14)).tap()
@@ -6456,13 +6494,23 @@ extension RundgangUITests {
         }
     }
 
+    /// Wie viele Zeilen des Briefs im Blatt zu lesen sind, ohne zu rollen
+    private func weBrief(_ wo: String, _ teile: inout [String]) -> String? {
+        let zeilen: Double = (we()["bz"] as? NSNumber)?.doubleValue ?? -1
+        teile.append("\(wo): \(zeilen) Zeilen des Briefs im Bild")
+        return zeilen < 2 ? "\(wo): der Brief ist nicht zu lesen (\(zeilen) Zeilen)" : nil
+    }
+
     private func weSache(_ name: String, _ titel: String, _ bildName: String, _ knoepfe: [String]) throws -> [String] {
         guard let zeile = weRolleZu(label("label CONTAINS %@", name), 4) else { bild(bildName); return ["Zeile «\(name)» fehlt"] }
         zeile.tap()
         let da = warteBis(10) { self.weZahl("bo") > 0 && self.rrText("label CONTAINS %@", titel).exists }
         warte(1.5)
         bild(bildName)
-        var fehler: [String] = da ? [] : ["das Blatt «\(titel)» öffnet nicht"]
+        var masse: [String] = []
+        let brief: String? = da ? weBrief(titel, &masse) : nil
+        beobachtung(bildName, masse.joined())
+        var fehler: [String] = da ? (brief.map { [$0] } ?? []) : ["das Blatt «\(titel)» öffnet nicht"]
         for k in knoepfe where treffbar(label("label == %@", k)) == nil { fehler.append("«\(k)» fehlt im Blatt «\(titel)»") }
         if let zu = treffbar(label("label == %@", "Schliessen")) { zu.tap() }
         warte(2)
@@ -6530,10 +6578,17 @@ extension RundgangUITests {
         try rrSchubAuf("Termin nächste Woche")
         guard let zeit = weRolleZu(label("label ENDSWITH %@", "vorschlagen")) else { bild("61-zeiten"); throw Abbruch(grund: "keine freien Zeiten unter der Mail") }
         if name == "frei" { bild("61-zeiten") }
+        let kapsel = weZahl("kz")
+        beobachtung("61-kapseln-\(name)", "kleinste Kapsel \(kapsel) px")
+        guard kapsel >= 44 else { throw Abbruch(grund: "die Kapseln der freien Zeiten sind zu klein (\(kapsel) statt 44 px)") }
         zeit.tap()
         guard warteBis(15, { self.weZahl("bo") > 0 && self.weZahl("tl") > 20 }) else { bild("61-\(name)"); throw Abbruch(grund: "das Blatt mit dem Brief öffnet nicht") }
         warte(1.5)
-        if name == "frei" { bild("61-brief") }
+        if name == "frei" {
+            bild("61-brief")
+            var masse: [String] = []
+            if let f = weBrief("Blatt mit der Zeit", &masse) { throw Abbruch(grund: f) }
+        }
         try weSenden("termin-\(name)")
     }
 
@@ -6557,8 +6612,15 @@ extension RundgangUITests {
             self.warte(1.5)
             self.bild("61-belegt")
             if !da { throw Abbruch(grund: "der Satz «inzwischen belegt» fehlt") }
-            if self.treffbar(self.label("label == %@", "Andere Zeit")) == nil { throw Abbruch(grund: "«Andere Zeit» fehlt") }
-            throw Bestanden(grund: "Satz und «Andere Zeit» stehen da (Antwort des Servers nachgestellt)")
+            var fehler: [String] = [], teile: [String] = ["Antwort des Servers nachgestellt"]
+            if self.weZahl("gu") == 1 { fehler.append("der Satz überdeckt «Betreff»") }
+            if let f = self.weBrief("mit Satz", &teile) { fehler.append(f) }
+            try self.weKnopf("Andere Zeit").tap()
+            let wieder = self.warteBis(12) { self.weZahl("vo") >= 2 && self.weZahl("kz") > 0 }
+            self.warte(2)
+            self.bild("61-belegt-andere")
+            if !wieder { fehler.append("«Andere Zeit» bringt keine neuen Zeiten") }
+            try self.ruUrteil(fehler, teile)
         }
     }
 
@@ -6571,6 +6633,7 @@ extension RundgangUITests {
             self.bild("61-unklar")
             var fehler: [String] = []
             if !da { fehler.append("der Satz «ist unklar» fehlt") }
+            if self.weZahl("gu") == 1 { fehler.append("der Satz überdeckt «Betreff»") }
             if self.treffbar(self.label("label == %@", "Senden")) != nil { fehler.append("«Senden» steht noch da") }
             if self.treffbar(self.label("label == %@", "Erneut senden")) == nil { fehler.append("«Erneut senden» fehlt") }
             self.treffbar(self.label("label == %@", "Schliessen"))?.tap()
