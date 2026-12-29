@@ -8270,6 +8270,7 @@ extension RundgangUITests {
             if !self.warteBis(8, { self.kmZahl("fo") == 1 && self.kmText("tt").hasPrefix("Besichtigung") }) { fehler.append("«Bearbeiten» öffnet das Formular nicht mit dem Termin") }
             self.warte(1.5)
             self.bild("k2-bearbeiten")
+            if let f = self.kmTitelGanz(&teile) { fehler.append(f) }
 
             // Am Abend auf der Achse
             try self.kmSeite()
@@ -8293,6 +8294,64 @@ extension RundgangUITests {
             } else { self.bild("k2-vorbereiten"); fehler.append("«Vorbereiten» fehlt am Termin") }
             try self.kmUrteil(fehler, teile)
         }
+    }
+
+    /// Ein langer Titel steht im Formular ganz da, auf mehreren Zeilen
+    private func kmTitelGanz(_ teile: inout [String]) -> String? {
+        guard let h = kmLage("th") else { return "das Titelfeld fehlt" }
+        teile.append("langer Titel: Feld \(h[0]) hoch, Text \(h[1]) hoch")
+        if h[1] > h[0] + 1 || h[3] > h[2] + 1 { return "der lange Titel ist im Formular abgeschnitten" }
+        return h[0] < 60 ? "der lange Titel bricht im Formular nicht um" : nil
+    }
+
+    /// Vom linken Rand zurück bei offenem Formular mit Titel: «Termin verwerfen?» muss kommen
+    private func kmZurueckFragt(_ wo: String, _ name: String, _ titel: String, _ teile: inout [String]) -> [String] {
+        var fehler: [String] = []
+        teile.append("\(wo): Tastatur \(app.keyboards.firstMatch.exists ? "offen" : "zu"), Titel «\(kmText("tt"))»")
+        ruZurueck(y: kmHoehe * 0.4)
+        _ = warteBis(4) { self.kmText("fr").contains("verwerfen?") || self.kmZahl("fo") != 1 }
+        warte(1)
+        bild(name)
+        let fragt: Bool = kmText("fr").contains("verwerfen?")
+        teile.append("\(wo): \(fragt ? "fragt" : "fragt nicht"), Pfad \(pfad()), Formular \(kmZahl("fo") == 1 ? "offen" : "zu")")
+        if fragt {
+            warteAufTreffer(5, label("label == %@", "Weiter bearbeiten"))?.tap()
+            warte(1.2)
+            if kmText("tt") != titel { fehler.append("\(wo): nach «Weiter bearbeiten» fehlt der Titel") }
+        } else { fehler.append("\(wo): Zurückwischen fragt nicht nach (Pfad \(pfad()), Formular \(kmZahl("fo") == 1 ? "noch offen" : "zu"))") }
+        return fehler
+    }
+
+    /// «✕» am Formular, dann «Verwerfen»
+    private func kmVerwerfen(_ name: String?) -> [String] {
+        guard kmZahl("fo") == 1 else { return [] }
+        var fehler: [String] = []
+        treffbar(NSPredicate(format: "label IN %@", Name.schliessen as NSArray))?.tap()
+        warte(1.2)
+        if let name { bild(name) }
+        if let weg = warteAufTreffer(5, label("label == %@", "Verwerfen")) { weg.tap() } else { fehler.append("«✕» fragt nicht nach") }
+        if !warteBis(6, { self.kmZahl("fo") == 0 }) { fehler.append("«Verwerfen» schliesst nicht") }
+        warte(1)
+        return fehler
+    }
+
+    /// Eine ganz getippte Adresse bleibt nach «Tab» oder einem Tipp daneben als Text stehen oder wird zum Chip: nur festhalten
+    private func kmLoseAdresse(_ teile: inout [String]) {
+        guard app.keyboards.firstMatch.exists else { teile.append("Adresse: keine Tastatur für «Tab»"); return }
+        app.typeText("\t")
+        warte(1.5)
+        bild("k3-tab")
+        teile.append("Adresse nach «Tab»: \(kmZahl("pn") == 1 ? "Chip" : "kein Chip"), im Feld \(kmText("pv").isEmpty ? "nichts" : "der Text")")
+        if kmZahl("pn") == 1 { return }
+        if let p = kmLage("pe") { kmTippe(p); warte(1.5) }
+        if kmText("pv").isEmpty, app.keyboards.firstMatch.exists { app.typeText("anna.beispiel@example.com"); warte(1) }
+        if let b = kmLage("fl") { kmPunkt(kmBreite / 2, CGFloat(b[0] + 30)) }
+        warte(1.5)
+        bild("k3-daneben")
+        teile.append("Adresse nach Tipp daneben: \(kmZahl("pn") == 1 ? "Chip" : "kein Chip"), im Feld \(kmText("pv").isEmpty ? "nichts" : "der Text")")
+        if kmZahl("pn") == 1 { return }
+        if let p = kmLage("pe") { kmTippe(p); warte(1.5) }
+        if kmText("pv").isEmpty, app.keyboards.firstMatch.exists { app.typeText("anna.beispiel@example.com"); warte(1.5) }
     }
 
     /// «Sichern» über der Tastatur und der Streifen darüber
@@ -8361,6 +8420,9 @@ extension RundgangUITests {
             self.bild("k3-belegt")
             teile.append("Hinweis: \(self.kmText("sz").prefix(120))")
             if !self.kmText("sz").contains("In dieser Zeit ste") { fehler.append("der Hinweis bei Überschneidung fehlt") }
+            // Seit Runde 970 zählen ganztägige Termine nicht: «Messewoche» darf weder genannt noch mitgezählt sein
+            if self.kmText("sz").contains("Messewoche") || self.kmText("sz").contains("3 Termine") { fehler.append("die ganztägige «Messewoche» zählt noch als Überschneidung") }
+            if !self.kmText("sz").contains("«Messestand") { fehler.append("der Hinweis nennt «Messestand Aufbau» nicht") }
             if let f = self.kmRad("start", "zeit", &teile) { fehler.append(f) }
             let ganz: XCUIElement = self.app.switches.matching(self.label("label == %@", "Ganztägig")).firstMatch
             if ganz.waitForExistence(timeout: 5), ganz.isHittable {
@@ -8378,17 +8440,23 @@ extension RundgangUITests {
                 self.app.typeText("anna.beispiel@example.com")
                 self.warte(1.5)
                 self.bild("k3-vorschlaege")
-                let vorschlag: XCUIElement = self.app.descendants(matching: .any).matching(self.label("label CONTAINS %@", "E-Mail hinzufügen")).firstMatch
-                if vorschlag.exists { vorschlag.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() } else { teile.append("«E-Mail hinzufügen» fehlt in den Vorschlägen"); self.app.typeText("\n") }
+                self.kmLoseAdresse(&teile)
+                if self.kmZahl("pn") != 1 {
+                    let vorschlag: XCUIElement = self.app.descendants(matching: .any).matching(self.label("label CONTAINS %@", "E-Mail hinzufügen")).firstMatch
+                    if vorschlag.exists { vorschlag.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() } else {
+                        teile.append("«E-Mail hinzufügen» fehlt in den Vorschlägen")
+                        if self.app.keyboards.firstMatch.exists { self.app.typeText("\n") }
+                    }
+                }
                 if !self.warteBis(6, { self.kmZahl("pn") == 1 }) { fehler.append("die Person kommt nicht dazu") }
                 self.warte(1)
                 self.bild("k3-person")
                 if let f = self.kmTastatur("Personen", &teile) { fehler.append(f) }
                 teile.append("mit Person: \(self.kmText("sz").suffix(110))")
                 if !self.kmText("sz").contains("Einladung an") { fehler.append("der Satz zur Einladung fehlt") }
-                if let weg = self.treffbar(self.label("label CONTAINS %@", "entfernen")) { weg.tap() } else { self.app.typeText(XCUIKeyboardKey.delete.rawValue) }
+                if let weg = self.treffbar(self.label("label CONTAINS %@", "entfernen")) { weg.tap() } else if self.app.keyboards.firstMatch.exists { self.app.typeText(XCUIKeyboardKey.delete.rawValue) }
                 self.warte(1)
-                if self.kmZahl("pn") > 0 { self.app.typeText(XCUIKeyboardKey.delete.rawValue) }
+                if self.kmZahl("pn") > 0, self.app.keyboards.firstMatch.exists { self.app.typeText(XCUIKeyboardKey.delete.rawValue) }
                 if !self.warteBis(5, { self.kmZahl("pn") == 0 }) { fehler.append("die Person lässt sich nicht entfernen") }
                 self.warte(1)
                 self.bild("k3-person-weg")
@@ -8396,20 +8464,18 @@ extension RundgangUITests {
             // Nicht mit der Eingabetaste: sie nimmt den ersten Vorschlag als Person
             self.rrTastaturZu()
 
-            self.ruZurueck(y: self.kmHoehe * 0.5)
-            self.bild("k3-zurueck")
-            if self.kmText("fr").contains("verwerfen?") {
-                self.warteAufTreffer(5, self.label("label == %@", "Weiter bearbeiten"))?.tap()
-                self.warte(1.2)
-                if self.kmText("tt") != "Probetermin (erfunden)" { fehler.append("nach «Weiter bearbeiten» fehlt der Titel") }
-            } else { fehler.append("Zurückwischen fragt nicht nach (Formular \(self.kmZahl("fo") == 1 ? "noch offen" : "zu"))") }
-            if self.kmZahl("fo") == 1 {
-                self.treffbar(NSPredicate(format: "label IN %@", Name.schliessen as NSArray))?.tap()
-                self.warte(1.2)
-                self.bild("k3-frage")
-                if let weg = self.warteAufTreffer(5, self.label("label == %@", "Verwerfen")) { weg.tap() } else { fehler.append("«✕» fragt nicht nach") }
-                if !self.warteBis(6, { self.kmZahl("fo") == 0 }) { fehler.append("«Verwerfen» schliesst nicht") }
-            }
+            fehler += self.kmZurueckFragt("ohne Tastatur", "k3-zurueck", "Probetermin (erfunden)", &teile)
+            fehler += self.kmVerwerfen("k3-frage")
+            // Dasselbe mit offener Tastatur; hat der erste Wisch die Seite gewechselt, zurück in den Kalender
+            if self.pfad() != "/calendar" { try self.kmSeite() }
+            try self.tippe(self.element("Neuer Termin", in: self.app), "Knopf «Neuer Termin»", sekunden: 10)
+            guard self.warteBis(10, { self.kmZahl("fo") == 1 }) else { throw Abbruch(grund: (fehler + ["das Formular öffnet kein zweites Mal"]).joined(separator: ", ") + " (\(teile.joined(separator: "; ")))") }
+            if self.app.keyboards.firstMatch.waitForExistence(timeout: 6) {
+                self.app.typeText("Probetermin zwei")
+                self.warte(1)
+                fehler += self.kmZurueckFragt("mit Tastatur", "k3-zurueck-tastatur", "Probetermin zwei", &teile)
+            } else { fehler.append("beim zweiten Öffnen kommt die Tastatur nicht") }
+            if self.kmZahl("fo") == 1, self.kmText("tt").isEmpty { self.kmBlattZu() } else { fehler += self.kmVerwerfen(nil) }
             if self.kmZahl("cr") > 0 { fehler.append("ohne «Sichern» ging ein Termin an den Server") }
 
             // Sichern, die Antwort kommt aus der Sonde. Ein Fehler davor darf nicht verloren gehen, wenn die Seite gewechselt hat
@@ -9851,6 +9917,15 @@ extension RundgangUITests {
         }
         for k in f["fk"] as? [[Any]] ?? [] where k.count == 3 {
             satz.append("«\(k[0])» unten \(nkPt((k[1] as? NSNumber)?.doubleValue ?? 0)) hoch, Schrift \(nkPt((k[2] as? NSNumber)?.doubleValue ?? 0))")
+        }
+        // Runde 970: jeder Knopf rechts im Fuss 50 hoch und 17 (plus Zuschlag der Textgrösse); lange stehen bei grosser Schrift untereinander
+        for k in f["fr"] as? [[Any]] ?? [] where k.count == 5 {
+            let hoch: Double = (k[1] as? NSNumber)?.doubleValue ?? 0, px: Double = (k[2] as? NSNumber)?.doubleValue ?? 0
+            let reihen: Int = (k[3] as? NSNumber)?.intValue ?? 1, oben: Int = (k[4] as? NSNumber)?.intValue ?? 0
+            satz.append("«\(k[0])» ab \(oben), \(reihen) Zeile\(reihen == 1 ? "" : "n")")
+            if abs(px - 17 - dt) > 0.6 { fehler.append("\(wo): «\(k[0])» hat Schrift \(nkPt(px)) statt \(nkPt(17 + dt))") }
+            if hoch < 49.5 || (dt == 0 && hoch > 50.5) { fehler.append("\(wo): «\(k[0])» ist \(nkPt(hoch)) hoch statt 50") }
+            if reihen > 1 { fehler.append("\(wo): «\(k[0])» bricht auf \(reihen) Zeilen um") }
         }
         let klein: [String] = f["kl"] as? [String] ?? [], breit: [String] = f["br"] as? [String] ?? []
         if !klein.isEmpty { fehler.append("\(wo): unter 44 pt: \(klein.prefix(4).joined(separator: ", "))") }
