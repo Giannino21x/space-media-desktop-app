@@ -7206,6 +7206,19 @@ extension RundgangUITests {
         }
     }
 
+    /// Grösste Bewegung des Felds des Bots in 1.2 s nach dem Tipp. Geht dabei die Tastatur auf oder zu, zählt nur der Wert, nicht das Urteil
+    private func snFeldRuhig(_ wo: String, _ teile: inout [String]) -> String? {
+        var w: [Int] = []
+        warte(1.3)
+        _ = warteBis(6) { w = (self.sn()["bt"] as? [NSNumber])?.map { $0.intValue } ?? []; return w.count == 5 }
+        guard w.count == 5 else { return "\(wo): Bewegung des Felds nicht gemessen" }
+        let hoch = String(format: "%.2f", Double(w[2]) / 100), seitlich = String(format: "%.2f", Double(w[3]) / 100), breit = String(format: "%.2f", Double(w[4]) / 100)
+        let von: String = w[0] == 1 ? "offen" : "zu", bis: String = w[1] == 1 ? "offen" : "zu"
+        teile.append("Feld des Bots, Tipp \(wo): \(hoch) px hoch, \(seitlich) seitlich, \(breit) in der Breite, Tastatur \(von), danach \(bis)")
+        let bewegt: Bool = max(w[2], w[3], w[4]) > 100
+        return w[0] == 1 && w[1] == 1 && bewegt ? "\(wo): das Feld des Bots bewegt sich beim Antippen" : nil
+    }
+
     /// 9: Bot öffnen, Vorschlag antippen, eigenen Wunsch schreiben (die Texte stellt die Sonde nach, kein Modell)
     private func snBot() throws {
         try snStart("senden") {
@@ -7219,6 +7232,13 @@ extension RundgangUITests {
             self.bild("68-bot-offen")
             if !auf { fehler.append("nach dem Tipp auf den Bot steht die Schreibmarke nicht in seinem Feld") }
             if let f = self.snSendenLage("Bot offen", &teile) { fehler.append(f) }
+            // Tastatur steht schon: weder ein zweiter Tipp noch der Wechsel aus dem Text darf das Feld bewegen (dev: 4.49 px)
+            try self.tippe(self.feld("Auftrag an"), "Feld des Bots")
+            if let f = self.snFeldRuhig("im Feld", &teile) { fehler.append(f) }
+            try self.snSchreibe("")
+            try self.tippe(self.feld("Auftrag an"), "Feld des Bots")
+            if let f = self.snFeldRuhig("aus dem Text", &teile) { fehler.append(f) }
+            self.bild("68-bot-getippt")
             let film = self.rrFilmAn("68-bot-schreibt")
             guard let reihe = self.warteAufTreffer(8, NSPredicate(format: "label IN %@", ["Nachfassen", "Termin vorschlagen"] as NSArray)) else { self.rrFilmAus("68-bot-schreibt"); throw Abbruch(grund: "kein Vorschlag des Bots tippbar") }
             teile.append("Vorschlag «\(reihe.label)»")
@@ -7235,6 +7255,7 @@ extension RundgangUITests {
             if self.snText("be").isEmpty { fehler.append("der Betreff des Bots fehlt") }
             let feldBot = self.feld("Auftrag an")
             try self.tippe(feldBot, "Feld des Bots")
+            if let f = self.snFeldRuhig("nach dem Brief", &teile) { fehler.append(f) }
             _ = self.warteBis(6) { self.snText("fo") == "bot" }
             self.app.typeText("Bitte kürzer")
             self.warte(1)

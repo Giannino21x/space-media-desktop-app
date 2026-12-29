@@ -758,7 +758,12 @@ static NSString *const kSchreiben =
     "var L=null;function spur(){if(!L)return;var f=flaeche(),h=f&&eins('.m2-blatt__zug',f),t=f&&eins('.mc-brief',f);if(h)L.k.push(h.getBoundingClientRect().top);if(t)L.t.push(t.getBoundingClientRect().top);\n"
     "if(Date.now()-L.b<2200){requestAnimationFrame(spur);return}var a=function(l){if(l.length<3)return -1;var x=l[0],y=l[l.length-1];return Math.round(Math.max(Math.min(x,y)-Math.min.apply(null,l),Math.max.apply(null,l)-Math.max(x,y)))};W.sp=a(L.k);W.st=a(L.t);L=null}\n"
     "document.addEventListener('focusout',function(e){if(e.target&&e.target.classList&&e.target.classList.contains('mc-textarea')&&!L){L={b:Date.now(),k:[],t:[]};requestAnimationFrame(spur)}},true);\n"
-    "W.lies=function(){var r={f:F};['se','hi','zu','ko','ge','nf','le','ti','sp','st'].forEach(function(k){r[k]=W[k]});\n"
+    // Bewegt sich das Feld des Bots beim Antippen? bt: Tastatur am Anfang, am Ende, grösste Bewegung hoch, seitlich und in der Breite in Hundertstel px
+    "var N=null;function feldspur(){if(!N)return;var b=N.f.getBoundingClientRect();N.y=Math.max(N.y,Math.abs(b.top-N.r.top));N.x=Math.max(N.x,Math.abs(b.left-N.r.left));N.w=Math.max(N.w,Math.abs(b.width-N.r.width));\n"
+    "if(Date.now()-N.b<1200){requestAnimationFrame(feldspur);return}W.bt=[N.k,tast(),Math.round(N.y*100),Math.round(N.x*100),Math.round(N.w*100)];N=null}\n"
+    "function tast(){return document.documentElement.dataset.kbOpen==='true'?1:0}\n"
+    "document.addEventListener('pointerdown',function(e){var f=e.target&&e.target.closest&&e.target.closest('.mc-bot input,.mc-bot textarea');if(!f||N)return;W.bt=null;N={f:f,r:f.getBoundingClientRect(),b:Date.now(),k:tast(),y:0,x:0,w:0};requestAnimationFrame(feldspur)},true);\n"
+    "W.lies=function(){var r={f:F};['se','hi','zu','ko','ge','nf','le','ti','sp','st','bt'].forEach(function(k){r[k]=W[k]});\n"
     "r.kb=document.documentElement.dataset.kbOpen==='true'?1:0;r.vh=innerHeight;r.dt=Math.round(parseFloat(document.documentElement.style.getPropertyValue('--m2-dt'))||0);\n"
     "var a=document.activeElement,af=a&&a.id||'';r.fo=!a||a===document.body?'':a.classList.contains('mc-textarea')?'text':/-an$/.test(af)?'an':/-cc$/.test(af)?'cc':/-bcc$/.test(af)?'bcc':/-betreff$/.test(af)?'betreff':a.closest('.mc-bot')?'bot':a.tagName.toLowerCase();r.fw=a&&typeof a.value==='string'?a.value.slice(-40):'';\n"
     "var M=[].slice.call(document.querySelectorAll('[role=menu]')).filter(re).pop();if(M){r.me=re(M);r.mn=M.querySelectorAll('[role^=menuitem]').length;r.mr=M.scrollHeight>M.clientHeight+2?1:0}\n"
