@@ -3306,7 +3306,15 @@ final class RundgangUITests: XCTestCase {
     /// Label schwarz überdeckt (die Adresse des Kontos kommt nie ins Artefakt); gelingt das nicht, entsteht kein Bild.
     private func bild(_ name: String) {
         let name = kennung.isEmpty ? name : "\(name)-ios-\(kennung)"
-        let aufnahme = XCUIScreen.main.screenshot()
+        // Eine Aufnahme kann ablaufen und ist dann 1 × 1 Punkt gross (Lauf 52443017351, 57 iOS 26 hell): bis zu zweimal nochmals.
+        // Nur diese Meldung zählt dann nicht; bleibt das Bild leer, gehört sie wie bisher zum Weg
+        let davor = probleme.count
+        var aufnahme = XCUIScreen.main.screenshot()
+        for _ in 0..<2 where aufnahme.image.size.width < 100 {
+            warte(2)
+            aufnahme = XCUIScreen.main.screenshot()
+            if aufnahme.image.size.width >= 100, probleme.count > davor { probleme.removeSubrange(davor...) }
+        }
         // Beim Anmelden alle Eingaben; sonst jede Stelle mit der Adresse des Kontos (z. B. Vorschläge unter
         // «Teilnehmer hinzufügen» in «Neuer Termin», Lauf 49951856997)
         let flaechen = zugangSichtbar ? zugangsFlaechen() : adressFlaechen()
@@ -3390,6 +3398,19 @@ extension RundgangUITests {
     static let releaseArgumente = ["-RundgangThemaAuto", "-RundgangHinaus", "-RundgangAntwort", "-RundgangAnruf",
                                    "-RundgangStore", "-RundgangPostino", "-RundgangViel"]
 
+    /// Auf iOS 27 blieb die Seite beim ersten Neustart nach der Anmeldung minutenlang leer, und `starten` bricht nach 45 und 60 s
+    /// ab: der erste Weg zahlte dafür (57 iOS neu hell, Läufe 52417464141 und 52443017351). Einmal vorweg und ohne Abbruch: die
+    /// Zahl sagt, ob die App dabei nur langsam ist oder hängt. Danach startet jeder Weg wie bisher.
+    private func ersterNeustart() {
+        let beginn = Date()
+        app.terminate()
+        app.launch()
+        let geladen = warteBis(240) { self.seiteGeladen() }
+        let sekunden = Int(Date().timeIntervalSince(beginn).rounded())
+        beobachtung("erster-neustart", geladen ? "Seite stand nach \(sekunden) s, ohne Abbruch" : "Seite stand auch ohne Abbruch nach \(sekunden) s nicht")
+        if !geladen { bild("00-erster-neustart-leer") }
+    }
+
     private func releaseLauf(email: String, passwort: String) {
         if soll("18") { weg("18", "anmeldung-tastatur") { try self.rrAnmeldungTastatur() } }
         weg("00", "anmelden") { try self.p73Anmelden(email: email, passwort: passwort) }
@@ -3402,6 +3423,7 @@ extension RundgangUITests {
         // Die Anmeldung kam nicht durch: App zu, kein weiteres Bild. Die Übersicht zählt die fehlenden Bilder als rot.
         if zugangSichtbar { app.terminate(); return }
         weg("00", "thema") { try self.p73Thema() }
+        ersterNeustart()
         let rundeWege: [(nr: String, name: String, block: () throws -> Void)] = [
             ("70", "zurueck-mail", { try self.ruZurueckMail() }),
             ("71", "zurueck-blatt", { try self.ruZurueckBlatt() }),
