@@ -78,9 +78,9 @@ jobs:
           if [[ "$TAG" =~ ^rundgang-release-([a-z][a-z0-9-]*)-[0-9]+$ ]]; then ADRESSE="https://sme-${BASH_REMATCH[1]}.vercel.app"; fi
           [[ "$ADRESSE" =~ ^https://sme-[a-z0-9-]+\.vercel\.app/?$ ]] || { echo "::error::Adresse nicht erlaubt"; exit 1; }
           MATRIX=$(node -e '
-            const runner = { neu: ["xcode-27", "xcode-27"], 26: ["macos-26", "macos-26-intel"] }
+            const runner = { neu: "xcode-27", 26: "macos-26" }
             console.log(JSON.stringify({ include: process.argv[1].split(",").flatMap(kennung =>
-              (process.env.GEGEN ? ["hell"] : process.env.THEMEN.split(",")).map(thema => ({ kennung, thema, runner: runner[kennung][0], ersatz: runner[kennung][1] }))) }))' "$GERAETE")
+              (process.env.GEGEN ? ["hell"] : process.env.THEMEN.split(",")).map(thema => ({ kennung, thema, runner: runner[kennung] }))) }))' "$GERAETE")
           { echo "adresse=$ADRESSE"; echo "geraete=$GERAETE"; echo "matrix=$MATRIX"; } >> "$GITHUB_OUTPUT"
           echo "$ADRESSE, $MATRIX"
       - name: Hülle bauen
@@ -103,7 +103,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.bauen.outputs.matrix) }}
-    runs-on: ${{ github.run_attempt == 2 && matrix.ersatz || matrix.runner }}
+    # Nie macos-26-intel: dort lief iOS 26 zweimal in die Zeitgrenze von 75 Minuten (29.12.2026)
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4

@@ -3,7 +3,7 @@
 #   bash .github/scripts/rundgang-starten.sh [Adresse] [Ordner für die Bilder] [Wege, z. B. 01,02] [neu,26 | neu | 26]
 #   LAUF=<Nummer> bash .github/scripts/rundgang-starten.sh   nur einen bestehenden Lauf abwarten und holen
 # Findet GitHub in 15 Minuten keinen Mac, endet ein Job ohne einen einzigen Schritt: dann startet das Skript genau diese
-# Jobs noch höchstens zweimal (iOS 26 beim ersten Mal auf macos-26-intel). App-Befunde wiederholt es nie.
+# Jobs noch höchstens zweimal (der Bau beim ersten Mal auf macos-26-intel). App-Befunde wiederholt es nie.
 # Ausgang: 0 = grün, 1 = rot, 3 = kein Mac frei (kein Urteil über die App).
 set -euo pipefail
 REPO=Giannino21x/space-media-desktop-app
