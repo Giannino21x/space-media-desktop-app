@@ -8102,14 +8102,28 @@ extension RundgangUITests {
     }
 
     /// Termin der Liste oder Achse mit diesem Titel, bedienbar unter dem Streifen und über der Leiste
-    private func kmTermin(_ titel: String) throws -> XCUIElement {
-        let oben: CGFloat = CGFloat((kmLage("ls") ?? [0, 200, 0, 0])[1])
-        for _ in 0..<7 {
-            let alle: [XCUIElement] = app.buttons.matching(label("label BEGINSWITH %@", titel)).allElementsBoundByIndex
-            if let z = alle.first(where: { $0.exists && $0.isHittable && $0.frame.width > 80 && $0.frame.minY > oben && $0.frame.maxY < self.kmHoehe - 100 }) { return z }
-            ruZug(x: 200, y: kmHoehe * 0.7, dx: 0, dy: -kmHoehe * 0.25, tempo: 400, halten: 0.3)
+    /// Termine der Seite mit Ort. Aus der Seite, weil WebKit eine Taste mit aria-haspopup nicht als «button» meldet
+    private func kmTermine() -> [(name: String, ort: [Int])] {
+        ((km()["tm"] as? [[Any]]) ?? []).compactMap { (z: [Any]) -> (name: String, ort: [Int])? in
+            guard z.count == 5, let n = z[0] as? String else { return nil }
+            let l: [Int] = z[1...].compactMap { ($0 as? NSNumber)?.intValue }
+            // Getippt wird links im Termin: in der Mitte unten liegt die Pille «Heute»
+            return l.count == 4 ? (name: n, ort: [l[0], l[1], l[2], min(l[3], l[2] + 130)]) : nil
         }
-        throw Abbruch(grund: "Termin «\(titel)» ist nicht bedienbar")
+    }
+    private func kmTermin(_ titel: String) throws -> [Int] {
+        let oben: Int = (kmLage("ls") ?? [0, 200, 0, 0])[1], unten: Int = Int(kmHoehe) - 120
+        for _ in 0..<9 {
+            let alle: [[Int]] = kmTermine().filter { $0.name.hasPrefix(titel) }.map { $0.ort }
+            if let z = alle.first(where: { $0[0] > oben && $0[1] < unten }) { return z }
+            let naechster: [Int]? = alle.min { (a: [Int], b: [Int]) -> Bool in abs(a[0] - oben) < abs(b[0] - oben) }
+            let ziel: Int = naechster?[0] ?? (oben + 300)
+            let weg: CGFloat = CGFloat(ziel - oben - 60)
+            let zug: CGFloat = max(-kmHoehe * 0.3, min(kmHoehe * 0.3, weg))
+            ruZug(x: 200, y: kmHoehe * (zug > 0 ? 0.7 : 0.4), dx: 0, dy: -zug, tempo: 400, halten: 0.3)
+            warte(0.6)
+        }
+        throw Abbruch(grund: "Termin «\(titel)» kommt nicht frei zwischen Streifen und Leiste zu stehen")
     }
 
     /// Der gewählte Termin steht zwischen Streifen und Blatt
@@ -8170,17 +8184,17 @@ extension RundgangUITests {
     private func kmWegTermin() throws {
         try kmStart("k2-termin") {
             var fehler: [String] = [], teile: [String] = []
-            let alle: [XCUIElement] = self.app.buttons.matching(self.label("label CONTAINS %@", "(erfunden)")).allElementsBoundByIndex
-            let sichtbar: [XCUIElement] = alle.filter { $0.exists && $0.isHittable && $0.frame.width > 150 && $0.frame.maxY < self.kmHoehe - 90 }
-            guard let unten = sichtbar.max(by: { $0.frame.maxY < $1.frame.maxY }) else { throw Abbruch(grund: "kein Termin bedienbar") }
+            let streifen: Int = (self.kmLage("ls") ?? [0, 200, 0, 0])[1]
+            let sichtbar: [[Int]] = self.kmTermine().map { $0.ort }.filter { $0[0] > streifen && $0[1] < Int(self.kmHoehe) - 90 }
+            guard let unten = sichtbar.max(by: { $0[1] < $1[1] }) else { throw Abbruch(grund: "kein Termin bedienbar") }
             self.bild("k2-vorher")
-            teile.append("getippt bei \(Int(unten.frame.midY))")
-            unten.tap()
+            teile.append("getippt bei \((unten[0] + unten[1]) / 2)")
+            self.kmTippe(unten)
             if let f = self.kmFrei("weit unten", &teile) { fehler.append(f) }
             self.bild("k2-unten")
             self.kmBlattZu()
             try self.kmTag(1)
-            try self.kmTermin("Besichtigung Dachstock").tap()
+            self.kmTippe(try self.kmTermin("Besichtigung Dachstock"))
             if let f = self.kmFrei("Besichtigung", &teile) { fehler.append(f) }
             self.bild("k2-halb")
             if let b = self.kmLage("fl") {
@@ -8210,13 +8224,13 @@ extension RundgangUITests {
             try self.kmTag(1)
             try self.kmAnsicht("Tag")
             for _ in 0..<5 { self.ruZug(x: 200, y: self.kmHoehe * 0.75, dx: 0, dy: -self.kmHoehe * 0.4, tempo: 1200, halten: 0) }
-            try self.kmTermin("Nachtschicht").tap()
+            self.kmTippe(try self.kmTermin("Nachtschicht"))
             if let f = self.kmFrei("am Abend", &teile) { fehler.append(f) }
             self.bild("k2-abend")
             self.kmBlattZu()
             try self.kmAnsicht("Woche")
             try self.kmTag(1)
-            try self.kmTermin("Besichtigung Dachstock").tap()
+            self.kmTippe(try self.kmTermin("Besichtigung Dachstock"))
             if let vor = self.warteAufTreffer(8, self.label("label == %@", "Vorbereiten")) {
                 vor.tap()
                 let da: Bool = self.warteBis(12) { self.pfad().hasPrefix("/chat") || self.pfad().hasPrefix("/team") }
@@ -8231,7 +8245,8 @@ extension RundgangUITests {
 
     /// «Sichern» über der Tastatur und der Streifen darüber
     private func kmTastatur(_ wo: String, _ teile: inout [String]) -> String? {
-        let oben: Int = snTastatur()
+        // Der Rahmen der Tastatur zählt die Vorschlagsleiste nicht mit (44 pt, am Bild gemessen)
+        let oben: Int = snTastatur() - (app.keyboards.firstMatch.exists ? 44 : 0)
         guard let s = kmLage("si") else { return "\(wo): «Sichern» fehlt" }
         let punkte: [Int] = rrHelligkeit(rrAufrecht(XCUIScreen.main.screenshot().image), CGRect(x: 0, y: CGFloat(oben - 14), width: kmBreite, height: 14))
         let schwarz: Int = punkte.isEmpty ? -1 : punkte.filter { $0 < 12 }.count * 100 / punkte.count
@@ -8254,7 +8269,8 @@ extension RundgangUITests {
             app.pickerWheels.element(boundBy: raeder - 1).swipeUp(velocity: .slow)
         } else if waehler > 0 {
             let tage: [XCUIElement] = app.datePickers.firstMatch.buttons.allElementsBoundByIndex.filter { $0.exists && $0.isHittable && $0.frame.width < 70 && $0.frame.minY > 0 }
-            tage.last?.tap()
+            // Nicht der letzte: der ist am Monatsende schon gewählt
+            tage.dropLast().last?.tap()
         }
         warte(1.2)
         bild("k3-\(name)-gewaehlt")
@@ -8293,12 +8309,13 @@ extension RundgangUITests {
             teile.append("Hinweis: \(self.kmText("sz").prefix(120))")
             if !self.kmText("sz").contains("In dieser Zeit ste") { fehler.append("der Hinweis bei Überschneidung fehlt") }
             if let f = self.kmRad("start", "zeit", &teile) { fehler.append(f) }
-            if let ganz = self.treffbar(self.label("label == %@", "Ganztägig")) {
+            let ganz: XCUIElement = self.app.switches.matching(self.label("label == %@", "Ganztägig")).firstMatch
+            if ganz.waitForExistence(timeout: 5), ganz.isHittable {
                 ganz.tap()
                 if !self.warteBis(5, { self.kmText("startt") == "date" }) { fehler.append("«Ganztägig» schaltet nicht um") }
                 self.warte(1)
                 if let f = self.kmRad("start", "tag", &teile) { fehler.append(f) }
-                self.treffbar(self.label("label == %@", "Ganztägig"))?.tap()
+                ganz.tap()
                 self.warte(1)
             } else { fehler.append("Schalter «Ganztägig» fehlt") }
 
@@ -8428,7 +8445,7 @@ extension RundgangUITests {
             try self.kmSeite()
             if teil == "termin" {
                 try self.kmTag(1)
-                try self.kmTermin("Besichtigung Dachstock").tap()
+                self.kmTippe(try self.kmTermin("Besichtigung Dachstock"))
                 guard self.warteBis(8, { self.kmZahl("at") == 1 }) else { throw Abbruch(grund: "das Blatt des Termins öffnet nicht") }
             }
             if teil == "formular" {
@@ -9508,11 +9525,10 @@ extension RundgangUITests {
             guard self.warteBis(6, { self.kmZahl("mo") == 1 }) else { throw Abbruch(grund: "der Monat geht nicht auf") }
             self.warte(1)
             self.bild("n2-monat-offen")
-            let unter: CGFloat = CGFloat((self.kmLage("ls") ?? [0, 200, 0, 0])[1])
-            let alle: [XCUIElement] = self.app.buttons.matching(self.label("label CONTAINS %@", "(erfunden)")).allElementsBoundByIndex
-            guard let termin = alle.first(where: { $0.exists && $0.isHittable && $0.frame.width > 150 && $0.frame.minY > unter && $0.frame.maxY < self.kmHoehe - 90 }) else { throw Abbruch(grund: "unter dem offenen Monat ist kein Termin bedienbar") }
-            teile.append("getippt bei \(Int(termin.frame.midY))")
-            termin.tap()
+            let unter: Int = (self.kmLage("ls") ?? [0, 200, 0, 0])[1]
+            guard let termin = self.kmTermine().map({ $0.ort }).first(where: { $0[0] > unter && $0[1] < Int(self.kmHoehe) - 90 }) else { throw Abbruch(grund: "unter dem offenen Monat ist kein Termin bedienbar") }
+            teile.append("getippt bei \((termin[0] + termin[1]) / 2)")
+            self.kmTippe(termin)
             if let f = self.kmFrei("aus dem offenen Monat", &teile) { fehler.append(f) }
             self.bild("n2-termin-frei")
             self.kmBlattZu()
