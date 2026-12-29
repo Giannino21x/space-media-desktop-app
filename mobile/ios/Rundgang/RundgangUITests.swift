@@ -3486,6 +3486,12 @@ extension RundgangUITests {
         // Auf iOS 27 bleibt die Seite beim ersten Neustart nach der Anmeldung oft minutenlang leer; vorweg und ohne Abbruch, sonst zahlt
         // der erste Weg dafür (57 iOS neu hell, Läufe 52417464141 und 52443017351). Server und Netz sind es nicht
         neustartMessen("neustart-angemeldet-1", 240)
+        // Stand die Seite vorher nie, kam auch keine Anmeldung zustande (Lauf 52532416761, iOS neu dunkel): jetzt nachholen
+        if pfad() == "/login" {
+            weg("00", "anmelden-nach-leer") { try self.p73Anmelden(email: email, passwort: passwort) }
+            if zugangSichtbar { app.terminate(); return }
+            weg("00", "thema-nach-leer") { try self.p73Thema() }
+        }
         let rundeWege: [(nr: String, name: String, block: () throws -> Void)] = [
             ("24", "auto-seite", { try self.auWegSeite() }),
             ("25", "auto-wischen", { try self.auWegWischen() }),
@@ -5929,6 +5935,7 @@ extension RundgangUITests {
                 if stufe == "normal" && dt != 0 { fehler.append("normal: Zuschlag \(dt) statt 0") }
                 if ragt > 0 { hinweise.append("\(stufe): \(ragt) Teile ragen seitlich hinaus") }
                 if eng > 0 { hinweise.append("\(stufe): \(eng) Knöpfe zu eng für ihren Text") }
+                if ragt + eng > 0 { hinweise.append("\(stufe): \(((self.sonde()["gr"] as? [String: Any])?["wo"] as? String) ?? "")") }
             }
         }
         let satz: String = (teile + hinweise).joined(separator: "; ")
@@ -8045,18 +8052,23 @@ extension RundgangUITests {
         f.timeZone = TimeZone.current
         f.dateFormat = "EEEE, d. MMMM"
         let name: String = tage == 0 ? "Heute" : tage == 1 ? "Morgen" : f.string(from: Date().addingTimeInterval(Double(tage) * 86400))
-        let bedingung = NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ",")
         let streifen: [Int] = kmLage("ls") ?? [110, 200, 0, 390]
-        let suche = { () -> XCUIElement? in
-            self.app.buttons.matching(bedingung).allElementsBoundByIndex.first { $0.exists && $0.isHittable && $0.frame.width < 80 && Int($0.frame.maxY) <= streifen[1] + 4 }
+        // Orte aus der Seite: gedrückte Tasten (aria-pressed) meldet WebKit nicht als «button»
+        let suche = { () -> [Int]? in
+            for t in (self.km()["td"] as? [[Any]]) ?? [] where t.count == 5 {
+                guard let w = t[0] as? String, w == name || w.hasPrefix(name + ",") || w.hasPrefix(name + " ") else { continue }
+                return t[1...].compactMap { ($0 as? NSNumber)?.intValue }
+            }
+            return nil
         }
-        var knopf: XCUIElement? = suche()
-        if knopf == nil {
+        var ort: [Int]? = suche()
+        if ort == nil {
             ruZug(x: kmBreite - 60, y: CGFloat(streifen[0] + streifen[1]) / 2, dx: -(kmBreite * 0.6), tempo: 700, halten: 0)
-            knopf = suche()
+            _ = warteBis(3) { suche() != nil }
+            ort = suche()
         }
-        guard let knopf else { throw Abbruch(grund: "«\(name)» fehlt im Wochenstreifen") }
-        knopf.tap()
+        guard let ort, ort.count == 4 else { throw Abbruch(grund: "«\(name)» fehlt im Wochenstreifen") }
+        kmTippe(ort)
         warte(1.5)
     }
 
