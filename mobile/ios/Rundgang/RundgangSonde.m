@@ -109,7 +109,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SK=window.__rgSprach;if(SK)try{r.sk=SK.lies()}catch(x){r.sk={x:String(x).slice(0,80)}}var NK=window.__rgKopf;if(NK)try{r.nk=NK.lies()}catch(x){r.nk={x:String(x).slice(0,80)}}var KT=window.__rgKante;if(KT)try{r.kt=KT.lies()}catch(x){r.kt={x:String(x).slice(0,80)}}var OZ=window.__rgOffen;if(OZ)try{r.oz=OZ.lies()}catch(x){}var KM=window.__rgTermin;if(KM)try{r.km=KM.lies()}catch(x){r.km={x:String(x).slice(0,80)}}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
+    "var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SK=window.__rgSprach;if(SK)try{r.sk=SK.lies()}catch(x){r.sk={x:String(x).slice(0,80)}}if(window.__rgSteno)r.sg=window.__rgSteno.g;var NK=window.__rgKopf;if(NK)try{r.nk=NK.lies()}catch(x){r.nk={x:String(x).slice(0,80)}}var KT=window.__rgKante;if(KT)try{r.kt=KT.lies()}catch(x){r.kt={x:String(x).slice(0,80)}}var OZ=window.__rgOffen;if(OZ)try{r.oz=OZ.lies()}catch(x){}var KM=window.__rgTermin;if(KM)try{r.km=KM.lies()}catch(x){r.km={x:String(x).slice(0,80)}}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -919,6 +919,12 @@ static NSString *const kDateien =
     @"(function(){if(window.__rgDateien)return;window.__rgDateien=1;var klick=HTMLInputElement.prototype.click;HTMLInputElement.prototype.click=function(){if(this.type!=='file')return klick.call(this);var f=this,c=document.createElement('canvas'),x;c.width=600;c.height=400;x=c.getContext('2d');x.fillStyle='#8fb7d8';x.fillRect(0,0,600,400);x.fillStyle='#7a3b2e';x.fillRect(180,160,240,240);\n"
     "c.toBlob(function(b){var d=new DataTransfer();d.items.add(new File([b],'baustelle.jpg',{type:'image/jpeg'}));d.items.add(new File(['%PDF-1.4\\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\\ntrailer<</Root 1 0 R>>\\n%%EOF'],'offerte.pdf',{type:'application/pdf'}));f.files=d.files;f.dispatchEvent(new Event('change',{bubbles:true}))},'image/jpeg',0.9)}})()\n";
 
+// Steno gilt als verfügbar (-RundgangSteno, Weg d3): sonst fehlt der Eintrag zum Einladen. Die echte Antwort steht in sg, Einladen ist gesperrt
+static NSString *const kSteno =
+    @"(function(){if(window.__rgSteno)return;var W=window.__rgSteno={g:'',ge:0},echt=window.fetch.bind(window);\n"
+    "window.fetch=function(e,i){try{var u=typeof e==='string'?e:(e&&e.url)||String(e),q=new URL(u,location.href),m=String((i&&i.method)||(e&&typeof e==='object'&&e.method)||'GET').toUpperCase();if(q.origin===location.origin&&q.pathname==='/api/meetings/steno'){if(m!=='GET'){W.ge++;return Promise.resolve(new Response(JSON.stringify({error:'Im Rundgang gesperrt.'}),{status:400,headers:{'Content-Type':'application/json'}}))}\n"
+    "echt(e,i).then(function(r){return r.ok?r.json():{grund:'Status '+r.status}}).then(function(a){W.g=a.verfuegbar?'verfügbar':String(a.grund||'ohne Grund').slice(0,40)}).catch(function(){W.g='keine Antwort'});return Promise.resolve(new Response(JSON.stringify({verfuegbar:true}),{status:200,headers:{'Content-Type':'application/json'}}))}}catch(z){}return echt(e,i)}})()\n";
+
 // Köpfe und «Nachrichten» am Handy (29.12.2026, -RundgangKopf, mit Fall -RundgangKopf:ohne-konto): Unterhaltungen, zwei Sitzungen und
 // der Kalender ohne Konto sind erfunden, Schreiben wird zurückgehalten (ge). Misst die Mitte des Kopfs, seine Knöpfe und die Blasen
 static NSString *const kKopf =
@@ -973,7 +979,7 @@ static NSString *const kKante =
     "o.ze=(d.querySelector('.dp-time-section')||{}).textContent||'';o.na=d.querySelector('input[type=time]')?1:0;o.gr=(c.backgroundColor+' '+(c.backdropFilter||c.webkitBackdropFilter||'')+' '+c.opacity).slice(0,90);o.ro=d.scrollHeight>d.clientHeight+2?1:0;return o};\n"
     "var hz={k:0,t:0};function kbAn(){return document.documentElement.dataset.kbOpen==='true'}\n"
     "new MutationObserver(function(){var d=document.querySelector('.m2-halte');if(d&&!hz.k){hz={k:performance.now(),t:0,o:kbAn()?1:0}}else if(!d&&hz.k&&hz.w){hz={k:0,t:0}}if(hz.k&&!hz.t&&!kbAn())hz.t=performance.now();if(d&&hz.k)hz.w=1}).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['data-kb-open']});\n"
-    "Q.ha=function(){var z=[].slice.call(document.querySelectorAll('.mail-list-panel .mail-row')).map(re).filter(function(r){return r&&r[1]>0&&r[0]<innerHeight}),m=[].slice.call(document.querySelectorAll('[role=menu]')).filter(re).pop(),a=m&&m.contains(document.activeElement)?document.activeElement:null,c=a&&getComputedStyle(a);return {fr:a?(a.textContent||'').trim().slice(0,24)+': '+(a.matches(':focus-visible')?'focus-visible, ':'')+'outline '+c.outlineStyle+' '+c.outlineWidth:'',ri:c&&c.outlineStyle!=='none'&&parseFloat(c.outlineWidth)>0?1:0,zr:z.map(function(r){return r[0]+' '+r[1]}).join(','),ka:re(document.querySelector('.m2-halte__karte')),ko:re(document.querySelector('.mail-halten__oben')),me:re(m),ro:m&&m.scrollHeight>m.clientHeight+2?1:0,vo:hz.o||0,ms:hz.k?(hz.t?Math.round(hz.t-hz.k):-1):-2}};\n"
+    "Q.ha=function(){var z=[].slice.call(document.querySelectorAll('.mail-list-panel .mail-row')).map(re).filter(function(r){return r&&r[1]>0&&r[0]<innerHeight}),m=[].slice.call(document.querySelectorAll('[role=menu]')).filter(re).pop(),a=m&&m.contains(document.activeElement)?document.activeElement:null,c=a&&getComputedStyle(a);return {fr:a?(a.textContent||'').trim().slice(0,24)+': '+(a.matches(':focus-visible')?'focus-visible, ':'')+'outline '+c.outlineStyle+' '+c.outlineWidth:'',ri:c&&c.outlineStyle!=='none'&&parseFloat(c.outlineWidth)>0?1:0,zr:z.map(function(r){return r[0]+' '+r[1]}).join(','),ka:re(document.querySelector('.m2-halte__karte')),ko:re(document.querySelector('.mail-halten__oben')),me:re(m),ro:m&&m.scrollHeight>m.clientHeight+2?1:0,of:document.querySelector('.mail-detail-container.visible')?1:0,vo:hz.o||0,ms:hz.k?(hz.t?Math.round(hz.t-hz.k):-1):-2}};\n"
     "Q.lies=function(){var f=document.activeElement,b=f&&f.getBoundingClientRect(),v=window.visualViewport?visualViewport.offsetTop:0,k=document.querySelector('.chat-main > .chat-input-area .chat-input-container')||document.querySelector('.chat-input-area');return {\n"
     "ml:lage('.mail-list-panel .mail-row'),pz:lage('.m2-wisch'),ch:lage('.chat-messages .chat-message'),\n"
     "bl:lage('.m2-blatt .m2-blatt__flaeche'),dp:Q.dp(),ha:Q.ha(),fe:b?[Math.round(b.top-v),Math.round(b.bottom-v)]:null,ce:k?[Math.round(k.getBoundingClientRect().top-v),Math.round(k.getBoundingClientRect().bottom-v)]:null,\n"
@@ -1142,6 +1148,7 @@ static BOOL mitZug = NO;
 static BOOL mitOffen = NO;
 static BOOL mitKante = NO;
 static BOOL mitDateien = NO;
+static BOOL mitSteno = NO;
 static BOOL offenSitzungen = NO;
 static BOOL mitConto = NO;
 static NSString *welleFall = nil;
@@ -1241,6 +1248,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (mitOffen) skriptAnhaengen(konfiguration, kOffen);
         if (mitKante) skriptAnhaengen(konfiguration, kKante);
         if (mitDateien) skriptAnhaengen(konfiguration, kDateien);
+        if (mitSteno) skriptAnhaengen(konfiguration, kSteno);
         if (kopfFall) {
             skriptAnhaengen(konfiguration, [NSString stringWithFormat:@"window.__rgKopfFall='%@'", kopfFall]);
             skriptAnhaengen(konfiguration, kKopf);
@@ -1316,6 +1324,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitOffen = [argumente containsObject:@"-RundgangOffen"];
     mitKante = [argumente containsObject:@"-RundgangKante"];
     mitDateien = [argumente containsObject:@"-RundgangDateien"];
+    mitSteno = [argumente containsObject:@"-RundgangSteno"];
     offenSitzungen = [argumente containsObject:@"-RundgangOffenSitzungen"];
     mitConto = [argumente containsObject:@"-RundgangConto"];
     for (NSString *argument in argumente) if ([argument hasPrefix:@"-RundgangWelle:"]) welleFall = [argument substringFromIndex:15];
