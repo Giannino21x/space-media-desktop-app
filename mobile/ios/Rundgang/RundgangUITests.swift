@@ -8333,6 +8333,30 @@ extension RundgangUITests {
         return fehler
     }
 
+    /// «+», Titel, vom Rand zurück; dazu, ob «+» der Knopf von iOS war und ob der Verlaufseintrag des Blatts aus einem Tipp in der Seite kam
+    private func kmWischWeg(_ wo: String, _ name: String, _ titel: String, _ teile: inout [String]) throws -> [String] {
+        let plus: NSPredicate = label("label == %@", "Neuer Termin")
+        guard warteAufTreffer(10, plus) != nil else { return ["\(wo): Knopf «Neuer Termin» fehlt"] }
+        // Der Knopf von iOS liegt neben der WebView, der Knopf der Seite in ihr
+        let inSeite: Int = web.descendants(matching: .any).matching(plus).allElementsBoundByIndex.filter { $0.exists && $0.isHittable }.count
+        teile.append("\(wo): «+» ist der Knopf \(inSeite == 0 ? "von iOS" : "der Seite")")
+        try tippe(element("Neuer Termin", in: app), "Knopf «Neuer Termin»", sekunden: 10)
+        guard warteBis(10, { self.kmZahl("fo") == 1 }) else { return ["\(wo): das Formular öffnet nicht"] }
+        var fehler: [String] = []
+        if app.keyboards.firstMatch.waitForExistence(timeout: 6) {
+            let v: [Int] = (km()["vp"] as? [NSNumber] ?? []).map { $0.intValue }
+            if v.count == 4 {
+                teile.append("\(wo): Eintrag im Verlauf angelegt, Geste \(v[0] == 1 ? "aktiv" : (v[0] == 0 ? "nicht aktiv" : "unbekannt")), letzter Tipp in der Seite \(v[1] < 0 ? "keiner" : "vor \(v[1]) ms"), Verlauf \(v[2]) lang")
+            } else { teile.append("\(wo): kein Eintrag im Verlauf angelegt") }
+            app.typeText(titel)
+            _ = warteBis(5) { self.kmText("tt") == titel }
+            warte(1)
+            fehler += kmZurueckFragt(wo, name, titel, &teile)
+        } else { fehler.append("\(wo): die Tastatur kommt nicht") }
+        if kmZahl("fo") == 1, kmText("tt").isEmpty { kmBlattZu() } else { fehler += kmVerwerfen(nil) }
+        return fehler
+    }
+
     /// «✕» am Formular, dann «Verwerfen»
     private func kmVerwerfen(_ name: String?) -> [String] {
         guard kmZahl("fo") == 1 else { return [] }
@@ -8480,17 +8504,21 @@ extension RundgangUITests {
 
             fehler += self.kmZurueckFragt("ohne Tastatur", "k3-zurueck", "Probetermin (erfunden)", &teile)
             fehler += self.kmVerwerfen("k3-frage")
-            // Dasselbe mit offener Tastatur; hat der erste Wisch die Seite gewechselt, zurück in den Kalender
+            // Weg 2: Kalender über die Adresse, mit offener Tastatur; hat der erste Wisch die Seite gewechselt, zurück in den Kalender
             if self.pfad() != "/calendar" { try self.kmSeite() }
-            try self.tippe(self.element("Neuer Termin", in: self.app), "Knopf «Neuer Termin»", sekunden: 10)
-            guard self.warteBis(10, { self.kmZahl("fo") == 1 }) else { throw Abbruch(grund: (fehler + ["das Formular öffnet kein zweites Mal"]).joined(separator: ", ") + " (\(teile.joined(separator: "; ")))") }
-            if self.app.keyboards.firstMatch.waitForExistence(timeout: 6) {
-                self.app.typeText("Probetermin zwei")
-                _ = self.warteBis(5) { self.kmText("tt") == "Probetermin zwei" }
+            fehler += try self.kmWischWeg("über die Adresse", "k3-zurueck-tastatur", "Probetermin zwei", &teile)
+            // Weg 1: Kalender mit der Kachel auf Heute geöffnet, wie von Hand
+            try self.rrGehe("/heute")
+            if let kachel = self.warteAufTreffer(20, self.label("label BEGINSWITH %@", "Kalender"), abY: 200) {
                 self.warte(1)
-                fehler += self.kmZurueckFragt("mit Tastatur", "k3-zurueck-tastatur", "Probetermin zwei", &teile)
-            } else { fehler.append("beim zweiten Öffnen kommt die Tastatur nicht") }
-            if self.kmZahl("fo") == 1, self.kmText("tt").isEmpty { self.kmBlattZu() } else { fehler += self.kmVerwerfen(nil) }
+                self.bild("k3-kachel")
+                kachel.tap()
+                if self.warteAufPfad("/calendar", 12), self.warteBis(20, { self.kmZahl("zn") > 3 }) {
+                    self.warteAufZeichnen("kalender-kachel")
+                    self.warte(1.5)
+                    fehler += try self.kmWischWeg("mit der Kachel", "k3-zurueck-kachel", "Probetermin drei", &teile)
+                } else { fehler.append("mit der Kachel: der Kalender öffnet nicht (Pfad \(self.pfad()))") }
+            } else { fehler.append("auf Heute fehlt die Kachel «Kalender»") }
             if self.kmZahl("cr") > 0 { fehler.append("ohne «Sichern» ging ein Termin an den Server") }
 
             // Sichern, die Antwort kommt aus der Sonde. Ein Fehler davor darf nicht verloren gehen, wenn die Seite gewechselt hat
@@ -9757,9 +9785,10 @@ extension RundgangUITests {
                 self.warte(3)
                 self.bild("n4-\(name)")
                 fehler += self.nkLinie(name == "heute" ? "Heute" : "To-dos", mitte: false, mindestens: 2, &teile)
+                // Profilbild und Glocke bleiben auch auf Heute oben stehen (Soll vom 29.12.2026)
                 _ = self.rrRolle(160, anker: self.app)
                 self.bild("n4-\(name)-gerollt")
-                fehler += self.nkLinie("\(name == "heute" ? "Heute" : "To-dos") gerollt", mitte: false, mindestens: name == "heute" ? 0 : 2, &teile)
+                fehler += self.nkLinie("\(name == "heute" ? "Heute" : "To-dos") gerollt", mitte: false, mindestens: 2, &teile)
             }
             try self.nkEnde(fehler, teile)
         }
@@ -9945,6 +9974,13 @@ extension RundgangUITests {
             if abs(px - 17 - dt) > 0.6 { fehler.append("\(wo): «\(k[0])» hat Schrift \(nkPt(px)) statt \(nkPt(17 + dt))") }
             if hoch < 49.5 || (dt == 0 && hoch > 50.5) { fehler.append("\(wo): «\(k[0])» ist \(nkPt(hoch)) hoch statt 50") }
             if reihen > 1 { fehler.append("\(wo): «\(k[0])» bricht auf \(reihen) Zeilen um") }
+        }
+        // «Anderes Foto» steht links im Fuss: Soll 17 wie der Hauptknopf (29.12.2026), die Höhe steht im Bericht
+        if wo == "gruppe-eigenes-zuschnitt" {
+            let foto: [Any]? = (f["fk"] as? [[Any]] ?? []).first { ($0.first as? String ?? "").hasPrefix("Anderes Foto") }
+            let px: Double = (foto?.last as? NSNumber)?.doubleValue ?? 0
+            if foto == nil { fehler.append("\(wo): «Anderes Foto» fehlt im Fuss") }
+            else if abs(px - 17 - dt) > 0.6 { fehler.append("\(wo): «Anderes Foto» hat Schrift \(nkPt(px)) statt \(nkPt(17 + dt))") }
         }
         let klein: [String] = f["kl"] as? [String] ?? [], breit: [String] = f["br"] as? [String] ?? []
         if !klein.isEmpty { fehler.append("\(wo): unter 44 pt: \(klein.prefix(4).joined(separator: ", "))") }

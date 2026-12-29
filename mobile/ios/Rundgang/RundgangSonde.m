@@ -810,7 +810,10 @@ static NSString *const kTermin =
     "function eins(s,w){return (w||document).querySelector(s)}\n"
     // Oberkante, an der der Streifen kleben soll (computed top), jede Änderung ab dem ersten Zeichnen mit ihrer Zeit
     "W.tv=[];var tl=null;setInterval(function(){var l=eins('.klh-leiste');if(!l||W.tv.length>9)return;var t=getComputedStyle(l).top;if(t!==tl){tl=t;W.tv.push(Math.round(performance.now())+' ms '+t)}},50);\n"
-    "W.lies=function(){var r={};['cr','pu','lo','ge','am','le','x'].forEach(function(k){if(W[k]!==undefined)r[k]=W[k]});r.vh=innerHeight;\n"
+    // Eintrag im Verlauf, den ein Blatt anlegt: gilt er für WebKit als Geste, wie lange ist der letzte echte Tipp in der Seite her, wie lang ist der Verlauf
+    "var fi=-1;['pointerdown','touchend','click'].forEach(function(n){addEventListener(n,function(e){if(e.isTrusted)fi=performance.now()},true)});\n"
+    "var ps=history.pushState;history.pushState=function(z){var a=navigator.userActivation,r=ps.apply(this,arguments);try{if(z&&z.smeDialoge&&z.smeDialoge.length)W.vp=[a?(a.isActive?1:0):-1,fi<0?-1:Math.round(performance.now()-fi),history.length,z.smeDialoge.length]}catch(y){}return r};\n"
+    "W.lies=function(){var r={};['cr','pu','lo','ge','am','le','x','vp'].forEach(function(k){if(W[k]!==undefined)r[k]=W[k]});r.vh=innerHeight;\n"
     "var t=eins('.klh .m2-grosstitel h1');r.ti=t?t.textContent.trim():'';r.ls=re(eins('.klh-leiste'));r.sh=eins('.klh-leiste[data-steht]')?1:0;var gt=eins('.klh-seite--hier [aria-pressed=true]');r.gt=gt?gt.textContent.trim().slice(0,12):'';r.hb=re(eins('.klh-heute'))?1:0;r.td=[].filter.call(document.querySelectorAll('.klh-tagfeld'),function(k){return !k.closest('[inert]')}).map(function(k){var q=re(k);return q?[k.getAttribute('aria-label')||''].concat(q):null}).filter(Boolean).slice(0,14);r.tv=W.tv.join(', ');r.mo=eins('.klh[data-monat]')?1:0;r.ax=eins('[data-test=kalender-achse]')?1:0;\n"
     "r.zn=document.querySelectorAll('.klh-termin').length;r.bn=document.querySelectorAll('.klh-seite--hier .klh-block').length;\n"
     "r.tm=[].filter.call(document.querySelectorAll('.klh-termin,.klh-block'),function(k){return !k.closest('[inert]')}).map(function(k){var q=re(k);return q?[(k.getAttribute('aria-label')||'').slice(0,60)].concat(q):null}).filter(function(z){return z&&z[4]>0&&z[3]<innerWidth&&z[1]>-1600&&z[1]<innerHeight+1600}).slice(0,40);\n"
