@@ -7062,9 +7062,16 @@ extension RundgangUITests {
         let vorher: Int = snPersonen().count > stelle ? snPersonen()[stelle] : 0
         _ = try snInsFeld(name, kurz)
         app.typeText(adresse)
-        let vorschlag = warteAufTreffer(8, label("label CONTAINS %@", "E-Mail hinzufügen"))
-        if let vorschlag { vorschlag.tap() } else { app.typeText("\n") }
-        guard warteBis(8, { self.snPersonen().count > stelle && self.snPersonen()[stelle] == vorher + 1 }) else { throw Abbruch(grund: "«\(adresse)» kommt nicht ins Feld «\(name)»") }
+        // Immer über den Vorschlag, nie mit der Eingabetaste: sie liess «bruno.test@…» im Feld stehen (Lauf 52571909730)
+        let dazu = { () -> Bool in self.snPersonen().count > stelle && self.snPersonen()[stelle] == vorher + 1 }
+        for _ in 0..<4 where !dazu() {
+            let vorschlag: XCUIElement = app.descendants(matching: .any).matching(label("label CONTAINS %@", "E-Mail hinzufügen")).firstMatch
+            guard vorschlag.waitForExistence(timeout: 8) else { break }
+            warte(0.4)
+            if vorschlag.exists { vorschlag.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+            _ = warteBis(3) { dazu() }
+        }
+        guard warteBis(4, { dazu() }) else { throw Abbruch(grund: "«\(adresse)» kommt nicht ins Feld «\(name)»") }
         warte(0.8)
     }
 
@@ -9335,11 +9342,12 @@ extension RundgangUITests {
     }
 
     private func dpSteno() throws {
-        try mitArgumenten(["-RundgangKante"]) {
+        try mitArgumenten(["-RundgangKante", "-RundgangSteno"]) {
             try self.neuStarten()
             try self.rrGehe("/sitzungen")
             var fehler: [String] = [], teile: [String] = ["Steno wird nicht eingeladen"]
             try self.snKnopf("Weitere Arten festzuhalten", 25).tap()
+            teile.append("Steno als verfügbar nachgestellt, der Server sagt: \(self.sonde()["sg"] as? String ?? "nichts")")
             self.warte(1)
             guard let punkt = self.warteAufTreffer(8, self.label("label ENDSWITH %@", "Steno ins Online-Meeting einladen")) else { throw Abbruch(grund: "«Steno ins Online-Meeting einladen» fehlt im Menü") }
             punkt.tap()
@@ -9395,7 +9403,6 @@ extension RundgangUITests {
             self.app.typeText("erfunden")
             guard self.warteBis(12, { self.haZeilen(110, 800).count > 3 }) else { throw Abbruch(grund: "zu wenig Treffer in der Suche") }
             self.warte(1.5)
-            if !mitTastatur { self.app.typeText("\n"); _ = self.warteBis(8) { !self.app.keyboards.firstMatch.exists }; self.warte(1) }
             let film = self.rrFilmAn(kurz + "-halten")
             defer { self.rrFilmAus(kurz + "-halten") }
             if !film { teile.append("Film lief nicht an") }
@@ -9404,6 +9411,11 @@ extension RundgangUITests {
                     // Nach dem Menü ist sie zu: wieder ins Suchfeld
                     if let el = self.textEingaben().first(where: { $0.frame.midY < 230 && $0.frame.width > 60 }) { el.tap() }
                     _ = self.app.keyboards.firstMatch.waitForExistence(timeout: 8)
+                    self.warte(1.2)
+                }
+                // Ohne Tastatur: ein kurzer Zug an der Liste schliesst sie, die Eingabetaste tat es nicht
+                for zug in [-70, 70, -140] where !mitTastatur && self.app.keyboards.firstMatch.exists {
+                    self.ruZug(x: 200, y: 380, dx: 0, dy: CGFloat(zug), tempo: 300, halten: 0.2)
                     self.warte(1.2)
                 }
                 let offen: Bool = self.app.keyboards.firstMatch.exists
@@ -9442,7 +9454,15 @@ extension RundgangUITests {
                 let frei = CGVector(dx: self.app.windows.firstMatch.frame.width - 24, dy: CGFloat(menue[0] + menue[1]) / 2)
                 self.app.coordinate(withNormalizedOffset: .zero).withOffset(frei).tap()
                 if !self.warteBis(6, { self.haLage("me") == nil }) { fehler.append("\(ort): ein Tipp daneben schliesst das Menü nicht") }
-                self.warte(1)
+                self.warte(1.5)
+                // Eigene Prüfung: der Tipp daneben schliesst nur das Menü, die Mail darunter bleibt zu
+                if self.haZahl("of") == 1 {
+                    fehler.append("\(ort): der Tipp daneben öffnet zugleich die Mail darunter")
+                    self.bild("\(kurz)-\(ort)-mail-offen")
+                    if let zurueck = self.warteAufTreffer(8, self.label("label == %@", "Zurück zur Liste")) { zurueck.tap() }
+                    if !self.warteBis(8, { self.haZahl("of") == 0 && self.haZeilen(110, 800).count > 2 }) { fehler.append("\(ort): von der Mail führt «‹» nicht in die Suche zurück"); break }
+                    self.warte(1.2)
+                } else { teile.append("\(ort): nach dem Tipp daneben ist keine Mail offen") }
             }
             try self.ruUrteil(fehler, teile)
         }
