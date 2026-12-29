@@ -3491,6 +3491,15 @@ extension RundgangUITests {
             ("28", "auto-gross-karte", { try self.auWegGross() }),
             ("28", "auto-gross-zeile", { try self.auWegGrossZeile() }),
             ("29", "helle-blaetter", { try self.auWegBlaetter() }),
+            ("k1", "kalender-seite", { try self.kmWegSeite() }),
+            ("k2", "kalender-termin", { try self.kmWegTermin() }),
+            ("k3", "kalender-neu", { try self.kmWegNeu() }),
+            ("k4", "kalender-verschieben", { try self.kmWegVerschieben() }),
+            ("k5", "kalender-aus-mail", { try self.kmWegMail() }),
+            ("k6", "kalender-gross-seite", { try self.kmWegGross("seite") }),
+            ("k6", "kalender-gross-termin", { try self.kmWegGross("termin") }),
+            ("k6", "kalender-gross-formular", { try self.kmWegGross("formular") }),
+            ("k7", "kalender-rand", { try self.kmWegRand() }),
             ("30", "start-cache", { try self.stCache() }),
             ("70", "zurueck-mail", { try self.ruZurueckMail() }),
             ("71", "zurueck-blatt", { try self.ruZurueckBlatt() }),
@@ -3573,7 +3582,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -7833,5 +7842,426 @@ extension RundgangUITests {
             }
         }
         try ruUrteil(fehler, teile)
+    }
+}
+
+// MARK: - Kalender am Handy (Auftrag 29.12.2026, Zweig handy-kalender-ganz)
+
+/// Wege k1 bis k7, nur auf Wunsch. Termine, Personen und alle Antworten sind erfunden (Sonde, -RundgangTermine): Einladen, Sichern und
+/// Verschieben beantwortet die Seite selbst, nichts geht hinaus. «Vorbereiten» öffnet nur den Chat, gesendet wird nichts.
+extension RundgangUITests {
+
+    private func km() -> [String: Any] { sonde()["km"] as? [String: Any] ?? [:] }
+    private func kmZahl(_ k: String) -> Int { (km()[k] as? NSNumber)?.intValue ?? -1 }
+    private func kmText(_ k: String) -> String { km()[k] as? String ?? "" }
+    private func kmLage(_ k: String) -> [Int]? {
+        guard let l = km()[k] as? [NSNumber], l.count == 4 else { return nil }
+        return l.map { $0.intValue }
+    }
+    private func kmTippe(_ l: [Int]) {
+        let punkt = CGVector(dx: CGFloat(l[2] + l[3]) / 2, dy: CGFloat(l[0] + l[1]) / 2)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(punkt).tap()
+    }
+    private func kmPunkt(_ x: CGFloat, _ y: CGFloat) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap() }
+    private var kmHoehe: CGFloat { app.windows.firstMatch.frame.height }
+    private var kmBreite: CGFloat { app.windows.firstMatch.frame.width }
+
+    private func kmSeite() throws {
+        try rrGehe("/calendar")
+        guard warteBis(30, { self.kmZahl("zn") > 3 }) else { throw Abbruch(grund: "die nachgestellten Termine fehlen (\(kmZahl("zn")) Zeilen, Pfad \(pfad()))") }
+        warte(1.5)
+    }
+    private func kmStart(_ film: String? = nil, _ block: () throws -> Void) throws {
+        try mitArgumenten(["-RundgangTermine"]) {
+            try self.neuStarten()
+            try self.kmSeite()
+            if let film { _ = self.rrFilmAn(film) }
+            defer { if let film { self.rrFilmAus(film) } }
+            try block()
+        }
+    }
+    private func kmUrteil(_ fehler: [String], _ teile: [String]) throws {
+        let gesperrt: Int = kmZahl("ge")
+        try ruUrteil(fehler, gesperrt > 0 ? teile + ["\(gesperrt) unerwartete Anfragen gesperrt"] : teile)
+    }
+
+    /// Im Streifen den Tag in `tage` Tagen antippen; steht er in der nächsten Woche, zuerst blättern
+    private func kmTag(_ tage: Int) throws {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "de_CH")
+        f.timeZone = TimeZone.current
+        f.dateFormat = "EEEE, d. MMMM"
+        let name: String = tage == 0 ? "Heute" : tage == 1 ? "Morgen" : f.string(from: Date().addingTimeInterval(Double(tage) * 86400))
+        let bedingung = NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ",")
+        let streifen: [Int] = kmLage("ls") ?? [110, 200, 0, 390]
+        let suche = { () -> XCUIElement? in
+            self.app.buttons.matching(bedingung).allElementsBoundByIndex.first { $0.exists && $0.isHittable && $0.frame.width < 80 && Int($0.frame.maxY) <= streifen[1] + 4 }
+        }
+        var knopf: XCUIElement? = suche()
+        if knopf == nil {
+            ruZug(x: kmBreite - 60, y: CGFloat(streifen[0] + streifen[1]) / 2, dx: -(kmBreite * 0.6), tempo: 700, halten: 0)
+            knopf = suche()
+        }
+        guard let knopf else { throw Abbruch(grund: "«\(name)» fehlt im Wochenstreifen") }
+        knopf.tap()
+        warte(1.5)
+    }
+
+    private func kmAnsicht(_ name: String) throws {
+        try tippe(element("Ansicht und Kalender", in: app), "Knopf «Ansicht und Kalender»", sekunden: 10)
+        warte(1)
+        guard let eintrag = warteAufTreffer(6, label("label == %@", name)) else { throw Abbruch(grund: "«\(name)» fehlt im Menü der Ansicht") }
+        eintrag.tap()
+        guard warteBis(8, { self.kmZahl("ax") == (name == "Tag" ? 1 : 0) }) else { throw Abbruch(grund: "die Ansicht «\(name)» kommt nicht") }
+        warte(1.5)
+    }
+
+    /// Termin der Liste oder Achse mit diesem Titel, bedienbar unter dem Streifen und über der Leiste
+    private func kmTermin(_ titel: String) throws -> XCUIElement {
+        let oben: CGFloat = CGFloat((kmLage("ls") ?? [0, 200, 0, 0])[1])
+        for _ in 0..<7 {
+            let alle: [XCUIElement] = app.buttons.matching(label("label BEGINSWITH %@", titel)).allElementsBoundByIndex
+            if let z = alle.first(where: { $0.exists && $0.isHittable && $0.frame.width > 80 && $0.frame.minY > oben && $0.frame.maxY < self.kmHoehe - 100 }) { return z }
+            ruZug(x: 200, y: kmHoehe * 0.7, dx: 0, dy: -kmHoehe * 0.25, tempo: 400, halten: 0.3)
+        }
+        throw Abbruch(grund: "Termin «\(titel)» ist nicht bedienbar")
+    }
+
+    /// Der gewählte Termin steht zwischen Streifen und Blatt
+    private func kmFrei(_ wo: String, _ teile: inout [String]) -> String? {
+        guard warteBis(8, { self.kmZahl("at") == 1 }) else { return "\(wo): das Blatt öffnet nicht" }
+        warte(1.5)
+        guard let t = kmLage("gw"), let s = kmLage("ls"), let b = kmLage("fl") else { return "\(wo): der gewählte Termin ist nicht markiert" }
+        teile.append("\(wo): Termin \(t[0]) bis \(t[1]), Streifen bis \(s[1]), Blatt ab \(b[0])")
+        return t[0] >= s[1] && t[1] <= b[0] ? nil : "\(wo): der Termin steht nicht frei"
+    }
+    private func kmBlattZu() {
+        treffbar(NSPredicate(format: "label IN %@", Name.schliessen as NSArray))?.tap()
+        _ = warteBis(6) { self.kmZahl("bl") == 0 }
+        warte(1)
+    }
+
+    /// 1: Seite, Rollen unter dem Kopf, Monat auf und zu, Stundenachse
+    private func kmWegSeite() throws {
+        try kmStart("k1-kalender-seite") {
+            var fehler: [String] = [], teile: [String] = ["Titel «\(self.kmText("ti"))»", "\(self.kmZahl("zn")) Zeilen"]
+            self.bild("k1-seite")
+            if self.kmText("ti").isEmpty { fehler.append("der Monatstitel fehlt") }
+            for mal in 1...4 {
+                self.ruZug(x: 200, y: self.kmHoehe * 0.7, dx: 0, dy: mal == 4 ? -self.kmHoehe * 0.45 : -60, tempo: 300, halten: 0.3)
+                self.bild("k1-gerollt-\(mal)")
+            }
+            do { teile.append(try self.rrKopfPruefen("beim Rollen")) } catch let a as Abbruch { fehler.append(a.grund) }
+            try self.kmSeite()
+            if let griff = self.warteAufTreffer(6, self.label("label == %@", "Ganzen Monat zeigen")) {
+                griff.tap()
+                if !self.warteBis(6, { self.kmZahl("mo") == 1 }) { fehler.append("der Monat geht nicht auf") }
+                self.warte(1)
+                self.bild("k1-monat")
+                self.warteAufTreffer(6, self.label("label == %@", "Nur die Woche zeigen"))?.tap()
+                if !self.warteBis(6, { self.kmZahl("mo") == 0 }) { fehler.append("der Monat geht nicht zu") }
+                self.warte(1)
+                self.bild("k1-monat-zu")
+            } else { fehler.append("«Ganzen Monat zeigen» fehlt") }
+            try self.kmAnsicht("Tag")
+            self.bild("k1-achse-heute")
+            self.ruZug(x: 200, y: self.kmHoehe * 0.65, dx: 0, dy: -150, tempo: 400, halten: 0.3)
+            self.bild("k1-achse-gerollt")
+            self.ruZug(x: self.kmBreite - 60, y: self.kmHoehe * 0.55, dx: -(self.kmBreite * 0.6), tempo: 700, halten: 0)
+            self.warte(1)
+            self.bild("k1-achse-morgen")
+            if self.kmLage("pb") == nil { fehler.append("ein Wisch auf der Achse blättert nicht zu morgen") }
+            if self.kmZahl("ue") > 0 { teile.append("\(self.kmZahl("ue")) Teile ragen seitlich hinaus") }
+            try self.kmUrteil(fehler, teile)
+        }
+    }
+
+    /// 2: Termin antippen, auch weit unten und am Abend; Blatt halb und ganz, Menü, «Bearbeiten», «Vorbereiten»
+    private func kmWegTermin() throws {
+        try kmStart("k2-termin") {
+            var fehler: [String] = [], teile: [String] = []
+            let alle: [XCUIElement] = self.app.buttons.matching(self.label("label CONTAINS %@", "(erfunden)")).allElementsBoundByIndex
+            let sichtbar: [XCUIElement] = alle.filter { $0.exists && $0.isHittable && $0.frame.width > 150 && $0.frame.maxY < self.kmHoehe - 90 }
+            guard let unten = sichtbar.max(by: { $0.frame.maxY < $1.frame.maxY }) else { throw Abbruch(grund: "kein Termin bedienbar") }
+            self.bild("k2-vorher")
+            teile.append("getippt bei \(Int(unten.frame.midY))")
+            unten.tap()
+            if let f = self.kmFrei("weit unten", &teile) { fehler.append(f) }
+            self.bild("k2-unten")
+            self.kmBlattZu()
+            try self.kmTag(1)
+            try self.kmTermin("Besichtigung Dachstock").tap()
+            if let f = self.kmFrei("Besichtigung", &teile) { fehler.append(f) }
+            self.bild("k2-halb")
+            if let b = self.kmLage("fl") {
+                self.ruZug(x: self.kmBreite / 2, y: CGFloat(b[0] + 14), dx: 0, dy: -(self.kmHoehe * 0.4), tempo: 700, halten: 0)
+                self.warte(1)
+                let danach: Int = (self.kmLage("fl") ?? b)[0]
+                teile.append("Blatt oben halb \(b[0]), ganz \(danach)")
+                if danach > 120 { fehler.append("das Blatt geht nicht ganz auf") }
+            }
+            self.bild("k2-ganz")
+            if let mehr = self.warteAufTreffer(5, self.label("label == %@", "Mehr zu diesem Termin")) {
+                mehr.tap()
+                self.warte(1)
+                self.bild("k2-menue")
+                if self.treffbar(self.label("label BEGINSWITH %@", "Termin löschen")) == nil { fehler.append("im Menü fehlt «Termin löschen»") }
+                self.kmPunkt(40, self.kmHoehe * 0.6)
+                self.warte(1)
+            } else { fehler.append("«…» fehlt am Termin") }
+            if self.kmZahl("lo") > 0 { fehler.append("der Termin wurde gelöscht") }
+            try self.tippe(self.element("Bearbeiten", in: self.app), "«Bearbeiten»")
+            if !self.warteBis(8, { self.kmZahl("fo") == 1 && self.kmText("tt").hasPrefix("Besichtigung") }) { fehler.append("«Bearbeiten» öffnet das Formular nicht mit dem Termin") }
+            self.warte(1.5)
+            self.bild("k2-bearbeiten")
+
+            // Am Abend auf der Achse
+            try self.kmSeite()
+            try self.kmTag(1)
+            try self.kmAnsicht("Tag")
+            for _ in 0..<5 { self.ruZug(x: 200, y: self.kmHoehe * 0.75, dx: 0, dy: -self.kmHoehe * 0.4, tempo: 1200, halten: 0) }
+            try self.kmTermin("Nachtschicht").tap()
+            if let f = self.kmFrei("am Abend", &teile) { fehler.append(f) }
+            self.bild("k2-abend")
+            self.kmBlattZu()
+            try self.kmAnsicht("Woche")
+            try self.kmTag(1)
+            try self.kmTermin("Besichtigung Dachstock").tap()
+            if let vor = self.warteAufTreffer(8, self.label("label == %@", "Vorbereiten")) {
+                vor.tap()
+                let da: Bool = self.warteBis(12) { self.pfad().hasPrefix("/chat") || self.pfad().hasPrefix("/team") }
+                self.warte(2)
+                self.bild("k2-vorbereiten")
+                teile.append("«Vorbereiten» führt auf \(self.pfad()), nichts gesendet")
+                if !da { fehler.append("«Vorbereiten» öffnet den Chat nicht") }
+            } else { self.bild("k2-vorbereiten"); fehler.append("«Vorbereiten» fehlt am Termin") }
+            try self.kmUrteil(fehler, teile)
+        }
+    }
+
+    /// «Sichern» über der Tastatur und der Streifen darüber
+    private func kmTastatur(_ wo: String, _ teile: inout [String]) -> String? {
+        let oben: Int = snTastatur()
+        guard let s = kmLage("si") else { return "\(wo): «Sichern» fehlt" }
+        let punkte: [Int] = rrHelligkeit(rrAufrecht(XCUIScreen.main.screenshot().image), CGRect(x: 0, y: CGFloat(oben - 14), width: kmBreite, height: 14))
+        let schwarz: Int = punkte.isEmpty ? -1 : punkte.filter { $0 < 12 }.count * 100 / punkte.count
+        teile.append("\(wo): «Sichern» bis \(s[1]), Tastatur ab \(oben), \(schwarz) % schwarz im Streifen darüber")
+        if s[1] > oben { return "\(wo): «Sichern» liegt hinter der Tastatur" }
+        if oben - s[1] > 36 { return "\(wo): \(oben - s[1]) pt Luft zwischen «Sichern» und Tastatur" }
+        return schwarz > 20 && thema == "hell" ? "\(wo): schwarzer Balken über der Tastatur" : nil
+    }
+
+    /// Ein Zeitfeld antippen, das Rad fotografieren, wenn möglich verstellen und wieder schliessen
+    private func kmRad(_ feld: String, _ name: String, _ teile: inout [String]) -> String? {
+        guard let l = kmLage(feld + "r") else { return "\(name): Zeitfeld fehlt" }
+        let vorher: String = kmText(feld + "w"), art: String = kmText(feld + "t")
+        kmTippe(l)
+        warte(2)
+        bild("k3-\(name)")
+        let raeder: Int = app.pickerWheels.count, waehler: Int = app.datePickers.count
+        teile.append("\(name) (\(art)): \(raeder) Räder, \(waehler) Auswahlfelder des Systems")
+        if raeder > 0 {
+            app.pickerWheels.element(boundBy: raeder - 1).swipeUp(velocity: .slow)
+        } else if waehler > 0 {
+            let tage: [XCUIElement] = app.datePickers.firstMatch.buttons.allElementsBoundByIndex.filter { $0.exists && $0.isHittable && $0.frame.width < 70 && $0.frame.minY > 0 }
+            tage.last?.tap()
+        }
+        warte(1.2)
+        bild("k3-\(name)-gewaehlt")
+        // Neben das Auswahlfeld tippen schliesst es
+        if let b = kmLage("fl") { kmPunkt(kmBreite / 2, CGFloat(b[0] + 30)) }
+        warte(1.2)
+        let danach: String = kmText(feld + "w")
+        teile.append("\(name): \(vorher) → \(danach)")
+        if raeder == 0 && waehler == 0 { return "\(name): kein Auswahlfeld des Systems gefunden, Bild k3-\(name) ansehen" }
+        return nil
+    }
+
+    /// 3: «Neuer Termin»: Tastatur, Überschneidung, Zeitfelder, Person, Zurück mit Rückfrage, Sichern (nachgestellt)
+    private func kmWegNeu() throws {
+        try kmStart("k3-neuer-termin") {
+            var fehler: [String] = [], teile: [String] = []
+            try self.kmTag(2)
+            try self.tippe(self.element("Neuer Termin", in: self.app), "Knopf «Neuer Termin»", sekunden: 10)
+            guard self.warteBis(10, { self.kmZahl("fo") == 1 }) else { throw Abbruch(grund: "das Formular öffnet nicht") }
+            if !self.app.keyboards.firstMatch.waitForExistence(timeout: 6) {
+                teile.append("die Tastatur kommt nicht von selbst")
+                try self.tippe(self.feld("Titel"), "Feld «Titel»")
+                try self.warteAufTastatur("«Neuer Termin»")
+            }
+            self.warte(1.5)
+            self.bild("k3-tastatur")
+            if let f = self.kmTastatur("leer", &teile) { fehler.append(f) }
+            self.app.typeText("Probetermin (erfunden)")
+            self.warte(1)
+            self.bild("k3-titel")
+            if let f = self.kmTastatur("mit Titel", &teile) { fehler.append(f) }
+            self.app.typeText("\n")
+            _ = self.warteBis(5) { !self.app.keyboards.firstMatch.exists }
+            self.warte(1)
+            self.bild("k3-belegt")
+            teile.append("Hinweis: \(self.kmText("sz").prefix(120))")
+            if !self.kmText("sz").contains("In dieser Zeit ste") { fehler.append("der Hinweis bei Überschneidung fehlt") }
+            if let f = self.kmRad("start", "zeit", &teile) { fehler.append(f) }
+            if let ganz = self.treffbar(self.label("label == %@", "Ganztägig")) {
+                ganz.tap()
+                if !self.warteBis(5, { self.kmText("startt") == "date" }) { fehler.append("«Ganztägig» schaltet nicht um") }
+                self.warte(1)
+                if let f = self.kmRad("start", "tag", &teile) { fehler.append(f) }
+                self.treffbar(self.label("label == %@", "Ganztägig"))?.tap()
+                self.warte(1)
+            } else { fehler.append("Schalter «Ganztägig» fehlt") }
+
+            if let p = self.kmLage("pe") {
+                self.kmTippe(p)
+                try self.warteAufTastatur("Feld «Personen»")
+                self.app.typeText("anna.beispiel@example.com")
+                self.warte(1.5)
+                if let vorschlag = self.treffbar(self.label("label CONTAINS %@", "E-Mail hinzufügen")) { vorschlag.tap() } else { self.app.typeText("\n") }
+                if !self.warteBis(6, { self.kmZahl("pn") == 1 }) { fehler.append("die Person kommt nicht dazu") }
+                self.warte(1)
+                self.bild("k3-person")
+                if let f = self.kmTastatur("Personen", &teile) { fehler.append(f) }
+                teile.append("mit Person: \(self.kmText("sz").suffix(110))")
+                if !self.kmText("sz").contains("Einladung an") { fehler.append("der Satz zur Einladung fehlt") }
+                if let weg = self.treffbar(self.label("label CONTAINS %@", "entfernen")) { weg.tap() } else { self.app.typeText(XCUIKeyboardKey.delete.rawValue) }
+                self.warte(1)
+                if self.kmZahl("pn") > 0 { self.app.typeText(XCUIKeyboardKey.delete.rawValue) }
+                if !self.warteBis(5, { self.kmZahl("pn") == 0 }) { fehler.append("die Person lässt sich nicht entfernen") }
+                self.warte(1)
+                self.bild("k3-person-weg")
+            } else { fehler.append("Feld «Personen» fehlt") }
+            if self.app.keyboards.firstMatch.exists { self.app.typeText("\n"); self.warte(1) }
+
+            self.ruZurueck(y: self.kmHoehe * 0.5)
+            self.bild("k3-zurueck")
+            if self.kmText("fr").contains("verwerfen?") {
+                self.warteAufTreffer(5, self.label("label == %@", "Weiter bearbeiten"))?.tap()
+                self.warte(1.2)
+                if self.kmText("tt") != "Probetermin (erfunden)" { fehler.append("nach «Weiter bearbeiten» fehlt der Titel") }
+            } else { fehler.append("Zurückwischen fragt nicht nach (Formular \(self.kmZahl("fo") == 1 ? "noch offen" : "zu"))") }
+            if self.kmZahl("fo") == 1 {
+                self.treffbar(NSPredicate(format: "label IN %@", Name.schliessen as NSArray))?.tap()
+                self.warte(1.2)
+                self.bild("k3-frage")
+                if let weg = self.warteAufTreffer(5, self.label("label == %@", "Verwerfen")) { weg.tap() } else { fehler.append("«✕» fragt nicht nach") }
+                if !self.warteBis(6, { self.kmZahl("fo") == 0 }) { fehler.append("«Verwerfen» schliesst nicht") }
+            }
+            if self.kmZahl("cr") > 0 { fehler.append("ohne «Sichern» ging ein Termin an den Server") }
+
+            // Sichern, die Antwort kommt aus der Sonde
+            try self.tippe(self.element("Neuer Termin", in: self.app), "Knopf «Neuer Termin»", sekunden: 10)
+            guard self.warteBis(10, { self.kmZahl("fo") == 1 }) else { throw Abbruch(grund: "das Formular öffnet kein zweites Mal") }
+            _ = self.app.keyboards.firstMatch.waitForExistence(timeout: 6)
+            self.app.typeText("Probetermin (erfunden)")
+            self.warte(1)
+            if let s = self.kmLage("si") { self.kmTippe(s) }
+            if !self.warteBis(8, { self.kmZahl("cr") == 1 && self.kmZahl("fo") == 0 }) { fehler.append("«Sichern» schliesst nicht oder sendet nicht") }
+            self.warte(2)
+            self.bild("k3-gesichert")
+            if !self.rrText("label BEGINSWITH %@", "Probetermin").exists { fehler.append("der gesicherte Termin steht nicht in der Liste") }
+            try self.kmUrteil(fehler, teile)
+        }
+    }
+
+    /// 4: Verschieben auf der Achse: die Rückfrage kommt vor dem Verschieben
+    private func kmWegVerschieben() throws {
+        try kmStart("k4-verschieben") {
+            var fehler: [String] = [], teile: [String] = []
+            try self.kmTag(1)
+            try self.kmAnsicht("Tag")
+            _ = try self.kmTermin("Projektgespräch")
+            let ziehe = { () throws -> [Int] in
+                guard let b = self.kmLage("pb") else { throw Abbruch(grund: "«Projektgespräch» steht nicht auf der Achse") }
+                let start = self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: CGFloat(b[2] + b[3]) / 2, dy: CGFloat(b[0] + b[1]) / 2))
+                start.press(forDuration: 0.9, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 96)), withVelocity: XCUIGestureVelocity(rawValue: 150), thenHoldForDuration: 0.5)
+                return b
+            }
+            self.bild("k4-vorher")
+            let vorher: [Int] = try ziehe()
+            let fragt: Bool = self.warteBis(6) { self.kmText("fr").contains("verschieben?") }
+            self.warte(1)
+            self.bild("k4-frage")
+            teile.append("Frage: \(self.kmText("fr").prefix(120))")
+            if !fragt { fehler.append("keine Rückfrage beim Verschieben") }
+            if self.kmZahl("pu") > 0 { fehler.append("der Termin wurde schon vor der Antwort verschoben") }
+            if let nein = self.warteAufTreffer(5, self.label("label == %@", "Nicht verschieben")) { nein.tap() }
+            self.warte(1.5)
+            self.bild("k4-nicht")
+            let jetzt: [Int] = self.kmLage("pb") ?? [0, 0, 0, 0]
+            if abs(jetzt[0] - vorher[0]) > 2 { fehler.append("nach «Nicht verschieben» steht der Termin woanders (\(vorher[0]) → \(jetzt[0]))") }
+            if self.kmZahl("pu") > 0 { fehler.append("«Nicht verschieben» meldete trotzdem an den Server") }
+            _ = try ziehe()
+            if let ja = self.warteAufTreffer(6, self.label("label == %@", "Verschieben")) {
+                ja.tap()
+                if !self.warteBis(8, { self.kmZahl("pu") == 1 }) { fehler.append("«Verschieben» meldet nichts") }
+                self.warte(1.5)
+                let neu: [Int] = self.kmLage("pb") ?? [0, 0, 0, 0]
+                teile.append("verschoben um \(neu[0] - vorher[0]) pt")
+                if neu[0] - vorher[0] < 40 { fehler.append("der Termin steht danach nicht später") }
+            } else if fragt { fehler.append("beim zweiten Mal keine Rückfrage") }
+            self.bild("k4-verschoben")
+            try self.kmUrteil(fehler, teile)
+        }
+    }
+
+    /// 5: «Anpassen» am Termin aus einer Mail öffnet dasselbe Formular
+    private func kmWegMail() throws {
+        try mitArgumenten(["-RundgangTermine"]) {
+            try self.neuStarten()
+            var fehler: [String] = [], teile: [String] = ["Mail und gelesener Termin nachgestellt"]
+            try self.rrMailOeffnen("Sandra Meier")
+            guard let bot = self.warteAufTreffer(8, self.label("label ENDSWITH %@", "zu dieser Mail")) else { throw Abbruch(grund: "Knopf des Bots fehlt") }
+            bot.tap()
+            self.warte(1.5)
+            self.bild("k5-posti")
+            guard let kalender = self.warteAufTreffer(8, self.label("label BEGINSWITH %@", "In den Kalender")) else { throw Abbruch(grund: "«In den Kalender» fehlt im Blatt des Bots") }
+            kalender.tap()
+            guard let anpassen = self.warteAufTreffer(12, self.label("label == %@", "Anpassen")) else { self.bild("k5-karte"); throw Abbruch(grund: "«Anpassen» fehlt an der Karte") }
+            self.warte(1)
+            self.bild("k5-karte")
+            anpassen.tap()
+            let da: Bool = self.warteBis(10) { self.kmZahl("fo") == 1 }
+            self.warte(1.5)
+            self.bild("k5-formular")
+            if !da { fehler.append("«Anpassen» öffnet nicht das Formular des Kalenders") }
+            teile.append("Titel «\(self.kmText("tt"))», Beginn \(self.kmText("startw"))")
+            if da && !self.kmText("tt").hasPrefix("Besichtigung mit Sandra") { fehler.append("der Titel aus der Mail fehlt") }
+            if self.kmZahl("cr") > 0 { fehler.append("der Termin wurde ohne «Sichern» eingetragen") }
+            try self.kmUrteil(fehler, teile)
+        }
+    }
+
+    /// 6: grösste Schrift: Seite, «Termin ansehen», «Neuer Termin»
+    private func kmWegGross(_ teil: String) throws {
+        try grPaar("k6-\(teil)", ["-RundgangTermine"]) {
+            try self.kmSeite()
+            if teil == "termin" {
+                try self.kmTag(1)
+                try self.kmTermin("Besichtigung Dachstock").tap()
+                guard self.warteBis(8, { self.kmZahl("at") == 1 }) else { throw Abbruch(grund: "das Blatt des Termins öffnet nicht") }
+            }
+            if teil == "formular" {
+                try self.tippe(self.element("Neuer Termin", in: self.app), "Knopf «Neuer Termin»", sekunden: 10)
+                guard self.warteBis(10, { self.kmZahl("fo") == 1 }) else { throw Abbruch(grund: "das Formular öffnet nicht") }
+                _ = self.app.keyboards.firstMatch.waitForExistence(timeout: 6)
+            }
+        }
+    }
+
+    /// 7: Blätter ausserhalb des Kalenders (Rand aller Blätter: saum.css, blatt-tief.css), nur geöffnet
+    private func kmWegRand() throws {
+        try neuStarten()
+        try rrGehe("/aufgaben")
+        try tippe(element("Neues To-do", in: app), "Knopf Neues To-do", sekunden: 12)
+        _ = rrImBild(20, NSPredicate(format: "label == %@ OR label == %@", "An einen Bot geben", "Hinzufügen"))
+        warte(1)
+        bild("k7-todo-neu")
+        try rrGehe("/aufgaben")
+        guard let zeile = warteAufTreffer(12, label("label CONTAINS %@", "(erfund"), abY: 130) else { throw Hinweis(grund: "Blatt «Neues To-do» fotografiert, das Testkonto zeigt kein offenes To-do") }
+        zeile.tap()
+        warte(2.5)
+        bild("k7-todo-blatt")
+        throw Bestanden(grund: "zwei Blätter geöffnet, nichts geändert, Bilder k7 ansehen")
     }
 }

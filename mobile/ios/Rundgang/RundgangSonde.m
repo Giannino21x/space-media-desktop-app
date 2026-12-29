@@ -109,7 +109,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
+    "var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var KM=window.__rgTermin;if(KM)try{r.km=KM.lies()}catch(x){r.km={x:String(x).slice(0,80)}}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -776,6 +776,49 @@ static NSString *const kSchreiben =
     "r.og=[].some.call(f.querySelectorAll('.mc-original,.mc-orig,[class*=mc-original]'),re)?1:0;\n"
     "var ue=0;f.querySelectorAll('button,input,textarea,h2,p,span').forEach(function(k){if(k.closest('.mc-bot__reihe')||k.closest('.sr-only'))return;var b=k.getBoundingClientRect();if(b.width>2&&b.height>2&&(b.right>innerWidth+1||b.left<-1))ue++});r.ue=ue;return r}})()\n";
 
+// Kalender am Handy (29.12.2026, -RundgangTermine): erfundene Termine ab heute; Eintragen, Ändern, Löschen und das Lesen aus der Mail
+// beantwortet das Skript selbst und zählt (cr, pu, lo, am), jedes andere Schreiben ist gesperrt (ge); misst Streifen, Termin, Blatt, Formular
+static NSString *const kTermin =
+    @"(function(){if(window.__rgTermin)return;var W=window.__rgTermin={cr:0,pu:0,lo:0,ge:0,am:0,le:null};\n"
+    "var echt=window.fetch.bind(window),G='googlecalendar';\n"
+    "function j(o,s,ms){return new Promise(function(f){setTimeout(function(){f(new Response(JSON.stringify(o),{status:s||200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}}))},ms||150)})}\n"
+    "function am(d,h,m){var x=new Date();x.setHours(h,m||0,0,0);x.setDate(x.getDate()+d);return x.toISOString()}\n"
+    "function tag(d){var x=new Date();x.setHours(12,0,0,0);x.setDate(x.getDate()+d);return x.getFullYear()+'-'+('0'+(x.getMonth()+1)).slice(-2)+'-'+('0'+x.getDate()).slice(-2)}\n"
+    "var LEUTE=[['lea.muster','Lea Muster',null,1],['anna.beispiel','Anna Beispiel','accepted'],['peter.probe','Peter Probe','tentative'],['info','','needsAction'],['mara.test','Mara Test','declined'],['jan.vorlage','Jan Vorlage',null]].map(function(p){var o={email:p[0]+'@example.com'};if(p[1])o.displayName=p[1];if(p[2])o.responseStatus=p[2];if(p[3])o.organizer=true;return o});\n"
+    "function ev(id,t,d,h,m,min,mehr){var s=am(d,h,m),o={id:'rg-'+id,title:t+' (erfunden)',start:s,end:new Date(+new Date(s)+min*60000).toISOString(),provider:G,konto:G,attendees:[]};for(var k in mehr||{})o[k]=mehr[k];return o}\n"
+    "var L=[ev('h1','Tagesstart',0,8,0,45),ev('h2','Rückruf Offerte',0,11,0,30),ev('h3','Planung Team',0,16,0,60,{location:'Sitzungszimmer'}),\n"
+    "ev('m1','Tagesstart',1,8,0,45),ev('m2','Projektgespräch',1,10,0,60,{attendees:LEUTE.slice(0,2)}),ev('m3','Besichtigung Dachstock',1,14,0,90,{location:'Musterstrasse 12, 8155 Niederhasli',description:'<p>Leiter und Lampe mitnehmen. Der Schlüssel liegt beim Hauswart.</p>',attendees:LEUTE}),ev('m4','Nachtschicht Lager',1,22,30,60),\n"
+    "ev('u1','Messestand Aufbau',2,0,15,1410,{location:'Halle 3'}),ev('u2','Zahnarzt',2,16,15,45,{location:'Praxis'}),\n"
+    "{id:'rg-g1',title:'Messewoche (erfunden)',start:tag(0),end:tag(3),isAllDay:true,allDay:true,provider:G,konto:G,attendees:[]}];\n"
+    "for(var d=3;d<40;d+=(d%3)+1)L.push(ev('w'+d,['Baustelle Nord','Wochengespräch','Inventar im Lager'][d%3],d,[9,13,17][d%3],30,60,{location:d%2?'Lager':''}));\n"
+    "window.fetch=function(e,i){try{var u=typeof e==='string'?e:(e&&e.url)||String(e),q=new URL(u,location.href),p=decodeURIComponent(q.pathname),m=String((i&&i.method)||(e&&typeof e==='object'&&e.method)||'GET').toUpperCase(),x;\n"
+    "if(q.origin!==location.origin)return echt(e,i);var leib={};try{leib=i&&typeof i.body==='string'?JSON.parse(i.body):{}}catch(z){}\n"
+    "if(p==='/api/mail/termin/aus-mail'){W.am++;return j({termin:{titel:'Besichtigung mit Sandra (erfunden)',start:am(4,14),ende:am(4,15),ganztags:false,ort:'Musterstrasse 12'},abgleich:null},200,900)}\n"
+    "if(m==='GET'&&/^\\/api\\/mail\\/messages\\/(gmail:)?m-sandra$/.test(p))return echt(e,i).then(function(r){return r.json()}).then(function(o){o.body='Hallo Lea\\n\\nPasst dir die Besichtigung am 14. Januar 2027 um 14:00 an der Musterstrasse 12?\\n\\nSandra (erfunden)';return j(o,200,1)});\n"
+    "if(p==='/api/contacts'&&m!=='GET'){W.ge++;return j({error:'Im Rundgang gesperrt.'},400)}\n"
+    "if(p.indexOf('/api/calendar/')!==0)return echt(e,i);\n"
+    "if(p==='/api/calendar/events'&&m==='GET')return j({events:L.slice(),connected:true},200,300);\n"
+    "if(p==='/api/calendar/konten'&&m==='GET')return j({kalender:[{schluessel:G,provider:G,name:'Kalender (erfunden)',adresse:'lea.muster@example.com',haupt:true,farbe:'#4285f4'}],getrennt:[]});\n"
+    "if(p==='/api/calendar/events/create'&&m==='POST'){W.cr++;W.le={ti:String(leib.title||'').slice(0,40),pe:(leib.attendees||[]).length,ga:leib.allDay?1:0};var n={id:'rg-neu'+W.cr,title:leib.title,start:leib.startDateTime,end:leib.endDateTime,location:leib.location||'',isAllDay:!!leib.allDay,allDay:!!leib.allDay,provider:G,konto:G,attendees:[]};L.push(n);return j({event:n},200,1200)}\n"
+    "if((x=p.match(/^\\/api\\/calendar\\/events\\/(.+)$/))){var a=L.filter(function(k){return k.id===x[1]})[0];\n"
+    "if(m==='PUT'||m==='PATCH'){W.pu++;if(!a)return j({error:'Diesen Termin gibt es nicht.'},404);if(leib.startDateTime)a.start=leib.startDateTime;if(leib.endDateTime)a.end=leib.endDateTime;if(leib.title)a.title=leib.title;return j({event:Object.assign({},a)},200,900)}\n"
+    "if(m==='DELETE'){W.lo++;L=L.filter(function(k){return k!==a});return j({success:true})}}\n"
+    "if(m==='GET')return echt(e,i);W.ge++;return j({error:'Im Rundgang gesperrt.'},400)\n"
+    "}catch(z){W.ge++;W.x=String(z).slice(0,60);return j({error:'Im Rundgang gesperrt.'},400)}};\n"
+    "function re(k){if(!k)return null;var b=k.getBoundingClientRect();return b.width>0&&b.height>0?[Math.round(b.top),Math.round(b.bottom),Math.round(b.left),Math.round(b.right)]:null}\n"
+    "function eins(s,w){return (w||document).querySelector(s)}\n"
+    "W.lies=function(){var r={};['cr','pu','lo','ge','am','le','x'].forEach(function(k){if(W[k]!==undefined)r[k]=W[k]});r.vh=innerHeight;\n"
+    "var t=eins('.klh .m2-grosstitel h1');r.ti=t?t.textContent.trim():'';r.ls=re(eins('.klh-leiste'));r.mo=eins('.klh[data-monat]')?1:0;r.ax=eins('[data-test=kalender-achse]')?1:0;\n"
+    "r.zn=document.querySelectorAll('.klh-termin').length;r.bn=document.querySelectorAll('.klh-seite--hier .klh-block').length;\n"
+    "r.gw=[].filter.call(document.querySelectorAll('.klh-termin[data-gewaehlt],.klh-block[data-gewaehlt]'),function(k){return !k.closest('[inert]')}).map(re).filter(Boolean)[0]||null;\n"
+    "var b=[].filter.call(document.querySelectorAll('.klh-seite--hier .klh-block'),function(k){return /Projektgespr/.test(k.textContent)})[0];r.pb=re(b);r.pt=b?b.textContent.trim().slice(0,60):'';\n"
+    "var f=[].filter.call(document.querySelectorAll('.m2-blatt__flaeche'),function(k){return k.getBoundingClientRect().height>40}).pop();r.bl=f?1:0;r.fl=re(f);r.at=eins('[data-test=termin-blatt]')?1:0;\n"
+    "var o=eins('[data-test=termin-formular]');r.fo=o?1:0;if(o){var s=eins('[data-test=termin-sichern]');r.si=re(s);r.sa=s&&(s.disabled||s.getAttribute('aria-disabled')==='true')?1:0;r.tt=(eins('[data-test=termin-titel]',o)||{}).value||'';\n"
+    "['start','end'].forEach(function(k){var z=eins('[data-test=termin-'+k+']',o);r[k+'w']=z?z.value:'';r[k+'t']=z?z.type:'';r[k+'r']=re(z)});\n"
+    "r.pe=re(eins('#termin-personen',o));r.pn=o.querySelectorAll('.person-chip').length;r.sz=[].map.call(o.querySelectorAll('.klh-satz,[role=status]'),function(k){return k.textContent.trim().slice(0,110)}).filter(Boolean).join(' | ')}\n"
+    "var d=[].filter.call(document.querySelectorAll('[role=dialog],[role=alertdialog],dialog'),function(k){return re(k)&&/(verwerfen|verschieben)\\?/.test(k.textContent)}).pop();r.fr=d?d.textContent.trim().slice(0,140):'';\n"
+    "var ue=0;document.querySelectorAll('.klh button,.klh h1,.klh h2,.klh p,.m2-blatt__flaeche button,.m2-blatt__flaeche h2,.m2-blatt__flaeche p').forEach(function(k){if(k.closest('[inert],.sr-only,.klh-menueort'))return;var b=k.getBoundingClientRect();if(b.width>2&&b.height>2&&(b.right>innerWidth+1||b.left<-1))ue++});r.ue=ue;return r}})()\n";
+
 // Seite «Automatisch» (29.12.2026, -RundgangAuto): 15 erfundene Aufträge; Testen, Pausieren, Fortsetzen, Löschen, Lesen und Einrichten
 // beantwortet das Skript selbst und zählt (te, pa, fo, lo, li, ei), jedes andere Schreiben ist gesperrt (ge); misst Zeile, Blatt und Pfeil
 static NSString *const kAuto =
@@ -933,6 +976,7 @@ static BOOL mitBlatt = NO;
 static BOOL mitQuer = NO;
 static BOOL mitRunde = NO;
 static BOOL mitAuto = NO;
+static BOOL mitTermin = NO;
 static BOOL mitGross = NO;
 static BOOL mitZug = NO;
 static BOOL mitConto = NO;
@@ -1018,6 +1062,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (rundeAbbruch) skriptAnhaengen(konfiguration, @"window.__rgRundeAbbruch=1");
         if (mitRunde) skriptAnhaengen(konfiguration, kRunde);
         if (mitAuto) skriptAnhaengen(konfiguration, kAuto);
+        if (mitTermin) skriptAnhaengen(konfiguration, kTermin);
         if (grossBot) skriptAnhaengen(konfiguration, @"window.__rgGrossBot=1");
         if (mitGross) skriptAnhaengen(konfiguration, kGross);
         if (zugChats) skriptAnhaengen(konfiguration, @"window.__rgZugChats=1");
@@ -1084,6 +1129,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitQuer = [argumente containsObject:@"-RundgangQuer"];
     mitRunde = [argumente containsObject:@"-RundgangRunde"];
     mitAuto = [argumente containsObject:@"-RundgangAuto"];
+    mitTermin = [argumente containsObject:@"-RundgangTermine"];
     mitGross = [argumente containsObject:@"-RundgangGross"];
     mitZug = [argumente containsObject:@"-RundgangZug"];
     mitConto = [argumente containsObject:@"-RundgangConto"];
