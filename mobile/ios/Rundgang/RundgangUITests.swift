@@ -8211,7 +8211,7 @@ extension RundgangUITests {
 
     /// 2: Termin antippen, auch weit unten und am Abend; Blatt halb und ganz, Menü, «Bearbeiten», «Vorbereiten»
     private func kmWegTermin() throws {
-        try kmStart("k2-termin") {
+        try kmStart("k2-termin", ["-RundgangTast"]) {
             var fehler: [String] = [], teile: [String] = []
             let streifen: Int = (self.kmLage("ls") ?? [0, 200, 0, 0])[1]
             let sichtbar: [[Int]] = self.kmTermine().map { $0.ort }.filter { $0[0] > streifen && $0[1] < Int(self.kmHoehe) - 90 }
@@ -8267,10 +8267,40 @@ extension RundgangUITests {
                 self.warte(2)
                 self.bild("k2-vorbereiten")
                 teile.append("«Vorbereiten» führt auf \(self.pfad()), nichts gesendet")
-                if !da { fehler.append("«Vorbereiten» öffnet den Chat nicht") }
+                if !da { fehler.append("«Vorbereiten» öffnet den Chat nicht") } else { fehler += self.kmLeisteFrei(&teile) }
             } else { self.bild("k2-vorbereiten"); fehler.append("«Vorbereiten» fehlt am Termin") }
             try self.kmUrteil(fehler, teile)
         }
+    }
+
+    /// Chat nach «Vorbereiten», langer Entwurf mit Anhang und Tastatur: «Wartet auf dich» steht ganz unter dem Kopf und über dem Feld oder gar
+    /// nicht (Fund 29.12.2026, behoben in Runde 1010). Zweites Mass ohne Tastatur: zeigt, ob überhaupt etwas wartet. Gesendet wird nichts
+    private func kmLeisteFrei(_ teile: inout [String]) -> [String] {
+        var fehler: [String] = [], wartet: Bool = false
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) {
+            teile.append("Chat: die Tastatur kommt nicht von selbst")
+            textEingaben().first { $0.isHittable }?.tap()
+            _ = app.keyboards.firstMatch.waitForExistence(timeout: 6)
+        }
+        for tastatur in [true, false] {
+            if !tastatur { rrTastaturZu() }
+            warte(2.5)
+            let steht: Bool = app.keyboards.firstMatch.exists
+            let wo: String = "Chat \(steht ? "mit" : "ohne") Tastatur"
+            bild(tastatur ? "k2-leiste-tastatur" : "k2-leiste-ohne")
+            if tastatur && !steht { fehler.append("Leiste nicht geprüft: im Chat kommt keine Tastatur") }
+            let kopf: Int = (ts()["ku"] as? NSNumber)?.intValue ?? -1, frei: Int = (ts()["lf"] as? NSNumber)?.intValue ?? 0
+            if tsLage("ka") != nil { wartet = true }
+            guard let l = tsLage("le"), l.count == 2 else { teile.append("\(wo): keine Leiste"); continue }
+            wartet = true
+            let feld: Int = tsLage("fe")?.first ?? Int(kmHoehe)
+            teile.append("\(wo): Leiste \(l[0]) bis \(l[1]), Kopf bis \(kopf), Feld ab \(feld), \(frei) von 3 Punkten frei")
+            if kopf < 0 { fehler.append("\(wo): der Kopf des Chats ist nicht messbar") }
+            if l[0] < kopf || frei < 3 { fehler.append("\(wo): die Leiste «Wartet auf dich» ist verdeckt") }
+            if l[1] > feld { fehler.append("\(wo): die Leiste liegt hinter dem Feld") }
+        }
+        if !wartet { fehler.append("Leiste nicht geprüft: im Chat wartet nichts") }
+        return fehler
     }
 
     /// Ein langer Titel steht im Formular ganz da, auf mehreren Zeilen
