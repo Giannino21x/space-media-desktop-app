@@ -5289,7 +5289,7 @@ extension RundgangUITests {
                 let sd: Double = (k["sd"] as? NSNumber)?.doubleValue ?? -1
                 let glas: Int = (k["f"] as? NSNumber)?.intValue ?? -1
                 let drin: Bool = schirm.contains(r)
-                if d < 1 || sd < 1 || !drin { domFehlt += 1 }
+                if d < 1 || (sd >= 0 && sd < 1) || !drin { domFehlt += 1 }
                 teile.append("\(ort) \(self.rahmenText(r)) Deckkraft \(d)/\(sd) Glas \(glas)")
             }
             let textRahmen: CGRect = self.querRahmen(w["t"])

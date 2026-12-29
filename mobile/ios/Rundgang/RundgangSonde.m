@@ -638,7 +638,7 @@ static NSString *const kQuer =
     "function filter(e){var s=getComputedStyle(e);return (s.webkitBackdropFilter||s.backdropFilter||'none')==='none'?0:1}\n"
     "function r(e){var b=e.getBoundingClientRect();return [Math.round(b.left),Math.round(b.top),Math.round(b.width),Math.round(b.height)]}\n"
     "Q.lies=function(){var o={vs:Q.vs,w:innerWidth,h:innerHeight,gz:Q.gz,t0:Q.t,gr:G0.join(' '),na:window.__rgNativ||'?',k:[]},c=document.querySelector('.mail-detail-container.visible');\n"
-    "if(!c){[].forEach.call(document.querySelectorAll('button,a'),function(b){var m=r(b),v=b.querySelector('svg');if(!v||m[2]<30||m[3]<30||m[1]<0||m[1]>90||m[0]<0||m[0]>innerWidth||!deck(b))return;o.k.push({a:'oben',r:m,d:deck(b),s:r(v),sd:deck(v),f:filter(b)})});return o}\n"
+    "if(!c){[].forEach.call(document.querySelectorAll('button,a'),function(b){var m=r(b),v=b.querySelector('svg');if(!v||m[2]<30||m[3]<30||m[1]<-20||m[1]>90||m[0]<0||m[0]>innerWidth||!deck(b))return;o.k.push({a:'oben',r:m,d:deck(b),s:r(v),sd:deck(v),f:filter(b)})});return o}\n"
     "[].forEach.call(c.querySelectorAll('.mail-detail-close-btn,.mail-action-btn,.mo-leiste button'),function(b){var m=r(b);if(m[2]<8||m[3]<8)return;var v=b.querySelector('svg'),q=v?r(v):null;\n"
     "o.k.push({a:b.closest('.mo-leiste')?'unten':'oben',r:m,d:deck(b),s:q,sd:v?deck(v):-1,f:filter(b)})});\n"
     "var a=document.querySelectorAll('.seiten-raender--mail'),z=0,y=0;[].forEach.call(a,function(e){if(e.getBoundingClientRect().height>0&&getComputedStyle(e).display!=='none'){z++;[e].concat([].slice.call(e.querySelectorAll('*'))).forEach(function(x){y+=filter(x)})}});o.ra=z;o.rf=y;\n"
