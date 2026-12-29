@@ -9676,7 +9676,7 @@ extension RundgangUITests {
 // MARK: - Fenster der Nachrichten: Profil, Gruppe, Neue Nachricht (Nachtrag 29.12.2026)
 
 /// Wege n8 bis n11. Personen, Profil und Funde sind erfunden; Name, Mitglieder, Bild, Austritt, neue Gruppe und Anfrage hält die
-/// Sonde zurück. Getippt wird an den Orten, die die Seite meldet. Hinzufügen, Vorlage, Foto, Gruppe erstellen, Verlassen: nie getippt
+/// Sonde zurück. Getippt wird an den Orten, die die Seite meldet. Hinzufügen, Vorlage, Foto, Gruppe erstellen, «Verlassen» in der Rückfrage: nie getippt
 extension RundgangUITests {
 
     private func nf() -> [String: Any] { nk()["fn"] as? [String: Any] ?? [:] }
@@ -9768,16 +9768,6 @@ extension RundgangUITests {
         try nkOeffnen("Baustelle Seeblick")
         try nfKopfTipp("Gruppeneinstellungen")
         var fehler: [String] = nfMass("gruppe", stufe, &teile)
-        // «…» nur ansehen: das Menü geht auf und mit einem Tipp daneben wieder zu
-        try nfTipp("Mehr zur Gruppe")
-        let menue: XCUIElement = rrText("label == %@", "Gruppe verlassen")
-        if !menue.waitForExistence(timeout: 6) { fehler.append("das Menü «…» zeigt «Gruppe verlassen» nicht") }
-        warte(0.8)
-        bild("\(stufe)-gruppe-menue")
-        kmPunkt(24, kmHoehe * 0.8)
-        warte(1.2)
-        if nfTitel() != "Gruppeneinstellungen" { try nkOeffnen("Baustelle Seeblick"); try nfKopfTipp("Gruppeneinstellungen") }
-
         try nfTipp("Name bearbeiten")
         try nfSchreibe("Gruppenname", " Ost")
         fehler += nfMass("gruppe-name", stufe, &teile)
@@ -9805,6 +9795,32 @@ extension RundgangUITests {
         if !rrText("label CONTAINS %@", "Foto wählen").waitForExistence(timeout: 6) { fehler.append("«Eigenes Bild» zeigt «Foto wählen» nicht") }
         warte(1)
         fehler += nfMass("gruppe-eigenes-bild", stufe, &teile)
+        try nfTipp("Zurück zu")
+        try nfWarteTitel("Gruppeneinstellungen")
+        return fehler + nfVerlassenRueckfrage(stufe, &teile)
+    }
+
+    /// «…» und die Rückfrage «Gruppe verlassen?», nur an der nachgestellten Gruppe. In der Rückfrage wird einzig «Abbrechen» getippt;
+    /// geht das nicht, endet der Weg hier und tippt nichts mehr. Steht darum ganz am Schluss
+    private func nfVerlassenRueckfrage(_ stufe: String, _ teile: inout [String]) -> [String] {
+        guard nkZahl("ge") >= 0, rrText("label CONTAINS %@", "Baustelle Seeblick").exists else { return ["«…» nicht geöffnet: das ist nicht die nachgestellte Gruppe"] }
+        do { try nfTipp("Mehr zur Gruppe") } catch { return ["«Mehr zur Gruppe» fehlt"] }
+        let eintrag: XCUIElement = rrText("label == %@", "Gruppe verlassen")
+        guard eintrag.waitForExistence(timeout: 6) else { return ["das Menü «…» zeigt «Gruppe verlassen» nicht"] }
+        warte(0.8)
+        bild("\(stufe)-gruppe-menue")
+        let vorher: Int = nkZahl("ge")
+        eintrag.tap()
+        guard warteBis(8, { self.nfTitel() == "Gruppe verlassen?" }) else { return ["die Rückfrage «Gruppe verlassen?» geht nicht auf"] }
+        warte(1.2)
+        var fehler: [String] = nfMass("gruppe-verlassen", stufe, &teile)
+        let orte: [[String: Any]] = nfTasten().filter { ($0["n"] as? String ?? "") == "Abbrechen" }
+        let l: [Double] = nfZahlen(orte.first?["l"])
+        guard orte.count == 1, l.count == 4 else { return fehler + ["«Abbrechen» ist in der Rückfrage nicht zu finden, Weg hier beendet"] }
+        kmTippe(l.map { Int($0.rounded()) })
+        if !warteBis(8, { self.nfTitel() == "Gruppeneinstellungen" }) { fehler.append("«Abbrechen» schliesst die Rückfrage nicht, Weg hier beendet") }
+        if nkZahl("ge") != vorher { fehler.append("bei der Rückfrage ging eine Anfrage ab (zurückgehalten)") }
+        if fehler.isEmpty { teile.append("Rückfrage mit «Abbrechen» geschlossen, kein Austritt") }
         return fehler
     }
 
