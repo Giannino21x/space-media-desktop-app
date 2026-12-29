@@ -9073,11 +9073,22 @@ extension RundgangUITests {
         }
     }
 
+    /// Die Mail-Suche öffnen: Lupe im Kopf (Mail-Welle) oder Feld «In Mail suchen» in der Seite (Stände davor), auch wenn sie schon offen ist
+    private func ktMailSuche() throws {
+        if let lupe = warteAufTreffer(3, label("label == %@", "Mail durchsuchen")) { lupe.tap(); return }
+        if let el = textEingaben().first(where: { $0.frame.midY < 230 && $0.frame.width > 60 && $0.isHittable }) { el.tap(); return }
+        guard let zeile = warteAufTreffer(6, label("label BEGINSWITH %@", "In Mail suchen")) else { throw Abbruch(grund: "die Suche der Mail-Liste fehlt") }
+        zeile.tap()
+    }
+
     private func ktMail() throws {
         try weStart("suche", ["-RundgangKante"]) {
             var fehler: [String] = [], teile: [String] = []
-            try self.ktFilm("t2-mail", auf: { try self.weSucheAuf() }, zu: { self.app.typeText("\n") }, &teile)
-            try self.weTippen("erfunden")
+            let auf = { () throws -> Void in try self.ktMailSuche() }
+            try self.ktFilm("t2-mail", auf: auf, zu: { self.app.typeText("\n") }, &teile)
+            if !self.app.keyboards.firstMatch.exists { try auf() }
+            try self.warteAufTastatur("Mail-Suche")
+            self.app.typeText("erfunden")
             self.warte(1.5)
             self.bild("t2-mail-suche")
             if let f = self.ktEnde("Mail-Suche", "ml", bis: { self.ktTastatur() }, &teile) { fehler.append(f) }
@@ -9092,7 +9103,12 @@ extension RundgangUITests {
             try self.rrGehe("/aufgaben")
             self.warte(1.5)
             var fehler: [String] = [], teile: [String] = []
-            let auf = { () throws -> Void in try self.tippe(self.element("Neues To-do", in: self.app), "Knopf Neues To-do", sekunden: 12) }
+            let auf = { () throws -> Void in
+                try self.tippe(self.element("Neues To-do", in: self.app), "Knopf Neues To-do", sekunden: 12)
+                self.warte(1.2)
+                // Das Blatt öffnet ohne Tastatur: ins Feld tippen
+                if !self.app.keyboards.firstMatch.exists, let el = self.textEingaben().first(where: { $0.frame.width > 100 && $0.isHittable }) { el.tap() }
+            }
             let zu = { () -> Void in
                 if let el = self.blattKopf() ?? self.treffbar(NSPredicate(format: "label IN %@", Name.schliessen as NSArray)) { el.tap() }
             }
@@ -9308,7 +9324,7 @@ extension RundgangUITests {
         let kurz: String = mitTastatur ? "h1" : "h2"
         try snStart("menue", ["-RundgangKante"]) {
             var fehler: [String] = [], teile: [String] = []
-            try self.snKnopf("Mail durchsuchen").tap()
+            try self.ktMailSuche()
             guard self.app.keyboards.firstMatch.waitForExistence(timeout: 10) else { throw Abbruch(grund: "keine Tastatur im Suchfeld") }
             self.app.typeText("erfunden")
             guard self.warteBis(12, { self.haZeilen(110, 800).count > 3 }) else { throw Abbruch(grund: "zu wenig Treffer in der Suche") }
@@ -9320,7 +9336,7 @@ extension RundgangUITests {
             for (nr, ort) in ["oben", "mitte", "unten"].enumerated() {
                 if mitTastatur, !self.app.keyboards.firstMatch.exists {
                     // Nach dem Menü ist sie zu: wieder ins Suchfeld
-                    if let el = self.textEingaben().first(where: { $0.frame.midY < 130 && $0.frame.width > 60 }) { el.tap() }
+                    if let el = self.textEingaben().first(where: { $0.frame.midY < 230 && $0.frame.width > 60 }) { el.tap() }
                     _ = self.app.keyboards.firstMatch.waitForExistence(timeout: 8)
                     self.warte(1.2)
                 }
