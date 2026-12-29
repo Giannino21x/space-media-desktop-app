@@ -6266,8 +6266,9 @@ extension RundgangUITests {
             self.bild("90-suche-leer")
             let gruppen = self.weText("vo2")
             let kapsel = self.weZahl("kr")
-            teile.append("Gruppen: \(gruppen), Kapseln der Reihe \(kapsel) px")
-            if kapsel < 44 { fehler.append("die Kapseln in «Kategorien» sind zu klein (\(kapsel) statt 44 px)") }
+            let flaeche: Int = self.weZahl("kt")
+            teile.append("Gruppen: \(gruppen), Kapseln der Reihe \(kapsel) px sichtbar, \(flaeche) px tippbar")
+            if flaeche < 44 { fehler.append("die Kapseln in «Kategorien» sind zu klein zum Tippen (\(flaeche) statt 44 px)") }
             for g in ["Ansichten", "Kategorien", "Personen"] where !gruppen.contains(g) { fehler.append("Gruppe «\(g)» fehlt") }
             let f: CGRect = self.app.windows.firstMatch.frame
             let vorher = self.weZahl("li")
