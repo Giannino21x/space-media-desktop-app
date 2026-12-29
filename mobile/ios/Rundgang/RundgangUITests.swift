@@ -5498,7 +5498,7 @@ extension RundgangUITests {
         defer { rrFilmAus("70-zurueck-mail") }
         var fehler: [String] = [], teile: [String] = []
         try rrGehe("/heute")
-        try rrGehe("/mail")
+        if !ruLink("/mail") { throw Abbruch(grund: "/mail öffnet nicht in der laufenden App") }
         guard let zeile = warteAufTreffer(25, label("label CONTAINS %@", "Marco Keller"), abY: 125) else { throw Abbruch(grund: "nachgestellte Mail fehlt in der Liste") }
         let vorher: String = zeile.label
         ruZurueck(y: zeile.frame.midY)
@@ -5577,7 +5577,7 @@ extension RundgangUITests {
     private func ruZurueckKalender() throws {
         var fehler: [String] = [], teile: [String] = []
         try rrGehe("/heute")
-        try rrGehe("/calendar")
+        if !ruLink("/calendar") { throw Abbruch(grund: "/calendar öffnet nicht in der laufenden App") }
         guard let termin = warteAufTreffer(25, label("label CONTAINS %@", "Tagesstart"), abY: 125) else { throw Abbruch(grund: "nachgestellte Termine fehlen") }
         termin.tap()
         warte(2.5)
@@ -5587,7 +5587,7 @@ extension RundgangUITests {
         teile.append("mit Blatt: Pfad \(pfad())")
         if pfad() != "/calendar" { fehler.append("mit offenem Termin-Blatt verlässt der Wisch den Kalender") }
         try rrGehe("/heute")
-        try rrGehe("/calendar")
+        if !ruLink("/calendar") { throw Abbruch(grund: "/calendar öffnet nicht in der laufenden App") }
         warte(1.5)
         ruZurueck()
         bild("73-kalender-zurueck")
@@ -5596,26 +5596,52 @@ extension RundgangUITests {
         try ruUrteil(fehler, teile)
     }
 
-    /// Zurückwischen 6, 7: je Seite genau ein Schritt. Von Heute über To-dos auf die Seite: der Wisch muss auf To-dos enden
+    /// Ein Link in die laufende App: `app.open` startet sie jedes Mal neu (Film 70, 29.12.2026), dann fehlt der Verlauf
+    private func ruLink(_ ziel: String) -> Bool {
+        guard let url = URL(string: "spacemedia://oeffne?pfad=\(ziel)") else { return false }
+        XCUIDevice.shared.system.open(url)
+        let da: Bool = warteAufPfad(ziel, 12)
+        warte(1.5)
+        return da
+    }
+
+    /// Zurückwischen 6, 7: je Seite genau ein Schritt. Zuerst in der laufenden App: von Heute über To-dos auf die Seite, der Wisch
+    /// muss auf To-dos enden. Danach je Seite ein Kaltstart über den Link: ohne Vorgeschichte gilt die Regel der App, «Heute»
     private func ruZurueckSeiten() throws {
         var fehler: [String] = [], teile: [String] = []
+        let ladung = { () -> Int in (self.sonde()["ld"] as? NSNumber)?.intValue ?? -1 }
+        let beginn: Int = ladung()
         let seiten: [(ziel: String, vor: String)] = [("/aufgaben", "/heute"), ("/dashboard/chat", "/aufgaben"), ("/projekte", "/aufgaben"), ("/papierkorb", "/aufgaben"),
                                                     ("/finanzen", "/aufgaben"), ("/auftraege", "/aufgaben")]
         for s in seiten {
             let name = String(s.ziel.dropFirst()).replacingOccurrences(of: "/", with: "-")
-            do {
-                try rrGehe("/heute")
-                if s.vor != "/heute" { try rrGehe(s.vor) }
-                try rrGehe(s.ziel)
-            } catch let a as Abbruch { teile.append("\(name): öffnet nicht (\(a.grund))"); bild("74-\(name)"); continue }
-            warte(1.5)
+            var offen: String? = nil
+            for schritt in ["/heute", s.vor, s.ziel] where offen == nil && pfad() != schritt {
+                if !ruLink(schritt) { offen = schritt }
+            }
+            if let offen { teile.append("\(name): \(offen) öffnet nicht in der laufenden App, Pfad \(pfad())"); bild("74-\(name)"); continue }
+            bild("74-\(name)-vor")
             ruZurueck()
             _ = warteAufPfad(s.vor, 4)
+            warte(1)
             let ende: String = pfad()
             bild("74-\(name)")
             let verlauf: String = sonde()["vl"] as? String ?? "?"
-            teile.append("\(name): nach \(ende) [\(verlauf)]")
-            if ende == s.ziel { fehler.append("\(name): der Wisch tut nichts") } else if ende != s.vor { fehler.append("\(name): endet auf \(ende) statt \(s.vor)") }
+            teile.append("\(name): nach \(ende)")
+            if ende == s.ziel { fehler.append("\(name): der Wisch tut nichts [\(verlauf)]") } else if ende != s.vor { fehler.append("\(name): endet auf \(ende) statt \(s.vor) [\(verlauf)]") }
+        }
+        teile.append("neu geladen \(ladung() - beginn)×")
+        for s in seiten {
+            let name = String(s.ziel.dropFirst()).replacingOccurrences(of: "/", with: "-")
+            do { try rrGehe(s.ziel) } catch let a as Abbruch { teile.append("\(name) kalt: öffnet nicht (\(a.grund))"); continue }
+            warte(1.5)
+            ruZurueck()
+            _ = warteAufPfad("/heute", 4)
+            let ende: String = pfad()
+            bild("74-\(name)-kalt")
+            teile.append("\(name) kalt: nach \(ende)")
+            let verlauf: String = sonde()["vl"] as? String ?? "?"
+            if ende != "/heute" { fehler.append("\(name) nach Kaltstart über den Link: endet auf \(ende) statt /heute [\(verlauf)]") }
         }
         try rrGehe("/projekte")
         warte(2)
