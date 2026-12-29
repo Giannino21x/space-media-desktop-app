@@ -3530,6 +3530,9 @@ extension RundgangUITests {
             ("n3", "kopf-sitzung", { try self.nkSitzung() }), ("n4", "kopf-heute-todos", { try self.nkHeute() }),
             ("n5", "koepfe-seiten", { try self.nkKoepfe() }), ("n6", "unterhaltung", { try self.nkUnterhaltung() }),
             ("n7", "unterhaltung-gross", { try self.nkGross() }),
+            ("n8", "nachrichten-profil", { try self.nfWegProfil() }),
+            ("n9", "nachrichten-gruppe", { try self.nfWegGruppe() }),
+            ("n10", "nachrichten-neu", { try self.nfWegNeu() }), ("n11", "nachrichten-fenster-gross", { try self.nfGross() }),
             ("h1", "halten-tastatur", { try self.haHalten(true) }), ("h2", "halten-ohne", { try self.haHalten(false) }),
             ("d1", "datum-mail-hoch", { try self.dpMail(false) }), ("d2", "datum-mail-tief", { try self.dpMail(true) }),
             ("d3", "datum-steno", { try self.dpSteno() }),
@@ -9666,6 +9669,211 @@ extension RundgangUITests {
             let gross: Bool = self.gr("dt") > 0
             let fehler: [String] = self.nkLinie("Gruppe", mitte: true, &teile) + self.nkBlasen("Gruppe", "n7-gerollt-\(gross ? "gross" : "normal")", schrift: Double(17 + max(self.gr("dt"), 0)), &teile)
             if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ") + " [" + teile.joined(separator: "; ") + "]") }
+        }
+    }
+}
+
+// MARK: - Fenster der Nachrichten: Profil, Gruppe, Neue Nachricht (Nachtrag 29.12.2026)
+
+/// Wege n8 bis n11. Personen, Profil und Funde sind erfunden; Name, Mitglieder, Bild, Austritt, neue Gruppe und Anfrage hält die
+/// Sonde zurück. Getippt wird an den Orten, die die Seite meldet. Hinzufügen, Vorlage, Foto, Gruppe erstellen, Verlassen: nie getippt
+extension RundgangUITests {
+
+    private func nf() -> [String: Any] { nk()["fn"] as? [String: Any] ?? [:] }
+    private func nfTitel() -> String { nf()["ti"] as? String ?? "" }
+    private func nfZahlen(_ wert: Any?) -> [Double] { (wert as? [NSNumber])?.map { $0.doubleValue } ?? [] }
+    private func nfTasten() -> [[String: Any]] { nf()["t"] as? [[String: Any]] ?? [] }
+    private func nfFeld(_ name: String) -> [String: Any]? { (nf()["fe"] as? [[String: Any]] ?? []).first { ($0["n"] as? String ?? "").hasPrefix(name) } }
+    private func nfTaste(_ name: String) -> [String: Any]? { nfTasten().first { ($0["n"] as? String ?? "").hasPrefix(name) } }
+
+    /// Taste im Fenster antippen; liegt sie weiter unten, wird das Blatt gerollt
+    private func nfTipp(_ name: String) throws {
+        for runde in 0..<5 {
+            if warteBis(runde == 0 ? 8 : 2, { self.nfTaste(name) != nil }), let ort = nfTaste(name) {
+                let l: [Double] = nfZahlen(ort["l"])
+                guard l.count == 4 else { break }
+                kmTippe(l.map { Int($0.rounded()) })
+                warte(1.2)
+                return
+            }
+            ruZug(x: 200, y: kmHoehe * 0.55, dx: 0, dy: -kmHoehe * 0.15, tempo: 300, halten: 0.3)
+        }
+        throw Abbruch(grund: "«\(name)» fehlt im Fenster «\(nfTitel())»")
+    }
+
+    private func nfWarteTitel(_ titel: String) throws {
+        guard warteBis(10, { self.nfTitel() == titel }) else { throw Abbruch(grund: "das Fenster «\(titel)» geht nicht auf (offen: «\(nfTitel())»)") }
+        warte(1.2)
+    }
+
+    /// Feld antippen, falls es den Cursor nicht hat, schreiben und lesen, was drin steht
+    private func nfSchreibe(_ feld: String, _ text: String) throws {
+        guard warteBis(6, { self.nfFeld(feld) != nil }), let f = nfFeld(feld) else { throw Abbruch(grund: "das Feld «\(feld)» fehlt") }
+        let l: [Double] = nfZahlen(f["l"])
+        if (f["f"] as? NSNumber)?.intValue != 1 || !app.keyboards.firstMatch.exists, l.count == 4 { kmTippe(l.map { Int($0.rounded()) }) }
+        guard app.keyboards.firstMatch.waitForExistence(timeout: 8) else { throw Abbruch(grund: "im Feld «\(feld)» kommt keine Tastatur") }
+        warte(0.8)
+        app.typeText(text)
+        guard warteBis(6, { (self.nfFeld(feld)?["w"] as? String ?? "").hasSuffix(text) }) else { throw Abbruch(grund: "im Feld «\(feld)» steht der Text nicht") }
+        warte(1.2)
+    }
+
+    /// Bild und Masse der offenen Ansicht: kleinste Schrift, Felder ab 16, Tippbares ab 44, nichts seitlich hinaus, Fuss über der Tastatur
+    private func nfMass(_ wo: String, _ stufe: String, _ teile: inout [String]) -> [String] {
+        bild("\(stufe)-\(wo)")
+        let f: [String: Any] = nf()
+        guard !f.isEmpty else { return ["\(wo): kein Fenster offen"] }
+        let dt: Double = stufe == "n11" ? Double(max(gr("dt"), 0)) : 0
+        var fehler: [String] = [], satz: [String] = []
+        for s in (f["s"] as? [[Any]] ?? []).prefix(1) where s.count == 2 {
+            let px: Double = (s[1] as? NSNumber)?.doubleValue ?? 0
+            satz.append("kleinste Schrift \(nkPt(px)) («\(s[0])»)")
+            if px < 11 + dt * 0.9 { fehler.append("\(wo): «\(s[0])» hat nur \(nkPt(px))") }
+        }
+        for feld in f["fe"] as? [[String: Any]] ?? [] {
+            let px: Double = (feld["p"] as? NSNumber)?.doubleValue ?? 0
+            if px < 16 { fehler.append("\(wo): Feld «\(feld["n"] ?? "")» hat Schrift \(nkPt(px)), iOS zoomt hinein") }
+        }
+        let klein: [String] = f["kl"] as? [String] ?? [], breit: [String] = f["br"] as? [String] ?? []
+        if !klein.isEmpty { fehler.append("\(wo): unter 44 pt: \(klein.prefix(4).joined(separator: ", "))") }
+        if !breit.isEmpty { fehler.append("\(wo): ragt seitlich hinaus: \(breit.joined(separator: ", "))") }
+        let tastatur: XCUIElement = app.keyboards.firstMatch
+        if tastatur.exists {
+            let oben: Double = Double(tastatur.frame.minY)
+            let fuss: [Double] = nfZahlen(f["fu"])
+            if fuss.count == 4 {
+                satz.append("Fuss \(nkPt(oben - fuss[1])) pt über den Tasten")
+                if fuss[1] > oben + 1 { fehler.append("\(wo): der Fuss liegt hinter der Tastatur") }
+            } else { satz.append("Tastatur ab \(nkPt(oben))") }
+        }
+        teile.append("\(wo): " + satz.joined(separator: ", "))
+        return fehler
+    }
+
+    private func nfKopfTipp(_ titel: String) throws {
+        guard let mi = nkLage("mi") else { throw Abbruch(grund: "im Kopf der Unterhaltung steht kein Name") }
+        kmTippe(mi.map { Int($0.rounded()) })
+        try nfWarteTitel(titel)
+    }
+
+    private func nfProfil(_ stufe: String, _ teile: inout [String]) throws -> [String] {
+        try nkOeffnen("Anna Beispiel")
+        try nfKopfTipp("Profil")
+        guard rrText("label CONTAINS %@", "Bauleiterin").waitForExistence(timeout: 10) else { bild("\(stufe)-profil"); throw Abbruch(grund: "das Profil lädt nicht") }
+        warte(1)
+        return nfMass("profil", stufe, &teile)
+    }
+
+    private func nfGruppe(_ stufe: String, _ teile: inout [String]) throws -> [String] {
+        try nkOeffnen("Baustelle Seeblick")
+        try nfKopfTipp("Gruppeneinstellungen")
+        var fehler: [String] = nfMass("gruppe", stufe, &teile)
+        // «…» nur ansehen: das Menü geht auf und mit einem Tipp daneben wieder zu
+        try nfTipp("Mehr zur Gruppe")
+        let menue: XCUIElement = rrText("label == %@", "Gruppe verlassen")
+        if !menue.waitForExistence(timeout: 6) { fehler.append("das Menü «…» zeigt «Gruppe verlassen» nicht") }
+        warte(0.8)
+        bild("\(stufe)-gruppe-menue")
+        kmPunkt(24, kmHoehe * 0.8)
+        warte(1.2)
+        if nfTitel() != "Gruppeneinstellungen" { try nkOeffnen("Baustelle Seeblick"); try nfKopfTipp("Gruppeneinstellungen") }
+
+        try nfTipp("Name bearbeiten")
+        try nfSchreibe("Gruppenname", " Ost")
+        fehler += nfMass("gruppe-name", stufe, &teile)
+        let vorher: Int = nkZahl("ge")
+        try nfTipp("Name speichern")
+        if !warteBis(6, { self.nkZahl("ge") > vorher }) { fehler.append("«Name speichern» schickt nichts ab") }
+        teile.append("Name: Speichern zurückgehalten")
+        warte(1.5)
+
+        try nfTipp("Mitglieder hinzufügen")
+        try nfWarteTitel("Mitglieder hinzufügen")
+        try nfTipp("Carla Probe")
+        if nfTaste("Hinzufügen (1)") == nil { fehler.append("die Auswahl zählt nicht im Knopf") }
+        fehler += nfMass("gruppe-mitglieder", stufe, &teile)
+        try nfSchreibe("Person suchen", "david")
+        fehler += nfMass("gruppe-suche", stufe, &teile)
+        if nfTaste("David Test") == nil || nfTaste("Carla Probe") != nil { fehler.append("die Suche nach «david» zeigt nicht nur David Test") }
+        try nfTipp("Zurück zu")
+        try nfWarteTitel("Gruppeneinstellungen")
+
+        try nfTipp("Gruppenbild ändern")
+        try nfWarteTitel("Gruppenbild wählen")
+        fehler += nfMass("gruppe-vorlagen", stufe, &teile)
+        try nfTipp("Eigenes Bild")
+        if !rrText("label CONTAINS %@", "Foto wählen").waitForExistence(timeout: 6) { fehler.append("«Eigenes Bild» zeigt «Foto wählen» nicht") }
+        warte(1)
+        fehler += nfMass("gruppe-eigenes-bild", stufe, &teile)
+        return fehler
+    }
+
+    private func nfNeu(_ stufe: String, _ teile: inout [String]) throws -> [String] {
+        try rrGehe("/dashboard/chat")
+        guard warteBis(30, { !((self.nk()["li"] as? [[String: Any]]) ?? []).isEmpty }) else { throw Abbruch(grund: "die nachgestellten Unterhaltungen fehlen in der Liste") }
+        warte(1.5)
+        // «+» ist der Knopf ganz rechts im Kopf, auch wenn iOS ihn zeichnet
+        let kopf: [XCUIElement] = app.buttons.allElementsBoundByIndex.filter { (el: XCUIElement) -> Bool in
+            guard el.exists else { return false }
+            let f: CGRect = el.frame
+            return f.midY > 40 && f.midY < 124 && f.midX > 260 && el.isHittable
+        }
+        guard let plus = kopf.max(by: { $0.frame.midX < $1.frame.midX }) else { throw Abbruch(grund: "«+» fehlt im Kopf der Nachrichten") }
+        teile.append("«+» heisst «\(plus.label)»")
+        plus.tap()
+        try nfWarteTitel("Neue Nachricht")
+        guard warteBis(10, { self.nfTaste("Anna Beispiel") != nil }) else { bild("\(stufe)-neu"); throw Abbruch(grund: "die nachgestellten Personen fehlen") }
+        teile.append(app.keyboards.firstMatch.exists ? "Tastatur steht beim Öffnen" : "keine Tastatur beim Öffnen")
+        var fehler: [String] = nfMass("neu", stufe, &teile)
+        try nfTipp("Neue Gruppe")
+        try nfWarteTitel("Neue Gruppe")
+        try nfTipp("Ben Muster")
+        if nfTaste("Gruppe erstellen (1)") == nil { fehler.append("die Auswahl zählt nicht in «Gruppe erstellen»") }
+        fehler += nfMass("neue-gruppe", stufe, &teile)
+        try nfTipp("Zurück zu")
+        try nfWarteTitel("Neue Nachricht")
+        try nfTipp("Personen finden")
+        try nfWarteTitel("Personen finden")
+        try nfSchreibe("Name oder E-Mail", "beispiel")
+        if !rrText("label CONTAINS %@", "Tom Beispiel").waitForExistence(timeout: 10) { fehler.append("die nachgestellten Funde erscheinen nicht") }
+        warte(1)
+        fehler += nfMass("personen-finden", stufe, &teile)
+        return fehler
+    }
+
+    private func nfWeg(_ stufe: String, _ was: (inout [String]) throws -> [String]) throws {
+        try mitArgumenten(["-RundgangKopf"]) {
+            try self.neuStarten()
+            var teile: [String] = [], fehler: [String] = []
+            do { fehler = try was(&teile) } catch let a as Abbruch { self.bild("\(stufe)-abbruch"); fehler = [a.grund] }
+            try self.nkEnde(fehler, teile)
+        }
+    }
+
+    private func nfWegProfil() throws { try nfWeg("n8") { (t: inout [String]) throws -> [String] in try self.nfProfil("n8", &t) } }
+    private func nfWegGruppe() throws { try nfWeg("n9") { (t: inout [String]) throws -> [String] in try self.nfGruppe("n9", &t) } }
+    private func nfWegNeu() throws { try nfWeg("n10") { (t: inout [String]) throws -> [String] in try self.nfNeu("n10", &t) } }
+    /// n11: dieselben drei Fenster mit der grössten Schrift
+    private func nfGross() throws {
+        defer { _ = grStelle("large") }
+        try mitArgumenten(["-RundgangGross", "-RundgangKopf"]) {
+            guard self.grStelle("accessibility-extra-extra-extra-large") else { throw Abbruch(grund: "die Textgrösse liess sich nicht stellen") }
+            var teile: [String] = [], fehler: [String] = []
+            for nr in 0..<3 {
+                try self.neuStarten()
+                if nr == 0 {
+                    teile.append("Zuschlag \(self.gr("dt")) px")
+                    if self.gr("dt") < 6 { fehler.append("die grösste Schrift kommt in der Seite nicht an") }
+                }
+                do {
+                    switch nr {
+                    case 0: fehler += try self.nfProfil("n11", &teile)
+                    case 1: fehler += try self.nfGruppe("n11", &teile)
+                    default: fehler += try self.nfNeu("n11", &teile)
+                    }
+                } catch let a as Abbruch { self.bild("n11-abbruch-\(nr)"); fehler.append(a.grund) }
+            }
+            try self.nkEnde(fehler, teile)
         }
     }
 }

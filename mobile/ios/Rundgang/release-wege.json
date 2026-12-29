@@ -163,5 +163,9 @@
   { "nr": "n4", "weg": "kopf-heute-todos", "bilder": ["n4-heute", "n4-heute-gerollt", "n4-todos", "n4-todos-gerollt"], "aufWunsch": true },
   { "nr": "n5", "weg": "koepfe-seiten", "bilder": ["n5-projekte", "n5-projekte-gerollt", "n5-papierkorb", "n5-papierkorb-gerollt", "n5-nachrichten", "n5-nachrichten-gerollt"], "aufWunsch": true },
   { "nr": "n6", "weg": "unterhaltung", "bilder": ["n6-einzeln", "n6-einzeln-gerollt", "n6-lang", "n6-gruppe", "n6-gruppe-gerollt", "n6-tastatur"], "aufWunsch": true },
-  { "nr": "n7", "weg": "unterhaltung-gross", "bilder": ["n7-liste-normal", "n7-gerollt-normal", "n7-unterhaltung-normal", "n7-liste-gross", "n7-gerollt-gross", "n7-unterhaltung-gross"], "aufWunsch": true }
+  { "nr": "n7", "weg": "unterhaltung-gross", "bilder": ["n7-liste-normal", "n7-gerollt-normal", "n7-unterhaltung-normal", "n7-liste-gross", "n7-gerollt-gross", "n7-unterhaltung-gross"], "aufWunsch": true },
+  { "nr": "n8", "weg": "nachrichten-profil", "bilder": ["n8-profil"], "aufWunsch": true },
+  { "nr": "n9", "weg": "nachrichten-gruppe", "bilder": ["n9-gruppe", "n9-gruppe-menue", "n9-gruppe-name", "n9-gruppe-mitglieder", "n9-gruppe-suche", "n9-gruppe-vorlagen", "n9-gruppe-eigenes-bild"], "aufWunsch": true },
+  { "nr": "n10", "weg": "nachrichten-neu", "bilder": ["n10-neu", "n10-neue-gruppe", "n10-personen-finden"], "aufWunsch": true },
+  { "nr": "n11", "weg": "nachrichten-fenster-gross", "bilder": ["n11-profil", "n11-gruppe", "n11-gruppe-menue", "n11-gruppe-name", "n11-gruppe-mitglieder", "n11-gruppe-suche", "n11-gruppe-vorlagen", "n11-gruppe-eigenes-bild", "n11-neu", "n11-neue-gruppe", "n11-personen-finden"], "aufWunsch": true }
 ]
