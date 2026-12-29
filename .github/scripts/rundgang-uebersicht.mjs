@@ -99,7 +99,7 @@ for (const l of laeufe) {
   aus.push(`| iOS ${l.k} ${l.thema} | ${i?.geraet ?? (l.ohneMac ? '⏳ kein Mac frei' : '❌ abgebrochen')} | ${i ? `${i.adresse} (${i.stand.slice(0, 9)})` : '–'} | ${l.ist === l.soll ? '' : '❌ '}${l.ist}/${l.soll} | ${l.job && !l.job.uebersprungen ? zeit(l.job.warten) : '–'} | ${dauer} |`)
 }
 aus.push('', `| Weg | ${kopf.join(' | ')} |`, `|---|${kopf.map(() => '---').join('|')}|`, ...tabelle, '')
-aus.push('**Nur am Bild zu sehen:** Unschärfe über dem Inhalt (01, 02, 03, 06, 13) und helle oder farbige Ränder neben der Tastatur (03, 18, 19). Unsichtbare Kopf-Knöpfe (06, 07, 13) und schwarze Ecken neben der Tastatur misst der Test.', '')
+aus.push('**Nur am Bild zu sehen:** Unschärfe über dem Inhalt (01, 02, 03, 06, 13) und helle oder farbige Ränder neben der Tastatur (03, 18, 19). Unsichtbare Kopf-Knöpfe (06, 07, 13) und die harte Kante neben der Tastatur (Hinweis) misst der Test.', '')
 // Je Lauf einzeln: was auf To-dos steht, und welches Bild der Test selbst geschwärzt hat
 const einzeln = laeufe.flatMap(l => [...l.zeilen].flatMap(([weg, e]) => {
   const saetze = [e.grund.match(/To-dos: Zurück \S+, Plus \S+, Leiste (?:da|fehlt)(?: \([^)]*\))?/)?.[0], ...(e.grund.match(/Bild \S+: Feld vom Test geschwärzt, kein Fehler der App/g) ?? [])]

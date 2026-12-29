@@ -3658,28 +3658,48 @@ extension RundgangUITests {
         return da ? Date().timeIntervalSince(beginn) : nil
     }
 
-    /// Schwarze Ecken neben der Tastatur: an beiden Rändern springt der Grund auf derselben Höhe von heller Seite auf Schwarz
-    /// und bleibt es mindestens 6 pt. Geeicht am 28.12.2026 auf iOS 27.2 dunkel (Chat mit, Antwort-Blatt ohne Balken). Ist die
-    /// Seite dort selbst fast schwarz (Anmeldung dunkel), ist es nicht zu entscheiden. Andere Farben sieht nur ein Mensch.
+    /// Harte Kante neben der Tastatur: an beiden Rändern springt der Verlauf der Seite auf derselben Höhe auf eine einzige
+    /// Farbe, links und rechts dieselbe (dunkel 11,11,15, hell 241,240,237). Gleiche Regel hell und dunkel, geeicht am
+    /// 29.12.2026 an 23 Bildern (iOS 26.5 und 27.2). Nur ein Hinweis (Betrieb, 29.12.2026). Ist die Seite dort selbst
+    /// einfarbig (Anmeldung), gibt es keine Kante zu sehen
     private func rrTastaturRand(_ feld: XCUIElement) throws -> String {
         let tastatur = app.keyboards.firstMatch.frame
         let breite = app.windows.firstMatch.frame.width
         let aufnahme = XCUIScreen.main.screenshot().image
-        let oben = tastatur.minY - 70
-        let spalten = [CGFloat(1.5), breite - 3].map { x in
-            (0..<70).map { y -> Int in
-                let p = rrHelligkeit(aufnahme, CGRect(x: x, y: oben + CGFloat(y), width: 1, height: 1))
-                return p.isEmpty ? -1 : p.reduce(0, +) / p.count
-            }
+        let oben: CGFloat = tastatur.minY - 70
+        let links: [[Int]] = (0..<70).map { self.rrFarbe(aufnahme, CGPoint(x: 1.5, y: oben + CGFloat($0) + 0.5)) }
+        let rechts: [[Int]] = (0..<70).map { self.rrFarbe(aufnahme, CGPoint(x: breite - 3, y: oben + CGFloat($0) + 0.5)) }
+        let satz = "Feld unten \(Int(feld.frame.maxY)) pt, Tastatur ab \(Int(tastatur.minY)) pt"
+        for y in 3..<63 {
+            let grund: [Int] = links[y]
+            let flach: Bool = (y..<(y + 6)).allSatisfy { self.farbAbstand(links[$0], grund) <= 4 && self.farbAbstand(rechts[$0], grund) <= 4 }
+            guard flach, !grund.isEmpty else { continue }
+            let sprung: Int = min(farbAbstand(links[y - 3], grund), farbAbstand(rechts[y - 3], grund))
+            guard sprung >= 10, farbAbstand(links[y - 3], rechts[y - 3]) >= 10 else { continue }
+            let farbe: String = grund.map { String($0) }.joined(separator: ",")
+            throw Hinweis(grund: "harte Kante neben der Tastatur ab \(Int(oben) + y) pt, darunter einfarbig \(farbe) (\(satz))")
         }
-        var balken: Int?
-        for y in 3..<63 where balken == nil {
-            if spalten.allSatisfy({ s in s[y - 3] >= 35 && s[y..<(y + 6)].allSatisfy { $0 >= 0 && $0 < 20 } }) { balken = Int(oben) + y }
+        return satz + ", keine harte Kante"
+    }
+    /// Farbe eines Punkts als Rot, Grün, Blau; leer ausserhalb des Bilds
+    private func rrFarbe(_ bild: UIImage, _ punkt: CGPoint) -> [Int] {
+        guard let ganz = bild.cgImage, bild.size.width > 0, let raum = CGColorSpace(name: CGColorSpace.sRGB) else { return [] }
+        let f: CGFloat = CGFloat(ganz.width) / bild.size.width
+        let r = CGRect(x: (punkt.x * f).rounded(.down), y: (punkt.y * f).rounded(.down), width: 1, height: 1)
+        guard let teil = ganz.cropping(to: r) else { return [] }
+        var puffer = [UInt8](repeating: 0, count: 4)
+        let gezeichnet: Bool = puffer.withUnsafeMutableBytes { speicher in
+            guard let ctx = CGContext(data: speicher.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: raum,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.draw(teil, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return true
         }
-        let grund = spalten.map { $0[0] }
-        let satz = "Feld unten \(Int(feld.frame.maxY)) pt, Tastatur ab \(Int(tastatur.minY)) pt, Helligkeit der Seite an den Rändern \(grund[0]) und \(grund[1])"
-        if let balken { throw Abbruch(grund: "harte Kante neben der Tastatur ab \(balken) pt: dort steht der einfarbige dunkle Grund statt des Verlaufs der Seite (\(satz))") }
-        return satz + (grund.contains { $0 < 35 } ? ", Ecken nur am Bild zu beurteilen" : ", keine schwarzen Ecken")
+        return gezeichnet ? [Int(puffer[0]), Int(puffer[1]), Int(puffer[2])] : []
+    }
+    /// Grösster Unterschied in einem der drei Farbwerte; 999, wenn eine Farbe fehlt
+    private func farbAbstand(_ a: [Int], _ b: [Int]) -> Int {
+        guard a.count == 3, b.count == 3 else { return 999 }
+        return max(abs(a[0] - b[0]), abs(a[1] - b[1]), abs(a[2] - b[2]))
     }
 
     /// Bild der Anmeldeseite, bevor etwas getippt ist. Ohne Schwärzung nur, wenn das Feld nachweislich leer ist und weder
