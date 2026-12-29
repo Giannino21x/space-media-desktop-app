@@ -6197,9 +6197,9 @@ extension RundgangUITests {
             if gerollt < 30 { fehler.append("die Vorschläge rollen bei offener Tastatur nicht") }
             self.ruZug(x: f.width - 30, y: f.height * 0.25, dx: 0, dy: f.height * 0.3)
             try self.weTippen("News")
-            let vorschlag = self.warteAufTreffer(8, self.label("label BEGINSWITH %@", "Newsletter & Werbung"))
+            let angebot = self.warteAufTreffer(8, self.label("label BEGINSWITH %@", "Newsletter & Werbung"))
             self.bild("90-news-getippt")
-            guard let vorschlag else { throw Abbruch(grund: "«News» bietet die Kategorie nicht an (\(teile.joined(separator: "; ")))") }
+            guard let vorschlag = angebot else { throw Abbruch(grund: "«News» bietet die Kategorie nicht an (\(teile.joined(separator: "; ")))") }
             vorschlag.tap()
             let zu = self.warteBis(12) { !self.app.keyboards.firstMatch.exists }
             let marke = self.warteBis(8) { self.weText("fm") == "Nur Newsletter" }
@@ -6238,12 +6238,12 @@ extension RundgangUITests {
             let alle = self.weZahl("zn")
             self.bild("91-ungelesen")
             try self.weTippen("Protokoll")
-            let zeile = self.warteAufTreffer(10, self.label("label CONTAINS %@", "Protokoll Baustelle"), abY: 100)
+            let gefunden = self.warteAufTreffer(10, self.label("label CONTAINS %@", "Protokoll Baustelle"), abY: 100)
             teile.append("ungelesen \(alle), mit Wort \(self.weZahl("zn"))")
             self.bild("91-ungelesen-wort")
             if self.weText("fm") != "Nur Ungelesen" { fehler.append("beim Tippen geht die Marke verloren") }
             if self.weZahl("zn") >= alle { fehler.append("das Wort grenzt die Liste nicht ein") }
-            guard let zeile else { throw Abbruch(grund: "der Treffer fehlt (\(teile.joined(separator: "; ")))") }
+            guard let zeile = gefunden else { throw Abbruch(grund: "der Treffer fehlt (\(teile.joined(separator: "; ")))") }
             zeile.tap()
             guard self.sbSteht(true, 15) else { throw Abbruch(grund: "der Treffer öffnet nicht") }
             self.bild("91-treffer-offen")
@@ -6267,11 +6267,11 @@ extension RundgangUITests {
             guard let waehlen = self.weRolleZu(self.label("label == %@", "Auswählen")) else { self.bild("92-treffer-ende"); throw Abbruch(grund: "«Auswählen» fehlt unter den Treffern") }
             self.bild("92-treffer-ende")
             waehlen.tap()
-            let an = self.warteAufTreffer(8, self.label("label == %@", "Auswahl beenden"))
+            let fertig = self.warteAufTreffer(8, self.label("label == %@", "Auswahl beenden"))
             self.warte(1.5)
             self.bild("92-auswahl")
-            guard let an else { throw Abbruch(grund: "die Auswahl beginnt nicht") }
-            an.tap()
+            guard let ende = fertig else { throw Abbruch(grund: "die Auswahl beginnt nicht") }
+            ende.tap()
             self.warte(1.5)
             self.bild("92-fertig")
             if self.weText("fw") != "erfunden" { fehler.append("nach «Fertig» steht die Suche nicht mehr") }
