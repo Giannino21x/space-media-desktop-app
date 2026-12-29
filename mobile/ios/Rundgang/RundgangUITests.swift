@@ -5662,7 +5662,7 @@ extension RundgangUITests {
 
     /// Kalender je Konto 1, 2: Kaltstart, der zweite kommt dazu
     private func ruKalenderZwei() throws {
-        try ruRunde(["-RundgangRundeKalender"]) {
+        try ruRunde(["-RundgangRundeKalender", "-RundgangRundeLang"]) {
             try self.rrGehe("/calendar")
             let eins = self.rrText("label CONTAINS %@", "Schnell Eins"), langsam = self.rrText("label CONTAINS %@", "Langsam Eins")
             guard eins.waitForExistence(timeout: 20) else { self.bild("75-erster"); throw Abbruch(grund: "der schnelle Kalender erscheint nicht") }
@@ -5676,7 +5676,7 @@ extension RundgangUITests {
                 return hoehen.count
             }
             let frueh: Int = doppelt()
-            let kam = langsam.waitForExistence(timeout: 25)
+            let kam = langsam.waitForExistence(timeout: 70)
             self.warte(1)
             self.bild("75-beide")
             let sprung: Int = Int(abs(eins.frame.minY - lage).rounded())
@@ -5724,11 +5724,13 @@ extension RundgangUITests {
             guard self.rrText("label CONTAINS %@", "Schnell Eins").waitForExistence(timeout: 20) else { throw Abbruch(grund: "der schnelle Kalender erscheint nicht") }
             let meldung = self.rrText("label CONTAINS %@", "liess sich nicht laden").waitForExistence(timeout: 25)
             self.bild("77-abbruch")
+            _ = self.warteBis(12) { self.ru("t2") == 1 }
+            let inSeite: String = "in der Seite \(self.ru("me")) mal gesehen (alle 0.25 s), \(self.ru("ms")) ms nach dem Abbruch"
             let bleibt = self.rrText("label CONTAINS %@", "Schnell Eins").exists
             var fehler: [String] = []
             if !meldung { fehler.append("keine Meldung nach dem Abbruch") }
             if !bleibt { fehler.append("das Geladene ist weg") }
-            try self.ruUrteil(fehler, ["Meldung \(meldung ? "da" : "fehlt"), Geladenes \(bleibt ? "da" : "weg")"])
+            try self.ruUrteil(fehler, ["Meldung \(meldung ? "da" : "fehlt"), Geladenes \(bleibt ? "da" : "weg")", inSeite, "Kalender \(self.ru("an")) mal abgefragt"])
         }
     }
 
@@ -5739,7 +5741,9 @@ extension RundgangUITests {
             defer { self.rrFilmAus("78-pendenzen") }
             var fehler: [String] = [], teile: [String] = []
             let auf = { () throws -> CGRect in
-                if self.pfad() != "/sitzungen/pendenzen" { try self.rrGehe("/sitzungen"); try self.rrGehe("/sitzungen/pendenzen") }
+                if self.pfad() != "/sitzungen/pendenzen" {
+                    for z in ["/sitzungen", "/sitzungen/pendenzen"] where !self.ruLink(z) { throw Abbruch(grund: "\(z) öffnet nicht in der laufenden App") }
+                }
                 guard self.rrText("label CONTAINS %@", "(erfunden)").waitForExistence(timeout: 20), self.warteBis(5, { self.ru("zn") > 0 }) else { throw Abbruch(grund: "nachgestellte Pendenzen fehlen (Pfad \(self.pfad()))") }
                 self.warte(1)
                 let knoepfe: [XCUIElement] = self.app.buttons.matching(self.label("label CONTAINS %@", "(erfunden)")).allElementsBoundByIndex
@@ -5755,7 +5759,7 @@ extension RundgangUITests {
             self.bild("78-rand")
             teile.append("vom Rand: Pfad \(self.pfad()), erledigt \(self.ru("er"))")
             if self.ru("er") != 0 { fehler.append("ein Zug vom linken Rand erledigt die Pendenz") }
-            if self.pfad() == "/sitzungen/pendenzen" { fehler.append("ein Zug vom linken Rand führt nicht zurück") }
+            if self.pfad() == "/sitzungen/pendenzen" { fehler.append("ein Zug vom linken Rand führt nicht zurück") } else if self.pfad() != "/sitzungen" { fehler.append("ein Zug vom linken Rand endet auf \(self.pfad()) statt /sitzungen") }
 
             f = try auf()
             self.ruZug(x: 120, y: f.midY, dx: 90, tempo: 250)
@@ -5764,7 +5768,7 @@ extension RundgangUITests {
             if self.ru("of") != 1 || self.ru("er") != 0 { fehler.append("nach einem kurzen Zug bleibt «Erledigt» nicht stehen") }
             self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: f.midY + 150)).tap()
             self.warte(1.2)
-            if self.ru("of") != 0 || self.ru("bl") == 1 { fehler.append("ein Tipp daneben schliesst die Zeile nicht einfach") }
+            if self.ru("of") != 0 || self.ru("bl") == 1 { self.bild("78-daneben"); fehler.append(self.ru("bl") == 1 ? "ein Tipp daneben schliesst die Zeile und öffnet zugleich die andere Pendenz" : "ein Tipp daneben schliesst die Zeile nicht") }
             if self.ru("bl") == 1 { try self.neuStarten(); f = try auf() }
             self.ruZug(x: 120, y: f.midY, dx: 90, tempo: 250)
             if let knopf = self.treffbar(self.label("label == %@", "Erledigt"), abY: f.minY - 10) { knopf.tap() }
@@ -5970,7 +5974,7 @@ extension RundgangUITests {
             self.warte(1.2)
             if self.zg("of") != 0 { fehler.append("ein Tipp auf die offene Zeile schliesst sie nicht") }
 
-            self.zgZug(x: breite - 25, y: erste.midY, dx: weit, tempo: 600)
+            self.zgZug(x: breite - 50, y: erste.midY, dx: weit, tempo: 600)
             let weg = self.warteBis(5) { !self.rrText("label BEGINSWITH %@", "Test-Chat 02").exists }
             self.bild("87-weit")
             if !weg { fehler.append("weites Wischen löscht nicht") }
@@ -5985,7 +5989,7 @@ extension RundgangUITests {
             self.bild("87-rueckgaengig")
 
             if let dritte = zeile("Test-Chat 03") {
-                self.zgZug(x: breite - 25, y: dritte.midY, dx: weit, tempo: 600)
+                self.zgZug(x: breite - 50, y: dritte.midY, dx: weit, tempo: 600)
                 let hinaus = self.warteBis(20) { self.zg("lo") == 1 }
                 teile.append("ohne «Rückgängig» \(hinaus ? "gelöscht" : "nicht gelöscht")")
                 if !hinaus { fehler.append("ohne «Rückgängig» geht das Löschen nicht hinaus") }
@@ -6014,7 +6018,7 @@ extension RundgangUITests {
             var fehler: [String] = []
             if erledigt != 0 { fehler.append("die Pendenz ist erledigt") }
             if offen != 0 { fehler.append("die Zeile bleibt offen") }
-            let grenze: Int = Int(self.app.windows.firstMatch.frame.width * 0.55)
+            let grenze: Int = 170 // WischZeile.tsx: ab hier erledigt Loslassen
             if weg < grenze { throw Hinweis(grund: "die Zeile ging nur \(weg) px weit, die Grenze ist nicht belegt") }
             try self.zgUrteil(fehler, ["Berührung in der Seite nachgestellt: \(weg) px hinaus und zurück, Haptik \(self.zg("gp")) mal, erledigt \(erledigt)"])
         }
