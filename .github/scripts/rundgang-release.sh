@@ -103,6 +103,41 @@ simulator() {
   xcrun simctl ui "$UDID" appearance "$([ "$THEMA" = dunkel ] && echo dark || echo light)"
 }
 
+# Erfundene PDF nach «Auf meinem iPhone» (Weg 67, Anhang aus der Dateien-App); entsteht hier, ohne echte Daten. Wie testmedien
+# in rundgang.sh, nur ohne Bild: die Fotomediathek des Simulators hat eigene
+beleg_ablegen() {
+  local pdf="$RG/Rundgang-Beleg (erfunden).pdf" gruppe=""
+  python3 - "$pdf" <<'PY'
+import sys
+inhalt = b'BT /F1 24 Tf 72 720 Td (Rundgang-Beleg \\(erfunden\\)) Tj ET'
+objekte = [b'<< /Type /Catalog /Pages 2 0 R >>', b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+           b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+           b'<< /Length %d >>\nstream\n' % len(inhalt) + inhalt + b'\nendstream',
+           b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']
+aus, lagen = b'%PDF-1.4\n', []
+for i, o in enumerate(objekte, 1):
+    lagen.append(len(aus))
+    aus += b'%d 0 obj\n' % i + o + b'\nendobj\n'
+xref = len(aus)
+aus += b'xref\n0 %d\n0000000000 65535 f \n' % (len(objekte) + 1) + b''.join(b'%010d 00000 n \n' % l for l in lagen)
+aus += b'trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n' % (len(objekte) + 1, xref)
+open(sys.argv[1], 'wb').write(aus)
+PY
+  # Die Dateien-App einmal starten, damit «Auf meinem iPhone» (LocalStorage) angelegt ist
+  for _ in 1 2 3; do
+    xcrun simctl launch "$UDID" com.apple.DocumentsApp > /dev/null 2>&1 || true
+    sleep 8
+    gruppe=$(xcrun simctl get_app_container "$UDID" com.apple.DocumentsApp groups 2>/dev/null \
+      | awk -F'\t' '/FileProvider.LocalStorage/ {print $2; exit}' || true)
+    [ -z "$gruppe" ] || break
+  done
+  xcrun simctl terminate "$UDID" com.apple.DocumentsApp > /dev/null 2>&1 || true
+  if [ -z "$gruppe" ]; then echo "::warning::«Auf meinem iPhone» nicht gefunden, die PDF fehlt"; return 0; fi
+  mkdir -p "$gruppe/File Provider Storage"
+  cp -f "$pdf" "$gruppe/File Provider Storage/"
+  echo "Erfundene PDF liegt in «Auf meinem iPhone»"
+}
+
 # stdin nach stdout, Adresse und Passwort des Testkontos wörtlich durch *** ersetzt
 ohne_geheimnis() {
   A="${RUNDGANG_EMAIL:-}" B="${RUNDGANG_PASSWORT:-}" awk '
@@ -171,6 +206,8 @@ fahren() {
   xctestrun=$(find "$RG/dd/Products" -maxdepth 1 -name '*.xctestrun' | head -1)
   [ -d "$app" ] && [ -n "$xctestrun" ] || { echo "::error::Hülle oder Testplan fehlt im Bau"; exit 1; }
   simulator "$haupt"
+  # Nur auf Wunsch: der Weg 67 braucht eine Datei zum Anhängen
+  if [[ ",${WEGE:-}," == *,67,* ]]; then beleg_ablegen || echo "::warning::Die erfundene PDF liess sich nicht ablegen"; fi
   stand=$(curl -s -m 15 "${ADRESSE%/}/api/version" 2>/dev/null | grep -oE '"sha" *: *"[0-9a-f]{7,40}"' | grep -oE '[0-9a-f]{7,40}' | tail -1 || true)
   echo "Web-App: ${ADRESSE%/} (${stand:-?})"
   echo "Bis zum Start des Tests: $((SECONDS - start)) s"
