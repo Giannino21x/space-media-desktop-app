@@ -7119,7 +7119,7 @@ extension RundgangUITests {
             if kopfzeile < 62 { fehler.append("der Kopf des Kalenders liegt unter der Statusleiste (Pfeile bei \(Int(kopfzeile)) pt)") }
             let monat: Int = Calendar.current.component(.month, from: Date())
             let namen: [String] = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
-            let geblieben: Bool = self.treffbar(self.label("label BEGINSWITH %@", namen[monat - 1] + " 2")) != nil
+            let geblieben: Bool = self.warteAufElement(2, self.label("label BEGINSWITH %@", namen[monat - 1] + " 2")) != nil
             if geblieben { fehler.append("«Nächster Monat» blättert nicht") }
             let letzter: Int = Calendar.current.range(of: .day, in: .month, for: Date())?.count ?? 28
             try self.snKnopf(geblieben ? "\(letzter)" : "15").tap()
