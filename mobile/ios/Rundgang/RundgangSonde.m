@@ -924,9 +924,12 @@ static NSString *const kKante =
     "if(!d)return o;var c=getComputedStyle(d),h=new Date().getDate();o.ka=re(d);o.mo=(d.querySelector('.dp-month-label')||{}).textContent||'';\n"
     "var t=[].slice.call(d.querySelectorAll('button.dp-day'));o.ta=[t.length,t.filter(function(b){return b.disabled}).length,t.filter(function(b){return !b.disabled&&+b.textContent<h}).length];\n"
     "o.ze=(d.querySelector('.dp-time-section')||{}).textContent||'';o.na=d.querySelector('input[type=time]')?1:0;o.gr=(c.backgroundColor+' '+(c.backdropFilter||c.webkitBackdropFilter||'')+' '+c.opacity).slice(0,90);o.ro=d.scrollHeight>d.clientHeight+2?1:0;return o};\n"
+    "var hz={k:0,t:0};function kbAn(){return document.documentElement.dataset.kbOpen==='true'}\n"
+    "new MutationObserver(function(){var d=document.querySelector('.m2-halte');if(d&&!hz.k){hz={k:performance.now(),t:0,o:kbAn()?1:0}}else if(!d&&hz.k&&hz.w){hz={k:0,t:0}}if(hz.k&&!hz.t&&!kbAn())hz.t=performance.now();if(d&&hz.k)hz.w=1}).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['data-kb-open']});\n"
+    "Q.ha=function(){var z=[].slice.call(document.querySelectorAll('.mail-list-panel .mail-row')).map(re).filter(function(r){return r&&r[1]>0&&r[0]<innerHeight}),m=[].slice.call(document.querySelectorAll('[role=menu]')).filter(re).pop();return {zr:z.map(function(r){return r[0]+' '+r[1]}).join(','),ka:re(document.querySelector('.m2-halte__karte')),ko:re(document.querySelector('.mail-halten__oben')),me:re(m),ro:m&&m.scrollHeight>m.clientHeight+2?1:0,vo:hz.o||0,ms:hz.k?(hz.t?Math.round(hz.t-hz.k):-1):-2}};\n"
     "Q.lies=function(){var f=document.activeElement,b=f&&f.getBoundingClientRect(),v=window.visualViewport?visualViewport.offsetTop:0,k=document.querySelector('.chat-main > .chat-input-area .chat-input-container')||document.querySelector('.chat-input-area');return {\n"
     "ml:lage('.mail-list-panel .mail-row'),pz:lage('.m2-wisch'),ch:lage('.chat-messages .chat-message'),\n"
-    "bl:lage('.m2-blatt .m2-blatt__flaeche'),dp:Q.dp(),fe:b?[Math.round(b.top-v),Math.round(b.bottom-v)]:null,ce:k?[Math.round(k.getBoundingClientRect().top-v),Math.round(k.getBoundingClientRect().bottom-v)]:null,\n"
+    "bl:lage('.m2-blatt .m2-blatt__flaeche'),dp:Q.dp(),ha:Q.ha(),fe:b?[Math.round(b.top-v),Math.round(b.bottom-v)]:null,ce:k?[Math.round(k.getBoundingClientRect().top-v),Math.round(k.getBoundingClientRect().bottom-v)]:null,\n"
     "kb:document.documentElement.dataset.kbOpen==='true'?1:0,ko:Math.round(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb-offset-global'))||0)}}})();\n";
 
 // Seite «Automatisch» (29.12.2026, -RundgangAuto): 15 erfundene Aufträge; Testen, Pausieren, Fortsetzen, Löschen, Lesen und Einrichten

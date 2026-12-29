@@ -3507,6 +3507,7 @@ extension RundgangUITests {
             ("s2", "sprach-ersatz", { try self.skErsatz() }),
             ("s3", "sprach-gesperrt", { try self.skGesperrt() }),
             ("s4", "sprach-schliessen", { try self.skSchliessen() }),
+            ("h1", "halten-tastatur", { try self.haHalten(true) }), ("h2", "halten-ohne", { try self.haHalten(false) }),
             ("d1", "datum-mail-hoch", { try self.dpMail(false) }), ("d2", "datum-mail-tief", { try self.dpMail(true) }),
             ("d3", "datum-steno", { try self.dpSteno() }),
             ("t1", "kante-chat", { try self.ktChat() }), ("t2", "kante-mail", { try self.ktMail() }),
@@ -3601,7 +3602,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -9281,6 +9282,83 @@ extension RundgangUITests {
                 self.bild("d3-steno-zeit")
                 fehler += self.dpLage("Zeitliste", "li", &teile)
             } else { fehler.append("die Uhrzeit ist nicht tippbar") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+}
+
+// MARK: - Halte-Menü in der Mail-Suche (Auftrag 29.12.2026, Zweig datepicker-handy-halten)
+
+/// Wege h1 (Tastatur offen) und h2 (Tastatur zu), nur auf Wunsch: eine Zeile oben, in der Mitte und unten halten. Die Mails sind
+/// erfunden, kein Eintrag des Menüs wird getippt.
+extension RundgangUITests {
+
+    private func ha() -> [String: Any] { (sonde()["kt"] as? [String: Any])?["ha"] as? [String: Any] ?? [:] }
+    private func haLage(_ k: String) -> [Int]? {
+        guard let l = ha()[k] as? [NSNumber], l.count == 4 else { return nil }
+        return l.map { $0.intValue }
+    }
+    private func haZahl(_ k: String) -> Int { (ha()[k] as? NSNumber)?.intValue ?? -9 }
+    private func haZeilen(_ oben: Int, _ unten: Int) -> [[Int]] {
+        let alle: [[Int]] = (ha()["zr"] as? String ?? "").split(separator: ",").map { $0.split(separator: " ").compactMap { Int($0) } }
+        return alle.filter { $0.count == 2 && $0[0] >= oben && $0[1] <= unten }.sorted { $0[0] < $1[0] }
+    }
+
+    private func haHalten(_ mitTastatur: Bool) throws {
+        let kurz: String = mitTastatur ? "h1" : "h2"
+        try snStart("menue", ["-RundgangKante"]) {
+            var fehler: [String] = [], teile: [String] = []
+            try self.snKnopf("Mail durchsuchen").tap()
+            guard self.app.keyboards.firstMatch.waitForExistence(timeout: 10) else { throw Abbruch(grund: "keine Tastatur im Suchfeld") }
+            self.app.typeText("erfunden")
+            guard self.warteBis(12, { self.haZeilen(110, 800).count > 3 }) else { throw Abbruch(grund: "zu wenig Treffer in der Suche") }
+            self.warte(1.5)
+            if !mitTastatur { self.app.typeText("\n"); _ = self.warteBis(8) { !self.app.keyboards.firstMatch.exists }; self.warte(1) }
+            let film = self.rrFilmAn(kurz + "-halten")
+            defer { self.rrFilmAus(kurz + "-halten") }
+            if !film { teile.append("Film lief nicht an") }
+            for (nr, ort) in ["oben", "mitte", "unten"].enumerated() {
+                if mitTastatur, !self.app.keyboards.firstMatch.exists {
+                    // Nach dem Menü ist sie zu: wieder ins Suchfeld
+                    if let el = self.textEingaben().first(where: { $0.frame.midY < 130 && $0.frame.width > 60 }) { el.tap() }
+                    _ = self.app.keyboards.firstMatch.waitForExistence(timeout: 8)
+                    self.warte(1.2)
+                }
+                let offen: Bool = self.app.keyboards.firstMatch.exists
+                if offen != mitTastatur { fehler.append("\(ort): Tastatur \(offen ? "offen" : "zu") statt \(mitTastatur ? "offen" : "zu")") }
+                let grenze: Int = offen ? self.ktTastatur() : Int(self.app.windows.firstMatch.frame.height) - 100
+                let zeilen: [[Int]] = self.haZeilen(120, grenze)
+                guard let erste = zeilen.first, let letzte = zeilen.last else { fehler.append("\(ort): keine ganze Zeile sichtbar"); continue }
+                let z: [Int] = nr == 0 ? erste : (nr == 2 ? letzte : zeilen[zeilen.count / 2])
+                self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: CGFloat(z[0] + z[1]) / 2)).press(forDuration: 1.0)
+                guard self.warteBis(6, { self.haLage("me") != nil && self.haLage("ka") != nil }) else { fehler.append("\(ort): das Menü öffnet nicht"); continue }
+                self.warte(1.5)
+                self.bild("\(kurz)-\(ort)")
+                guard let karte = self.haLage("ka"), let menue = self.haLage("me") else { fehler.append("\(ort): Karte oder Menü geht von selbst zu"); continue }
+                let nochOffen: Bool = self.app.keyboards.firstMatch.exists
+                let raum: [Int] = (((self.sonde()["kt"] as? [String: Any])?["dp"] as? [String: Any])?["ra"] as? [NSNumber])?.map { $0.intValue } ?? [54, 840]
+                let leiste = self.app.tabBars.firstMatch
+                let mitLeiste: Bool = !nochOffen && leiste.exists && leiste.isHittable
+                let unten: Int = nochOffen ? self.ktTastatur() : (mitLeiste ? Int(leiste.frame.minY) : raum[1])
+                let grund: String = nochOffen ? "der Tastatur" : (mitLeiste ? "der Tab-Leiste" : "dem unteren Rand")
+                let kopf: Int = min(karte[0], menue[0]), fuss: Int = max(karte[1], menue[1]), uhr: Int = max(54, raum[0])
+                teile.append("\(ort): Zeile \(z[0]) bis \(z[1]), Karte \(karte[0]) bis \(karte[1]), Menü \(menue[0]) bis \(menue[1]), \(kopf - uhr) unter der Statusleiste, \(unten - fuss) über \(grund)")
+                if mitTastatur {
+                    let ms: Int = self.haZahl("ms")
+                    teile.append("\(ort): Karte bei \(self.haZahl("vo") == 1 ? "noch offener" : "schon geschlossener") Tastatur, danach \(nochOffen ? "offen" : "zu")\(ms > 0 ? ", Meldung der Seite nach \(ms) ms" : "")")
+                }
+                if kopf < uhr { fehler.append("\(ort): ragt \(uhr - kopf) pt unter die Statusleiste") }
+                if fuss > unten { fehler.append("\(ort): ragt \(fuss - unten) pt unter \(grund)") }
+                if let name = self.haLage("ko") {
+                    if menue[0] < name[1] && menue[1] > name[0] && menue[2] < name[3] { fehler.append("\(ort): das Menü deckt den Kopf der gehaltenen Zeile") }
+                } else { teile.append("\(ort): Kopf der Karte nicht gemessen") }
+                if self.haZahl("ro") == 1 { teile.append("\(ort): das Menü rollt in sich") }
+                // Neben Karte und Menü tippen: rechts vom Menü auf seiner Höhe
+                let frei = CGVector(dx: self.app.windows.firstMatch.frame.width - 24, dy: CGFloat(menue[0] + menue[1]) / 2)
+                self.app.coordinate(withNormalizedOffset: .zero).withOffset(frei).tap()
+                if !self.warteBis(6, { self.haLage("me") == nil }) { fehler.append("\(ort): ein Tipp daneben schliesst das Menü nicht") }
+                self.warte(1)
+            }
             try self.ruUrteil(fehler, teile)
         }
     }
