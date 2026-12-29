@@ -4467,6 +4467,8 @@ extension RundgangUITests {
         try rrMailListeBereit()
         _ = rrRolle(260, anker: rrText("label CONTAINS %@", "Messestand Bern"))
         warte(1)
+        // Ein Zug kann ins Leere gehen (iOS 26 hell, 29.12.2026): dann nochmals
+        if treffbar(label("label CONTAINS %@", "Lieferschein 4410"), abY: 125) == nil { _ = rrRolle(260, anker: app); warte(1) }
         let liste = sbZahl("li"), breite = sbZahl("w"), pop = sbZahl("po")
         let film = rrFilmAn("31-schub-tippen")
         defer { rrFilmAus("31-schub-tippen") }
