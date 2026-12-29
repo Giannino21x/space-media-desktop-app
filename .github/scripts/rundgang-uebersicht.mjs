@@ -1,8 +1,9 @@
 // Übersicht des Rundgangs vor dem Release: je Weg, iOS und Darstellung bestanden oder nicht, Bilder ist/soll.
 //   node rundgang-uebersicht.mjs <Ordner mit den Artefakten> <release-wege.json> <Kennungen, z. B. neu,26> [Wege, z. B. 01,02] [hell,dunkel]
-// Schreibt Markdown nach stdout. Ausgang 1 (rot), wenn ein Weg scheitert, ein Bild fehlt oder ein Lauf abbrach. Liegt jobs.json
+// Schreibt Markdown nach stdout und das Urteil nach urteil.json: gruen, rot, kein-mac oder nicht-zustande. Ein Fund ist kein
+// gescheiterter Lauf: Ausgang 1 nur, wenn der Bau oder ein Gerät abbrach; sonst mailt GitHub jeden Fund als «failed». Liegt jobs.json
 // (GitHub-API) im Ordner, stehen Wartezeit und Laufzeit getrennt da, und «kein Mac frei» ist von einem App-Befund unterschieden.
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const [ordner, wegeDatei, kennungen = 'neu,26', auswahl = '', themen = 'hell,dunkel'] = process.argv.slice(2)
@@ -110,4 +111,7 @@ if (gruende.length) aus.push('<details><summary>Messungen und Gründe</summary>'
 const beob = [...new Set(laeufe.flatMap(l => l.beobachtungen.map(b => `iOS ${l.k} ${l.thema}, ${b}`)))]
 if (beob.length) aus.push('Beobachtungen: ' + beob.join(' · '), '')
 console.log(aus.join('\n'))
-process.exitCode = rot.length || ohneMac.length ? 1 : 0
+const abgebrochen = laeufe.filter(l => !l.info && !l.ohneMac).map(l => `iOS ${l.k} ${l.thema}`)
+const urteil = abgebrochen.length ? 'nicht-zustande' : ohneMac.length ? 'kein-mac' : rot.length ? 'rot' : 'gruen'
+writeFileSync('urteil.json', JSON.stringify({ urteil, nichtBestanden: rot, ohneMac, abgebrochen }))
+process.exitCode = abgebrochen.length ? 1 : 0

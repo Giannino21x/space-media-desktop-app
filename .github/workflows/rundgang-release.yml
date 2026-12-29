@@ -9,6 +9,9 @@
 #
 # Einmal bauen (Xcode 26, wie TestFlight), dann vier Läufe nebeneinander: iOS neu und iOS 26, hell und dunkel. Nur
 # Standard-Runner (für dieses öffentliche Repo gratis), nie …-xlarge oder …-large. Bewusst ohne pull_request-Auslöser.
+#
+# Grün heisst nur: der Rundgang lief durch. Das Urteil über die App (Funde, fehlende Bilder, kein Mac frei) steht in der
+# Zusammenfassung und in bilder-uebersicht/urteil.json. Rot endet nur ein Lauf, dessen Bau oder Gerät abbrach.
 name: Rundgang vor dem Release
 run-name: Rundgang ${{ inputs.adresse || github.ref_name }} ${{ inputs.marke }}
 
@@ -100,6 +103,8 @@ jobs:
   fahren:
     name: iOS ${{ matrix.kennung }} ${{ matrix.thema }}
     needs: bauen
+    # Ob ein fehlendes oder abgebrochenes Gerät den Lauf rot macht, entscheidet die Übersicht (die Gegenprobe hat keine)
+    continue-on-error: ${{ !inputs.gegen }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.bauen.outputs.matrix) }}
@@ -165,6 +170,8 @@ jobs:
         with:
           name: bilder-uebersicht
           overwrite: true
-          path: uebersicht.md
+          path: |
+            uebersicht.md
+            urteil.json
           retention-days: 7
           if-no-files-found: ignore
