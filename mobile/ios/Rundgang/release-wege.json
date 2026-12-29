@@ -1,7 +1,7 @@
 [
   { "nr": "01", "weg": "heute", "bilder": ["01-heute", "01-heute-gescrollt"] },
   { "nr": "02", "weg": "chat", "bilder": ["02-chat", "02-chat-gescrollt"] },
-  { "nr": "03", "weg": "chat-tastatur", "bilder": ["03-chat-tastatur"] },
+  { "nr": "03", "weg": "chat-tastatur", "bilder": ["03-chat-tastatur", "03-chat-tastatur-5s"] },
   { "nr": "04", "weg": "chat-nach-gespraech", "bilder": ["04-chat-nach-gespraech"] },
   { "nr": "05", "weg": "todos-aus-chat", "bilder": ["05-todos-aus-chat", "05-todos-zurueck"] },
   { "nr": "05", "weg": "todos-aus-gespraech", "bilder": ["05-todos-aus-gespraech"] },

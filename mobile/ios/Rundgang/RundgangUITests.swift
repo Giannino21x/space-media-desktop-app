@@ -3678,7 +3678,7 @@ extension RundgangUITests {
         }
         let grund = spalten.map { $0[0] }
         let satz = "Feld unten \(Int(feld.frame.maxY)) pt, Tastatur ab \(Int(tastatur.minY)) pt, Helligkeit der Seite an den Rändern \(grund[0]) und \(grund[1])"
-        if let balken { throw Abbruch(grund: "schwarze Ecken neben der Tastatur ab \(balken) pt (\(satz))") }
+        if let balken { throw Abbruch(grund: "harte Kante neben der Tastatur ab \(balken) pt: dort steht der einfarbige dunkle Grund statt des Verlaufs der Seite (\(satz))") }
         return satz + (grund.contains { $0 < 35 } ? ", Ecken nur am Bild zu beurteilen" : ", keine schwarzen Ecken")
     }
 
@@ -3748,8 +3748,10 @@ extension RundgangUITests {
         let eingabe = feld(Name.eingabe)
         try tippe(eingabe, "Eingabefeld im Chat", sekunden: 20)
         try warteAufTastatur("Eingabefeld im Chat")
-        warte(1.5)
+        // Zwei Bilder: gleich nach der Tastatur schiebt die Seite ihr Feld manchmal erst noch hoch (langsamer Mac)
         bild("03-chat-tastatur")
+        warte(5)
+        bild("03-chat-tastatur-5s")
         try ueberTastatur(eingabe, "Eingabefeld im Chat")
         throw Bestanden(grund: try rrTastaturRand(eingabe))
     }
