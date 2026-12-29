@@ -2452,11 +2452,14 @@ final class RundgangUITests: XCTestCase {
     private func belegInDateien() -> XCUIElement? {
         let beleg = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", Name.beleg)).firstMatch
         if beleg.waitForExistence(timeout: 4) { return beleg }
-        tippeFallsDa(["Durchsuchen", "Browse"])
-        warte(1.5)
-        tippeFallsDa(["Auf meinem iPhone", "On My iPhone"])
-        warte(2)
-        return beleg.waitForExistence(timeout: 8) ? beleg : nil
+        // Auf langsamen Macs lädt die Auswahl erst nach vielen Sekunden: mehrmals nachsehen statt einmal
+        for _ in 0..<3 {
+            tippeFallsDa(["Durchsuchen", "Browse"])
+            if beleg.waitForExistence(timeout: 5) { return beleg }
+            tippeFallsDa(["Auf meinem iPhone", "On My iPhone"])
+            if beleg.waitForExistence(timeout: 10) { return beleg }
+        }
+        return nil
     }
 
     /// Tippt den ersten vorhandenen Knopf mit einem dieser Labels. Knöpfe der Auswahlfenster (PHPicker) melden sich oft
@@ -7095,8 +7098,7 @@ extension RundgangUITests {
         var fehler: [String] = []
         let oben: Int = snTastatur(), offen: Bool = app.keyboards.firstMatch.exists
         teile.append("\(wo): Liste \(m[0]) bis \(m[1]), \(snZahl("mn")) Einträge, Tastatur \(offen ? "ab \(oben)" : "zu")")
-        // Manche Stände schliessen sie mit Absicht: dann muss sie nach dem Menü zurückkommen (snMenueZuUndWeiter)
-        if !offen { teile.append("\(wo): die Tastatur geht beim Öffnen zu") }
+        if !offen { fehler.append("\(wo): die Tastatur geht beim Öffnen zu") }
         if m[1] > oben { fehler.append("\(wo): die Liste liegt \(m[1] - oben) pt unter der Tastatur") }
         if m[0] < 40 || m[2] < 0 || m[3] > Int(app.windows.firstMatch.frame.width) { fehler.append("\(wo): die Liste ragt aus dem Bild") }
         return fehler
@@ -7322,7 +7324,7 @@ extension RundgangUITests {
             let mitFoto: Int = Int(self.snText("an")) ?? 0
             do {
                 try self.snAuswahl(["Dateien auswählen", "Datei auswählen", "Choose Files", "Choose File"])
-                guard let datei = self.belegInDateien() else { self.bild("67-datei"); self.auswahlAbbrechen(); throw Abbruch(grund: "die erfundene PDF fehlt in «Dateien»") }
+                guard let datei = self.belegInDateien() else { self.bild("67-dateiauswahl"); self.auswahlAbbrechen(); throw Abbruch(grund: "die erfundene PDF fehlt in «Dateien»") }
                 datei.tap()
                 self.warte(1)
                 self.tippeFallsDa(["Öffnen", "Open"])
