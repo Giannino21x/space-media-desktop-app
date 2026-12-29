@@ -4544,13 +4544,18 @@ extension RundgangUITests {
             if pfad() != "/mail" { fehler.append("\(art): Seite danach \(pfad())"); try rrMailListeBereit() }
         }
         bild("34-schub-liste")
-        try tippe(element("Zurück zu Heute", in: app), "«Zurück zu Heute»", sekunden: 8)
-        let heute = warteAufPfad("/heute", 10)
+        // Der Knopf nennt die Seite davor, nach einem Kaltstart ist das die Startseite (Heute oder Chat): Name und Ziel müssen zusammenpassen
+        guard let weg = warteAufTreffer(8, label("label BEGINSWITH %@", "Zurück")), weg.frame.midY < 130 else { throw Abbruch(grund: "«‹» im Kopf der Liste fehlt") }
+        let name: String = weg.label
+        weg.tap()
+        _ = warteBis(10) { self.pfad() != "/mail" }
         warte(1.5)
         bild("34-schub-heute")
-        if !heute { fehler.append("«Zurück zu Heute» führt nach \(pfad())") }
+        let ziel: String = pfad()
+        let passt: Bool = name.contains("Heute") ? ziel == "/heute" : name.contains("Chat") ? (ziel.hasPrefix("/chat") || ziel == "/team") : ziel != "/mail"
+        if !passt { fehler.append("«\(name)» führt nach \(ziel)") }
         if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ")) }
-        throw Bestanden(grund: "dreimal geschlossen, jedes Mal genau ein Schritt, danach «Zurück zu Heute» auf /heute")
+        throw Bestanden(grund: "dreimal geschlossen, jedes Mal genau ein Schritt, danach «\(name)» auf \(ziel)")
     }
 
     /// 5: ein Blatt über der Mail offen, vom Rand wischen: die Mail bleibt. Nichts wird geschrieben oder gesendet
