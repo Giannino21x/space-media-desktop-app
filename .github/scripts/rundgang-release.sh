@@ -52,6 +52,9 @@ bauen() {
     gem install xcodeproj --no-document >/dev/null 2>&1 || gem install xcodeproj --no-document --user-install >/dev/null
   fi
   ruby mobile/ios/Rundgang/ziel-einrichten.rb "$PROJEKT" mobile/ios/Rundgang
+  # Pakete vorab holen, einmal nachfassen: am 29.12.2026 brach ein ganzer Lauf ab, weil der Paket-Ordner beim Holen fehlte
+  local pakete=(xcodebuild -resolvePackageDependencies -project "$PROJEKT" -scheme Rundgang -derivedDataPath "$RG/dd")
+  "${pakete[@]}" > "$RG/pakete.log" 2>&1 || { echo "Pakete: zweiter Versuch"; sleep 10; "${pakete[@]}" > "$RG/pakete.log" 2>&1 || true; }
   local status=0
   xcodebuild build-for-testing -project "$PROJEKT" -scheme Rundgang -configuration Debug \
     -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RG/dd" \
