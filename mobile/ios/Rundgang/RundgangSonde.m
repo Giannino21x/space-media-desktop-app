@@ -109,7 +109,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var KM=window.__rgTermin;if(KM)try{r.km=KM.lies()}catch(x){r.km={x:String(x).slice(0,80)}}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
+    "var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SK=window.__rgSprach;if(SK)try{r.sk=SK.lies()}catch(x){r.sk={x:String(x).slice(0,80)}}var KM=window.__rgTermin;if(KM)try{r.km=KM.lies()}catch(x){r.km={x:String(x).slice(0,80)}}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -820,6 +820,79 @@ static NSString *const kTermin =
     "var d=[].filter.call(document.querySelectorAll('[role=dialog],[role=alertdialog],dialog'),function(k){return re(k)&&/(verwerfen|verschieben)\\?/.test(k.textContent)}).pop();r.fr=d?d.textContent.trim().slice(0,140):'';\n"
     "var ue=0;document.querySelectorAll('.klh button,.klh h1,.klh h2,.klh p,.m2-blatt__flaeche button,.m2-blatt__flaeche h2,.m2-blatt__flaeche p').forEach(function(k){if(k.closest('[inert],.sr-only,.klh-menueort'))return;var b=k.getBoundingClientRect();if(b.width>2&&b.height>2&&(b.right>innerWidth+1||b.left<-1))ue++});r.ue=ue;return r}})()\n";
 
+// Sprach-Blatt «Dem Team sagen» (29.12.2026, -RundgangSprach:<Fall>): Mikrofon, Live-Worte, Abschrift und Antwort erfunden, der Rest des
+// Chats gesperrt (ge); zählt Ticks (ha, hm, hl) und offene Mikrofone (mi), misst jeden Wechsel Bild für Bild (we) und die Figur (be)
+static NSString *const kSprach =
+    @"(function(){if(window.__rgSprach)return;var F=window.__rgSprachFall||'live';\n"
+    "var W=window.__rgSprach={gm:0,mi:[],so:0,to:0,tr:0,ch:0,st:0,ge:0,ha:[],we:[],be:{}};\n"
+    "var SATZ='Fasse mir bitte die Offerte für den Messestand in Bern zusammen und sag mir was noch offen ist'.split(' ');\n"
+    "var TEXT='Die Offerte für den Messestand (erfunden) kostet 14 200 Franken. Darin sind Aufbau, Beleuchtung und zwei Tische enthalten. Nicht enthalten ist der Teppich, er kostet 480 Franken dazu. Offen sind noch zwei Punkte: Die Beschriftung ist nicht bestätigt, und der Aufbau am Montag braucht eine Zufahrt ab 7 Uhr. Ich würde zuerst die Zufahrt klären, weil die Halle sie bis Freitag vergibt. Danach reicht eine kurze Bestätigung an die Druckerei.';\n"
+    "var echt=window.fetch.bind(window),enc=new TextEncoder();\n"
+    "function j(o,s,ms,sig){return new Promise(function(f,n){var t=setTimeout(function(){f(new Response(JSON.stringify(o),{status:s||200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}}))},ms||150);if(sig)sig.addEventListener('abort',function(){clearTimeout(t);n(new DOMException('Abgebrochen','AbortError'))})})}\n"
+    "function lage(){var e=document.querySelector('.sgb[data-lage]');return e?e.getAttribute('data-lage'):''}\n"
+    "function strom(sig){var L=[],w=TEXT.split(/(?<= )/),k=0;\n"
+    "L.push([400,{content:'Ich schaue kurz nach.'}],[900,{narration:{text:'Ich schaue kurz nach.',keep:0}}],[50,{tool_status:'Liest die Offerte'}],[6500,{content:''}]);\n"
+    "while(k<w.length){L.push([330,{content:w.slice(k,k+2).join('')}]);k+=2}\n"
+    "L.push([300,{nachricht_id:'rg-sprach-n'}]);\n"
+    "return new ReadableStream({start:function(c){if(sig)sig.addEventListener('abort',function(){try{c.error(new DOMException('Abgebrochen','AbortError'))}catch(z){}})},\n"
+    "pull:function(c){var n=L.shift();if(!n){c.enqueue(enc.encode('data: [DONE]\\n\\n'));c.close();return}return new Promise(function(f){setTimeout(function(){try{c.enqueue(enc.encode('data: '+JSON.stringify(n[1])+'\\n\\n'))}catch(z){}f()},n[0])})}})}\n"
+    "window.fetch=function(e,i){try{var u=typeof e==='string'?e:(e&&e.url)||String(e),q=new URL(u,location.href),p=q.pathname,m=String((i&&i.method)||(e&&typeof e==='object'&&e.method)||'GET').toUpperCase();\n"
+    "if(q.origin!==location.origin)return echt(e,i);\n"
+    "if(p==='/api/voice/status')return j({stt:true,realtime:true,diktat:true,tts:false,browserStimme:false,inselLive:false});\n"
+    "if(p==='/api/voice/realtime/token'){W.to++;return j({token:'erfunden',languageCode:'de',schweizerSchreibung:true,websocketUrl:'wss://rundgang.elevenlabs.io/v1/speech-to-text/realtime',sessionId:'rg-sprach'},200,250)}\n"
+    "if(p==='/api/voice/realtime/finish')return j({ok:true});\n"
+    "if(p==='/api/voice/transcribe'){W.tr++;return j({text:SATZ.join(' ')+'.'},200,3500,i&&i.signal)}\n"
+    "if(p.indexOf('/api/voice/')===0){W.ge++;return j({error:'Im Rundgang gesperrt.'},400)}\n"
+    "if(p==='/api/chat/stop'){W.st++;return j({ok:true})}\n"
+    "if(p==='/api/chat'&&m==='POST'){W.ch++;return Promise.resolve(new Response(strom(i&&i.signal),{status:200,headers:{'Content-Type':'text/event-stream'}}))}\n"
+    "if(p==='/api/conversations'&&m==='POST')return j({id:'rg-sprach-faden',title:'Rundgang (erfunden)',hauptfaden:true});\n"
+    "if(/^\\/api\\/conversations\\/rg-sprach-faden/.test(p))return j(m==='GET'?{messages:[]}:{ok:true,id:'rg-sprach-m'});\n"
+    "if(m!=='GET'&&(p.indexOf('/api/conversations')===0||p.indexOf('/api/chat')===0)){W.ge++;return j({error:'Im Rundgang gesperrt.'},400)}\n"
+    "}catch(z){}return echt(e,i)};\n"
+    "if(F!=='gesperrt'){\n"
+    "var md=navigator.mediaDevices||{};\n"
+    "var hol=function(){W.gm++;return new Promise(function(f,n){setTimeout(function(){try{var A=window.AudioContext||window.webkitAudioContext,c=new A(),o=c.createOscillator(),g=c.createGain(),l=c.createOscillator(),lg=c.createGain(),z=c.createMediaStreamDestination();\n"
+    "o.type='sawtooth';o.frequency.value=170;g.gain.value=.12;l.frequency.value=2.3;lg.gain.value=.1;l.connect(lg);lg.connect(g.gain);o.connect(g);g.connect(z);o.start();l.start();c.resume();\n"
+    "z.stream.getTracks().forEach(function(t){W.mi.push(t);var s=t.stop.bind(t);t.stop=function(){s();try{c.close()}catch(y){}}});f(z.stream)}catch(y){n(y)}},700)})};\n"
+    "try{md.getUserMedia=hol}catch(z){}if(!navigator.mediaDevices)try{Object.defineProperty(navigator,'mediaDevices',{value:md,configurable:true})}catch(z){}\n"
+    "var MR=function(s,o){this.state='inactive';this.mimeType=(o&&o.mimeType)||'audio/mp4';this.stream=s};\n"
+    "MR.isTypeSupported=function(t){return /mp4/.test(t)};\n"
+    "MR.prototype.start=function(){this.state='recording'};\n"
+    "MR.prototype.stop=function(){var t=this;if(t.state==='inactive')return;t.state='inactive';setTimeout(function(){if(t.ondataavailable)t.ondataavailable({data:new Blob([new Uint8Array(6000)],{type:t.mimeType})});if(t.onstop)t.onstop({})},60)};\n"
+    "window.MediaRecorder=MR;\n"
+    "}else if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){var mo=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);navigator.mediaDevices.getUserMedia=function(c){W.gm++;return mo(c).then(function(s){s.getTracks().forEach(function(t){W.mi.push(t)});W.gu='ging auf';return s},function(x){W.gu=String(x&&x.name);throw x})}}\n"
+    "if(F==='ersatz')try{Object.defineProperty(window,'AudioWorkletNode',{value:undefined,configurable:true,writable:true})}catch(z){window.AudioWorkletNode=undefined}\n"
+    "var O=window.WebSocket,S=function(u,p){if(!/\\.elevenlabs\\.io/.test(String(u)))return p===undefined?new O(u):new O(u,p);\n"
+    "var t=this,n=0,sek=0,uhr,zu=0,fest=0;['readyState','bufferedAmount','onopen','onmessage','onclose','onerror','send','close'].forEach(function(k){Object.defineProperty(t,k,{value:null,writable:true,configurable:true})});t.readyState=0;t.bufferedAmount=0;W.so++;\n"
+    "function raus(o){if(!zu&&t.onmessage)t.onmessage({data:JSON.stringify(o)})}\n"
+    "setTimeout(function(){if(zu)return;t.readyState=1;if(t.onopen)t.onopen({});raus({message_type:'session_started'});\n"
+    "uhr=setInterval(function(){if(n<SATZ.length){n++;raus({message_type:'partial_transcript',text:SATZ.slice(0,n).join(' ')})}},380)},300);\n"
+    "t.send=function(d){var o={};try{o=JSON.parse(d)}catch(z){}sek+=String(o.audio_base_64||'').length*.75/32000;if(!o.commit)return;clearInterval(uhr);\n"
+    "if(fest++){setTimeout(function(){raus({message_type:'committed_transcript_with_timestamps',text:'',words:[]})},100);return}\n"
+    "setTimeout(function(){var e=Math.max(0,sek-.35);raus({message_type:'committed_transcript_with_timestamps',text:SATZ.slice(0,Math.max(n,1)).join(' ')+'.',words:[{text:'x',type:'word',start:Math.max(0,e-.2),end:e}]})},3500)};\n"
+    "t.close=function(){zu=1;clearInterval(uhr);t.readyState=3}};\n"
+    "S.prototype=O.prototype;['CONNECTING','OPEN','CLOSING','CLOSED'].forEach(function(k,i){S[k]=i});window.WebSocket=S;\n"
+    "(function wickeln(){var H=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.Haptics;if(!H||typeof H.impact!=='function'){setTimeout(wickeln,150);return}\n"
+    "if(H.__rgs)return;H.__rgs=1;['impact','notification','selectionChanged'].forEach(function(k){var o=H[k];if(typeof o==='function')H[k]=function(a){W.ha.push([k==='selectionChanged'?'WAHL':String((a&&(a.style||a.type))||k),Math.round(performance.now()),lage()]);return o.apply(this,arguments)}})})();\n"
+    "var TEILE={bl:'',fi:'.sgb-koerper',ri:'.sgb-ring',ze:'.sgb-zeile',wo:'.sgb-worte',tl:'.sgb-taste[data-platz=links]',tm:'.sgb-taste[data-platz=mitte]',tr:'.sgb-taste[data-platz=rechts]'};\n"
+    "function masse(el){var b=el.closest('.m2-blatt__flaeche')||document,o={};for(var k in TEILE){var e=k==='bl'?b:b.querySelector(TEILE[k]);if(!e||!e.getBoundingClientRect)continue;var r=e.getBoundingClientRect();o[k]=[r.left+r.width/2,k==='ze'||k==='wo'?r.top:k==='bl'?r.bottom:r.top+r.height/2,r.width,r.height]}return o}\n"
+    "var war='',vor=null,akt=null,tz=0;\n"
+    "(function bild(){try{var el=document.querySelector('.sgb[data-lage]'),t=performance.now();if(!el){war='';vor=null;akt=null}else{var l=el.getAttribute('data-lage'),m=masse(el);\n"
+    "if(war&&l!==war&&vor){akt={v:war,n:l,t:t,b:0,von:vor,mx:{},sp:{}};W.we.push(akt);if(W.we.length>16)W.we.shift()}\n"
+    "if(akt){akt.b++;for(var k in m)if(akt.von[k]){var a=akt.mx[k]||(akt.mx[k]=[0,0,0,0]),s=akt.sp[k]||(akt.sp[k]=[0,0,0,0]);for(var i=0;i<4;i++){a[i]=Math.max(a[i],Math.abs(m[k][i]-akt.von[k][i]));if(vor[k])s[i]=Math.max(s[i],Math.abs(m[k][i]-vor[k][i]))}}if(t-akt.t>1200)akt=null}\n"
+    "var f=el.querySelector('.bot-figure'),v=f&&f.querySelector('video'),b=W.be[l]||(W.be[l]={n:0,sp:0,z:0,ms:0});b.n++;if(f&&f.getAttribute('data-playing')==='true')b.sp++;if(v&&v.currentTime!==b.ct){b.z++;b.ct=v.currentTime}if(tz)b.ms+=Math.min(t-tz,500);\n"
+    "war=l;vor=m;tz=t}}catch(z){W.fx=String(z).slice(0,80)}requestAnimationFrame(bild)})();\n"
+    "function r10(a){return a.map(function(x){return Math.round(x*10)})}\n"
+    "function RUHE(){return /fertig|bereit/.test(lage())}\n"
+    "W.lies=function(){var el=document.querySelector('.sgb[data-lage]'),b=el&&el.closest('.m2-blatt__flaeche'),q=function(s){var e=b&&b.querySelector(s);return e?e.textContent.trim():''},rg=el&&el.querySelector('.stimmring');\n"
+    "return {f:F,la:lage(),gm:W.gm,gu:W.gu||'',mi:W.mi.filter(function(t){return t.readyState==='live'}).length,so:W.so,to:W.to,tr:W.tr,ch:W.ch,st:W.st,ge:W.ge,fx:W.fx||'',\n"
+    "ha:W.ha.slice(-12).map(function(h){return h[0]+'@'+h[1]+(h[2]?' '+h[2]:'')}),hm:W.ha.filter(function(h){return h[0]==='MEDIUM'}).length,hl:W.ha.filter(function(h){return h[0]==='LIGHT'}).length,\n"
+    "ze:q('.sgb-zeile').slice(0,80),wo:q('.sgb-worte').slice(0,140),wn:q('.sgb-worte').split(/\\s+/).filter(Boolean).length,rz:rg?rg.getAttribute('data-zustand'):'',\n"
+    "ta:b?[].map.call(b.querySelectorAll('.sgb-taste'),function(k){return k.getAttribute('data-tat')||'-'}).join(' '):'',\n"
+    "be:!RUHE()?[]:Object.keys(W.be).map(function(k){var x=W.be[k];return [k,x.n,x.sp,x.z,Math.round(x.ms)]}),\n"
+    "we:!RUHE()?[]:W.we.map(function(x){var o={w:x.v+'>'+x.n,b:x.b,mx:{},sp:{}};for(var k in x.mx){o.mx[k]=r10(x.mx[k]);o.sp[k]=r10(x.sp[k])}return o})}};\n"
+    "})();\n";
+
 // Seite «Automatisch» (29.12.2026, -RundgangAuto): 15 erfundene Aufträge; Testen, Pausieren, Fortsetzen, Löschen, Lesen und Einrichten
 // beantwortet das Skript selbst und zählt (te, pa, fo, lo, li, ei), jedes andere Schreiben ist gesperrt (ge); misst Zeile, Blatt und Pfeil
 static NSString *const kAuto =
@@ -983,6 +1056,7 @@ static BOOL mitZug = NO;
 static BOOL mitConto = NO;
 static NSString *welleFall = nil;
 static NSString *schreibFall = nil;
+static NSString *sprachFall = nil;
 static BOOL zugChats = NO;
 static BOOL zugMail = NO;
 static BOOL zugPendenz = NO;
@@ -1079,6 +1153,10 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
             skriptAnhaengen(konfiguration, [NSString stringWithFormat:@"window.__rgSchreibenFall='%@'", schreibFall]);
             skriptAnhaengen(konfiguration, kSchreiben);
         }
+        if (sprachFall) {
+            skriptAnhaengen(konfiguration, [NSString stringWithFormat:@"window.__rgSprachFall='%@'", sprachFall]);
+            skriptAnhaengen(konfiguration, kSprach);
+        }
         if (pilleAlt) skriptAnhaengen(konfiguration, kPilleAlt);
         if (hellerInhalt) skriptAnhaengen(konfiguration, kHellerInhalt);
         if (langerName) skriptAnhaengen(konfiguration, kLangerName);
@@ -1136,6 +1214,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitConto = [argumente containsObject:@"-RundgangConto"];
     for (NSString *argument in argumente) if ([argument hasPrefix:@"-RundgangWelle:"]) welleFall = [argument substringFromIndex:15];
     for (NSString *argument in argumente) if ([argument hasPrefix:@"-RundgangSchreiben:"]) schreibFall = [argument substringFromIndex:19];
+    for (NSString *argument in argumente) if ([argument hasPrefix:@"-RundgangSprach:"]) sprachFall = [argument substringFromIndex:16];
     zugChats = [argumente containsObject:@"-RundgangZugChats"];
     zugMail = [argumente containsObject:@"-RundgangZugMail"];
     zugPendenz = [argumente containsObject:@"-RundgangZugPendenz"];

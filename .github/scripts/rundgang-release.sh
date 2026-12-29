@@ -129,6 +129,12 @@ helfer() {
       if [ ! -f "$w" ] || [ -f "$w.steht" ]; then continue; fi
       if xcrun simctl ui "$UDID" content_size "${w##*/.gross-}"; then touch "$w.steht"; fi
     done
+    # Freigabe des Mikrofons (Weg s3); das System beendet dabei die App
+    for w in revoke grant; do
+      if [ -f "$AUS/.mikro-$w" ] && [ ! -f "$AUS/.mikro-$w.steht" ]; then
+        if xcrun simctl privacy "$UDID" "$w" microphone "$BUNDLE"; then touch "$AUS/.mikro-$w.steht"; fi
+      fi
+    done
     for an in "$AUS"/.film-*.an; do
       [ -f "$an" ] || continue
       an="${an%.an}"

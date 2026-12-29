@@ -3500,6 +3500,10 @@ extension RundgangUITests {
             ("k6", "kalender-gross-termin", { try self.kmWegGross("termin") }),
             ("k6", "kalender-gross-formular", { try self.kmWegGross("formular") }),
             ("k7", "kalender-rand", { try self.kmWegRand() }),
+            ("s1", "sprach-zustaende", { try self.skZustaende() }),
+            ("s2", "sprach-ersatz", { try self.skErsatz() }),
+            ("s3", "sprach-gesperrt", { try self.skGesperrt() }),
+            ("s4", "sprach-schliessen", { try self.skSchliessen() }),
             ("m1", "kopf-linie", { try self.m1KopfLinie() }),
             ("m2", "senden-mehrmals", { try self.m2SendenMehrmals() }),
             ("30", "start-cache", { try self.stCache() }),
@@ -3584,7 +3588,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -8382,5 +8386,247 @@ extension RundgangUITests {
             }
         }
         try ruUrteil(fehler, teile + ["nur in der Nachstellung, nichts ging hinaus; doppelte Vorschau am Bild prüfen"])
+    }
+}
+
+// MARK: - Sprach-Blatt «Dem Team sagen» (Auftrag 29.12.2026, Zweig sprachblatt-figur)
+
+/// Wege s1 bis s4, nur auf Wunsch. Mikrofon, Live-Worte, Abschrift und Antwort des Bots sind nachgestellt (Sonde, -RundgangSprach:<Fall>):
+/// keine bezahlte Abschrift, kein Modell, kein Eintrag im Chat. Echt ist in s3 die Frage nach dem Mikrofon und der Weg in die Einstellungen.
+extension RundgangUITests {
+
+    private func sk() -> [String: Any] { sonde()["sk"] as? [String: Any] ?? [:] }
+    private func skZahl(_ k: String) -> Int { (sk()[k] as? NSNumber)?.intValue ?? -1 }
+    private func skText(_ k: String) -> String { sk()[k] as? String ?? "" }
+
+    /// Freigabe des Mikrofons am Simulator (helfer in rundgang-release.sh); das System beendet dabei die App
+    private func skMikrofon(_ wie: String) -> Bool {
+        let datei: String = ausgabe.appendingPathComponent(".mikro-\(wie)").path
+        try? FileManager.default.removeItem(atPath: datei + ".steht")
+        FileManager.default.createFile(atPath: datei, contents: Data())
+        return warteBis(20) { FileManager.default.fileExists(atPath: datei + ".steht") }
+    }
+
+    private func skAuf() throws {
+        try tippe(tabKnopf(Name.runderKnopf), "Runder Knopf", sekunden: 15)
+        guard warteBis(12, { !self.skText("la").isEmpty }) else { throw Abbruch(grund: "das Sprach-Blatt öffnet nicht (kein .sgb auf der Seite)") }
+        warte(2)
+    }
+    private func skStart(_ fall: String, film: String? = nil, _ block: () throws -> Void) throws {
+        try mitArgumenten(["-RundgangSprach:\(fall)"]) {
+            try self.neuStarten()
+            try self.rrGehe("/heute")
+            guard self.warteBis(20, { self.skText("f") == fall }) else { throw Abbruch(grund: "die Nachstellung «\(fall)» läuft nicht") }
+            self.warte(1.5)
+            if let film { _ = self.rrFilmAn(film) }
+            defer { if let film { self.rrFilmAus(film) } }
+            try self.skAuf()
+            try block()
+        }
+    }
+    private func skTippe(_ name: String) throws {
+        guard let el = warteAufTreffer(8, label("label == %@", name), abY: 200) else { throw Abbruch(grund: "Taste «\(name)» fehlt oder ist nicht tippbar (Zustand «\(skText("la"))», Tasten \(skText("ta")))") }
+        el.tap()
+    }
+    private func skLage(_ l: String, _ sekunden: TimeInterval) -> Bool { warteBis(sekunden) { self.skText("la") == l } }
+
+    /// Zustand abwarten, Bild, Zeile und Tasten festhalten; `nil`, wenn alles da war
+    private func skZustand(_ l: String, _ name: String, _ sekunden: TimeInterval, zeile: String?, _ teile: inout [String]) -> String? {
+        guard skLage(l, sekunden) else { bild(name); return "der Zustand «\(l)» kommt nicht (steht auf «\(skText("la"))»)" }
+        let s: [String: Any] = sk()
+        let ze: String = s["ze"] as? String ?? "", ta: String = s["ta"] as? String ?? "", rz: String = s["rz"] as? String ?? ""
+        bild(name)
+        teile.append("\(l): Zeile «\(ze)», Tasten \(ta), Ring \(rz)")
+        if let zeile, !ze.hasPrefix(zeile) { return "in «\(l)» steht «\(ze)» statt «\(zeile)»" }
+        return nil
+    }
+
+    private func skWeg(_ x: Any?) -> String {
+        guard let l = x as? [NSNumber], l.count == 4 else { return "?" }
+        let t: [String] = l.map { (n: NSNumber) -> String in String(format: "%.1f", n.doubleValue / 10) }
+        return t.joined(separator: "/")
+    }
+    /// Jeder Wechsel: grösste Abweichung zur Lage davor und grösster Schritt von Bild zu Bild (seitlich/hoch/Breite/Höhe, Punkte)
+    private func skWechsel(_ teile: inout [String]) -> [String] {
+        let namen: [(String, String)] = [("fi", "Figur"), ("ri", "Ring"), ("ze", "Zeile"), ("wo", "Worte"), ("tl", "Taste links"), ("tm", "Taste Mitte"), ("tr", "Taste rechts"), ("bl", "Blatt")]
+        var fehler: [String] = []
+        for w in sk()["we"] as? [[String: Any]] ?? [] {
+            let wo: String = w["w"] as? String ?? "?"
+            let mx: [String: Any] = w["mx"] as? [String: Any] ?? [:], sp: [String: Any] = w["sp"] as? [String: Any] ?? [:]
+            var satz: [String] = []
+            for (k, name) in namen where mx[k] != nil {
+                satz.append("\(name) \(skWeg(mx[k])), Schritt \(skWeg(sp[k]))")
+                let z: [Double] = (mx[k] as? [NSNumber])?.map { $0.doubleValue / 10 } ?? []
+                // Der Platz der drei Tasten steht fest; Figur, Zeile und Worte dürfen nur mit der Kante des Blatts gleiten
+                if k.hasPrefix("t"), z.count == 4, max(z[0], z[1]) > 1 { fehler.append("\(wo): \(name) verlässt den Platz um \(String(format: "%.1f", max(z[0], z[1]))) pt") }
+            }
+            teile.append("\(wo) (\((w["b"] as? NSNumber)?.intValue ?? 0) Bilder): " + satz.joined(separator: " | "))
+        }
+        return fehler
+    }
+    /// Wie oft die Figur in jedem Zustand wirklich lief: Anteil der Bilder mit laufendem Clip, neue Clip-Bilder
+    private func skFigur(_ teile: inout [String]) {
+        for b in sk()["be"] as? [[Any]] ?? [] where b.count == 5 {
+            let z: [Int] = b.dropFirst().map { (x: Any) -> Int in (x as? NSNumber)?.intValue ?? 0 }
+            guard z[0] > 0 else { continue }
+            teile.append("Figur in «\(b[0] as? String ?? "?")»: in \(z[1] * 100 / z[0]) % der Bilder in Bewegung, \(z[2]) neue Clip-Bilder in \(z[3]) ms")
+        }
+    }
+    private func skTicks(_ wo: String, start: Int, ende: Int, _ teile: inout [String]) -> [String] {
+        let s: [String: Any] = sk()
+        let hm: Int = (s["hm"] as? NSNumber)?.intValue ?? -1, hl: Int = (s["hl"] as? NSNumber)?.intValue ?? -1
+        let ha: [String] = s["ha"] as? [String] ?? []
+        teile.append("\(wo): Tick Start \(hm)×, leichter Tick \(hl)× (\(ha.joined(separator: ", ")))")
+        var fehler: [String] = []
+        if hm != start { fehler.append("\(wo): der Tick beim Start kam \(hm)× statt \(start)×") }
+        if hl != ende { fehler.append("\(wo): der leichte Tick kam \(hl)× statt \(ende)×") }
+        return fehler
+    }
+
+    /// 1 bis 3: alle Zustände mit Live-Worten, jeder Wechsel gemessen, Ticks gezählt
+    private func skZustaende() throws {
+        try skStart("live", film: "s1-zustaende") {
+            var fehler: [String] = [], teile: [String] = ["Mikrofon, Worte und Antwort nachgestellt"]
+            if let f = self.skZustand("bereit", "s1-bereit", 5, zeile: nil, &teile) { fehler.append(f) }
+            fehler += self.skTicks("vor «Sprechen»", start: 0, ende: self.skZahl("hl"), &teile)
+            let leise: Int = max(self.skZahl("hl"), 0)
+            try self.skTippe("Sprechen")
+            if let f = self.skZustand("hoert", "s1-hoert", 12, zeile: "Ich höre zu", &teile) { fehler.append(f) }
+            let erste: Int = self.skZahl("wn")
+            let waechst = self.warteBis(12) { self.skZahl("wn") >= max(erste, 5) + 6 }
+            self.bild("s1-hoert-mehr")
+            teile.append("Worte \(erste), später \(self.skZahl("wn"))")
+            if !waechst { fehler.append("ihre Worte wachsen nicht") }
+            fehler += self.skTicks("hört", start: 1, ende: leise, &teile)
+            try self.skTippe("Senden")
+            if let f = self.skZustand("versteht", "s1-versteht", 5, zeile: "Einen Moment", &teile) { fehler.append(f) }
+            fehler += self.skTicks("nach «Senden»", start: 1, ende: leise + 1, &teile)
+            if let f = self.skZustand("arbeitet", "s1-arbeitet", 10, zeile: nil, &teile) { fehler.append(f) }
+            if let f = self.skZustand("antwortet", "s1-antwortet", 25, zeile: nil, &teile) { fehler.append(f) }
+            self.warte(3)
+            self.bild("s1-antwortet-mehr")
+            if let f = self.skZustand("fertig", "s1-fertig", 40, zeile: nil, &teile) { fehler.append(f) }
+            self.warte(3)
+            self.bild("s1-fertig-ruhe")
+            fehler += self.skTicks("am Ende", start: 1, ende: leise + 1, &teile)
+            fehler += self.skWechsel(&teile)
+            self.skFigur(&teile)
+            if self.skZahl("mi") != 0 { fehler.append("das Mikrofon ist am Ende noch offen") }
+            if self.skZahl("ge") > 0 { teile.append("\(self.skZahl("ge")) unerwartete Anfragen gesperrt") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// 3: die Live-Worte gehen nicht, die Aufnahme übernimmt: weiter genau ein Tick beim Start und einer beim Ende
+    private func skErsatz() throws {
+        try skStart("ersatz", film: "s2-ersatz") {
+            var fehler: [String] = [], teile: [String] = ["Live-Weg fällt aus, Aufnahme und Abschrift nachgestellt"]
+            let leise: Int = max(self.skZahl("hl"), 0)
+            try self.skTippe("Sprechen")
+            if let f = self.skZustand("hoert", "s2-hoert", 12, zeile: nil, &teile) { fehler.append(f) }
+            self.warte(2)
+            if self.skZahl("so") != 0 { fehler.append("trotz Ausfall lief eine Live-Verbindung") }
+            fehler += self.skTicks("Aufnahme läuft", start: 1, ende: leise, &teile)
+            try self.skTippe("Senden")
+            if let f = self.skZustand("versteht", "s2-versteht", 5, zeile: "Einen Moment", &teile) { fehler.append(f) }
+            if let f = self.skZustand("arbeitet", "s2-arbeitet", 12, zeile: nil, &teile) { fehler.append(f) }
+            if let f = self.skZustand("fertig", "s2-fertig", 60, zeile: nil, &teile) { fehler.append(f) }
+            fehler += self.skTicks("am Ende", start: 1, ende: leise + 1, &teile)
+            fehler += self.skWechsel(&teile)
+            teile.append("Mikrofon \(self.skZahl("gm"))× geöffnet, Abschrift \(self.skZahl("tr"))×")
+            if self.skZahl("tr") != 1 || self.skZahl("mi") != 0 { fehler.append("Abschrift \(self.skZahl("tr"))×, offene Mikrofone \(self.skZahl("mi"))") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    private func skSystemBild(_ name: String) {
+        let datei: String = "\(name)\(kennung.isEmpty ? "" : "-ios-\(kennung)")-\(thema).png"
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: ausgabe.appendingPathComponent(datei))
+    }
+
+    /// 4: Mikrofon entzogen (echt), «Sprechen», «Einstellungen», was sich öffnet, und zurück in die App
+    private func skGesperrt() throws {
+        defer { app.terminate(); if !skMikrofon("grant") { _ = skMikrofon("grant") } }
+        app.terminate()
+        guard skMikrofon("revoke") else { throw Abbruch(grund: "die Freigabe des Mikrofons liess sich nicht entziehen") }
+        try skStart("gesperrt") {
+            var fehler: [String] = [], teile: [String] = ["Freigabe am Simulator entzogen, Absage des Mikrofons echt"]
+            try self.skTippe("Sprechen")
+            guard self.skLage("fehler", 20) else { self.bild("s3-gesperrt"); throw Abbruch(grund: "ohne Freigabe kommt kein Fehler (Zustand «\(self.skText("la"))», getUserMedia «\(self.skText("gu"))»)") }
+            self.warte(1.5)
+            self.bild("s3-gesperrt")
+            teile.append("getUserMedia sagt «\(self.skText("gu"))», Satz «\(self.skText("wo"))», Tasten \(self.skText("ta"))")
+            if !self.skText("wo").contains("nicht freigegeben") { fehler.append("der Satz zur Freigabe fehlt") }
+            if !self.skText("ta").contains(" einstellungen ") { fehler.append("in der Mitte steht nicht «Einstellungen»") }
+            guard let knopf = self.warteAufTreffer(6, self.label("label == %@", "Einstellungen des iPhones öffnen")) else { throw Abbruch(grund: "«Einstellungen» ist nicht tippbar (\((fehler + teile).joined(separator: "; ")))") }
+            knopf.tap()
+            let system = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+            let auf: Bool = system.wait(for: .runningForeground, timeout: 15)
+            self.warte(3)
+            self.skSystemBild("s3-einstellungen")
+            if auf {
+                let titel: [String] = system.navigationBars.allElementsBoundByIndex.map { $0.identifier }.filter { !$0.isEmpty }
+                let mikrofon: Bool = system.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["Mikrofon", "Microphone"] as NSArray)).firstMatch.exists
+                teile.append("Einstellungen offen, Seite «\(titel.joined(separator: ", "))», Schalter «Mikrofon» \(mikrofon ? "da" : "fehlt")")
+                if !mikrofon { fehler.append("die Einstellungen öffnen auf einer Seite ohne «Mikrofon»") }
+            } else { fehler.append("die Einstellungen des iPhones öffnen sich nicht") }
+            self.app.activate()
+            _ = self.app.wait(for: .runningForeground, timeout: 10)
+            self.warte(2.5)
+            self.bild("s3-zurueck")
+            teile.append("nach der Rückkehr «\(self.skText("la"))», Tasten \(self.skText("ta"))")
+            if self.skText("la") != "bereit" { fehler.append("nach der Rückkehr ist das Blatt nicht bereit") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    private func skZu() throws {
+        try skTippeKopf("Schliessen")
+        if !warteBis(8, { self.skText("la").isEmpty }) { throw Abbruch(grund: "«Schliessen» schliesst das Blatt nicht") }
+        warte(1.5)
+    }
+    private func skTippeKopf(_ name: String) throws {
+        guard let el = warteAufTreffer(8, label("label == %@", name)) else { throw Abbruch(grund: "«\(name)» fehlt oder ist nicht tippbar") }
+        el.tap()
+    }
+
+    /// 5: schliessen, während es zuhört und während der Bot antwortet; neu öffnen zeigt den richtigen Stand, das Mikrofon ist aus
+    private func skSchliessen() throws {
+        try skStart("live", film: "s4-schliessen") {
+            var fehler: [String] = [], teile: [String] = []
+            try self.skTippe("Sprechen")
+            guard self.skLage("hoert", 12) else { throw Abbruch(grund: "es hört nicht zu («\(self.skText("la"))»)") }
+            _ = self.warteBis(8) { self.skZahl("wn") >= 4 }
+            let offen: Int = self.skZahl("mi")
+            self.bild("s4-hoert")
+            try self.skZu()
+            self.bild("s4-hoert-zu")
+            teile.append("Mikrofone beim Zuhören \(offen), nach dem Schliessen \(self.skZahl("mi"))")
+            if self.skZahl("mi") != 0 { fehler.append("nach dem Schliessen beim Zuhören ist das Mikrofon noch an") }
+            try self.skAuf()
+            self.bild("s4-hoert-neu")
+            teile.append("neu geöffnet: «\(self.skText("la"))», «\(self.skText("wo"))»")
+            if self.skText("la") != "bereit" { fehler.append("neu geöffnet ist das Blatt nicht bereit") }
+            if self.skZahl("ch") != 0 { fehler.append("das Verworfene ging an den Bot") }
+            try self.skTippe("Sprechen")
+            _ = self.skLage("hoert", 12)
+            _ = self.warteBis(8) { self.skZahl("wn") >= 4 }
+            try self.skTippe("Senden")
+            guard self.skLage("antwortet", 40) else { throw Abbruch(grund: "der Bot antwortet nicht («\(self.skText("la"))»)") }
+            self.bild("s4-antwortet")
+            try self.skZu()
+            if self.skZahl("mi") != 0 { fehler.append("nach dem Schliessen bei der Antwort ist das Mikrofon an") }
+            try self.skAuf()
+            let danach: String = self.skText("la")
+            self.bild("s4-antwortet-neu")
+            teile.append("während der Antwort neu geöffnet: «\(danach)», \(self.skZahl("wn")) Worte")
+            if !["antwortet", "fertig"].contains(danach) { fehler.append("neu geöffnet zeigt das Blatt die laufende Antwort nicht («\(danach)»)") }
+            if self.skZahl("st") != 0 { fehler.append("Schliessen hat den Bot gestoppt") }
+            if !self.skLage("fertig", 60) { fehler.append("die Antwort kommt nicht zu Ende («\(self.skText("la"))»)") }
+            self.warte(1.5)
+            self.bild("s4-fertig")
+            if self.skZahl("mi") != 0 { fehler.append("am Ende ist das Mikrofon noch an") }
+            try self.ruUrteil(fehler, teile)
+        }
     }
 }
