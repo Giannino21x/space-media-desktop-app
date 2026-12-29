@@ -85,5 +85,19 @@
   { "nr": "86", "weg": "mail-ziehen", "bilder": ["86-mail-losgelassen", "86-mail-zurueckgeschoben"], "film": "86-mail-ziehen", "aufWunsch": true },
   { "nr": "87", "weg": "fruehere-chats", "bilder": ["87-kurz", "87-weit", "87-rueckgaengig", "87-gerollt"], "aufWunsch": true },
   { "nr": "88", "weg": "pendenz-zurueck", "bilder": ["88-pendenz-zurueck"], "aufWunsch": true },
-  { "nr": "89", "weg": "pruefliste", "bilder": ["89-seite-sofort", "89-seite-fertig", "89-frage-laedt", "89-frage-da", "89-ohne-laedt", "89-ohne-da"], "aufWunsch": true }
+  { "nr": "89", "weg": "pruefliste", "bilder": ["89-seite-sofort", "89-seite-fertig", "89-frage-laedt", "89-frage-da", "89-ohne-laedt", "89-ohne-da"], "aufWunsch": true },
+  { "nr": "60", "weg": "mail-anhaenge", "bilder": ["60-zwei", "60-sechs-zu", "60-sechs-offen", "60-menue"], "aufWunsch": true },
+  { "nr": "61", "weg": "termin-frei", "bilder": ["61-zeiten", "61-brief", "61-gesendet"], "aufWunsch": true },
+  { "nr": "61", "weg": "termin-belegt", "bilder": ["61-belegt"], "aufWunsch": true },
+  { "nr": "61", "weg": "termin-unklar", "bilder": ["61-unklar", "61-unklar-seite"], "aufWunsch": true },
+  { "nr": "61", "weg": "termin-ohne-kalender", "bilder": ["61-ohne-kalender"], "aufWunsch": true },
+  { "nr": "62", "weg": "mail-gerollt", "bilder": ["62-gerollt-hoch", "62-gerollt-quer", "62-antworten"], "aufWunsch": true },
+  { "nr": "90", "weg": "suche-beginn", "bilder": ["90-liste", "90-suche-leer", "90-vorschlaege-gerollt", "90-news-getippt", "90-kategorie", "90-wieder-leer", "90-reihe-gewaehlt"], "aufWunsch": true },
+  { "nr": "91", "weg": "suche-treffer", "bilder": ["91-ungelesen", "91-ungelesen-wort", "91-treffer-offen", "91-zurueck"], "aufWunsch": true },
+  { "nr": "92", "weg": "suche-auswahl", "bilder": ["92-treffer", "92-treffer-ende", "92-auswahl", "92-fertig", "92-gezogen-treffer", "92-gezogen-liste"], "film": "92-ziehen", "aufWunsch": true },
+  { "nr": "94", "weg": "suche-zurueck", "bilder": ["94-posteingang-zurueck", "94-prio-zurueck", "94-gesendet-suche", "94-gesendet-zurueck", "94-entwuerfe-zurueck"], "aufWunsch": true },
+  { "nr": "95", "weg": "suche-kopf", "bilder": ["95-kapsel", "95-kapsel-weiter", "95-postfaecher", "95-quer", "95-quer-gerollt", "95-quer-suche", "95-ruhig-suche", "95-ruhig-zurueck"], "aufWunsch": true },
+  { "nr": "96", "weg": "postino-oben", "bilder": ["96-kurz", "96-naechste-rueckgaengig", "96-zurueckgeholt", "96-lang", "96-nichts-fertig"], "aufWunsch": true },
+  { "nr": "97", "weg": "postino-blatt", "bilder": ["97-heute-vorher", "97-blatt-halb", "97-blatt-ganz", "97-karte-geaendert", "97-heute-nachher"], "aufWunsch": true },
+  { "nr": "98", "weg": "postino-ordner", "bilder": ["98-ordner", "98-ging-nicht-hinaus", "98-bereit", "98-eingeplant", "98-ordner-unten", "98-schreibt"], "aufWunsch": true }
 ]

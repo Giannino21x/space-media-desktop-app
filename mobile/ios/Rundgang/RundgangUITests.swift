@@ -3474,6 +3474,20 @@ extension RundgangUITests {
             ("87", "fruehere-chats", { try self.zgChats() }),
             ("88", "pendenz-zurueck", { try self.zgPendenzZurueck() }),
             ("89", "pruefliste", { try self.coPruefliste() }),
+            ("60", "mail-anhaenge", { try self.weAnhaenge() }),
+            ("61", "termin-frei", { try self.weTerminFrei() }),
+            ("61", "termin-belegt", { try self.weTerminBelegt() }),
+            ("61", "termin-unklar", { try self.weTerminUnklar() }),
+            ("61", "termin-ohne-kalender", { try self.weTerminOhne() }),
+            ("62", "mail-gerollt", { try self.weGerollt() }),
+            ("90", "suche-beginn", { try self.weSucheBeginn() }),
+            ("91", "suche-treffer", { try self.weSucheTreffer() }),
+            ("92", "suche-auswahl", { try self.weSucheAuswahl() }),
+            ("94", "suche-zurueck", { try self.weSucheZurueck() }),
+            ("95", "suche-kopf", { try self.weSucheKopf() }),
+            ("96", "postino-oben", { try self.wePostinoOben() }),
+            ("97", "postino-blatt", { try self.wePostinoBlatt() }),
+            ("98", "postino-ordner", { try self.wePostinoOrdner() }),
         ]
         // Nur auf Wunsch: vier Fälle im Wechsel, dreimal
         var querWege: [(nr: String, name: String, block: () throws -> Void)] = []
@@ -3511,7 +3525,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || !["3", "4", "5", "6", "7", "8"].contains(w.nr.prefix(1))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || !["3", "4", "5", "6", "7", "8", "9"].contains(w.nr.prefix(1))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -4764,14 +4778,14 @@ extension RundgangUITests {
         throw Bestanden(grund: satz)
     }
 
-    /// 13: Filter-Blatt, «Mehrere auswählen»; der Wisch vom Rand beendet nur die Auswahl
+    /// 13: Blatt «Postfächer», «Mehrere auswählen»; der Wisch vom Rand beendet nur die Auswahl
     private func rrMailAuswahlFilter() throws {
         try rrMailListeBereit()
-        try tippe(element("Filter", in: app), "Knopf «Filter»", sekunden: 10)
+        try pfAuf("Posteingang")
         let zeile = warteAufTreffer(10, label("label == %@", "Mehrere auswählen"))
         warte(1.2)
         bild("46-filter-blatt")
-        guard let zeile else { throw Abbruch(grund: "«Mehrere auswählen» fehlt im Filter-Blatt") }
+        guard let zeile else { throw Abbruch(grund: "«Mehrere auswählen» fehlt im Blatt «Postfächer»") }
         zeile.tap()
         let an = warteAufTreffer(8, label("label == %@", "Auswahl beenden")) != nil
         warte(1.2)
@@ -5052,7 +5066,7 @@ extension RundgangUITests {
     /// Auswahl «Alle» und «Fertig» im Kopf, danach eine Mail öffnen und zurück. Archivieren wird nicht getippt
     private func rrPostfachAuswahl() throws {
         try pfBeginn {
-            try self.tippe(self.element("Filter", in: self.app), "Knopf «Filter»", sekunden: 10)
+            try self.pfAuf("Posteingang")
             try self.tippe(self.element("Mehrere auswählen", in: self.app), "«Mehrere auswählen»", sekunden: 8)
             guard let alle = self.warteAufTreffer(8, self.label("label == %@", "Alle auswählen")) else { self.bild("53-auswahl"); throw Abbruch(grund: "«Alle» fehlt im Kopf der Auswahl") }
             self.warte(1)
@@ -6049,6 +6063,567 @@ extension RundgangUITests {
             let satz: String = teile.joined(separator: "; ")
             if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ") + " (\(satz))") }
             throw Bestanden(grund: satz)
+        }
+    }
+}
+
+// MARK: - Sammelkopf «Mail am Handy» (Auftrag 29.12.2026, Zweig handy-mail-welle2 der Web-App)
+
+/// Wege 60 bis 62, 90 bis 92 und 94 bis 98, nur auf Wunsch. Listen, Entwürfe, Zeiten und jede Antwort auf «Senden» stellt die
+/// Sonde nach (-RundgangWelle:<Fall>): getippt wird «Senden» nur, wenn sie nachweislich läuft, den Server erreicht davon nichts.
+extension RundgangUITests {
+
+    private func we() -> [String: Any] { sonde()["we"] as? [String: Any] ?? [:] }
+    private func weZahl(_ k: String) -> Int { (we()[k] as? NSNumber)?.intValue ?? -1 }
+    private func weText(_ k: String) -> String { we()[k] as? String ?? "" }
+
+    /// App mit dem Fall der Nachstellung neu starten und die Mail-Liste abwarten
+    private func weStart(_ fall: String, _ dazu: [String] = [], ziel: String = "/mail", _ block: () throws -> Void) throws {
+        var argumente: [String] = ["-RundgangWelle:\(fall)"] + dazu
+        if !app.launchArguments.contains("-RundgangSchub") { argumente.append("-RundgangSchub") }
+        try mitArgumenten(argumente) {
+            try self.neuStarten(ziel)
+            self.systemDialogeWeg()
+            self.p73Wegraeumen()
+            guard self.warteBis(40, { self.weText("f") == fall }) else { throw Abbruch(grund: "die Nachstellung «\(fall)» läuft nicht") }
+            if ziel == "/mail" {
+                guard self.rrText("label CONTAINS %@", "Messestand Bern").waitForExistence(timeout: 40) else { throw Abbruch(grund: "nachgestellte Mail fehlt in der Liste") }
+            }
+            self.warte(1.5)
+            try block()
+        }
+    }
+
+    private func weKnopf(_ name: String, _ sekunden: TimeInterval = 10) throws -> XCUIElement {
+        guard let el = warteAufTreffer(sekunden, label("label == %@", name)) else { throw Abbruch(grund: "«\(name)» fehlt oder ist nicht tippbar") }
+        return el
+    }
+
+    /// «Senden» nur, solange die Nachstellung antwortet
+    private func weSenden(_ fall: String) throws {
+        guard weText("f") == fall else { throw Abbruch(grund: "Nachstellung läuft nicht, «Senden» nicht getippt") }
+        try weKnopf("Senden").tap()
+    }
+
+    private func weSucheAuf() throws {
+        try weKnopf("Mail durchsuchen").tap()
+        guard warteBis(10, { self.weZahl("sf") == 1 }) else { throw Abbruch(grund: "die Lupe öffnet kein Suchfeld") }
+    }
+
+    private func weSuchfeld() throws -> XCUIElement {
+        let felder = textEingaben().filter { $0.frame.midY < 130 && $0.frame.width > 60 }
+        guard let el = felder.first else { throw Abbruch(grund: "Suchfeld im Kopf nicht gefunden") }
+        return el
+    }
+
+    private func weTippen(_ wort: String) throws {
+        let el = try weSuchfeld()
+        if weZahl("fk") != 1 || !app.keyboards.firstMatch.exists { el.tap() }
+        guard app.keyboards.firstMatch.waitForExistence(timeout: 10) else { throw Abbruch(grund: "keine Tastatur im Suchfeld") }
+        el.typeText(wort)
+        guard warteBis(10, { self.weText("fw").hasSuffix(wort) }) else { throw Abbruch(grund: "im Suchfeld steht nicht «\(wort)»") }
+        warte(1.5)
+    }
+
+    /// × leert, nochmals × schliesst
+    private func weSucheZu() throws {
+        if let leeren = warteAufTreffer(3, label("label == %@", "Suche leeren")) {
+            leeren.tap()
+            guard warteBis(8, { self.weText("fw").isEmpty && self.weText("fm").isEmpty }) else { throw Abbruch(grund: "× leert das Feld nicht") }
+        }
+        try weKnopf("Suche schliessen").tap()
+        guard warteBis(10, { self.weZahl("sf") == 0 }) else { throw Abbruch(grund: "das zweite × schliesst die Suche nicht") }
+        warte(1.5)
+    }
+
+    /// Rollt in kleinen Zügen, bis das Element über der Leiste im Bild steht
+    private func weRolleZu(_ bedingung: NSPredicate, _ male: Int = 8) -> XCUIElement? {
+        let f: CGRect = app.windows.firstMatch.frame
+        for _ in 0..<male {
+            if let el = treffbar(bedingung, abY: 120), el.frame.maxY < f.height - 90 { return el }
+            ruZug(x: f.width - 30, y: f.height * 0.6, dx: 0, dy: -f.height * 0.35, tempo: 700)
+        }
+        return treffbar(bedingung, abY: 120)
+    }
+
+    private func weNachOben() {
+        let f: CGRect = app.windows.firstMatch.frame
+        for _ in 0..<8 where weZahl("li") > 0 { ruZug(x: f.width - 30, y: f.height * 0.35, dx: 0, dy: f.height * 0.45, tempo: 1200, halten: 0) }
+    }
+
+    private func weOrt(_ von: String, _ nach: String) throws {
+        try pfAuf(von)
+        let zeilen = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT (label CONTAINS %@)", nach, "Postfach wählen"))
+        guard let zeile = zeilen.allElementsBoundByIndex.last(where: { $0.exists && $0.isHittable }) else {
+            treffbar(label("label == %@", "Schliessen"))?.tap()
+            warte(1)
+            throw Hinweis(grund: "«\(nach)» fehlt im Blatt «Postfächer»")
+        }
+        zeile.tap()
+        guard pfTitel(nach) != nil else { throw Abbruch(grund: "der Titel wechselt nicht auf «\(nach)»") }
+        warte(2)
+    }
+
+    private func weQuer(_ an: Bool) throws {
+        XCUIDevice.shared.orientation = an ? .landscapeLeft : .portrait
+        let da = warteBis(12) { let f = self.app.windows.firstMatch.frame; return an ? f.width > f.height : f.height > f.width }
+        guard da else { throw Abbruch(grund: an ? "App dreht nicht ins Querformat" : "App dreht nicht zurück") }
+        warte(3)
+    }
+
+    // MARK: Suche
+
+    /// Suche 1, 2, 3, 11: Lupe mit Tastatur, Vorschläge rollen, «News» wird Kategorie, Reihe «Kategorien», Marke im Baum
+    private func weSucheBeginn() throws {
+        try weStart("suche") {
+            var fehler: [String] = [], teile: [String] = []
+            self.bild("90-liste")
+            try self.weSucheAuf()
+            let beginn = Date()
+            let tastatur = self.app.keyboards.firstMatch.waitForExistence(timeout: 8)
+            teile.append(String(format: "Tastatur %.1f s nach dem Feld", Date().timeIntervalSince(beginn)))
+            if !tastatur || self.weZahl("fk") != 1 { fehler.append("nach der Lupe keine Tastatur im Feld") }
+            self.warte(1)
+            self.bild("90-suche-leer")
+            let gruppen = self.weText("vo2")
+            teile.append("Gruppen: \(gruppen)")
+            for g in ["Ansichten", "Kategorien", "Personen"] where !gruppen.contains(g) { fehler.append("Gruppe «\(g)» fehlt") }
+            let f: CGRect = self.app.windows.firstMatch.frame
+            let vorher = self.weZahl("li")
+            self.ruZug(x: f.width - 30, y: f.height * 0.5, dx: 0, dy: -f.height * 0.28)
+            let gerollt = self.weZahl("li") - vorher
+            teile.append("mit Tastatur gerollt \(gerollt) von \(self.weZahl("lm")) px, Tastatur danach \(self.app.keyboards.firstMatch.exists ? "offen" : "zu")")
+            self.bild("90-vorschlaege-gerollt")
+            if gerollt < 30 { fehler.append("die Vorschläge rollen bei offener Tastatur nicht") }
+            self.ruZug(x: f.width - 30, y: f.height * 0.25, dx: 0, dy: f.height * 0.3)
+            try self.weTippen("News")
+            let vorschlag = self.warteAufTreffer(8, self.label("label BEGINSWITH %@", "Newsletter & Werbung"))
+            self.bild("90-news-getippt")
+            guard let vorschlag else { throw Abbruch(grund: "«News» bietet die Kategorie nicht an (\(teile.joined(separator: "; ")))") }
+            vorschlag.tap()
+            let zu = self.warteBis(12) { !self.app.keyboards.firstMatch.exists }
+            let marke = self.warteBis(8) { self.weText("fm") == "Nur Newsletter" }
+            self.warte(1.5)
+            self.bild("90-kategorie")
+            if !zu { fehler.append("die Tastatur bleibt nach der Wahl offen") }
+            if !marke { fehler.append("die Marke «Newsletter» fehlt (\(self.weText("fm")))") }
+            if self.weZahl("zn") < 1 { fehler.append("die Kategorie zeigt keine Mail") }
+            // VoiceOver: die Marke steht als Text im Baum und hängt am Feld (aria-describedby)
+            let imBaum = self.rrText("label CONTAINS %@", "Nur").exists || self.rrText("label == %@", "Newsletter").exists
+            teile.append("Marke am Feld «\(self.weText("fm"))», im Baum \(imBaum ? "ja" : "nein"), \(self.weZahl("zn")) Mails")
+            if !imBaum { fehler.append("die Marke fehlt im Baum der Bedienungshilfe") }
+            try self.weKnopf("Suche leeren").tap()
+            let wieder = self.warteBis(8) { self.weText("vo2").contains("Kategorien") }
+            self.warte(1)
+            self.bild("90-wieder-leer")
+            if !wieder { fehler.append("nach × fehlen die Vorschläge") }
+            if let reihe = self.warteAufTreffer(5, self.label("label == %@", "Persönlich")) {
+                reihe.tap()
+                if !self.warteBis(8, { self.weText("fm") == "Nur Persönlich" }) { fehler.append("ein Tipp in der Reihe «Kategorien» setzt keine Marke") }
+                self.warte(1.5)
+            } else { fehler.append("«Persönlich» in der Reihe ist nicht tippbar") }
+            self.bild("90-reihe-gewaehlt")
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// Suche 4, 5: Ungelesen und ein Wort, Treffer öffnen, «‹», die Suche steht noch
+    private func weSucheTreffer() throws {
+        try weStart("suche") {
+            var fehler: [String] = [], teile: [String] = []
+            try self.weSucheAuf()
+            try self.weKnopf("Ungelesen").tap()
+            guard self.warteBis(10, { self.weText("fm") == "Nur Ungelesen" }) else { throw Abbruch(grund: "«Ungelesen» wird nicht zur Marke") }
+            self.warte(1.5)
+            let alle = self.weZahl("zn")
+            self.bild("91-ungelesen")
+            try self.weTippen("Protokoll")
+            let zeile = self.warteAufTreffer(10, self.label("label CONTAINS %@", "Protokoll Baustelle"), abY: 100)
+            teile.append("ungelesen \(alle), mit Wort \(self.weZahl("zn"))")
+            self.bild("91-ungelesen-wort")
+            if self.weText("fm") != "Nur Ungelesen" { fehler.append("beim Tippen geht die Marke verloren") }
+            if self.weZahl("zn") >= alle { fehler.append("das Wort grenzt die Liste nicht ein") }
+            guard let zeile else { throw Abbruch(grund: "der Treffer fehlt (\(teile.joined(separator: "; ")))") }
+            zeile.tap()
+            guard self.sbSteht(true, 15) else { throw Abbruch(grund: "der Treffer öffnet nicht") }
+            self.bild("91-treffer-offen")
+            try self.weKnopf("Zurück zur Liste").tap()
+            if !self.sbSteht(false, 10) { fehler.append("«‹» schliesst die Mail nicht") }
+            self.bild("91-zurueck")
+            teile.append("danach Feld «\(self.weText("fw"))», Marke «\(self.weText("fm"))», Tastatur \(self.app.keyboards.firstMatch.exists ? "offen" : "zu")")
+            if self.weText("fw") != "Protokoll" || self.weText("fm") != "Nur Ungelesen" { fehler.append("nach «‹» steht die Suche nicht mehr") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// Suche 6, 8: Auswählen in der Suche und «Fertig»; Ziehen zum Aktualisieren in Treffern und Liste
+    private func weSucheAuswahl() throws {
+        try weStart("suche") {
+            var fehler: [String] = [], teile: [String] = []
+            try self.weSucheAuf()
+            try self.weTippen("erfunden")
+            self.bild("92-treffer")
+            self.rrTastaturZu()
+            guard let waehlen = self.weRolleZu(self.label("label == %@", "Auswählen")) else { self.bild("92-treffer-ende"); throw Abbruch(grund: "«Auswählen» fehlt unter den Treffern") }
+            self.bild("92-treffer-ende")
+            waehlen.tap()
+            let an = self.warteAufTreffer(8, self.label("label == %@", "Auswahl beenden"))
+            self.warte(1.5)
+            self.bild("92-auswahl")
+            guard let an else { throw Abbruch(grund: "die Auswahl beginnt nicht") }
+            an.tap()
+            self.warte(1.5)
+            self.bild("92-fertig")
+            if self.weText("fw") != "erfunden" { fehler.append("nach «Fertig» steht die Suche nicht mehr") }
+            let film = self.rrFilmAn("92-ziehen")
+            defer { self.rrFilmAus("92-ziehen") }
+            let f: CGRect = self.app.windows.firstMatch.frame
+            let abrufe = { () -> Int in self.weZahl("in") + self.weZahl("su") + self.weZahl("sy") }
+            for wo in ["treffer", "liste"] {
+                if wo == "liste" { try self.weSucheZu() }
+                self.weNachOben()
+                let vorher = abrufe()
+                self.ruZug(x: f.midX, y: f.height * 0.4, dx: 0, dy: f.height * 0.35, tempo: 450, halten: 0.3)
+                let geladen = self.warteBis(6) { abrufe() > vorher }
+                self.bild("92-gezogen-\(wo)")
+                teile.append("\(wo): \(abrufe() - vorher) Abrufe")
+                if !geladen { fehler.append("Ziehen lädt nicht neu (\(wo))") }
+                self.warte(2)
+                if self.weZahl("pz") == 1 { fehler.append("die Anzeige bleibt nach dem Ziehen offen (\(wo))") }
+            }
+            if !film { teile.append("Film lief nicht an") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// Suche 7: × und nochmals × führen an die alte Stelle zurück, aus vier Orten
+    private func weSucheZurueck() throws {
+        try weStart("ordner") {
+            var fehler: [String] = [], teile: [String] = [], fehlt: [String] = []
+            var hier = "Posteingang"
+            for (ort, name) in [("Posteingang", "posteingang"), ("Prio", "prio"), ("Gesendet", "gesendet"), ("Entwürfe", "entwuerfe")] {
+                do {
+                    if ort != hier { try self.weOrt(hier, ort); hier = ort }
+                } catch let h as Hinweis { fehlt.append(h.grund); self.bild("94-\(name)-zurueck"); continue }
+                _ = self.rrRolle(300, anker: self.app)
+                let vorher = self.weZahl("li")
+                try self.weSucheAuf()
+                try self.weTippen("er")
+                if ort == "Gesendet" { self.bild("94-gesendet-suche") }
+                try self.weSucheZu()
+                let da = self.warteBis(8) { abs(self.weZahl("li") - vorher) <= 4 }
+                self.bild("94-\(name)-zurueck")
+                teile.append("\(ort): \(vorher) px, danach \(self.weZahl("li"))")
+                if !da { fehler.append("\(ort): nicht an der alten Stelle") }
+                if self.pfTitel(ort) == nil { fehler.append("\(ort): der Titel stimmt danach nicht") }
+            }
+            if fehler.isEmpty, !fehlt.isEmpty { throw Hinweis(grund: (fehlt + teile).joined(separator: "; ")) }
+            try self.ruUrteil(fehler, teile + fehlt)
+        }
+    }
+
+    /// Lage der Kapsel und der Knöpfe im Kopf; Fehler, wenn sie sich überdecken
+    private func weKapsel(_ wo: String) -> (satz: String, fehler: String?) {
+        guard let kapsel = treffbar(label("label CONTAINS %@", "Postfach wählen")), kapsel.frame.midY < 130 else { return ("\(wo): keine Kapsel", "\(wo): die Kapsel fehlt im Kopf") }
+        let k: CGRect = kapsel.frame
+        var knoepfe: [CGRect] = []
+        for name in ["Mail durchsuchen", "Neue Mail"] { if let el = treffbar(label("label == %@", name)) { knoepfe.append(el.frame) } }
+        let satz = "\(wo): Kapsel \(rahmenText(k)), Knöpfe \(knoepfe.map { self.rahmenText($0) }.joined(separator: " und "))"
+        if knoepfe.count < 2 { return (satz, "\(wo): nicht beide Knöpfe tippbar") }
+        return (satz, knoepfe.contains { $0.intersects(k) } ? "\(wo): Kapsel und Knopf überdecken sich" : nil)
+    }
+
+    /// Suche 9, 10, 12 und Blatt «Postfächer»: Kapsel beim Rollen, quer, Bewegung reduzieren
+    private func weSucheKopf() throws {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        var fehler: [String] = [], teile: [String] = []
+        try weStart("suche") {
+            for n in 1...3 {
+                _ = self.rrRolle(150, anker: self.app)
+                if n == 1 { self.bild("95-kapsel") }
+                let k = self.weKapsel("hoch \(n)")
+                if n == 1 { teile.append(k.satz) }
+                if let f = k.fehler { fehler.append(f) }
+            }
+            self.bild("95-kapsel-weiter")
+            try self.pfAuf("Posteingang")
+            self.bild("95-postfaecher")
+            teile.append("Blatt «Postfächer»: Grund \(self.weText("bf")), Filter \(self.weText("bb").isEmpty ? "keiner" : self.weText("bb"))")
+            try self.weKnopf("Schliessen").tap()
+            self.warte(2)
+            try self.weQuer(true)
+            self.bild("95-quer")
+            _ = self.rrRolle(110, anker: self.app)
+            self.bild("95-quer-gerollt")
+            let q = self.weKapsel("quer")
+            teile.append(q.satz)
+            if let f = q.fehler { fehler.append(f) }
+            try self.weSucheAuf()
+            self.warte(2)
+            self.bild("95-quer-suche")
+            try self.weSucheZu()
+            try self.weQuer(false)
+        }
+        try weStart("suche", ["-RundgangRuhig"]) {
+            teile.append("Bewegung reduziert: \(self.weZahl("rm") == 1 ? "ja" : "nein")")
+            try self.weSucheAuf()
+            if !self.app.keyboards.firstMatch.waitForExistence(timeout: 8) { fehler.append("mit «Bewegung reduzieren» keine Tastatur") }
+            self.warte(1)
+            self.bild("95-ruhig-suche")
+            try self.weSucheZu()
+            self.bild("95-ruhig-zurueck")
+        }
+        try ruUrteil(fehler, teile)
+    }
+
+    // MARK: Postino
+
+    /// Postino 1 bis 3: kurz, «Senden», die nächste mit «Rückgängig», zurückgeholt, lang, nichts fertig
+    private func wePostinoOben() throws {
+        var fehler: [String] = [], teile: [String] = []
+        try weStart("postino") {
+            let laura = self.label("label BEGINSWITH %@", "Antwort an Laura Brunner"), druck = self.label("label BEGINSWITH %@", "Antwort an Druckerei Aare")
+            let da = self.warteAufElement(15, laura) != nil
+            self.warte(1.5)
+            self.bild("96-kurz")
+            guard da else { throw Abbruch(grund: "die fertige Antwort steht nicht über der Liste") }
+            try self.weSenden("postino")
+            let zurueck = self.warteAufTreffer(12, self.label("label == %@", "Rückgängig"))
+            let naechste = self.warteAufElement(5, druck) != nil
+            self.bild("96-naechste-rueckgaengig")
+            if !naechste { fehler.append("nach «Senden» folgt nicht die nächste Antwort") }
+            if let zurueck {
+                zurueck.tap()
+                if !self.warteBis(10, { self.weZahl("zu") == 1 }) { fehler.append("«Rückgängig» nimmt nichts zurück") }
+                if self.warteAufElement(6, laura) == nil { fehler.append("nach «Rückgängig» steht die Antwort nicht wieder da") }
+            } else { fehler.append("«Rückgängig» fehlt") }
+            self.warte(1.5)
+            self.bild("96-zurueckgeholt")
+            try self.weSenden("postino")
+            if !self.warteBis(50, { self.weZahl("hi") == 1 }) { fehler.append("nach der Frist geht die Antwort nicht hinaus") }
+            self.warte(4)
+            self.bild("96-lang")
+            if self.warteAufElement(6, druck) == nil { fehler.append("die lange Antwort steht danach nicht oben") }
+            teile.append("«Senden» \(self.weZahl("se"))x, zurückgenommen \(self.weZahl("zu"))x, nach der Frist hinaus \(self.weZahl("hi"))x, alles nur in der Nachstellung")
+        }
+        try weStart("leer") {
+            self.warte(2)
+            self.bild("96-nichts-fertig")
+            if self.rrText("label BEGINSWITH %@", "Antwort an").exists { fehler.append("ohne fertige Antwort steht trotzdem eine Karte da") }
+        }
+        try ruUrteil(fehler, teile)
+    }
+
+    /// Postino 4, 5: Blatt halb und ganz; dieselbe Antwort auf Heute vor und nach der Änderung in der Mail
+    private func wePostinoBlatt() throws {
+        try weStart("postino", ["-RundgangBereit"], ziel: "/heute") {
+            var fehler: [String] = [], teile: [String] = []
+            let aendern = NSPredicate(format: "label IN %@", ["Ändern", "Ganz lesen"] as NSArray)
+            let karte = self.warteAufTreffer(40, aendern, abY: 100) != nil
+            self.warte(1.5)
+            self.bild("97-heute-vorher")
+            if !karte { fehler.append("die Antwort steht nicht auf Heute") }
+            try self.rrGehe("/mail")
+            guard let knopf = self.warteAufTreffer(30, aendern, abY: 100) else { throw Abbruch(grund: "«Ändern» fehlt an Postinos Karte über der Liste") }
+            knopf.tap()
+            let halb = self.brHalb("he")
+            self.bild("97-blatt-halb")
+            teile.append("halb: \(self.brLage())")
+            if !halb { fehler.append("das Blatt steht nicht auf halber Höhe") }
+            let h: CGFloat = self.app.windows.firstMatch.frame.height
+            guard let feld = self.textEingaben().first(where: { $0.isHittable && $0.frame.minY > h * 0.3 }) else { throw Abbruch(grund: "Textfeld der Antwort fehlt im Blatt") }
+            feld.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0)).withOffset(CGVector(dx: 0, dy: 14)).tap()
+            let voll = self.warteBis(10) { self.brZahl("da") == 1 && self.brZahl("o") * 4 < self.brZahl("vh") }
+            guard self.app.keyboards.firstMatch.waitForExistence(timeout: 8) else { throw Abbruch(grund: "keine Tastatur im Brief") }
+            feld.typeText("Probewort ")
+            self.warte(2)
+            self.bild("97-blatt-ganz")
+            teile.append("ganz: \(self.brLage())")
+            if !voll { fehler.append("ein Tipp in den Text zieht das Blatt nicht auf volle Höhe") }
+            self.rrTastaturZu()
+            try self.weKnopf("Schliessen").tap()
+            if !self.warteBis(8, { self.weZahl("pu") > 0 }) { fehler.append("die Änderung wird nicht gespeichert") }
+            self.warte(1.5)
+            self.bild("97-karte-geaendert")
+            if !self.rrText("label CONTAINS %@", "Probewort").exists { fehler.append("die Karte über der Liste zeigt die Änderung nicht") }
+            try self.rrGehe("/heute")
+            _ = self.warteAufTreffer(30, aendern, abY: 100)
+            let gleich = self.rrText("label CONTAINS %@", "Probewort").waitForExistence(timeout: 8)
+            self.bild("97-heute-nachher")
+            if !gleich { fehler.append("Heute zeigt die Änderung aus der Mail nicht") }
+            if self.brZahl("sd") > 0 || self.weZahl("se") > 0 { fehler.append("ein Aufruf zum Senden ging los (von der Sonde aufgehalten)") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    private func weSache(_ name: String, _ titel: String, _ bildName: String, _ knoepfe: [String]) throws -> [String] {
+        guard let zeile = weRolleZu(label("label CONTAINS %@", name), 4) else { bild(bildName); return ["Zeile «\(name)» fehlt"] }
+        zeile.tap()
+        let da = warteBis(10) { self.weZahl("bo") > 0 && self.rrText("label CONTAINS %@", titel).exists }
+        warte(1.5)
+        bild(bildName)
+        var fehler: [String] = da ? [] : ["das Blatt «\(titel)» öffnet nicht"]
+        for k in knoepfe where treffbar(label("label == %@", k)) == nil { fehler.append("«\(k)» fehlt im Blatt «\(titel)»") }
+        if let zu = treffbar(label("label == %@", "Schliessen")) { zu.tap() }
+        warte(2)
+        return fehler
+    }
+
+    /// Postino 6 bis 9: Entwürfe mit drei Gruppen, die Blätter, leer während Postino schreibt
+    private func wePostinoOrdner() throws {
+        var fehler: [String] = [], teile: [String] = []
+        try weStart("ordner") {
+            try self.weOrt("Posteingang", "Entwürfe")
+            self.bild("98-ordner")
+            let gruppen: [String] = ["Nicht gesendet", "Bereit zum Senden", "Eingeplant"].filter { self.rrText("label BEGINSWITH %@", $0).exists }
+            teile.append("Gruppen: \(gruppen.joined(separator: ", "))")
+            if gruppen.count < 3 { fehler.append("nicht alle drei Gruppen stehen da") }
+            fehler += try self.weSache("Peter Graf", "ging nicht hinaus", "98-ging-nicht-hinaus", ["Jetzt senden", "Zurücknehmen"])
+            fehler += try self.weSache("Laura Brunner", "Antwort an Laura Brunner", "98-bereit", ["Senden"])
+            fehler += try self.weSache("Sandra Meier", "Mail an Sandra Meier", "98-eingeplant", ["Zurücknehmen"])
+            self.bild("98-ordner-unten")
+        }
+        try weStart("schreibt") {
+            try self.weOrt("Posteingang", "Entwürfe")
+            let da = self.rrText("label CONTAINS %@", "schreibt gerade").waitForExistence(timeout: 10)
+            self.bild("98-schreibt")
+            if !da { fehler.append("während Postino schreibt, steht das nicht da") }
+        }
+        try ruUrteil(fehler, teile)
+    }
+
+    // MARK: Offene Mail
+
+    /// Offene Mail 1, 2: zwei und sechs Anhänge, «…»
+    private func weAnhaenge() throws {
+        try weStart("suche") {
+            var fehler: [String] = [], teile: [String] = []
+            try self.rrSchubAuf("Gut zum Druck: Flyer")
+            _ = self.warteBis(10) { self.weZahl("an") > 0 }
+            self.bild("60-zwei")
+            teile.append("zwei: \(self.weZahl("an")) Zeilen")
+            if self.weZahl("an") != 2 { fehler.append("bei zwei Anhängen stehen \(self.weZahl("an")) Zeilen") }
+            try self.weKnopf("Zurück zur Liste").tap()
+            _ = self.sbSteht(false, 10)
+            try self.rrSchubAuf("zweiter Entwurf")
+            _ = self.warteBis(10) { self.weZahl("an") > 0 }
+            self.bild("60-sechs-zu")
+            teile.append("sechs, zu: \(self.weZahl("an"))")
+            if self.weZahl("an") != 3 { fehler.append("bei sechs Anhängen stehen zu \(self.weZahl("an")) Zeilen statt drei") }
+            try self.weKnopf("3 weitere Anhänge").tap()
+            let offen = self.warteBis(8) { self.weZahl("an") == 6 }
+            self.warte(1)
+            self.bild("60-sechs-offen")
+            if !offen { fehler.append("«3 weitere Anhänge» zeigt nicht alle sechs") }
+            try self.weKnopf("Weitere Aktionen").tap()
+            let menue = self.warteAufTreffer(8, self.label("label BEGINSWITH %@", "Weiterleiten")) != nil
+            self.warte(1.2)
+            self.bild("60-menue")
+            if !menue { fehler.append("«…» öffnet kein Menü") }
+            for name in ["Als ungelesen markieren", "Anpinnen", "Löschen"] where self.treffbar(self.label("label BEGINSWITH %@", name)) == nil { fehler.append("«\(name)» fehlt im Menü oder liegt ausserhalb") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// Bis zum Brief für die erste freie Zeit
+    private func weTerminBrief(_ name: String) throws {
+        try rrSchubAuf("Termin nächste Woche")
+        guard let zeit = weRolleZu(label("label ENDSWITH %@", "vorschlagen")) else { bild("61-zeiten"); throw Abbruch(grund: "keine freien Zeiten unter der Mail") }
+        if name == "frei" { bild("61-zeiten") }
+        zeit.tap()
+        guard warteBis(15, { self.weZahl("bo") > 0 && self.weZahl("tl") > 20 }) else { bild("61-\(name)"); throw Abbruch(grund: "das Blatt mit dem Brief öffnet nicht") }
+        warte(1.5)
+        if name == "frei" { bild("61-brief") }
+        try weSenden("termin-\(name)")
+    }
+
+    /// Offene Mail 3, 4, 7: Zeiten, Brief, gesendet
+    private func weTerminFrei() throws {
+        try weStart("termin-frei") {
+            try self.weTerminBrief("frei")
+            let da = self.rrText("label CONTAINS %@", "steht im Kalender").waitForExistence(timeout: 12)
+            self.warte(1.5)
+            self.bild("61-gesendet")
+            if !da { throw Abbruch(grund: "nach «Senden» steht der Satz «steht im Kalender» nicht da") }
+            throw Bestanden(grund: "Zeiten, Brief, gesendet (Antwort des Servers nachgestellt)")
+        }
+    }
+
+    /// Offene Mail 5: die Zeit ist inzwischen belegt
+    private func weTerminBelegt() throws {
+        try weStart("termin-belegt") {
+            try self.weTerminBrief("belegt")
+            let da = self.rrText("label CONTAINS %@", "inzwischen belegt").waitForExistence(timeout: 12)
+            self.warte(1.5)
+            self.bild("61-belegt")
+            if !da { throw Abbruch(grund: "der Satz «inzwischen belegt» fehlt") }
+            if self.treffbar(self.label("label == %@", "Andere Zeit")) == nil { throw Abbruch(grund: "«Andere Zeit» fehlt") }
+            throw Bestanden(grund: "Satz und «Andere Zeit» stehen da (Antwort des Servers nachgestellt)")
+        }
+    }
+
+    /// Offene Mail 6: niemand weiss, ob sie hinausging
+    private func weTerminUnklar() throws {
+        try weStart("termin-unklar") {
+            try self.weTerminBrief("unklar")
+            let da = self.rrText("label CONTAINS %@", "ist unklar").waitForExistence(timeout: 12)
+            self.warte(1.5)
+            self.bild("61-unklar")
+            var fehler: [String] = []
+            if !da { fehler.append("der Satz «ist unklar» fehlt") }
+            if self.treffbar(self.label("label == %@", "Senden")) != nil { fehler.append("«Senden» steht noch da") }
+            if self.treffbar(self.label("label == %@", "Erneut senden")) == nil { fehler.append("«Erneut senden» fehlt") }
+            self.treffbar(self.label("label == %@", "Schliessen"))?.tap()
+            self.warte(2)
+            self.bild("61-unklar-seite")
+            if self.weZahl("te") != 1 { fehler.append("statt einem gingen \(self.weZahl("te")) Aufrufe los") }
+            try self.ruUrteil(fehler, ["ein Aufruf, Antwort des Servers nachgestellt"])
+        }
+    }
+
+    /// Offene Mail 8: kein Kalender verbunden. Die Knöpfe zum Verbinden werden nicht getippt
+    private func weTerminOhne() throws {
+        try weStart("termin-ohne") {
+            try self.rrSchubAuf("Termin nächste Woche")
+            let da = self.weRolleZu(self.label("label CONTAINS[c] %@", "Kalender"), 3) != nil || self.rrText("label CONTAINS %@", "Kalender verbinden").exists
+            self.warte(1)
+            self.bild("61-ohne-kalender")
+            if !da { throw Abbruch(grund: "der Hinweis zum Verbinden fehlt") }
+            throw Bestanden(grund: "der Hinweis steht unter der Mail (Zustand nachgestellt)")
+        }
+    }
+
+    /// Offene Mail 9, 10: gerollt hoch und quer, Kopf und Leiste scharf; Farbe des Felds im Blatt «Antworten»
+    private func weGerollt() throws {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        try weStart("suche") {
+            var fehler: [String] = [], teile: [String] = []
+            try self.rrSchubAuf("zweiter Entwurf")
+            for quer in [false, true] {
+                let wo = quer ? "quer" : "hoch"
+                if quer { try self.weQuer(true) }
+                _ = self.rrRolle(quer ? 110 : 330, anker: self.app)
+                self.bild("62-gerollt-\(wo)")
+                do {
+                    let kopf: String = try self.rrKopfPruefen("der offenen Mail, \(wo)")
+                    teile.append("\(wo): \(kopf)")
+                } catch let a as Abbruch { fehler.append("\(wo): \(a.grund)") }
+                let aufnahme: UIImage = self.rrAufrecht(XCUIScreen.main.screenshot().image)
+                for name in ["Archivieren", "Antworten"] {
+                    guard let el = self.treffbar(self.label("label == %@", name)) else { fehler.append("\(wo): «\(name)» nicht tippbar"); continue }
+                    let k = self.rrKontrast(aufnahme, el.frame)
+                    teile.append("\(wo): «\(name)» Kontrast \(k)")
+                    if k < 60 { fehler.append("\(wo): «\(name)» unscharf oder unsichtbar") }
+                }
+            }
+            try self.weQuer(false)
+            try self.weKnopf("Antworten").tap()
+            guard self.warteBis(20, { self.weZahl("bo") >= 0 && self.we()["tf"] != nil }) else { self.bild("62-antworten"); throw Abbruch(grund: "«Antworten» öffnet kein Blatt mit Textfeld") }
+            self.warte(3)
+            self.bild("62-antworten")
+            let grund: [String] = self.we()["tf"] as? [String] ?? []
+            teile.append("Feld: \(grund.joined(separator: " ")), Blatt \(self.weText("bf"))")
+            try self.ruUrteil(fehler, teile)
         }
     }
 }

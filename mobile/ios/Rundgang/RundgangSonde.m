@@ -109,7 +109,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
+    "var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -624,6 +624,87 @@ static NSString *const kConto =
     "Q.lies=function(){var o={ge:Q.ge,vo:Q.vo,da:document.querySelector('.fpl')?1:0,zn:document.querySelectorAll('.fpl-seite .fpl-zeile').length,fr:document.querySelectorAll('.fpl-seite .fpl-zeile__satz').length,le:document.querySelector('[data-test=fpl-leer]')?1:0,nf:/Diese Seite gibt es nicht|nicht gefunden/.test(document.body?document.body.innerText:'')?1:0};\n"
     "if(S){o.sa=r1(S.b);o.se=r1(S.e);o.sx=r1(S.mx)}if(F)['fo','nr','la','er','hl','hf','tl','tf','il','if','mx'].forEach(function(k){o['f_'+k]=r1(F[k])});return o}})()\n";
 
+// Sammelkopf «Mail am Handy» (29.12.2026, -RundgangWelle:<Fall>): Suche, fertige Antworten, eingeplante Mails, Anhänge und freie
+// Zeiten nachgestellt. «Senden» beantwortet die Sonde (se, hi, te zählen), den Server erreicht davon nichts. Gemessen: Feld und
+// Marke der Suche, Rollstand, Lage von Kapsel und Knöpfen, Grund des Blatts, Farbe des Felds
+static NSString *const kWelle =
+    @"(function(){if(window.__rgWelle)return;var F=window.__rgWelleFall||'suche';\n"
+    "var W=window.__rgWelle={in:0,su:0,sy:0,ge:0,pu:0,se:0,hi:0,zu:0,te:0,vo:0};\n"
+    "function hol(k,d){try{var v=sessionStorage.getItem('rgWelle'+k);return v?JSON.parse(v):d}catch(x){return d}}\n"
+    "function leg(k,v){try{sessionStorage.setItem('rgWelle'+k,JSON.stringify(v))}catch(x){}}\n"
+    "var T=hol('T',{}),WEG=hol('W',{}),LAGE=hol('L',{});\n"
+    "var LEA='Lea Muster <lea.muster@example.com>';\n"
+    "function tag(d,h,m){var x=new Date();x.setDate(x.getDate()+d);x.setHours(h,m||0,0,0);return x}\n"
+    "function j(o,s,ms){var a=new Response(JSON.stringify(o),{status:s||200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});return ms?new Promise(function(f){setTimeout(function(){f(a)},ms)}):Promise.resolve(a)}\n"
+    "function roh(id){return String(id).replace(/^gmail:/,'')}\n"
+    "var echt=window.fetch.bind(window);\n"
+    "function eingang(){return echt('/api/mail/inbox').then(function(r){return r.json()}).then(function(o){(o.emails||[]).forEach(function(m){var id=roh(m.id);\n"
+    "if(id==='m-marco'&&F.indexOf('termin')===0)m.terminWunsch=true;\n"
+    "if(id==='m-news'||/^m-viel-[0-3]$/.test(id))m.category='newsletter';\n"
+    "if(/^m-viel-\\d*[02468]$/.test(id))m.isUnread=true;\n"
+    "if(id==='m-projekt')m.hasAttachments=true});return o})}\n"
+    "function gesendet(){return ['Offerte Messestand','Termin Mittwoch','Danke für das Treffen','Rechnung bezahlt','Entwurf Startseite','Parkkarten Messe','Rückfrage Teppich','Protokoll Sitzung','Einladung Apéro','Lieferdatum Fenster','Fotos vom Stand','Preisliste geprüft'].map(function(t,n){var p=['Laura Brunner <laura.brunner@example.com>','Marco Keller <marco.keller@example.com>','Peter Graf <peter.graf@example.com>'][n%3];\n"
+    "return {id:'gmail:s-'+n,threadId:'t-s-'+n,from:LEA,to:p,subject:t+' (erfunden)',snippet:'Eine erfundene gesendete Mail.',date:tag(-1-n,10,n).toISOString(),isUnread:false,hasAttachments:false,isFromSpaceBot:false,isStarred:false,isForwarded:false,category:'arbeit',triage:'info',classifying:false,konto:'gmail'}})}\n"
+    "function treffer(l,q){q=q.toLowerCase().split(/\\s+/).filter(Boolean);return l.filter(function(m){var t=(m.from+' '+m.to+' '+m.subject+' '+m.snippet).toLowerCase();return q.every(function(w){return t.indexOf(w)>=0})})}\n"
+    "var KURZ='Hoi Laura\\n\\nDanke dir. Ich schaue den Vorschlag vor 9 Uhr an und bringe meine Meinung zur Fläche mit.\\n\\nLiebe Grüsse\\nLea';\n"
+    "var LANG='Guten Tag\\n\\nVielen Dank für das Gut zum Druck. Ich habe es mit unserem Team angeschaut.\\n\\nDrei Punkte sind uns aufgefallen: Auf der Vorderseite fehlt der Akzent im Namen der Strasse. Das Blau wirkt auf unserem Ausdruck dunkler als im Entwurf. Auf der Rückseite steht noch die alte Telefonnummer.\\n\\nKönnen Sie die drei Punkte anpassen und uns das Dokument nochmals schicken? Dann geben wir es am gleichen Tag frei.\\n\\nDie Auflage bleibt bei 2000 Stück, die Lieferung am Montag passt gut. Bitte liefern Sie an den Eingang auf der Rückseite des Gebäudes, vorne wird gebaut.\\n\\nFreundliche Grüsse\\nLea Muster';\n"
+    "var NAH='Guten Tag\\n\\nDer zweite Entwurf gefällt uns. Wir nehmen die Variante mit dem grossen Bild.\\n\\nFreundliche Grüsse\\nLea Muster';\n"
+    "var ENTWURF={'m-laura':{t:KURZ,n:null},'m-druck':{t:LANG,n:null},'m-projekt':{t:NAH,n:null}};\n"
+    "var MIT=F==='postino'||F==='ordner';\n"
+    "function text(id){return id in T?T[id]:ENTWURF[id].t}\n"
+    "function da(id){return MIT&&ENTWURF[id]&&!WEG[id]}\n"
+    "function geplant(){if(F!=='ordner')return [];var g=function(id,lage,an,b,v,am,grund){var o={id:id,lage:LAGE[id]||lage,empfaenger:an,betreff:b,vorschau:v,am:am.toISOString(),faelligAt:am.toISOString()};if(grund)o.grund=grund;return o};\n"
+    "return [g('11111111-1111-4111-8111-111111111111','abgelaufen','Peter Graf <peter.graf@example.com>','Rechnung 2026-118','Guten Tag Peter\\n\\nDie Rechnung ist freigegeben, die Zahlung geht am Freitag hinaus.\\n\\nLea',tag(-1,8,0),'Das Postfach war zur geplanten Zeit nicht erreichbar.'),\n"
+    "g('22222222-2222-4222-8222-222222222222','geplant','Sandra Meier <sandra.meier@example.com>','Kaffee nächste Woche','Hallo Sandra\\n\\nPasst dir Donnerstag um 10 Uhr?\\n\\nLea',tag(1,8,0)),\n"
+    "g('33333333-3333-4333-8333-333333333333','geplant','Marco Keller <marco.keller@example.com>','Unterlagen für Mittwoch','Hallo Marco\\n\\nHier die Unterlagen für unser Treffen.\\n\\nLea',tag(2,7,30))].filter(function(m){return LAGE[m.id]!=='weg'})}\n"
+    "function anhang(n){return [['gut-zum-druck-vorderseite.pdf','application/pdf',1240000],['gut-zum-druck-rueckseite.pdf','application/pdf',980000],['farben-und-schriften.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document',84000],['kosten-2027.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',46000],['plan-messestand-mit-sehr-langem-dateinamen-version-7.pdf','application/pdf',3400000],['texte.zip','application/zip',5200000]].slice(0,n).map(function(a,k){return {id:'a-w'+k,filename:a[0],mimeType:a[1],size:a[2]}})}\n"
+    "var LANGER='Guten Tag';for(var ab=1;ab<=14;ab++)LANGER+='\\n\\nAbsatz '+ab+' (erfunden). Hier der zweite Entwurf der Startseite, mit den Punkten aus der letzten Sitzung. Der Text ist lang, damit er unter Kopf und Leiste durchrollt.';\n"
+    "function slots(w){var o=[],t=['So','Mo','Di','Mi','Do','Fr','Sa'],mo=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];for(var k=0,d=2+7*w;k<5;k++,d++){while(tag(d,9).getDay()%6===0)d++;var s=tag(d,[9,14,10,15,11][k],k%2?30:0),e=new Date(s.getTime()+1800000);o.push({start:s.toISOString(),end:e.toISOString(),tag:t[s.getDay()]+' '+s.getDate()+'. '+mo[s.getMonth()],zeit:('0'+s.getHours()).slice(-2)+':'+('0'+s.getMinutes()).slice(-2)})}return o}\n"
+    "var FRIST=25000,PLAN={};\n"
+    "function warte(sig){return new Promise(function(f,n){if(sig)sig.addEventListener('abort',function(){n(new DOMException('Abgebrochen','AbortError'))})})}\n"
+    "window.fetch=function(e,i){try{var u=typeof e==='string'?e:(e&&e.url)||String(e),q=new URL(u,location.href),p=decodeURIComponent(q.pathname),m=String((i&&i.method)||(e&&typeof e==='object'&&e.method)||'GET').toUpperCase(),x;\n"
+    "if(q.origin!==location.origin)return echt(e,i);\n"
+    "var leib={};try{leib=i&&typeof i.body==='string'?JSON.parse(i.body):{}}catch(z){}\n"
+    "if(p==='/api/mail/inbox'&&m==='GET'){W.in++;var c=q.searchParams.get('category'),f=q.searchParams.get('filter');return eingang().then(function(o){var br=(o.postino&&o.postino.braucht)||[];\n"
+    "o.emails=o.emails.filter(function(k){return (!c||k.category===c)&&(!f||(f==='unread'?k.isUnread:f==='starred'?k.isStarred:f==='braucht'?br.indexOf(k.id)>=0:false))});return j(o,200,250)})}\n"
+    "if(p==='/api/mail/search'){W.su++;var s=q.searchParams.get('q')||'';return (q.searchParams.get('folder')==='sent'?Promise.resolve({emails:gesendet()}):eingang()).then(function(o){return j({emails:treffer(o.emails,s),hasMore:false,nextPageToken:null},200,250)})}\n"
+    "if(p==='/api/mail/sync'){W.sy++;return j({success:true,neu:0})}\n"
+    "if(p==='/api/mail/sent'){W.ge++;return j({emails:gesendet(),hasMore:false,nextPageToken:null})}\n"
+    "if(p==='/api/mail/archived')return j({emails:gesendet().slice(0,3).map(function(k,n){return Object.assign({},k,{id:'gmail:a-'+n,from:k.to,to:LEA})}),hasMore:false,nextPageToken:null});\n"
+    "if((x=p.match(/^\\/api\\/mail\\/messages\\/(?:gmail:)?(s|a)-(\\d+)$/))){var g=gesendet()[+x[2]],pe=function(z){var t=z.match(/^(.*) <(.*)>$/);return {name:t[1],email:t[2]}};return j({id:x[1]+'-'+x[2],threadId:g.threadId,from:pe(x[1]==='s'?g.from:g.to),to:[pe(x[1]==='s'?g.to:g.from)],subject:g.subject,snippet:g.snippet,date:g.date,isRead:true,hasAttachments:false,labels:[x[1]==='s'?'SENT':'ARCHIVE'],body:'Hallo\\n\\nEine erfundene Mail.\\n\\nLea'})}\n"
+    "if((x=p.match(/^\\/api\\/mail\\/messages\\/(?:gmail:)?(m-druck|m-projekt)$/))&&m==='GET')return echt(e,i).then(function(r){return r.json()}).then(function(d){d.hasAttachments=true;d.attachments=anhang(x[1]==='m-druck'?2:6);if(x[1]==='m-projekt')d.body=LANGER;return j(d)});\n"
+    "if(p==='/api/arbeitsplatz/prio-inbox'&&!window.__rgBereit)return eingang().then(function(o){var z=o.emails.map(function(k){var a=k.from.match(/^(.*) <(.*)>$/)||['',k.from,k.from];return {id:k.id,threadId:k.threadId,from:a[2],fromName:a[1],subject:k.subject,snippet:k.snippet,receivedAt:k.date,isRead:!k.isUnread,grund:'Fragt dich direkt',beantwortet:false,firma:null,frist:null,antworten:true,entwurf:false,offen:null}}),b=z.slice(0,3),n=z.slice(3);return j({gruppen:{braucht:b,kenntnis:n,abgelegt:[]},braucht:b})});\n"
+    "if(p==='/api/mail/drafts'){if(m!=='GET'){if(F==='schreibt')return warte(i&&i.signal);return j({prepared:0,failed:0})}\n"
+    "if(F==='schreibt')return j({ownerId:'sonde',emails:[],pending:2});\n"
+    "return eingang().then(function(o){return j({ownerId:'sonde',pending:0,emails:o.emails.filter(function(k){return da(roh(k.id))&&text(roh(k.id)).trim()}).map(function(k){return Object.assign({},k,{preparedDraft:{text:text(roh(k.id)),generatedAt:new Date().toISOString(),note:ENTWURF[roh(k.id)].n,offen:null}})})})})}\n"
+    "if((x=p.match(/^\\/api\\/mail\\/drafts\\/(?:gmail:)?([^\\/]+)\\/senden$/))){var id=x[1];if(m==='GET')return j(q.searchParams.has('pruefen')?{direkt:true}:{sendung:null});\n"
+    "W.se++;var n='w-'+W.se+'-'+Date.now();PLAN[n]={id:id,an:leib.an||'',f:new Date(Date.now()+FRIST).toISOString()};return j({sendung:{id:n,faelligAt:PLAN[n].f,restMs:FRIST}})}\n"
+    "if((x=p.match(/^\\/api\\/mail\\/drafts\\/(?:gmail:)?([^\\/]+)$/))){if(m==='PUT'){W.pu++;T[x[1]]=String(leib.draft_text||'');leg('T',T);return j({success:true})}\n"
+    "if(m==='GET')return j({draft:da(x[1])?{draft_text:text(x[1]),note:ENTWURF[x[1]].n,generated_at:new Date().toISOString()}:null})}\n"
+    "if(p==='/api/mail/sendungen')return j({mails:geplant()});\n"
+    "if((x=p.match(/^\\/api\\/mail\\/sendungen\\/([^\\/]+)$/))){var s2=PLAN[x[1]],g2=geplant().filter(function(k){return k.id===x[1]})[0],b2={id:x[1],empfaenger:s2?s2.an:g2?g2.empfaenger:'',betreff:g2?g2.betreff:'',fehler:null,faelligAt:s2?s2.f:g2?g2.faelligAt:null};\n"
+    "if(m==='GET')return j(q.searchParams.has('entwurf')&&g2?{sendung:Object.assign(b2,{status:'wartet'}),entwurf:{to:g2.empfaenger,subject:g2.betreff,body:g2.vorschau,art:'neu'}}:{sendung:Object.assign(b2,{status:'wartet',restMs:s2?Math.max(0,new Date(s2.f)-Date.now()):0})});\n"
+    "if(leib.aktion==='zuruecknehmen'){W.zu++;if(g2){LAGE[x[1]]='weg';leg('L',LAGE)}return j({sendung:Object.assign(b2,{status:'zurueckgenommen'})})}\n"
+    "if(leib.aktion==='ablegen')return j({sendung:Object.assign(b2,{status:'zurueckgenommen'})});\n"
+    "W.hi++;if(s2){WEG[s2.id]=1;leg('W',WEG)}if(g2){LAGE[x[1]]='weg';leg('L',LAGE)}return j({sendung:Object.assign(b2,{status:'gesendet'})})}\n"
+    "if(p==='/api/mail/termin/vorschlaege'){W.vo++;return F==='termin-ohne'?j({error:'Noch ist kein Kalender verbunden. Verbinde ihn, dann zeigt Postino freie Zeiten.',code:'kalender_fehlt'},409):j({slots:slots(+leib.woche||0),dauer:30,vorname:'Marco',hinweis:null},200,300)}\n"
+    "if(p==='/api/mail/ai/draft'&&leib.termin){var t2=slots(0).filter(function(k){return k.start===leib.termin.start})[0]||{tag:'dann',zeit:''};return j({draft:'Hallo Marco\\n\\nMittwoch geht leider nicht. Passt dir '+t2.tag+' um '+t2.zeit+' Uhr?\\n\\nGruss\\nLea'},200,700)}\n"
+    "if(p==='/api/mail/termin/zusagen'){W.te++;if(F==='termin-belegt')return j({error:'Diese Zeit ist in deinem Kalender inzwischen belegt («Baustelle Nord»). Nichts wurde gesendet. Wähle mit «Ändern» eine andere Zeit.',code:'termin_belegt'},409,500);\n"
+    "if(F==='termin-unklar')return j({gesendet:false,unklar:true,versuch:new Date().toISOString(),text:'Ob die Antwort hinausging, ist unklar. Sieh zuerst im Ordner «Gesendet» nach. Fehlt sie dort, tippe auf «Erneut senden».'},200,500);return j({gesendet:true,kalender:true},200,500)}\n"
+    "}catch(z){}return echt(e,i)};\n"
+    "function re(k){var b=k.getBoundingClientRect();return b.width>0&&b.height>0?[Math.round(b.left),Math.round(b.right),Math.round(b.top),Math.round(b.bottom)]:null}\n"
+    "function eins(s,w){return (w||document).querySelector(s)}\n"
+    "function deckt(k){for(var n=0;k&&n<12;k=k.parentElement,n++){var c=getComputedStyle(k).backgroundColor,a=c.match(/[\\d.]+/g)||[];if(a.length===3||(a.length===4&&+a[3]>0.02)||/^color/.test(c)&&!/\\/ 0\\)/.test(c))return [String(k.className).split(' ')[0],c]}return null}\n"
+    "W.lies=function(){var r={f:F};['in','su','sy','ge','pu','se','hi','zu','te','vo'].forEach(function(k){r[k]=W[k]});\n"
+    "var a=eins('.bk-suchfeld input');r.sf=a?1:0;if(a){var d=a.getAttribute('aria-describedby'),b=d&&document.getElementById(d);r.fw=a.value;r.fp=a.placeholder;r.fl=a.getAttribute('aria-label');r.fm=b?b.textContent:'';r.fk=document.activeElement===a?1:0}\n"
+    "r.kb=document.documentElement.dataset.kbOpen==='true'?1:0;\n"
+    "var p=eins('.mail-list-panel--handy-kopf');if(p){r.li=Math.round(p.scrollTop);r.lm=Math.round(p.scrollHeight-p.clientHeight);r.zn=p.querySelectorAll('.mail-list-item').length;r.pz=p.dataset.pull?1:0}\n"
+    "r.vo2=[].map.call(document.querySelectorAll('.mail-suchvorschlaege h2'),function(h){return h.textContent.trim()}).join(',');\n"
+    "var k=p&&eins('.m2-titelkapsel',p),n=p?[].map.call(p.querySelectorAll('.m2-kopfknopf'),re).filter(Boolean):[];r.kn=n;if(k){r.kp=re(k);r.kd=k.dataset.da?1:0;r.ko=+getComputedStyle(k).opacity;var t=eins('.m2-titelkapsel__name',k);r.kk=t&&t.scrollWidth>t.clientWidth+1?1:0;r.ku=r.kp&&n.some(function(z){return z[0]<r.kp[1]&&z[1]>r.kp[0]&&z[2]<r.kp[3]&&z[3]>r.kp[2]})?1:0}\n"
+    "var fl=eins('.m2-blatt .m2-blatt__flaeche');if(fl){var cs=getComputedStyle(fl);r.bf=cs.backgroundColor;r.bb=cs.backdropFilter||cs.webkitBackdropFilter||'';r.bo=Math.round(fl.getBoundingClientRect().top);r.bh=Math.round(fl.getBoundingClientRect().height);r.st=fl.closest('.m2-blatt').getAttribute('data-stufe')||'';var tx=eins('textarea',fl);if(tx){r.tf=deckt(tx);r.tl=tx.value.length;r.tk=tx.scrollHeight>tx.clientHeight+2?1:0}}\n"
+    "var de=eins('.mail-detail-container.visible');if(de){var le=eins('.mo-leiste');r.le=le&&re(le);r.ds=Math.round(de.scrollTop)}\n"
+    "r.an=document.querySelectorAll('[data-test=mail-anhang]').length;r.rm=matchMedia('(prefers-reduced-motion: reduce)').matches?1:0;r.w=innerWidth;r.h=innerHeight;return r}})()\n";
+
 // Grosse Schrift (29.12.2026, -RundgangGross): Freigabe und Dokument erfunden, Schreiben gesperrt (zu zählt); misst Zuschlag,
 // seitlich Herausragendes und zu enge Knöpfe im obersten Blatt
 static NSString *const kGross =
@@ -723,6 +804,7 @@ static BOOL mitRunde = NO;
 static BOOL mitGross = NO;
 static BOOL mitZug = NO;
 static BOOL mitConto = NO;
+static NSString *welleFall = nil;
 static BOOL zugChats = NO;
 static BOOL zugMail = NO;
 static BOOL zugPendenz = NO;
@@ -807,6 +889,10 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (zugPendenz) skriptAnhaengen(konfiguration, @"window.__rgZugGeste='pendenz'");
         if (mitZug) skriptAnhaengen(konfiguration, kZug);
         if (mitConto) skriptAnhaengen(konfiguration, kConto);
+        if (welleFall) {
+            skriptAnhaengen(konfiguration, [NSString stringWithFormat:@"window.__rgWelleFall='%@'", welleFall]);
+            skriptAnhaengen(konfiguration, kWelle);
+        }
         if (pilleAlt) skriptAnhaengen(konfiguration, kPilleAlt);
         if (hellerInhalt) skriptAnhaengen(konfiguration, kHellerInhalt);
         if (langerName) skriptAnhaengen(konfiguration, kLangerName);
@@ -850,6 +936,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitGross = [argumente containsObject:@"-RundgangGross"];
     mitZug = [argumente containsObject:@"-RundgangZug"];
     mitConto = [argumente containsObject:@"-RundgangConto"];
+    for (NSString *argument in argumente) if ([argument hasPrefix:@"-RundgangWelle:"]) welleFall = [argument substringFromIndex:15];
     zugChats = [argumente containsObject:@"-RundgangZugChats"];
     zugMail = [argumente containsObject:@"-RundgangZugMail"];
     zugPendenz = [argumente containsObject:@"-RundgangZugPendenz"];
