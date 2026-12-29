@@ -9353,6 +9353,9 @@ extension RundgangUITests {
                     if menue[0] < name[1] && menue[1] > name[0] && menue[2] < name[3] { fehler.append("\(ort): das Menü deckt den Kopf der gehaltenen Zeile") }
                 } else { teile.append("\(ort): Kopf der Karte nicht gemessen") }
                 if self.haZahl("ro") == 1 { teile.append("\(ort): das Menü rollt in sich") }
+                let fokus: String = self.ha()["fr"] as? String ?? ""
+                teile.append("\(ort): Fokus \(fokus.isEmpty ? "nicht im Menü" : "auf «\(fokus)»")")
+                if self.haZahl("ri") == 1 { fehler.append("\(ort): Fokusring im Menü (\(fokus))") }
                 // Neben Karte und Menü tippen: rechts vom Menü auf seiner Höhe
                 let frei = CGVector(dx: self.app.windows.firstMatch.frame.width - 24, dy: CGFloat(menue[0] + menue[1]) / 2)
                 self.app.coordinate(withNormalizedOffset: .zero).withOffset(frei).tap()
