@@ -1343,7 +1343,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
 // nacheinander: kh eine Zeile HTML ohne Netz, kv /api/version, kl /login der App. ka ihr Beginn. Hängt schon kh, liegt es nicht an der Seite
 + (void)startKontrolle:(WKWebView *)web {
     static WKWebView *zweite;
-    if (startWerte[@"kl"]) return;
+    if (startWerte[@"kl"]) { [self startKontrolleDaten:web]; return; }
     NSString *ort = [NSString stringWithFormat:@"%@://%@", web.URL.scheme, web.URL.host];
     if (!zweite) {
         WKWebViewConfiguration *k = [[WKWebViewConfiguration alloc] init];
@@ -1365,6 +1365,33 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
             [RundgangSonde startSetzen:@"kl"];
         }
     }];
+}
+
+// Danach dieselbe Adresse wie die hängende Seite, mit den gespeicherten Daten der App: kd ohne Skripte des Tests, ks mit ihnen.
+// Beide ohne die Skripte der Hülle. Lädt kd nicht: gespeicherte Daten oder Seite. Lädt kd, aber ks nicht: die Skripte
+// des Tests. Lädt beides: die Skripte der Hülle oder der erste Prozess
++ (void)startKontrolleDaten:(WKWebView *)web {
+    static WKWebView *ohne, *mit;
+    if (startWerte[@"ks"]) return;
+    SEL wahl = @selector(initWithFrame:configuration:);
+    CGRect rahmen = CGRectMake(0, 0, 390, 800);
+    NSString *da = @"document.readyState==='complete'&&location.protocol==='https:'?1:0";
+    if (!ohne) {
+        WKWebViewConfiguration *k = [[WKWebViewConfiguration alloc] init];
+        ohne = ((id (*)(id, SEL, CGRect, WKWebViewConfiguration *))echtesInit)([WKWebView alloc], wahl, rahmen, k);
+        [ohne loadRequest:[NSURLRequest requestWithURL:web.URL]];
+        [self startSetzen:@"kb"];
+        return;
+    }
+    long jetzt = (long)(([NSDate timeIntervalSinceReferenceDate] - startBeginn) * 1000);
+    if (!mit && (startWerte[@"kd"] || jetzt - [startWerte[@"kb"] longValue] > 30000)) {
+        mit = [[WKWebView alloc] initWithFrame:rahmen configuration:[[WKWebViewConfiguration alloc] init]];
+        [mit loadRequest:[NSURLRequest requestWithURL:web.URL]];
+        [self startSetzen:@"kc"];
+        return;
+    }
+    if (!startWerte[@"kd"]) [ohne evaluateJavaScript:da completionHandler:^(id wert, NSError *fehler) { if ([wert intValue] == 1) [RundgangSonde startSetzen:@"kd"]; }];
+    if (mit) [mit evaluateJavaScript:da completionHandler:^(id wert, NSError *fehler) { if ([wert intValue] == 1) [RundgangSonde startSetzen:@"ks"]; }];
 }
 
 + (void)startTakt:(NSTimer *)zeitgeber {

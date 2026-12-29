@@ -3456,7 +3456,7 @@ extension RundgangUITests {
         teile.append("Stylesheets und Skripte nicht fertig: \(nichtFertig) \(s["ol"] as? String ?? "")")
         teile.append("\(Int(zahl(s, "ca") ?? -1)) Dateien ohne Netz, die längste \(s["gn"] as? String ?? "") mit \(Int(zahl(s, "gt") ?? -1)) Bytes aus dem Netz")
         teile.append("Fortschritt \(Int(zahl(w, "fo") ?? -1)) %, Web-Prozess antwortete zuletzt bei \(sek(zahl(w, "jz")))")
-        if zahl(w, "ka") != nil { teile.append("zweite WebView ab \(sek(zahl(w, "ka"))): eine Zeile HTML \(sek(zahl(w, "kh"))), /api/version \(sek(zahl(w, "kv"))), /login \(sek(zahl(w, "kl")))") }
+        if zahl(w, "ka") != nil { teile.append("zweite WebView ab \(sek(zahl(w, "ka"))): eine Zeile HTML \(sek(zahl(w, "kh"))), /api/version \(sek(zahl(w, "kv"))), /login \(sek(zahl(w, "kl"))); dieselbe Adresse mit gespeicherten Daten ohne Skripte des Tests ab \(sek(zahl(w, "kb"))): \(sek(zahl(w, "kd"))), mit ihnen ab \(sek(zahl(w, "kc"))): \(sek(zahl(w, "ks")))") }
         let anzahl: Int = Int(zahl(w, "cd") ?? 0), groesse: Int = Int((zahl(w, "cb") ?? 0) / 1024)
         if app.launchArguments.contains("-RundgangCacheStand") { teile.append("Platten-Cache vor dem Start: \(anzahl) Dateien, \(groesse) KB") }
         beobachtung(name, teile.joined(separator: "; "))
