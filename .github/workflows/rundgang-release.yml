@@ -21,7 +21,8 @@ on:
       geraete:
         description: 'iOS'
         type: choice
-        options: ['neu,26', 'neu', '26']
+        # Mit Thema (26-hell) gilt «thema» nicht: einzelne Geräte statt aller Paare
+        options: ['neu,26', 'neu', '26', '26-hell,neu-dunkel', '26-hell,neu-hell,neu-dunkel', '26-hell', '26-dunkel', 'neu-hell', 'neu-dunkel']
         default: 'neu,26'
       thema:
         description: 'Darstellung'
@@ -80,7 +81,7 @@ jobs:
           MATRIX=$(node -e '
             const runner = { neu: "xcode-27", 26: "macos-26" }
             console.log(JSON.stringify({ include: process.argv[1].split(",").flatMap(kennung =>
-              (process.env.GEGEN ? ["hell"] : process.env.THEMEN.split(",")).map(thema => ({ kennung, thema, runner: runner[kennung] }))) }))' "$GERAETE")
+              (kennung.includes("-") ? [kennung.split("-")[1]] : process.env.GEGEN ? ["hell"] : process.env.THEMEN.split(",")).map(thema => { const k = kennung.split("-")[0]; return { kennung: k, thema, runner: runner[k] } })) }))' "$GERAETE")
           { echo "adresse=$ADRESSE"; echo "geraete=$GERAETE"; echo "matrix=$MATRIX"; } >> "$GITHUB_OUTPUT"
           echo "$ADRESSE, $MATRIX"
       - name: Hülle bauen

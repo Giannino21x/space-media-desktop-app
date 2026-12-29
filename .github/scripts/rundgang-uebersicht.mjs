@@ -19,7 +19,7 @@ const sammle = d => {
 }
 sammle(ordner)
 
-const laeufe = kennungen.split(',').flatMap(k => themen.split(',').map(thema => ({ k, thema, id: `ios-${k}-${thema}` })))
+const laeufe = kennungen.split(',').flatMap(g => { const [k, eines] = g.split('-'); return (eines ? [eines] : themen.split(',')).map(thema => ({ k, thema, id: `ios-${k}-${thema}` })) })
 const rot = []
 const jobs = JSON.parse((dateien.has('jobs.json') && readFileSync(dateien.get('jobs.json'), 'utf8')) || '{}').jobs ?? []
 const jobInfo = name => {
