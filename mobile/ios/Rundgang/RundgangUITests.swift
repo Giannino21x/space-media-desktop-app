@@ -3541,6 +3541,7 @@ extension RundgangUITests {
             ("90", "suche-beginn", { try self.weSucheBeginn() }),
             ("91", "suche-treffer", { try self.weSucheTreffer() }),
             ("92", "suche-auswahl", { try self.weSucheAuswahl() }),
+            ("92", "suche-quer", { try self.weSucheQuer() }),
             ("94", "suche-zurueck", { try self.weSucheZurueck() }),
             ("95", "suche-kopf", { try self.weSucheKopf() }),
             ("96", "postino-oben", { try self.wePostinoOben() }),
@@ -3576,7 +3577,7 @@ extension RundgangUITests {
             ("14", "sitzung", { try self.rrSitzung() }), ("15", "auftraege", { try self.rrAuftraege() }), ("16", "neues-todo", { try self.rrNeuesTodo() }),
             ("21", "woerterbuch", { try self.rrWoerterbuch() }), ("20", "neuer-chat", { try self.rrNeuerChat() }),
             // Nur auf Wunsch: offene Mail als Schub
-            ("31", "schub-tippen", { try self.rrSchubTippen() }), ("32", "schub-ziehen", { try self.rrSchubZiehen() }),
+            ("31", "schub-tippen", { try self.rrSchubTippen() }), ("31", "schub-langsam", { try self.rrSchubLangsam() }), ("32", "schub-ziehen", { try self.rrSchubZiehen() }),
             ("33", "schub-newsletter", { try self.rrSchubNewsletter() }), ("34", "schub-ein-schritt", { try self.rrSchubEinSchritt() }),
             ("35", "schub-blatt", { try self.rrSchubBlatt() }), ("36", "schub-ohne-netz", { try self.rrSchubOhneNetz() }),
             ("37", "schub-ruhig", { try self.rrSchubRuhig() }),
@@ -4482,7 +4483,7 @@ extension RundgangUITests {
         let film = rrFilmAn("31-schub-tippen")
         defer { rrFilmAus("31-schub-tippen") }
         try rrSchubAuf("Lieferschein 4410")
-        let hinein = sbLetzte(), erstes = sbZahl("er")
+        let hinein = sbLetzte(), erstes = sbZahl("er"), hineinText = sbText()
         bild("31-schub-offen")
         try tippe(element("Zurück zur Liste", in: app), "«‹» der offenen Mail", sekunden: 8)
         let zu = sbSteht(false, 8)
@@ -4491,15 +4492,41 @@ extension RundgangUITests {
         var fehler: [String] = []
         if hinein.ende != "steht" || hinein.von < breite / 2 { fehler.append("Mail kommt nicht von rechts") }
         if erstes == 0 { fehler.append("Mail stand im ersten Bild schon da") }
+        if hineinText < 20 { fehler.append("die Mail gleitet leer herein (\(hineinText) Zeichen)") }
         if !zu { fehler.append("«‹» schliesst nicht") }
         if hinaus.ende != "zu" || hinaus.max < breite * 9 / 10 { fehler.append("Mail geht nicht ganz nach rechts") }
         if liste < 20 { fehler.append("Liste war nicht gerollt (\(liste))") }
         if abs(danach - liste) > 2 { fehler.append("Liste steht auf \(danach) statt \(liste) px") }
         if pfad() != "/mail" { fehler.append("Seite danach \(pfad())") }
-        let satz = "hinein \(hinein.satz); hinaus \(hinaus.satz); Liste \(liste) und \(danach) px; popstate \(sbZahl("po") - pop)x"
+        let satz = "hinein \(hinein.satz), mindestens \(hineinText) Zeichen; hinaus \(hinaus.satz); Liste \(liste) und \(danach) px; popstate \(sbZahl("po") - pop)x"
         if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ") + " (\(satz))") }
         if !film { throw Hinweis(grund: "Film lief nicht an; \(satz)") }
         throw Bestanden(grund: satz)
+    }
+
+    /// Wenigste Zeichen der Mail, während sie sich zuletzt bewegte; 0 heisst leere Seite
+    private func sbText() -> Int { (((sb()["m"] as? [[String: Any]])?.last)?["te"] as? NSNumber)?.intValue ?? -1 }
+
+    /// 1 mit langsamem Netz: der Abruf der Mail dauert 4 s (Sonde), Kopf und Betreff kommen aus der Zeile
+    private func rrSchubLangsam() throws {
+        try mitArgumenten(["-RundgangMailLangsam"]) {
+            try self.neuStarten()
+            try self.rrMailListeBereit()
+            let film = self.rrFilmAn("31-schub-langsam")
+            defer { self.rrFilmAus("31-schub-langsam") }
+            guard let zeile = self.warteAufTreffer(15, self.label("label CONTAINS %@", "Termin nächste Woche"), abY: 125) else { throw Abbruch(grund: "die Zeile fehlt") }
+            zeile.tap()
+            let offen = self.warteBis(6) { self.sbZahl("v") == 1 && self.sbZahl("b") == 0 }
+            self.bild("31-langsam-laedt")
+            let hinein = self.sbLetzte(), zeichen: Int = self.sbText()
+            self.warte(5)
+            self.bild("31-langsam-da")
+            var fehler: [String] = []
+            if !offen { fehler.append("die Mail öffnet nicht, solange sie lädt") }
+            if hinein.von < self.sbZahl("w") / 2 { fehler.append("die Mail kommt nicht von rechts") }
+            if zeichen < 20 { fehler.append("die Mail gleitet leer herein (\(zeichen) Zeichen)") }
+            try self.ruUrteil(fehler, ["Abruf 4 s verzögert (nachgestellt); hinein \(hinein.satz), mindestens \(zeichen) Zeichen\(film ? "" : "; Film lief nicht an")"])
+        }
     }
 
     /// 2: vom linken Rand ziehen
@@ -6365,11 +6392,24 @@ extension RundgangUITests {
             zeile.tap()
             guard self.sbSteht(true, 15) else { throw Abbruch(grund: "der Treffer öffnet nicht") }
             self.bild("91-treffer-offen")
+            if self.app.keyboards.firstMatch.exists { fehler.append("die Tastatur bleibt über der offenen Mail") }
+            if self.treffbar(self.label("label == %@", "Antworten"), abY: 300) == nil { fehler.append("«Antworten» ist nicht frei") }
             try self.weKnopf("Zurück zur Liste").tap()
             if !self.sbSteht(false, 10) { fehler.append("«‹» schliesst die Mail nicht") }
             self.bild("91-zurueck")
             teile.append("danach Feld «\(self.weText("fw"))», Marke «\(self.weText("fm"))», Tastatur \(self.app.keyboards.firstMatch.exists ? "offen" : "zu")")
             if self.weText("fw") != "Protokoll" || self.weText("fm") != "Nur Ungelesen" { fehler.append("nach «‹» steht die Suche nicht mehr") }
+            if self.treffbar(self.label("label CONTAINS %@", "Protokoll Baustelle"), abY: 100) == nil { fehler.append("die gelesene Mail ist nach «‹» aus den Treffern weg") }
+            // Die Suche endet: danach ist die gelesene Mail unter «Ungelesen» weg
+            try self.weSucheZu()
+            try self.weSucheAuf()
+            try self.weKnopf("Ungelesen").tap()
+            _ = self.warteBis(10) { self.weText("fm") == "Nur Ungelesen" }
+            try self.weTippen("Protokoll")
+            self.bild("91-neue-suche")
+            let nochDa: Bool = self.treffbar(self.label("label CONTAINS %@", "Protokoll Baustelle"), abY: 100) != nil
+            teile.append("nach neuer Suche \(nochDa ? "noch da" : "weg")")
+            if nochDa { fehler.append("die gelesene Mail steht auch in einer neuen Suche unter «Ungelesen»") }
             try self.ruUrteil(fehler, teile)
         }
     }
@@ -6415,6 +6455,41 @@ extension RundgangUITests {
             if !film { teile.append("Film lief nicht an") }
             try self.ruUrteil(fehler, teile)
         }
+    }
+
+    /// Oberkante eines Knopfs unter dem Kopf; der weiche Rand reicht 60 pt unter die sichere Kante
+    private func weUnterRand(_ name: [String], _ wo: String, quer: Bool, _ teile: inout [String]) -> String? {
+        guard let el = warteAufTreffer(6, NSPredicate(format: "label IN %@", name as NSArray), abY: 40) else { return "\(wo): «\(name[0])» fehlt oder ist nicht tippbar" }
+        let oben: Int = Int(el.frame.minY.rounded()), rand: Int = quer ? 60 : 119
+        teile.append("\(wo): «\(el.label)» ab \(oben) pt, Rand bis etwa \(rand)")
+        return oben < rand ? "\(wo): «\(el.label)» beginnt \(rand - oben) pt im weichen Rand" : nil
+    }
+
+    /// «Nochmals» und «Auswählen» unter dem weichen Rand, hoch und quer. Der erste Abruf der Suche scheitert in der Sonde
+    private func weSucheQuer() throws {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        var fehler: [String] = [], teile: [String] = []
+        for quer in [false, true] {
+            let wo: String = quer ? "quer" : "hoch"
+            try weStart("suche-fehler") {
+                try self.weSucheAuf()
+                try self.weTippen("Parkkarten")
+                self.rrTastaturZu()
+                if quer { try self.weQuer(true) }
+                guard self.warteBis(40, { self.weZahl("sx") > 0 }) else { throw Abbruch(grund: "\(wo): die Suche fragte den Server nicht") }
+                self.warte(2)
+                self.bild("92-\(wo)-nochmals")
+                let namen: [String] = ["Nochmals", "Suche nochmals versuchen", "Nochmals versuchen", "Erneut versuchen"]
+                if let f = self.weUnterRand(namen, wo, quer: quer, &teile) { fehler.append(f) }
+                self.treffbar(NSPredicate(format: "label IN %@", namen as NSArray), abY: 40)?.tap()
+                _ = self.warteAufElement(10, self.label("label CONTAINS %@", "Parkkarten Messe"))
+                self.warte(1.5)
+                self.bild("92-\(wo)-auswaehlen")
+                if let f = self.weUnterRand(["Auswählen"], wo, quer: quer, &teile) { fehler.append(f) }
+                if quer { try self.weQuer(false) }
+            }
+        }
+        try ruUrteil(fehler, teile)
     }
 
     /// Suche 7: × und nochmals × führen an die alte Stelle zurück, aus vier Orten
@@ -6740,7 +6815,12 @@ extension RundgangUITests {
             if !da { throw Abbruch(grund: "der Satz «inzwischen belegt» fehlt") }
             var fehler: [String] = [], teile: [String] = ["Antwort des Servers nachgestellt"]
             if self.weZahl("gu") == 1 { fehler.append("der Satz überdeckt «Betreff»") }
-            if let f = self.weBrief("mit Satz", &teile, mindestens: 2) { fehler.append(f) }
+            let zeilen: Double = (self.we()["bz"] as? NSNumber)?.doubleValue ?? 0
+            teile.append("\(zeilen) Zeilen des Briefs im Bild")
+            if zeilen > 0 { fehler.append("der Brief steht bei belegter Zeit noch angeschnitten da") }
+            let andere: [XCUIElement] = self.app.buttons.matching(self.label("label == %@", "Andere Zeit")).allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
+            if andere.count != 1 { fehler.append("«Andere Zeit» steht \(andere.count) mal da") }
+            if self.treffbar(self.label("label == %@", "Ändern")) != nil { fehler.append("«Ändern» steht noch da") }
             if self.treffbar(self.label("label == %@", "Senden")) != nil { fehler.append("«Senden» steht bei belegter Zeit noch da") }
             try self.weKnopf("Andere Zeit").tap()
             let wieder = self.warteBis(12) { self.weZahl("vo") >= 2 && self.weZahl("kz") > 0 }
@@ -6763,6 +6843,7 @@ extension RundgangUITests {
             if self.weZahl("gu") == 1 { fehler.append("der Satz überdeckt «Betreff»") }
             if self.treffbar(self.label("label == %@", "Senden")) != nil { fehler.append("«Senden» steht noch da") }
             if self.treffbar(self.label("label == %@", "Erneut senden")) == nil { fehler.append("«Erneut senden» fehlt") }
+            if let z = (self.we()["bz"] as? NSNumber)?.doubleValue, z > 0 { fehler.append("der Brief steht noch angeschnitten da (\(z) Zeilen)") }
             self.treffbar(self.label("label == %@", "Schliessen"))?.tap()
             self.warte(2)
             self.bild("61-unklar-seite")

@@ -433,7 +433,7 @@ static NSString *const kStore =
     "var K2='outlook.52525252-5252-4252-8252-525252525252';if(window.__rgKonten2&&p==='/api/mail/inbox'){var ko=url.searchParams.get('konto'),zw=Object.assign({},LISTE[3],{id:K2+':m-zwei',threadId:'t-m-zwei',subject:'Zweites Postfach (erfunden)',konto:K2}),el=LISTE.map(function(e){return Object.assign({konto:'gmail'},e)});return j({emails:ko===K2?[zw]:ko?el:el.slice(0,2).concat([zw],el.slice(2)),hasMore:false,nextPageToken:null,postino:{braucht:Object.keys(BRAUCHT),abgelegt:[],unsortiert:0,gruende:BRAUCHT,worum:{}}})}\n"
     "if(window.__rgKonten2&&p==='/api/mail/konten')return m==='GET'?j({konten:[{id:null,schluessel:'gmail',provider:'gmail',adresse:LEA.email,name:null,haupt:true,ungelesen:3,standard:true},{id:K2.slice(8),schluessel:K2,provider:'outlook',adresse:'lea@verein.example.com',name:'Verein',haupt:false,ungelesen:1}]}):j({success:true});\n"
     "if(p==='/api/mail/inbox')return j({emails:LISTE,hasMore:false,nextPageToken:null,postino:{braucht:Object.keys(BRAUCHT),abgelegt:[],unsortiert:0,gruende:BRAUCHT,worum:{}}});\n"
-    "if(p.indexOf('/api/mail/messages/')===0){var id=decodeURIComponent(p.slice(19)).replace(/^gmail:/,'');if(window.__rgSchub&&id==='m-peter')return Promise.reject(new TypeError('Load failed'));var d=detail(id);return d?j(d):j({error:'Diese Mail gibt es nicht.'},404)}\n"
+    "if(p.indexOf('/api/mail/messages/')===0){var id=decodeURIComponent(p.slice(19)).replace(/^gmail:/,'');if(window.__rgSchub&&id==='m-peter')return Promise.reject(new TypeError('Load failed'));var d=detail(id);if(d&&window.__rgMailLangsam)return new Promise(function(f){setTimeout(function(){f(j(d))},4000)});return d?j(d):j({error:'Diese Mail gibt es nicht.'},404)}\n"
     "if(p==='/api/mail/sent'||p==='/api/mail/archived')return j({emails:[],hasMore:false,nextPageToken:null});\n"
     "if(p==='/api/mail/konten')return j({konten:[{schluessel:'gmail',provider:'gmail',adresse:LEA.email,name:null,haupt:true,ungelesen:0,standard:true}]});\n"
     "if(p.indexOf('/api/mail/sync')===0)return j({success:true,neu:0});\n"
@@ -506,9 +506,9 @@ static NSString *const kSchub =
     "['touchstart','touchend','touchcancel'].forEach(function(n){addEventListener(n,function(e){finger=e.touches.length},{capture:true,passive:true})});\n"
     "function bild(t){requestAnimationFrame(bild);var lu=tl?t-tl:0;tl=t;var c=document.querySelector('.mail-detail-container');if(!c){vis=false;akt=null;return}\n"
     "var v=c.classList.contains('visible'),x=v?tx(c):0;if(v&&!vis){S.o++;S.er=Math.round(x)}if(!v&&vis)S.z++;\n"
-    "if(v&&Math.abs(x)>0.5){if(!akt)akt={von:x,max:x,t:t,n:0,lu:0,l:0,fg:0,sp:0,x:x,li:0};else{akt.n++;akt.lu=Math.max(akt.lu,lu);if(lu>34)akt.l++;akt.sp=Math.max(akt.sp,Math.abs(x-akt.x))}\n"
-    "akt.max=Math.max(akt.max,x);akt.x=x;if(finger)akt.fg=1;var li=document.querySelector('.mail-list-panel');if(li)akt.li=Math.min(akt.li,tx(li))}\n"
-    "else if(akt){S.n++;S.m.push({von:Math.round(akt.von),max:Math.round(akt.max),bis:Math.round(akt.x),ms:Math.round(t-akt.t),n:akt.n,lu:Math.round(akt.lu),l:akt.l,fg:akt.fg,sp:Math.round(akt.sp),li:Math.round(akt.li),e:v?'steht':'zu'});if(S.m.length>4)S.m.shift();akt=null}\n"
+    "if(v&&Math.abs(x)>0.5){if(!akt)akt={von:x,max:x,t:t,n:0,lu:0,l:0,fg:0,sp:0,x:x,li:0,te:1e6};else{akt.n++;akt.lu=Math.max(akt.lu,lu);if(lu>34)akt.l++;akt.sp=Math.max(akt.sp,Math.abs(x-akt.x))}\n"
+    "akt.max=Math.max(akt.max,x);akt.x=x;if(finger)akt.fg=1;if(x<innerWidth-2)akt.te=Math.min(akt.te,(c.textContent||'').trim().length);var li=document.querySelector('.mail-list-panel');if(li)akt.li=Math.min(akt.li,tx(li))}\n"
+    "else if(akt){S.n++;S.m.push({von:Math.round(akt.von),max:Math.round(akt.max),bis:Math.round(akt.x),ms:Math.round(t-akt.t),n:akt.n,lu:Math.round(akt.lu),l:akt.l,fg:akt.fg,te:akt.te,sp:Math.round(akt.sp),li:Math.round(akt.li),e:v?'steht':'zu'});if(S.m.length>4)S.m.shift();akt=null}\n"
     "vis=v}\n"
     "requestAnimationFrame(bild);\n"
     "function karte(){var k=document.querySelector('.m2-halte__karte');if(!k)return [];var r=k.getBoundingClientRect();return [Math.round(r.top),Math.round(r.bottom)]}\n"
@@ -693,7 +693,7 @@ static NSString *const kWelle =
     "W.hi++;if(s2){WEG[s2.id]=1;leg('W',WEG)}if(g2){LAGE[x[1]]='weg';leg('L',LAGE)}return j({sendung:Object.assign(b2,{status:'gesendet'})})}\n"
     "if(p==='/api/mail/termin/vorschlaege'){W.vo++;return F==='termin-ohne'?j({error:'Noch ist kein Kalender verbunden. Verbinde ihn, dann zeigt Postino freie Zeiten.',code:'kalender_fehlt'},409):j({slots:slots(+leib.woche||0).slice(F==='termin-belegt'&&W.te?1:0),dauer:30,vorname:'Marco',hinweis:null},200,300)}\n"
     "if(p==='/api/mail/ai/draft'&&leib.termin){var t2=slots(0).filter(function(k){return k.start===leib.termin.start})[0]||{tag:'dann',zeit:''};return j({draft:'Hallo Marco\\n\\nMittwoch geht leider nicht. Passt dir '+t2.tag+' um '+t2.zeit+' Uhr?\\n\\nGruss\\nLea'},200,700)}\n"
-    "if(p==='/api/mail/termin/zusagen'){W.te++;if(F==='termin-belegt')return j({error:'Diese Zeit ist in deinem Kalender inzwischen belegt («Baustelle Nord»). Nichts wurde gesendet. Wähle mit «Ändern» eine andere Zeit.',code:'termin_belegt'},409,500);\n"
+    "if(p==='/api/mail/termin/zusagen'){W.te++;if(F==='termin-belegt')return j({error:'Diese Zeit ist in deinem Kalender inzwischen belegt («Baustelle Nord»). Nichts wurde gesendet. Tippe auf «Andere Zeit».',code:'termin_belegt'},409,500);\n"
     "if(F==='termin-unklar')return j({gesendet:false,unklar:true,versuch:new Date().toISOString(),text:'Ob die Antwort hinausging, ist unklar. Sieh zuerst im Ordner «Gesendet» nach. Fehlt sie dort, tippe auf «Erneut senden».'},200,500);return j({gesendet:true,kalender:true},200,500)}\n"
     "}catch(z){}return echt(e,i)};\n"
     "function re(k){var b=k.getBoundingClientRect();return b.width>0&&b.height>0?[Math.round(b.left),Math.round(b.right),Math.round(b.top),Math.round(b.bottom)]:null}\n"
@@ -1091,6 +1091,7 @@ static BOOL mitBereit = NO;
 static BOOL mitZeile = NO;
 static BOOL zweiKonten = NO;
 static BOOL mitSchub = NO;
+static BOOL mailLangsam = NO;
 static BOOL mitRuhig = NO;
 static IMP echtesInit = NULL;
 static BOOL mitKalender = NO;
@@ -1142,6 +1143,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (zweiKonten) skriptAnhaengen(konfiguration, @"window.__rgKonten2=1");
         if (mitViel) skriptAnhaengen(konfiguration, @"window.__rgViel=1");
         if (mitRuhig) skriptAnhaengen(konfiguration, kRuhig);
+        if (mailLangsam) skriptAnhaengen(konfiguration, @"window.__rgMailLangsam=1;");
         if (mitSchub) skriptAnhaengen(konfiguration, kSchub);
         if (mitMailtext) skriptAnhaengen(konfiguration, kMailtext);
         if (mitBlatt) skriptAnhaengen(konfiguration, kBlatt);
@@ -1222,6 +1224,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitPostino = [argumente containsObject:@"-RundgangPostino"];
     mitViel = [argumente containsObject:@"-RundgangViel"];
     mitSchub = [argumente containsObject:@"-RundgangSchub"];
+    mailLangsam = [argumente containsObject:@"-RundgangMailLangsam"];
     mitZeile = [argumente containsObject:@"-RundgangZeile"];
     zweiKonten = [argumente containsObject:@"-RundgangZweiKonten"];
     mitBereit = [argumente containsObject:@"-RundgangBereit"];
