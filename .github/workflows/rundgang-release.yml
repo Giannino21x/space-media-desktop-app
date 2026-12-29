@@ -11,9 +11,13 @@
 # Standard-Runner (für dieses öffentliche Repo gratis), nie …-xlarge oder …-large. Bewusst ohne pull_request-Auslöser.
 #
 # Grün heisst nur: der Rundgang lief durch. Das Urteil über die App (Funde, fehlende Bilder, kein Mac frei) steht in der
-# Zusammenfassung und in bilder-uebersicht/urteil.json. Rot endet nur ein Lauf, dessen Bau oder Gerät abbrach.
+# Zusammenfassung und in bilder-uebersicht/urteil.json. Rot endet ein Lauf, dessen Bau oder Gerät abbrach oder keinen Mac bekam.
+#
+# Von Hand gestartet stösst der Lauf nur an (Job «anstossen», Sekunden): Er startet den eigentlichen Rundgang mit dem Token
+# des Ablaufs. GitHub schreibt die Mitteilung «failed» der Person, die einen Lauf ausgelöst hat; so bekommt sie niemand, das
+# Ergebnis meldet das Startskript. «wiederholen» startet ebenso die fehlenden Jobs eines Laufs nochmals.
 name: Rundgang vor dem Release
-run-name: Rundgang ${{ inputs.adresse || github.ref_name }} ${{ inputs.marke }}
+run-name: ${{ github.event_name == 'workflow_dispatch' && github.actor != 'github-actions[bot]' && 'Anstoss' || 'Rundgang' }} ${{ inputs.adresse || github.ref_name }} ${{ inputs.marke }}
 
 on:
   workflow_dispatch:
@@ -46,6 +50,9 @@ on:
       marke:
         description: 'Kennzeichen des Startbefehls (leer lassen)'
         default: ''
+      wiederholen:
+        description: 'Nummer eines fertigen Laufs: nur dessen fehlende Jobs nochmals (leer = neuer Rundgang)'
+        default: ''
   push:
     tags: ['rundgang-release-*']
 
@@ -54,8 +61,31 @@ permissions:
   actions: read
 
 jobs:
+  anstossen:
+    name: Anstossen
+    if: github.event_name == 'workflow_dispatch' && github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Rundgang starten oder wiederholen
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EINGABEN: ${{ toJSON(inputs) }}
+          LAUF: ${{ inputs.wiederholen }}
+        run: |
+          if [ -n "$LAUF" ]; then
+            [[ "$LAUF" =~ ^[0-9]+$ ]] || { echo "::error::Nummer nicht erlaubt"; exit 1; }
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$LAUF/rerun-failed-jobs"
+          else
+            jq 'del(.wiederholen) | map_values(tostring)' <<< "$EINGABEN" | gh workflow run rundgang-release.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" --json
+          fi
+
   bauen:
     name: Hülle bauen
+    if: github.event_name != 'workflow_dispatch' || github.actor == 'github-actions[bot]'
     # Zweiter Versuch nach «kein Mac frei»: Intel, dort ist die Schlange eine andere
     runs-on: ${{ github.run_attempt == 2 && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 30
@@ -142,7 +172,7 @@ jobs:
   uebersicht:
     name: Übersicht
     needs: [bauen, fahren]
-    if: always() && !inputs.gegen
+    if: always() && !inputs.gegen && (github.event_name != 'workflow_dispatch' || github.actor == 'github-actions[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
