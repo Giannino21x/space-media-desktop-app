@@ -98,6 +98,16 @@ for (const l of laeufe) {
   const dauer = i ? `${zeit(i.sekunden)}${i.versuche > 1 ? ', 2 Versuche' : ''}` : '–'
   aus.push(`| iOS ${l.k} ${l.thema} | ${i?.geraet ?? (l.ohneMac ? '⏳ kein Mac frei' : '❌ abgebrochen')} | ${i ? `${i.adresse} (${i.stand.slice(0, 9)})` : '–'} | ${l.ist === l.soll ? '' : '❌ '}${l.ist}/${l.soll} | ${l.job && !l.job.uebersprungen ? zeit(l.job.warten) : '–'} | ${dauer} |`)
 }
+// «ist/soll» zählt nur die verlangten Bilder. Was sonst im Artefakt liegt, steht hier mit Namen, damit die Zahlen aufgehen
+const verlangt = new Set(wege.flatMap(w => w.bilder))
+aus.push('')
+for (const l of laeufe) {
+  const alle = [...dateien.keys()].filter(n => n.endsWith(`-${l.id}.png`)).map(n => n.slice(0, -`-${l.id}.png`.length))
+  if (!alle.length) continue
+  const vomTest = alle.filter(n => n.startsWith('weg-'))
+  const dazu = alle.filter(n => !n.startsWith('weg-') && !verlangt.has(n)).sort()
+  aus.push(`iOS ${l.k} ${l.thema}: ${alle.length} Bilder im Artefakt = ${l.ist} von ${l.soll} verlangten, ${dazu.length} zusätzliche${dazu.length ? ` (${dazu.join(', ')})` : ''}, ${vomTest.length} vom Test bei Hinweis oder Fehler.`, '')
+}
 aus.push('', `| Weg | ${kopf.join(' | ')} |`, `|---|${kopf.map(() => '---').join('|')}|`, ...tabelle, '')
 aus.push('**Nur am Bild zu sehen:** Unschärfe über dem Inhalt (01, 02, 03, 06, 13) und helle oder farbige Ränder neben der Tastatur (03, 18, 19). Unsichtbare Kopf-Knöpfe (06, 07, 13) und die harte Kante neben der Tastatur (Hinweis) misst der Test.', '')
 // Je Lauf einzeln: was auf To-dos steht, und welches Bild der Test selbst geschwärzt hat
