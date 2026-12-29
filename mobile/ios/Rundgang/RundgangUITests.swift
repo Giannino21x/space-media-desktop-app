@@ -3533,6 +3533,7 @@ extension RundgangUITests {
             ("n8", "nachrichten-profil", { try self.nfWegProfil() }),
             ("n9", "nachrichten-gruppe", { try self.nfWegGruppe() }),
             ("n10", "nachrichten-neu", { try self.nfWegNeu() }), ("n11", "nachrichten-fenster-gross", { try self.nfGross() }),
+            ("n12", "todo-knopf-nach-nachrichten", { try self.nfTodoKnopf() }),
             ("h1", "halten-tastatur", { try self.haHalten(true) }), ("h2", "halten-ohne", { try self.haHalten(false) }),
             ("d1", "datum-mail-hoch", { try self.dpMail(false) }), ("d2", "datum-mail-tief", { try self.dpMail(true) }),
             ("d3", "datum-steno", { try self.dpSteno() }),
@@ -8051,8 +8052,8 @@ extension RundgangUITests {
         guard warteBis(30, { self.kmZahl("zn") > 3 }) else { throw Abbruch(grund: "die nachgestellten Termine fehlen (\(kmZahl("zn")) Zeilen, Pfad \(pfad()))") }
         warte(1.5)
     }
-    private func kmStart(_ film: String? = nil, _ block: () throws -> Void) throws {
-        try mitArgumenten(["-RundgangTermine"]) {
+    private func kmStart(_ film: String? = nil, _ dazu: [String] = [], _ block: () throws -> Void) throws {
+        try mitArgumenten(["-RundgangTermine"] + dazu) {
             try self.neuStarten()
             try self.kmSeite()
             if let film { _ = self.rrFilmAn(film) }
@@ -8285,7 +8286,8 @@ extension RundgangUITests {
 
     /// 3: «Neuer Termin»: Tastatur, Überschneidung, Zeitfelder, Person, Zurück mit Rückfrage, Sichern (nachgestellt)
     private func kmWegNeu() throws {
-        try kmStart("k3-neuer-termin") {
+        // Personen aus der Sonde: sonst steht das Konto selbst in den Vorschlägen, und die Schwärzung deckt das Feld zu
+        try kmStart("k3-neuer-termin", ["-RundgangKopf"]) {
             var fehler: [String] = [], teile: [String] = []
             try self.kmTag(2)
             try self.tippe(self.element("Neuer Termin", in: self.app), "Knopf «Neuer Termin»", sekunden: 10)
@@ -8338,7 +8340,8 @@ extension RundgangUITests {
                 self.warte(1)
                 self.bild("k3-person-weg")
             } else { fehler.append("Feld «Personen» fehlt") }
-            if self.app.keyboards.firstMatch.exists { self.app.typeText("\n"); self.warte(1) }
+            // Nicht mit der Eingabetaste: sie nimmt den ersten Vorschlag als Person
+            self.rrTastaturZu()
 
             self.ruZurueck(y: self.kmHoehe * 0.5)
             self.bild("k3-zurueck")
@@ -9156,16 +9159,26 @@ extension RundgangUITests {
             try self.rrGehe("/aufgaben")
             self.warte(1.5)
             var fehler: [String] = [], teile: [String] = []
+            var mitBild: Bool = false
             let auf = { () throws -> Void in
                 try self.tippe(self.element("Neues To-do", in: self.app), "Knopf Neues To-do", sekunden: 12)
-                self.warte(3) // iOS 26 dunkel: die Tastatur blitzte auf und ging wieder zu
+                // iOS 26: die Tastatur blitzt auf und geht wieder zu. Drei Sekunden zusehen, ob sie von selbst kommt und bleibt
+                var kam: Bool = false
+                let ende: Date = Date().addingTimeInterval(3)
+                while Date() < ende { if self.app.keyboards.firstMatch.exists { kam = true }; self.warte(0.15) }
+                let steht: Bool = self.app.keyboards.firstMatch.exists
+                teile.append("Tastatur von selbst: " + (steht ? "ja, sie steht" : kam ? "kam kurz und ging wieder zu" : "nein"))
+                if mitBild { self.bild("t3-todo-von-selbst") }
                 // Das Blatt öffnet ohne Tastatur: ins Feld tippen
                 if !self.app.keyboards.firstMatch.exists, let el = self.textEingaben().first(where: { $0.frame.width > 100 && $0.isHittable }) { el.tap() }
             }
             let zu = { () -> Void in
                 if let el = self.blattKopf() ?? self.treffbar(NSPredicate(format: "label IN %@", Name.schliessen as NSArray)) { el.tap() }
             }
-            try self.ktFilm("t3-todo", auf: auf, zu: zu, &teile)
+            var filmTeile: [String] = []
+            try self.ktFilm("t3-todo", auf: auf, zu: zu, &filmTeile)
+            teile += filmTeile
+            mitBild = true
             try auf()
             try self.warteAufTastatur("«Neues To-do»")
             self.warte(2.5)
@@ -9692,7 +9705,7 @@ extension RundgangUITests {
 // MARK: - Fenster der Nachrichten: Profil, Gruppe, Neue Nachricht (Nachtrag 29.12.2026)
 
 /// Wege n8 bis n11. Personen, Profil und Funde sind erfunden; Name, Mitglieder, Bild, Austritt, neue Gruppe und Anfrage hält die
-/// Sonde zurück. Getippt wird an den Orten, die die Seite meldet. Hinzufügen, Vorlage, Foto, Gruppe erstellen, «Verlassen» in der Rückfrage: nie getippt
+/// Sonde zurück. Getippt wird an den Orten, die die Seite meldet. Hinzufügen, Vorlage, Bild verwenden, Gruppe erstellen, «Verlassen» in der Rückfrage: nie getippt
 extension RundgangUITests {
 
     private func nf() -> [String: Any] { nk()["fn"] as? [String: Any] ?? [:] }
@@ -9750,6 +9763,9 @@ extension RundgangUITests {
             let px: Double = (feld["p"] as? NSNumber)?.doubleValue ?? 0
             if px < 16 { fehler.append("\(wo): Feld «\(feld["n"] ?? "")» hat Schrift \(nkPt(px)), iOS zoomt hinein") }
         }
+        for k in f["fk"] as? [[Any]] ?? [] where k.count == 3 {
+            satz.append("«\(k[0])» unten \(nkPt((k[1] as? NSNumber)?.doubleValue ?? 0)) hoch, Schrift \(nkPt((k[2] as? NSNumber)?.doubleValue ?? 0))")
+        }
         let klein: [String] = f["kl"] as? [String] ?? [], breit: [String] = f["br"] as? [String] ?? []
         if !klein.isEmpty { fehler.append("\(wo): unter 44 pt: \(klein.prefix(4).joined(separator: ", "))") }
         if !breit.isEmpty { fehler.append("\(wo): ragt seitlich hinaus: \(breit.joined(separator: ", "))") }
@@ -9798,6 +9814,9 @@ extension RundgangUITests {
         try nfTipp("Carla Probe")
         if nfTaste("Hinzufügen (1)") == nil { fehler.append("die Auswahl zählt nicht im Knopf") }
         fehler += nfMass("gruppe-mitglieder", stufe, &teile)
+        try nfTipp("Alexandra-Magdalena")
+        if nfTaste("Hinzufügen (2)") == nil { fehler.append("die Person mit langem Namen zählt nicht im Knopf") }
+        fehler += nfMass("gruppe-mitglieder-lang", stufe, &teile)
         try nfSchreibe("Person suchen", "david")
         fehler += nfMass("gruppe-suche", stufe, &teile)
         if nfTaste("David Test") == nil || nfTaste("Carla Probe") != nil { fehler.append("die Suche nach «david» zeigt nicht nur David Test") }
@@ -9811,6 +9830,12 @@ extension RundgangUITests {
         if !rrText("label CONTAINS %@", "Foto wählen").waitForExistence(timeout: 6) { fehler.append("«Eigenes Bild» zeigt «Foto wählen» nicht") }
         warte(1)
         fehler += nfMass("gruppe-eigenes-bild", stufe, &teile)
+        // «Foto wählen» bekommt von der Sonde ein gezeichnetes Bild, die Fotos des Telefons gehen nicht auf. «Bild verwenden» bleibt ungetippt
+        try nfTipp("Foto wählen")
+        if warteBis(8, { self.nfTaste("Bild verwenden") != nil }) {
+            warte(1)
+            fehler += nfMass("gruppe-eigenes-zuschnitt", stufe, &teile)
+        } else { bild("\(stufe)-gruppe-eigenes-zuschnitt"); fehler.append("nach dem Wählen eines Fotos fehlt «Bild verwenden»") }
         try nfTipp("Zurück zu")
         try nfWarteTitel("Gruppeneinstellungen")
         return fehler + nfVerlassenRueckfrage(stufe, &teile)
@@ -9840,8 +9865,8 @@ extension RundgangUITests {
         return fehler
     }
 
-    private func nfNeu(_ stufe: String, _ teile: inout [String]) throws -> [String] {
-        try rrGehe("/dashboard/chat")
+    /// «+» in der Liste der Nachrichten: «Neue Nachricht»
+    private func nfPlus(_ teile: inout [String]) throws {
         guard warteBis(30, { !((self.nk()["li"] as? [[String: Any]]) ?? []).isEmpty }) else { throw Abbruch(grund: "die nachgestellten Unterhaltungen fehlen in der Liste") }
         warte(1.5)
         // «+» ist der Knopf ganz rechts im Kopf, auch wenn iOS ihn zeichnet
@@ -9854,6 +9879,11 @@ extension RundgangUITests {
         teile.append("«+» heisst «\(plus.label)»")
         plus.tap()
         try nfWarteTitel("Neue Nachricht")
+    }
+
+    private func nfNeu(_ stufe: String, _ teile: inout [String]) throws -> [String] {
+        try rrGehe("/dashboard/chat")
+        try nfPlus(&teile)
         guard warteBis(10, { self.nfTaste("Anna Beispiel") != nil }) else { bild("\(stufe)-neu"); throw Abbruch(grund: "die nachgestellten Personen fehlen") }
         teile.append(app.keyboards.firstMatch.exists ? "Tastatur steht beim Öffnen" : "keine Tastatur beim Öffnen")
         var fehler: [String] = nfMass("neu", stufe, &teile)
@@ -9885,6 +9915,40 @@ extension RundgangUITests {
     private func nfWegProfil() throws { try nfWeg("n8") { (t: inout [String]) throws -> [String] in try self.nfProfil("n8", &t) } }
     private func nfWegGruppe() throws { try nfWeg("n9") { (t: inout [String]) throws -> [String] in try self.nfGruppe("n9", &t) } }
     private func nfWegNeu() throws { try nfWeg("n10") { (t: inout [String]) throws -> [String] in try self.nfNeu("n10", &t) } }
+    /// n12: Hauptknopf in «Neues To-do» vor und nach einem Besuch in Nachrichten, in derselben laufenden Seite (sonst sind die Stile weg)
+    private func nfTodoKnopf() throws {
+        try mitArgumenten(["-RundgangKopf"]) {
+            try self.neuStarten()
+            var fehler: [String] = [], teile: [String] = []
+            let ladung = { () -> Int in (self.sonde()["ld"] as? NSNumber)?.intValue ?? -1 }
+            let beginn: Int = ladung()
+            let miss = { (wo: String) throws -> Void in
+                guard self.ruLink("/aufgaben") else { throw Abbruch(grund: "\(wo): To-dos öffnen nicht in der laufenden App") }
+                self.warte(1.5)
+                try self.tippe(self.element("Neues To-do", in: self.app), "Knopf «Neues To-do»", sekunden: 12)
+                guard self.warteBis(8, { (self.nk()["hk"] as? [Any])?.count == 3 }), let k = self.nk()["hk"] as? [Any] else { self.bild("n12-\(wo)"); throw Abbruch(grund: "\(wo): der Hauptknopf «Hinzufügen» fehlt") }
+                self.warte(1.5)
+                self.bild("n12-\(wo)")
+                let hoch: Double = (k[1] as? NSNumber)?.doubleValue ?? 0, schrift: Double = (k[2] as? NSNumber)?.doubleValue ?? 0
+                teile.append("\(wo): Hauptknopf \(self.nkPt(hoch)) hoch, Schrift \(self.nkPt(schrift))")
+                if abs(hoch - 48) > 0.6 || abs(schrift - 16) > 0.1 { fehler.append("\(wo): Hauptknopf \(self.nkPt(hoch)) hoch und Schrift \(self.nkPt(schrift)) statt 48 und 16") }
+                if let el = self.blattKopf() ?? self.treffbar(NSPredicate(format: "label IN %@", Name.schliessen as NSArray)) { el.tap() }
+                self.warte(1.5)
+            }
+            try miss("vorher")
+            guard self.ruLink("/dashboard/chat") else { throw Abbruch(grund: "Nachrichten öffnen nicht in der laufenden App") }
+            // «Neue Nachricht» öffnen, damit auch die Stile der Fenster geladen sind
+            try self.nfPlus(&teile)
+            self.bild("n12-nachrichten")
+            self.rrTastaturZu()
+            self.treffbar(NSPredicate(format: "label IN %@", Name.schliessen as NSArray))?.tap()
+            _ = self.warteBis(6) { self.nfTitel().isEmpty }
+            try miss("nachher")
+            if ladung() != beginn { fehler.append("die Seite wurde dazwischen neu geladen, der Vergleich zählt nicht") }
+            try self.nkEnde(fehler, teile)
+        }
+    }
+
     /// n11: dieselben drei Fenster mit der grössten Schrift
     private func nfGross() throws {
         defer { _ = grStelle("large") }

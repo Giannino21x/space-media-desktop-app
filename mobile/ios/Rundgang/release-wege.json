@@ -93,7 +93,7 @@
   { "nr": "d3", "weg": "datum-steno", "bilder": ["d3-steno-feld", "d3-steno-tastatur-offen", "d3-steno-tastatur-zu", "d3-steno-tastatur-zu-naechster", "d3-steno-zeit"], "aufWunsch": true },
   { "nr": "t1", "weg": "kante-chat", "bilder": ["t1-chat-leer", "t1-chat-eine-zeile", "t1-chat-acht-zeilen", "t1-chat-gerollt"], "film": "t1-chat", "aufWunsch": true },
   { "nr": "t2", "weg": "kante-mail", "bilder": ["t2-mail-suche", "t2-mail-ende"], "film": "t2-mail", "aufWunsch": true },
-  { "nr": "t3", "weg": "kante-todo", "bilder": ["t3-todo"], "film": "t3-todo", "aufWunsch": true },
+  { "nr": "t3", "weg": "kante-todo", "bilder": ["t3-todo-von-selbst", "t3-todo"], "film": "t3-todo", "aufWunsch": true },
   { "nr": "t4", "weg": "kante-pendenzen", "bilder": ["t4-pendenzen", "t4-pendenzen-ende"], "film": "t4-pendenzen", "aufWunsch": true },
   { "nr": "r1", "weg": "zurueck-ohne-verlauf", "bilder": ["r1-todos-laufend", "r1-todos", "r1-todos-wisch", "r1-todos-taste", "r1-bot", "r1-bot-wisch", "r1-bot-taste", "r1-pendenzen", "r1-pendenzen-wisch", "r1-pendenzen-taste"], "aufWunsch": true },
   { "nr": "r2", "weg": "zurueck-mit-verlauf", "bilder": ["r2-todos", "r2-heute", "r2-nachrichten", "r2-faden", "r2-faden-zurueck", "r2-bot-taste", "r2-bot-wisch"], "aufWunsch": true },
@@ -165,7 +165,8 @@
   { "nr": "n6", "weg": "unterhaltung", "bilder": ["n6-einzeln", "n6-einzeln-gerollt", "n6-lang", "n6-gruppe", "n6-gruppe-gerollt", "n6-tastatur"], "aufWunsch": true },
   { "nr": "n7", "weg": "unterhaltung-gross", "bilder": ["n7-liste-normal", "n7-gerollt-normal", "n7-unterhaltung-normal", "n7-liste-gross", "n7-gerollt-gross", "n7-unterhaltung-gross"], "aufWunsch": true },
   { "nr": "n8", "weg": "nachrichten-profil", "bilder": ["n8-profil"], "aufWunsch": true },
-  { "nr": "n9", "weg": "nachrichten-gruppe", "bilder": ["n9-gruppe", "n9-gruppe-menue", "n9-gruppe-verlassen", "n9-gruppe-name", "n9-gruppe-mitglieder", "n9-gruppe-suche", "n9-gruppe-vorlagen", "n9-gruppe-eigenes-bild"], "aufWunsch": true },
+  { "nr": "n9", "weg": "nachrichten-gruppe", "bilder": ["n9-gruppe", "n9-gruppe-menue", "n9-gruppe-verlassen", "n9-gruppe-name", "n9-gruppe-mitglieder", "n9-gruppe-mitglieder-lang", "n9-gruppe-suche", "n9-gruppe-vorlagen", "n9-gruppe-eigenes-bild", "n9-gruppe-eigenes-zuschnitt"], "aufWunsch": true },
   { "nr": "n10", "weg": "nachrichten-neu", "bilder": ["n10-neu", "n10-neue-gruppe", "n10-personen-finden"], "aufWunsch": true },
-  { "nr": "n11", "weg": "nachrichten-fenster-gross", "bilder": ["n11-profil", "n11-gruppe", "n11-gruppe-menue", "n11-gruppe-verlassen", "n11-gruppe-name", "n11-gruppe-mitglieder", "n11-gruppe-suche", "n11-gruppe-vorlagen", "n11-gruppe-eigenes-bild", "n11-neu", "n11-neue-gruppe", "n11-personen-finden"], "aufWunsch": true }
+  { "nr": "n11", "weg": "nachrichten-fenster-gross", "bilder": ["n11-profil", "n11-gruppe", "n11-gruppe-menue", "n11-gruppe-verlassen", "n11-gruppe-name", "n11-gruppe-mitglieder", "n11-gruppe-mitglieder-lang", "n11-gruppe-suche", "n11-gruppe-vorlagen", "n11-gruppe-eigenes-bild", "n11-gruppe-eigenes-zuschnitt", "n11-neu", "n11-neue-gruppe", "n11-personen-finden"], "aufWunsch": true },
+  { "nr": "n12", "weg": "todo-knopf-nach-nachrichten", "bilder": ["n12-vorher", "n12-nachrichten", "n12-nachher"], "aufWunsch": true }
 ]
