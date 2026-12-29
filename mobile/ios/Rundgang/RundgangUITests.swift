@@ -3402,6 +3402,11 @@ extension RundgangUITests {
     /// Startseite: ist /login genauso langsam, liegt es am Simulator. Nur Zeiten und Pfade ohne Kennungen.
     private func neustartMessen(_ name: String, _ frist: TimeInterval) {
         app.terminate()
+        let uhr = DateFormatter()
+        uhr.locale = Locale(identifier: "en_US_POSIX")
+        uhr.timeZone = TimeZone(identifier: "UTC")
+        uhr.dateFormat = "dd.MM. HH:mm:ss"
+        let beginn: String = uhr.string(from: Date())
         app.launch()
         let geladen = warteBis(frist) { self.seiteGeladen() }
         if geladen { warte(2) }
@@ -3421,7 +3426,7 @@ extension RundgangUITests {
             guard let v = zahl(s, k), v > 0 else { return "nie" }
             return sek(v + versatz)
         }
-        var teile: [String] = []
+        var teile: [String] = ["Start \(beginn) UTC"]
         teile.append(geladen ? "Seite steht nach \(sek(zahl(w, "jc"))) s" : "Seite steht nach \(Int(frist)) s nicht")
         teile.append("Pfad \(s["p"] as? String ?? "keiner")")
         teile.append("WebView \(sek(zahl(w, "wd"))), Web-Prozess \(sek(zahl(w, "pr"))), er antwortet \(sek(zahl(w, "js")))")
@@ -3437,9 +3442,6 @@ extension RundgangUITests {
 
     private func releaseLauf(email: String, passwort: String) {
         if soll("18") { weg("18", "anmeldung-tastatur") { try self.rrAnmeldungTastatur() } }
-        // Zum Vergleich dieselbe Hülle mit einer leichten Seite, vor der Anmeldung
-        _ = warteBis(120) { self.seiteGeladen() }
-        neustartMessen("neustart-login", 240)
         weg("00", "anmelden") { try self.p73Anmelden(email: email, passwort: passwort) }
         // Auf iOS 27 stand die Seite nach dem ersten Start einmal 272 s nicht (Lauf 52372475041): einmal nochmals anmelden,
         // sonst scheitert jeder Weg an «abgemeldet», ohne etwas über die App zu sagen
@@ -3451,9 +3453,8 @@ extension RundgangUITests {
         if zugangSichtbar { app.terminate(); return }
         weg("00", "thema") { try self.p73Thema() }
         // Auf iOS 27 bleibt die Seite beim ersten Neustart nach der Anmeldung oft minutenlang leer; vorweg und ohne Abbruch, sonst zahlt
-        // der erste Weg dafür (57 iOS neu hell, Läufe 52417464141 und 52443017351). Zweimal: liegt es am ersten Mal?
+        // der erste Weg dafür (57 iOS neu hell, Läufe 52417464141 und 52443017351). Server und Netz sind es nicht
         neustartMessen("neustart-angemeldet-1", 240)
-        neustartMessen("neustart-angemeldet-2", 150)
         let rundeWege: [(nr: String, name: String, block: () throws -> Void)] = [
             ("70", "zurueck-mail", { try self.ruZurueckMail() }),
             ("71", "zurueck-blatt", { try self.ruZurueckBlatt() }),
