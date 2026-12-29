@@ -83,6 +83,8 @@
   { "nr": "k6", "weg": "kalender-gross-termin", "bilder": ["k6-termin-normal", "k6-termin-gross"], "aufWunsch": true },
   { "nr": "k6", "weg": "kalender-gross-formular", "bilder": ["k6-formular-normal", "k6-formular-gross"], "aufWunsch": true },
   { "nr": "k7", "weg": "kalender-rand", "bilder": ["k7-todo-neu", "k7-todo-blatt"], "aufWunsch": true },
+  { "nr": "m1", "weg": "kopf-linie", "bilder": ["m1-normal-hoch", "m1-normal-quer", "m1-gross-hoch", "m1-gross-quer", "m1-auswahl", "m1-pendenzen-normal", "m1-pendenzen-normal-gerollt", "m1-pendenzen-gross", "m1-pendenzen-gross-gerollt"], "aufWunsch": true },
+  { "nr": "m2", "weg": "senden-mehrmals", "bilder": ["m2-runde1-gesendet1", "m2-runde1-gesendet2", "m2-runde1-gesendet3", "m2-runde1-danach", "m2-runde2-gesendet1", "m2-runde2-gesendet2", "m2-runde2-gesendet3", "m2-runde2-danach", "m2-runde3-gesendet1", "m2-runde3-gesendet2", "m2-runde3-gesendet3", "m2-runde3-danach"], "aufWunsch": true },
   { "nr": "30", "weg": "start-cache", "bilder": ["30-start"], "aufWunsch": true },
   { "nr": "70", "weg": "zurueck-mail", "bilder": ["70-mail-zu-heute", "70-offen-zu-liste", "70-liste-zu-heute"], "film": "70-zurueck-mail", "aufWunsch": true },
   { "nr": "71", "weg": "zurueck-blatt", "bilder": ["71-entwurf-nach-wisch", "71-posti-nach-wisch"], "aufWunsch": true },

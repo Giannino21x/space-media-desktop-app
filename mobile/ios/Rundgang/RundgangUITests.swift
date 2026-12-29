@@ -3500,6 +3500,8 @@ extension RundgangUITests {
             ("k6", "kalender-gross-termin", { try self.kmWegGross("termin") }),
             ("k6", "kalender-gross-formular", { try self.kmWegGross("formular") }),
             ("k7", "kalender-rand", { try self.kmWegRand() }),
+            ("m1", "kopf-linie", { try self.m1KopfLinie() }),
+            ("m2", "senden-mehrmals", { try self.m2SendenMehrmals() }),
             ("30", "start-cache", { try self.stCache() }),
             ("70", "zurueck-mail", { try self.ruZurueckMail() }),
             ("71", "zurueck-blatt", { try self.ruZurueckBlatt() }),
@@ -3582,7 +3584,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -8271,5 +8273,97 @@ extension RundgangUITests {
         warte(2.5)
         bild("k7-todo-blatt")
         throw Bestanden(grund: "zwei Blätter geöffnet, nichts geändert, Bilder k7 ansehen")
+    }
+}
+
+// MARK: - Fünf Punkte zu 63955632d (Auftrag 29.12.2026): Kopf auf einer Linie, mehrmals senden
+
+/// Wege m1 und m2, nur auf Wunsch. Gemessen werden die Rahmen, die das System für Kapsel und Knöpfe meldet
+extension RundgangUITests {
+
+    /// Alle bedienbaren Knöpfe der Kopfzeile: ihre Mitten liegen auf einer Linie (höchstens 1,5 Punkte auseinander)
+    private func m1Linie(_ wo: String, quer: Bool, kapsel: Bool, _ teile: inout [String]) -> [String] {
+        let grenze: CGFloat = quer ? 66 : 124
+        let alle: [XCUIElement] = app.buttons.allElementsBoundByIndex.filter { (el: XCUIElement) -> Bool in
+            guard el.exists else { return false }
+            let f: CGRect = el.frame
+            return f.midY > 0 && f.midY < grenze && f.height >= 20 && f.width >= 20 && el.isHittable
+        }
+        var fehler: [String] = [], mitten: [CGFloat] = [], namen: [String] = []
+        for el in alle {
+            let f: CGRect = el.frame
+            mitten.append(f.midY)
+            namen.append("«\(el.label.prefix(24))» \(rahmenText(f)) Mitte \(String(format: "%.1f", Double(f.midY)))")
+        }
+        teile.append("\(wo): " + (namen.isEmpty ? "keine Knöpfe" : namen.joined(separator: ", ")))
+        if alle.count < 2 { fehler.append("\(wo): weniger als zwei Knöpfe im Kopf gefunden") }
+        if let a = mitten.min(), let b = mitten.max(), b - a > 1.5 { fehler.append("\(wo): Kopf nicht auf einer Linie, \(String(format: "%.1f", Double(b - a))) Punkte auseinander") }
+        if kapsel {
+            let k = weKapsel(wo)
+            if let f = k.fehler { fehler.append(f) }
+            if weZahl("kk") == 1 { fehler.append("\(wo): der Name in der Kapsel ist gekürzt") }
+        }
+        return fehler
+    }
+
+    /// Punkte 3 bis 5: Kapsel «Posteingang» bei normaler und grösster Schrift, hoch und quer; dazu Auswahl und Pendenzen
+    private func m1KopfLinie() throws {
+        defer { XCUIDevice.shared.orientation = .portrait; _ = grStelle("large") }
+        var fehler: [String] = [], teile: [String] = []
+        for (wert, name) in [("large", "normal"), ("accessibility-extra-extra-extra-large", "gross")] {
+            guard grStelle(wert) || grStelle(wert) else { fehler.append("\(name): Textgrösse liess sich nicht stellen"); continue }
+            try weStart("suche") {
+                for quer in [false, true] {
+                    try self.weQuer(quer)
+                    let lage: String = quer ? "quer" : "hoch"
+                    _ = self.rrRolle(quer ? 120 : 260, anker: self.app)
+                    self.warte(1.5)
+                    self.bild("m1-\(name)-\(lage)")
+                    fehler += self.m1Linie("\(name) \(lage)", quer: quer, kapsel: true, &teile)
+                }
+                try self.weQuer(false)
+                if wert == "large" {
+                    try self.pfAuf("Posteingang")
+                    try self.tippe(self.element("Mehrere auswählen", in: self.app), "«Mehrere auswählen»", sekunden: 8)
+                    self.warte(1.5)
+                    self.bild("m1-auswahl")
+                    fehler += self.m1Linie("Auswahl", quer: false, kapsel: false, &teile)
+                }
+            }
+            try mitArgumenten(["-RundgangRunde"]) {
+                try self.neuStarten()
+                try self.rrGehe("/sitzungen/pendenzen")
+                guard self.rrText("label CONTAINS %@", "(erfunden)").waitForExistence(timeout: 30) else { fehler.append("\(name): nachgestellte Pendenzen fehlen"); return }
+                self.warte(1.5)
+                self.bild("m1-pendenzen-\(name)")
+                fehler += self.m1Linie("Pendenzen \(name)", quer: false, kapsel: false, &teile)
+                _ = self.rrRolle(200, anker: self.app)
+                self.warte(1.5)
+                self.bild("m1-pendenzen-\(name)-gerollt")
+                fehler += self.m1Linie("Pendenzen \(name), gerollt", quer: false, kapsel: false, &teile)
+            }
+        }
+        try ruUrteil(fehler, teile)
+    }
+
+    /// Punkt 2: dreimal neu gestartet, je drei Antworten von Postinos Karte gesendet (nachgestellt). Ob die Vorschau doppelt steht, zeigt nur das Bild
+    private func m2SendenMehrmals() throws {
+        var fehler: [String] = [], teile: [String] = []
+        for runde in 1...3 {
+            try weStart("postino") {
+                for n in 1...3 {
+                    guard self.warteAufElement(12, self.label("label BEGINSWITH %@", "Antwort an")) != nil else { fehler.append("Runde \(runde): vor dem \(n). «Senden» steht keine Karte da"); break }
+                    self.warte(1)
+                    try self.weSenden("postino")
+                    if !self.warteBis(8, { self.weZahl("se") >= n }) { fehler.append("Runde \(runde): das \(n). «Senden» kommt nicht an") }
+                    self.warte(1.5)
+                    self.bild("m2-runde\(runde)-gesendet\(n)")
+                }
+                self.warte(3)
+                self.bild("m2-runde\(runde)-danach")
+                teile.append("Runde \(runde): «Senden» \(self.weZahl("se"))x")
+            }
+        }
+        try ruUrteil(fehler, teile + ["nur in der Nachstellung, nichts ging hinaus; doppelte Vorschau am Bild prüfen"])
     }
 }

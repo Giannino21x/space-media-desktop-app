@@ -194,7 +194,7 @@ fahren() {
     # Hergang aus xcodebuild: nur feste Muster
     grep -E "Test Case .*(started|passed|failed)|Executed [0-9]+ test|Restarting after|unexpected exit|Early unexpected|Failing tests|error: .*(launch|install|Runner)" "$RG/test-$versuch.log" \
       | ohne_geheimnis | cut -c1-240 | sort -u | head -12 || true
-    wege=$(grep -c -E '^RUNDGANG\|[0-9]{2}\|' "$RG/zeilen.txt" || true)
+    wege=$(grep -c -E '^RUNDGANG\|[0-9a-z]{2}\|' "$RG/zeilen.txt" || true)
     # Auf einem frischen Simulator bricht der Test manchmal beim Anmelden ab: einmal wiederholen, nie nach dem ersten Weg
     if [ "${wege:-0}" -ge 3 ] || [ "$versuch" = 2 ]; then break; fi
     echo "::warning::Durchgang endete nach ${wege:-0} Zeilen beim Anmelden, einmal wiederholt"
