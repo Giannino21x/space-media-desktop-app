@@ -3418,6 +3418,9 @@ extension RundgangUITests {
             ("83", "gross-bot", { try self.grBot() }),
             ("84", "gross-verschieben", { try self.grVerschieben() }),
             ("85", "gross-projekt", { try self.grProjekt() }),
+            ("86", "mail-ziehen", { try self.zgMailZiehen() }),
+            ("87", "fruehere-chats", { try self.zgChats() }),
+            ("88", "pendenz-zurueck", { try self.zgPendenzZurueck() }),
         ]
         // Nur auf Wunsch: vier Fälle im Wechsel, dreimal
         var querWege: [(nr: String, name: String, block: () throws -> Void)] = []
@@ -5676,7 +5679,7 @@ extension RundgangUITests {
             self.bild("78-schraeg")
             teile.append("schräg gerollt: grösste Bewegung zur Seite \(seitlich) px")
             if seitlich > 1 { fehler.append("beim schrägen Rollen bewegt sich eine Zeile") }
-            teile.append("nicht geprüft: über die Grenze und zurück in einem Zug (XCTest kann nur gerade Züge), der Puls an der Grenze")
+            teile.append("über die Grenze und zurück: Weg 88; der Puls an der Grenze ist nicht geprüft")
             if !film { teile.append("Film lief nicht an") }
             try self.ruUrteil(fehler, teile)
         }
@@ -5782,6 +5785,132 @@ extension RundgangUITests {
             self.warte(1)
             try self.tippe(self.element("Bearbeiten", in: self.app), "Eintrag «Bearbeiten»")
             guard self.rrText("label == %@", "Projekt bearbeiten").waitForExistence(timeout: 8) else { throw Abbruch(grund: "«Projekt bearbeiten» öffnet nicht") }
+        }
+    }
+}
+
+// MARK: - Runde 750: Ziehen in Mail, Frühere Chats (Auftrag 29.12.2026, dev 219401438)
+
+/// Wege 86 bis 88, nur auf Wunsch. Die Chats sind erfunden, Löschen bleibt in der Sonde (-RundgangZug, -RundgangZugChats).
+/// Hin und zurück in einem Zug kann XCTest nicht: diese Berührung löst die Sonde in der Seite aus (-RundgangZugMail,
+/// -RundgangZugPendenz). Gezählt wird der Aufruf der Haptik, spüren lässt sie der Simulator nicht.
+extension RundgangUITests {
+
+    private func zg(_ k: String) -> Int { ((sonde()["zg"] as? [String: Any])?[k] as? NSNumber)?.intValue ?? -1 }
+    private func zgZug(x: CGFloat, y: CGFloat, dx: CGFloat, dy: CGFloat = 0, tempo: CGFloat, halten: TimeInterval = 0.2) {
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: dx, dy: dy)), withVelocity: XCUIGestureVelocity(rawValue: tempo), thenHoldForDuration: halten)
+        warte(1.5)
+    }
+    private func zgUrteil(_ fehler: [String], _ teile: [String]) throws {
+        let satz: String = teile.joined(separator: "; ")
+        if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ") + " (\(satz))") }
+        throw Bestanden(grund: satz)
+    }
+
+    /// Mail ganz oben: langsam ziehen und loslassen, dann (nach Neustart, in der Seite) hin und zurück
+    private func zgMailZiehen() throws {
+        var fehler: [String] = [], teile: [String] = []
+        try mitArgumenten(["-RundgangZug"]) {
+            try self.neuStarten()
+            try self.rrGehe("/mail")
+            guard self.warteAufTreffer(25, self.label("label CONTAINS %@", "Marco Keller"), abY: 125) != nil else { throw Abbruch(grund: "nachgestellte Mails fehlen") }
+            self.warte(3)
+            let film = self.rrFilmAn("86-mail-ziehen")
+            let vorher: Int = self.zg("in"), puls: Int = self.zg("pu")
+            self.zgZug(x: self.app.windows.firstMatch.frame.width / 2, y: 430, dx: 0, dy: 200, tempo: 120, halten: 1)
+            let geladen = self.warteBis(10) { self.zg("in") > vorher }
+            self.bild("86-mail-losgelassen")
+            self.rrFilmAus("86-mail-ziehen")
+            let pulse: Int = self.zg("pu") - puls
+            teile.append("gezogen: \(geladen ? "lädt neu" : "lädt nicht"), Haptik \(pulse) mal aufgerufen")
+            if !geladen { fehler.append("Loslassen aktualisiert nicht") }
+            if pulse < 1 { fehler.append("kein Aufruf der Haptik an der Schwelle") }
+            if !film { teile.append("Film lief nicht an") }
+        }
+        try mitArgumenten(["-RundgangZug", "-RundgangZugMail"]) {
+            try self.neuStarten()
+            try self.rrGehe("/mail")
+            guard self.warteBis(60, { self.zg("gf") != 0 }), self.zg("gf") == 1 else { throw Abbruch(grund: "die nachgestellte Berührung lief nicht (\(teile.joined(separator: "; ")))") }
+            self.bild("86-mail-zurueckgeschoben")
+            teile.append("zurückgeschoben (Berührung in der Seite nachgestellt): \(self.zg("gi")) mal geladen, Haptik \(self.zg("gp")) mal")
+            if self.zg("gi") != 0 { fehler.append("nach dem Zurückschieben lädt die Liste trotzdem") }
+            if self.zg("gp") < 1 { teile.append("die Schwelle ist beim Zurückschieben nicht belegt") }
+        }
+        try zgUrteil(fehler, teile)
+    }
+
+    /// Frühere Chats: rollen, kurz, weit mit «Rückgängig», weit ohne
+    private func zgChats() throws {
+        try mitArgumenten(["-RundgangZug", "-RundgangZugChats"]) {
+            try self.neuStarten()
+            try self.rrGehe("/chat")
+            guard let kapsel = self.warteAufTreffer(20, self.label("label BEGINSWITH %@", "SPACE Bot")) else { throw Abbruch(grund: "Kapsel «SPACE Bot» fehlt") }
+            kapsel.tap()
+            guard let frueher = self.warteAufTreffer(8, self.label("label BEGINSWITH %@", "Frühere Chats")) else { self.bild("87-kurz"); throw Abbruch(grund: "«Frühere Chats» fehlt im Blatt des Bots") }
+            frueher.tap()
+            let zeile = { (name: String) -> CGRect? in self.warteAufTreffer(10, self.label("label BEGINSWITH %@", name), abY: 150)?.frame }
+            guard let erste = zeile("Test-Chat 02"), self.warteBis(5, { self.zg("zn") > 0 }) else { self.bild("87-kurz"); throw Abbruch(grund: "die nachgestellten Chats fehlen") }
+            self.warte(1)
+            var fehler: [String] = [], teile: [String] = []
+            let breite: CGFloat = self.app.windows.firstMatch.frame.width
+            let weit: CGFloat = -(breite * 0.6 + 60)
+
+            self.zgZug(x: breite * 0.7, y: erste.midY, dx: -110, tempo: 250)
+            self.bild("87-kurz")
+            teile.append("kurz: \(self.zg("of")) Zeile offen")
+            if self.zg("of") != 1 || self.zg("lo") != 0 { fehler.append("nach kurzem Wischen steht «Löschen» nicht da") }
+            self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 80, dy: erste.midY)).tap()
+            self.warte(1.2)
+            if self.zg("of") != 0 { fehler.append("ein Tipp auf die offene Zeile schliesst sie nicht") }
+
+            self.zgZug(x: breite - 25, y: erste.midY, dx: weit, tempo: 600)
+            let weg = self.warteBis(5) { !self.rrText("label BEGINSWITH %@", "Test-Chat 02").exists }
+            self.bild("87-weit")
+            if !weg { fehler.append("weites Wischen löscht nicht") }
+            if let zurueck = self.warteAufTreffer(3, self.label("label BEGINSWITH %@", "Rückgängig")) {
+                zurueck.tap()
+                let da = self.rrText("label BEGINSWITH %@", "Test-Chat 02").waitForExistence(timeout: 5)
+                self.warte(8)
+                if !da { fehler.append("«Rückgängig» bringt den Chat nicht zurück") }
+                if self.zg("lo") != 0 { fehler.append("trotz «Rückgängig» wurde gelöscht") }
+                teile.append("weit: weg, mit «Rückgängig» \(da ? "wieder da" : "nicht zurück")")
+            } else { fehler.append("«Rückgängig» fehlt nach dem Löschen") }
+            self.bild("87-rueckgaengig")
+
+            if let dritte = zeile("Test-Chat 03") {
+                self.zgZug(x: breite - 25, y: dritte.midY, dx: weit, tempo: 600)
+                let hinaus = self.warteBis(20) { self.zg("lo") == 1 }
+                teile.append("ohne «Rückgängig» \(hinaus ? "gelöscht" : "nicht gelöscht")")
+                if !hinaus { fehler.append("ohne «Rückgängig» geht das Löschen nicht hinaus") }
+            }
+            self.zgZug(x: breite * 0.6, y: 640, dx: 50, dy: -260, tempo: 500)
+            let seitlich: Int = self.zg("mx")
+            self.bild("87-gerollt")
+            teile.append("schräg gerollt: \(seitlich) px zur Seite")
+            if seitlich > 1 { fehler.append("beim Rollen bewegt sich eine Zeile") }
+            if self.zg("ge") > 0 { fehler.append("\(self.zg("ge")) Löschen eines echten Chats abgefangen") }
+            try self.zgUrteil(fehler, teile)
+        }
+    }
+
+    /// Pendenzen, Schritt 4: über die Grenze und zurück, dann loslassen
+    private func zgPendenzZurueck() throws {
+        try mitArgumenten(["-RundgangRunde", "-RundgangZug", "-RundgangZugPendenz"]) {
+            try self.neuStarten()
+            try self.rrGehe("/sitzungen/pendenzen")
+            guard self.warteBis(60, { self.zg("gf") != 0 }), self.zg("gf") == 1 else { self.bild("88-pendenz-zurueck"); throw Abbruch(grund: "die nachgestellte Berührung lief nicht") }
+            self.bild("88-pendenz-zurueck")
+            let stand = self.sonde()["ru"] as? [String: Any]
+            let erledigt: Int = (stand?["er"] as? NSNumber)?.intValue ?? -1
+            let offen: Int = (stand?["of"] as? NSNumber)?.intValue ?? -1
+            let weg: Int = self.zg("gw")
+            var fehler: [String] = []
+            if erledigt != 0 { fehler.append("die Pendenz ist erledigt") }
+            if offen != 0 { fehler.append("die Zeile bleibt offen") }
+            let grenze: Int = Int(self.app.windows.firstMatch.frame.width * 0.55)
+            if weg < grenze { throw Hinweis(grund: "die Zeile ging nur \(weg) px weit, die Grenze ist nicht belegt") }
+            try self.zgUrteil(fehler, ["Berührung in der Seite nachgestellt: \(weg) px hinaus und zurück, Haptik \(self.zg("gp")) mal, erledigt \(erledigt)"])
         }
     }
 }

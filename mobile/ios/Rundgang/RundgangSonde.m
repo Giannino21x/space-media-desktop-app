@@ -109,7 +109,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
+    "var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -575,6 +575,33 @@ static NSString *const kBlatt =
     "if(o.te){var z=getComputedStyle(t);o.sm=o.te[1]-Math.round(parseFloat(z.paddingBottom)||0);if(!t.value)o.sm=o.te[0]+Math.round((parseFloat(z.paddingTop)||0)+(parseFloat(z.lineHeight)||24))}\n"
     "o.vor=Q.vor;o.ab=Q.ab;o.n=Q.n;return o}})()\n";
 
+// Runde 750 (29.12.2026, -RundgangZug): erfundene frühere Chats, Löschen bleibt hier (lo; ge: echte abgefangen), Mail-Abrufe (in),
+// Haptik-Aufrufe (pu) und eine Berührung hin und zurück in der Seite (gf fertig, gp Haptik, gi Abrufe, gw Weg der Zeile)
+static NSString *const kZug =
+    @"(function(){if(window.__rgZug)return;var Q=window.__rgZug={lo:0,ge:0,in:0,mx:0,gf:0,gp:-1,gi:-1,gw:-1};\n"
+    "var echt=window.fetch.bind(window),weg={};\n"
+    "function j(o){return Promise.resolve(new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}}))}\n"
+    "function id(n){return '00000000-0000-4000-8000-0000000c0a'+('0'+n).slice(-2)}\n"
+    "window.fetch=function(e,i){try{var u=typeof e==='string'?e:(e&&e.url)||String(e),q=new URL(u,location.href),p=q.pathname,m=String((i&&i.method)||(e&&typeof e==='object'&&e.method)||'GET').toUpperCase();if(q.origin!==location.origin)return echt(e,i);\n"
+    "if(p==='/api/mail/inbox'&&m==='GET')Q.in++;\n"
+    "if(window.__rgZugChats){if(p==='/api/conversations'&&m==='GET')return echt(e,i).then(function(r){if(!r.ok)return r;return r.json().then(function(o){var l=(o.conversations||[]).filter(function(c){return c.hauptfaden}),b=l[0]?l[0].bot_id:null,z=[];for(var n=1;n<=14;n++)if(!weg[id(n)])z.push({id:id(n),title:'Test-Chat '+('0'+n).slice(-2)+' (erfunden)',updated_at:new Date(Date.now()-90000000-n*3600000).toISOString(),project_id:null,bot_id:b,hauptfaden:false,vertraulich:false,vorschau:null,vorschau_at:null});o.conversations=l.concat(z);return j(o)})});\n"
+    "var t=p.match(/^\\/api\\/conversations\\/([0-9a-f-]+)(\\/.*)?$/);if(t){if(m==='DELETE'){if(t[1].indexOf('00000000-')===0){Q.lo++;weg[t[1]]=1}else Q.ge++;return j({success:true})}if(t[1].indexOf('00000000-')===0)return j({messages:[],hasMore:false,vor:null,stand:null})}}\n"
+    "}catch(x){}return echt(e,i)};\n"
+    "function spur(){return [].slice.call(document.querySelectorAll('.fc-zeile__spur'))}\n"
+    "function bild(){requestAnimationFrame(bild);spur().forEach(function(s){var x=Math.abs(Math.round(s.getBoundingClientRect().left-s.parentElement.getBoundingClientRect().left));if(x>Q.mx)Q.mx=x})}requestAnimationFrame(bild);\n"
+    "document.addEventListener('touchstart',function(e){if(e.isTrusted)Q.mx=0},true);\n"
+    "function puls(){var h=window.__rgHaptik;return h?h.z.length:0}\n"
+    "Q.lies=function(){return {lo:Q.lo,ge:Q.ge,in:Q.in,mx:Q.mx,zn:spur().length,of:document.querySelectorAll('.fc-zeile[data-offen]').length,pu:puls(),gf:Q.gf,gp:Q.gp,gi:Q.gi,gw:Q.gw}};\n"
+    "function zug(x,y,punkte,fertig){var el=document.elementFromPoint(x,y);if(!el){Q.gf=-1;return}\n"
+    "function sende(art,px,py){var P={start:'pointerdown',move:'pointermove',end:'pointerup'}[art];el.dispatchEvent(new PointerEvent(P,{bubbles:true,cancelable:true,composed:true,pointerId:77,pointerType:'touch',isPrimary:true,clientX:px,clientY:py,button:art==='move'?-1:0,buttons:art==='end'?0:1}));\n"
+    "var f=new Touch({identifier:77,target:el,clientX:px,clientY:py,pageX:px+scrollX,pageY:py+scrollY}),l=art==='end'?[]:[f];el.dispatchEvent(new TouchEvent('touch'+art,{bubbles:true,cancelable:true,composed:true,touches:l,targetTouches:l,changedTouches:[f]}))}\n"
+    "sende('start',x,y);var n=0,a=[x,y],s=setInterval(function(){try{if(n>=punkte.length){clearInterval(s);sende('end',a[0],a[1]);fertig();return}a=punkte[n++];sende('move',a[0],a[1]);if(Q.messe)Q.messe()}catch(x){clearInterval(s);Q.gf=-1}},40)}\n"
+    "function weg2(x,y,dx,dy){var l=[],n;for(n=1;n<=15;n++)l.push([x+dx*n/15,y+dy*n/15]);for(n=1;n<=5;n++)l.push([x+dx,y+dy]);for(n=14;n>=0;n--)l.push([x+dx*n/15+(dx?2:0),y+dy*n/15+(dy?2:0)]);return l}\n"
+    "var art=window.__rgZugGeste;if(art)var w=setInterval(function(){var z=null,x,y;if(art==='mail'){if(location.pathname!=='/mail'||(document.body.innerText||'').indexOf('Messestand Bern')<0)return}else{z=document.querySelectorAll('.m2-wisch')[2];if(!z)return}\n"
+    "clearInterval(w);setTimeout(function(){try{var h=puls(),n=Q.in;Q.gw=0;function ende(){setTimeout(function(){Q.gp=puls()-h;Q.gi=Q.in-n;Q.gf=1},4000)}\n"
+    "if(art==='mail'){zug(innerWidth/2,430,weg2(innerWidth/2,430,0,190),ende)}\n"
+    "else{var b=z.getBoundingClientRect(),i=z.querySelector('.m2-wisch__inhalt');x=120;y=b.top+b.height/2;Q.messe=function(){var v=Math.round(i.getBoundingClientRect().left-z.getBoundingClientRect().left);if(v>Q.gw)Q.gw=v};zug(x,y,weg2(x,y,b.width*0.6+50,0),ende)}}catch(e){Q.gf=-1}},5000)},500)})()\n";
+
 // Grosse Schrift (29.12.2026, -RundgangGross): Freigabe und Dokument erfunden, Schreiben gesperrt (zu zählt); misst Zuschlag,
 // seitlich Herausragendes und zu enge Knöpfe im obersten Blatt
 static NSString *const kGross =
@@ -662,6 +689,10 @@ static BOOL mitBlatt = NO;
 static BOOL mitQuer = NO;
 static BOOL mitRunde = NO;
 static BOOL mitGross = NO;
+static BOOL mitZug = NO;
+static BOOL zugChats = NO;
+static BOOL zugMail = NO;
+static BOOL zugPendenz = NO;
 static BOOL grossBot = NO;
 static BOOL rundeKalender = NO;
 static BOOL rundeLang = NO;
@@ -737,6 +768,10 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (mitRunde) skriptAnhaengen(konfiguration, kRunde);
         if (grossBot) skriptAnhaengen(konfiguration, @"window.__rgGrossBot=1");
         if (mitGross) skriptAnhaengen(konfiguration, kGross);
+        if (zugChats) skriptAnhaengen(konfiguration, @"window.__rgZugChats=1");
+        if (zugMail) skriptAnhaengen(konfiguration, @"window.__rgZugGeste='mail'");
+        if (zugPendenz) skriptAnhaengen(konfiguration, @"window.__rgZugGeste='pendenz'");
+        if (mitZug) skriptAnhaengen(konfiguration, kZug);
         if (pilleAlt) skriptAnhaengen(konfiguration, kPilleAlt);
         if (hellerInhalt) skriptAnhaengen(konfiguration, kHellerInhalt);
         if (langerName) skriptAnhaengen(konfiguration, kLangerName);
@@ -775,6 +810,10 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitQuer = [argumente containsObject:@"-RundgangQuer"];
     mitRunde = [argumente containsObject:@"-RundgangRunde"];
     mitGross = [argumente containsObject:@"-RundgangGross"];
+    mitZug = [argumente containsObject:@"-RundgangZug"];
+    zugChats = [argumente containsObject:@"-RundgangZugChats"];
+    zugMail = [argumente containsObject:@"-RundgangZugMail"];
+    zugPendenz = [argumente containsObject:@"-RundgangZugPendenz"];
     grossBot = [argumente containsObject:@"-RundgangGrossBot"];
     rundeKalender = [argumente containsObject:@"-RundgangRundeKalender"];
     rundeLang = [argumente containsObject:@"-RundgangRundeLang"];

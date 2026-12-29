@@ -81,5 +81,8 @@
   { "nr": "82", "weg": "gross-mail-kopf", "bilder": ["82-mail-kopf-normal", "82-mail-kopf-gross"], "aufWunsch": true },
   { "nr": "83", "weg": "gross-bot", "bilder": ["83-bot-normal", "83-bot-gross"], "aufWunsch": true },
   { "nr": "84", "weg": "gross-verschieben", "bilder": ["84-verschieben-normal", "84-verschieben-gross"], "aufWunsch": true },
-  { "nr": "85", "weg": "gross-projekt", "bilder": ["85-projekt-normal", "85-projekt-gross"], "aufWunsch": true }
+  { "nr": "85", "weg": "gross-projekt", "bilder": ["85-projekt-normal", "85-projekt-gross"], "aufWunsch": true },
+  { "nr": "86", "weg": "mail-ziehen", "bilder": ["86-mail-losgelassen", "86-mail-zurueckgeschoben"], "film": "86-mail-ziehen", "aufWunsch": true },
+  { "nr": "87", "weg": "fruehere-chats", "bilder": ["87-kurz", "87-weit", "87-rueckgaengig", "87-gerollt"], "aufWunsch": true },
+  { "nr": "88", "weg": "pendenz-zurueck", "bilder": ["88-pendenz-zurueck"], "aufWunsch": true }
 ]
