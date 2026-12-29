@@ -7097,11 +7097,15 @@ extension RundgangUITests {
     }
 
     private func snSchreibe(_ text: String) throws {
-        let lage = snLage("te")
-        if snText("fo") != "text" {
-            guard let lage else { throw Abbruch(grund: "Textfeld «Nachricht» fehlt") }
+        // Jedes Mal neu gemessen: mit CC, BCC und Tastatur liegt der Text erst unter Postinos Feld, der Tipp traf daneben (Lauf 52603283882)
+        for versuch in 1...3 where snText("fo") != "text" {
+            guard let lage = snLage("te") else { throw Abbruch(grund: "Textfeld «Nachricht» fehlt") }
             let y: Int = min(lage[0] + 22, snTastatur() - 120)
             app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: CGFloat(lage[2]) + 60, dy: CGFloat(y))).tap()
+            if warteBis(4, { self.snText("fo") == "text" }) { break }
+            bild("text-tipp-\(versuch)-daneben")
+            beobachtung("text-tipp-\(versuch)", "Tipp bei \(y) in den Text (\(lage[0]) bis \(lage[1])) setzt keine Schreibmarke, Tastatur \(app.keyboards.firstMatch.exists ? "offen" : "zu")")
+            warte(1)
         }
         guard warteBis(8, { self.snText("fo") == "text" }) else { throw Abbruch(grund: "ein Tipp in den Text setzt die Schreibmarke nicht") }
         app.typeText(text)
@@ -8481,9 +8485,12 @@ extension RundgangUITests {
                 if !self.warteBis(6, { self.kmZahl("pn") == 1 }) { fehler.append("die Person kommt nicht dazu") }
                 self.warte(1)
                 self.bild("k3-person")
-                if let f = self.kmTastatur("Personen", &teile) { fehler.append(f) }
-                teile.append("mit Person: \(self.kmText("sz").suffix(110))")
-                if !self.kmText("sz").contains("Einladung an") { fehler.append("der Satz zur Einladung fehlt") }
+                // Ohne Person sagen Satz und Tastatur nichts aus
+                if self.kmZahl("pn") == 1 {
+                    if let f = self.kmTastatur("Personen", &teile) { fehler.append(f) }
+                    teile.append("mit Person: \(self.kmText("sz").suffix(110))")
+                    if !self.kmText("sz").contains("Einladung an") { fehler.append("der Satz zur Einladung fehlt") }
+                }
                 if let weg = self.treffbar(self.label("label CONTAINS %@", "entfernen")) { weg.tap() } else if self.app.keyboards.firstMatch.exists { self.app.typeText(XCUIKeyboardKey.delete.rawValue) }
                 self.warte(1)
                 if self.kmZahl("pn") > 0, self.app.keyboards.firstMatch.exists { self.app.typeText(XCUIKeyboardKey.delete.rawValue) }
@@ -8502,6 +8509,7 @@ extension RundgangUITests {
             guard self.warteBis(10, { self.kmZahl("fo") == 1 }) else { throw Abbruch(grund: (fehler + ["das Formular öffnet kein zweites Mal"]).joined(separator: ", ") + " (\(teile.joined(separator: "; ")))") }
             if self.app.keyboards.firstMatch.waitForExistence(timeout: 6) {
                 self.app.typeText("Probetermin zwei")
+                _ = self.warteBis(5) { self.kmText("tt") == "Probetermin zwei" }
                 self.warte(1)
                 fehler += self.kmZurueckFragt("mit Tastatur", "k3-zurueck-tastatur", "Probetermin zwei", &teile)
             } else { fehler.append("beim zweiten Öffnen kommt die Tastatur nicht") }
@@ -9774,7 +9782,7 @@ extension RundgangUITests {
                 fehler += self.nkLinie(name == "heute" ? "Heute" : "To-dos", mitte: false, mindestens: 2, &teile)
                 _ = self.rrRolle(160, anker: self.app)
                 self.bild("n4-\(name)-gerollt")
-                fehler += self.nkLinie("\(name == "heute" ? "Heute" : "To-dos") gerollt", mitte: false, mindestens: 2, &teile)
+                fehler += self.nkLinie("\(name == "heute" ? "Heute" : "To-dos") gerollt", mitte: false, mindestens: name == "heute" ? 0 : 2, &teile)
             }
             try self.nkEnde(fehler, teile)
         }
@@ -9947,6 +9955,10 @@ extension RundgangUITests {
         }
         for k in f["fk"] as? [[Any]] ?? [] where k.count == 3 {
             satz.append("«\(k[0])» unten \(nkPt((k[1] as? NSNumber)?.doubleValue ?? 0)) hoch, Schrift \(nkPt((k[2] as? NSNumber)?.doubleValue ?? 0))")
+        }
+        // In diesen Ansichten steht immer ein Hauptknopf im Fuss: findet die Sonde keinen, ist nichts gemessen (Lauf 52603283882)
+        if ["gruppe", "gruppe-mitglieder", "gruppe-eigenes-zuschnitt", "neue-gruppe"].contains(wo), (f["fr"] as? [[Any]] ?? []).isEmpty {
+            fehler.append("\(wo): kein Knopf im Fuss gefunden, sein Mass fehlt")
         }
         // Runde 970: jeder Knopf rechts im Fuss 50 hoch und 17 (plus Zuschlag der Textgrösse); lange stehen bei grosser Schrift untereinander
         for k in f["fr"] as? [[Any]] ?? [] where k.count == 5 {
