@@ -6344,7 +6344,10 @@ extension RundgangUITests {
             try self.weSucheAuf()
             try self.weTippen("erfunden")
             self.bild("92-treffer")
-            self.rrTastaturZu()
+            // «Suchen» der Tastatur schliesst sie; ein Tipp in die Fläche träfe eine Mail (Lauf 52460724494)
+            self.app.typeText("\n")
+            _ = self.warteBis(5) { !self.app.keyboards.firstMatch.exists }
+            self.warte(1)
             guard let waehlen = self.weRolleZu(self.label("label == %@", "Auswählen")) else { self.bild("92-treffer-ende"); throw Abbruch(grund: "«Auswählen» fehlt unter den Treffern") }
             self.bild("92-treffer-ende")
             waehlen.tap()
@@ -6382,7 +6385,7 @@ extension RundgangUITests {
         try weStart("ordner") {
             var fehler: [String] = [], teile: [String] = [], fehlt: [String] = []
             var hier = "Posteingang"
-            for (ort, name) in [("Posteingang", "posteingang"), ("Prio", "prio"), ("Gesendet", "gesendet"), ("Entwürfe", "entwuerfe")] {
+            for (ort, name) in [("Posteingang", "posteingang"), ("Braucht dich", "prio"), ("Gesendet", "gesendet"), ("Entwürfe", "entwuerfe")] {
                 do {
                     if ort != hier { try self.weOrt(hier, ort); hier = ort }
                 } catch let h as Hinweis { fehlt.append(h.grund); self.bild("94-\(name)-zurueck"); continue }
