@@ -808,8 +808,10 @@ static NSString *const kTermin =
     "}catch(z){W.ge++;W.x=String(z).slice(0,60);return j({error:'Im Rundgang gesperrt.'},400)}};\n"
     "function re(k){if(!k)return null;var b=k.getBoundingClientRect();return b.width>0&&b.height>0?[Math.round(b.top),Math.round(b.bottom),Math.round(b.left),Math.round(b.right)]:null}\n"
     "function eins(s,w){return (w||document).querySelector(s)}\n"
+    // Oberkante, an der der Streifen kleben soll (computed top), jede Änderung ab dem ersten Zeichnen mit ihrer Zeit
+    "W.tv=[];var tl=null;setInterval(function(){var l=eins('.klh-leiste');if(!l||W.tv.length>9)return;var t=getComputedStyle(l).top;if(t!==tl){tl=t;W.tv.push(Math.round(performance.now())+' ms '+t)}},50);\n"
     "W.lies=function(){var r={};['cr','pu','lo','ge','am','le','x'].forEach(function(k){if(W[k]!==undefined)r[k]=W[k]});r.vh=innerHeight;\n"
-    "var t=eins('.klh .m2-grosstitel h1');r.ti=t?t.textContent.trim():'';r.ls=re(eins('.klh-leiste'));r.sh=eins('.klh-leiste[data-steht]')?1:0;r.mo=eins('.klh[data-monat]')?1:0;r.ax=eins('[data-test=kalender-achse]')?1:0;\n"
+    "var t=eins('.klh .m2-grosstitel h1');r.ti=t?t.textContent.trim():'';r.ls=re(eins('.klh-leiste'));r.sh=eins('.klh-leiste[data-steht]')?1:0;var gt=eins('.klh-seite--hier [aria-pressed=true]');r.gt=gt?gt.textContent.trim().slice(0,12):'';r.hb=re(eins('.klh-heute'))?1:0;r.tv=W.tv.join(', ');r.mo=eins('.klh[data-monat]')?1:0;r.ax=eins('[data-test=kalender-achse]')?1:0;\n"
     "r.zn=document.querySelectorAll('.klh-termin').length;r.bn=document.querySelectorAll('.klh-seite--hier .klh-block').length;\n"
     "r.gw=[].filter.call(document.querySelectorAll('.klh-termin[data-gewaehlt],.klh-block[data-gewaehlt]'),function(k){return !k.closest('[inert]')}).map(re).filter(Boolean)[0]||null;\n"
     "var b=[].filter.call(document.querySelectorAll('.klh-seite--hier .klh-block'),function(k){return /Projektgespr/.test(k.textContent)})[0];r.pb=re(b);r.pt=b?b.textContent.trim().slice(0,60):'';\n"

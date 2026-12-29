@@ -8099,11 +8099,14 @@ extension RundgangUITests {
             var fehler: [String] = [], teile: [String] = ["Titel «\(self.kmText("ti"))»", "\(self.kmZahl("zn")) Zeilen"]
             self.bild("k1-seite")
             if self.kmText("ti").isEmpty { fehler.append("der Monatstitel fehlt") }
-            for mal in 1...4 {
-                self.ruZug(x: 200, y: self.kmHoehe * 0.7, dx: 0, dy: mal == 4 ? -self.kmHoehe * 0.45 : -60, tempo: 300, halten: 0.3)
+            teile.append("top des Streifens nach dem Start: \(self.kmText("tv"))")
+            // 5 und 6: weiter, bis «Morgen» ganz unter dem Streifen liegt
+            for mal in 1...6 {
+                self.ruZug(x: 200, y: self.kmHoehe * 0.7, dx: 0, dy: mal == 4 ? -self.kmHoehe * 0.45 : (mal > 4 ? -160 : -60), tempo: 300, halten: 0.3)
                 self.bild("k1-gerollt-\(mal)")
-                teile.append("gerollt \(mal): Streifen \(self.kmZahl("sh") == 1 ? "deckt" : "deckt nicht")")
+                teile.append("gerollt \(mal): Streifen \(self.kmZahl("sh") == 1 ? "deckt" : "deckt nicht"), gewählt \(self.kmText("gt")), «Heute» \(self.kmZahl("hb") == 1 ? "da" : "fehlt")")
             }
+            teile.append("top des Streifens nach dem Rollen: \(self.kmText("tv"))")
             do { teile.append(try self.rrKopfPruefen("beim Rollen")) } catch let a as Abbruch { fehler.append(a.grund) }
             try self.kmSeite()
             if let griff = self.warteAufTreffer(6, self.label("label ENDSWITH[c] %@", "ganzen Monat zeigen")) {

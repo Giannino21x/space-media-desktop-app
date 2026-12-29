@@ -75,7 +75,7 @@
   { "nr": "28", "weg": "auto-gross-karte", "bilder": ["28-auto-karte-normal", "28-auto-karte-gross"], "aufWunsch": true },
   { "nr": "28", "weg": "auto-gross-zeile", "bilder": ["28-auto-zeile-normal", "28-auto-zeile-gross"], "aufWunsch": true },
   { "nr": "29", "weg": "helle-blaetter", "bilder": ["29-modell", "29-mail-blatt", "29-todo-blatt"], "aufWunsch": true },
-  { "nr": "k1", "weg": "kalender-seite", "bilder": ["k1-seite", "k1-gerollt-1", "k1-gerollt-2", "k1-gerollt-3", "k1-gerollt-4", "k1-monat", "k1-monat-zu", "k1-achse-heute", "k1-achse-gerollt", "k1-achse-morgen"], "film": "k1-kalender-seite", "aufWunsch": true },
+  { "nr": "k1", "weg": "kalender-seite", "bilder": ["k1-seite", "k1-gerollt-1", "k1-gerollt-2", "k1-gerollt-3", "k1-gerollt-4", "k1-gerollt-5", "k1-gerollt-6", "k1-monat", "k1-monat-zu", "k1-achse-heute", "k1-achse-gerollt", "k1-achse-morgen"], "film": "k1-kalender-seite", "aufWunsch": true },
   { "nr": "k2", "weg": "kalender-termin", "bilder": ["k2-vorher", "k2-unten", "k2-halb", "k2-ganz", "k2-menue", "k2-bearbeiten", "k2-abend", "k2-vorbereiten"], "film": "k2-termin", "aufWunsch": true },
   { "nr": "k3", "weg": "kalender-neu", "bilder": ["k3-tastatur", "k3-titel", "k3-belegt", "k3-zeit", "k3-tag", "k3-person", "k3-person-weg", "k3-zurueck", "k3-frage", "k3-gesichert"], "film": "k3-neuer-termin", "aufWunsch": true },
   { "nr": "k4", "weg": "kalender-verschieben", "bilder": ["k4-vorher", "k4-frage", "k4-nicht", "k4-verschoben"], "film": "k4-verschieben", "aufWunsch": true },
