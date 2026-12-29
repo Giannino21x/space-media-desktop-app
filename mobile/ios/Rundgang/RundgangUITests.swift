@@ -3400,7 +3400,8 @@ extension RundgangUITests {
 
     /// Ein Neustart ohne Abbruch, gemessen in der App (Sonde, rundgang.start). Vor der Anmeldung steht /login da, danach die
     /// Startseite: ist /login genauso langsam, liegt es am Simulator. Nur Zeiten und Pfade ohne Kennungen.
-    private func neustartMessen(_ name: String, _ frist: TimeInterval) {
+    @discardableResult
+    private func neustartMessen(_ name: String, _ frist: TimeInterval) -> String {
         app.terminate()
         let uhr = DateFormatter()
         uhr.locale = Locale(identifier: "en_US_POSIX")
@@ -3436,8 +3437,35 @@ extension RundgangUITests {
         let start: Double? = zahl(w, "vs"), ende: Double? = zahl(w, "ve")
         if let start, let ende { teile.append("/api/version ohne WebView: \(Int(zahl(w, "vc") ?? -1)) nach \(sek(ende - start))") } else { teile.append("/api/version ohne WebView: keine Antwort") }
         teile.append("längste Pause der App \(sek(zahl(w, "hg")))")
+        let nichtFertig: Int = Int(zahl(s, "on") ?? -1)
+        teile.append("Stylesheets und Skripte nicht fertig: \(nichtFertig) \(s["ol"] as? String ?? "")")
+        teile.append("\(Int(zahl(s, "ca") ?? -1)) Dateien ohne Netz, die längste \(s["gn"] as? String ?? "") mit \(Int(zahl(s, "gt") ?? -1)) Bytes aus dem Netz")
+        teile.append("Fortschritt \(Int(zahl(w, "fo") ?? -1)) %, Web-Prozess antwortete zuletzt bei \(sek(zahl(w, "jz")))")
+        let anzahl: Int = Int(zahl(w, "cd") ?? 0), groesse: Int = Int((zahl(w, "cb") ?? 0) / 1024)
+        if app.launchArguments.contains("-RundgangCacheStand") { teile.append("Platten-Cache vor dem Start: \(anzahl) Dateien, \(groesse) KB") }
         beobachtung(name, teile.joined(separator: "; "))
         if !geladen { bild("00-\(name)-leer") }
+        return geladen ? sek(zahl(w, "jc")) + " s" : "leer nach \(Int(frist)) s"
+    }
+
+    /// Weg 30, Versuch «leere Seite auf iOS 27»: sechs Neustarts im Wechsel, wie bisher und mit geleertem Platten- und Speicher-Cache der
+    /// WebView. Geleert wird am Ende der Sitzung davor, damit beide Starts gleich kalt beginnen. Anmeldung und Local Storage bleiben
+    private func stCache() throws {
+        try mitArgumenten(["-RundgangCacheStand"]) {
+            var bisher: [String] = [], geleert: [String] = []
+            for mal in 1...3 {
+                bisher.append(self.neustartMessen("start-\(mal)-wie-bisher", 240))
+                self.warte(15)
+                CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("rundgang.cacheleeren" as CFString), nil, nil, true)
+                let el = self.app.descendants(matching: .other).matching(identifier: "rundgang.start").firstMatch
+                let leer: Bool = self.warteBis(30) { (el.value as? String ?? "").contains("\"gl\":1") }
+                let zeit: String = self.neustartMessen("start-\(mal)-cache-leer", 240)
+                geleert.append(leer ? zeit : zeit + " (Leeren nicht bestätigt)")
+                self.warte(15)
+            }
+            self.bild("30-start")
+            throw Bestanden(grund: "wie bisher: \(bisher.joined(separator: ", ")); Cache geleert: \(geleert.joined(separator: ", "))")
+        }
     }
 
     private func releaseLauf(email: String, passwort: String) {
@@ -3456,6 +3484,7 @@ extension RundgangUITests {
         // der erste Weg dafür (57 iOS neu hell, Läufe 52417464141 und 52443017351). Server und Netz sind es nicht
         neustartMessen("neustart-angemeldet-1", 240)
         let rundeWege: [(nr: String, name: String, block: () throws -> Void)] = [
+            ("30", "start-cache", { try self.stCache() }),
             ("70", "zurueck-mail", { try self.ruZurueckMail() }),
             ("71", "zurueck-blatt", { try self.ruZurueckBlatt() }),
             ("72", "mail-mitte", { try self.ruMailMitte() }),

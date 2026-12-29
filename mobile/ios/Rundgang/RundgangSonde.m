@@ -873,7 +873,11 @@ static NSString *const kStart =
     "S.lies=function(){var n=performance.getEntriesByType('navigation')[0]||{},f=performance.getEntriesByName('first-contentful-paint')[0],l=performance.getEntriesByType('resource'),e=n.loadEventEnd||performance.now(),z=null,g=null;\n"
     "l.forEach(function(r){if(r.responseEnd>0&&r.responseEnd<=e&&(!z||r.responseEnd>z.responseEnd))z=r;if(r.responseEnd>0&&(!g||r.duration>g.duration))g=r});\n"
     "function m(x){return Math.round(x||0)}\n"
-    "return {to:m(performance.timeOrigin),p:ort(location.href),rs:document.readyState,ih:innerHeight,q:m(n.requestStart),a:m(n.responseStart),ae:m(n.responseEnd),dc:m(n.domContentLoadedEventEnd),lo:m(n.loadEventEnd),fc:f?m(f.startTime):-1,rz:l.length,of:S.of,ga:S.ga,zw:z?ort(z.name):'',ze:z?m(z.responseEnd):-1,gw:g?ort(g.name):'',gd:g?m(g.duration):-1}}})()\n";
+    // ol/on: Stylesheets und Skripte des Dokuments, die noch nicht fertig geladen sind (Dateinamen des Baus); ca: Dateien ohne Bytes aus dem Netz
+    "var fertig={},ol=[],ca=0;l.forEach(function(r){if(r.responseEnd>0){fertig[r.name]=1;if(r.transferSize===0&&r.decodedBodySize>0)ca++}});\n"
+    "[].forEach.call(document.querySelectorAll('link[rel=stylesheet],script[src]'),function(x){var u=x.href||x.src,q;try{q=new URL(u,location.href)}catch(y){return}if(q.origin===location.origin&&!fertig[q.href]&&ol.indexOf(q.pathname)<0)ol.push(q.pathname)});\n"
+    "function datei(p){return p.indexOf('/_next/static/')===0?p.split('/').pop().slice(-28):ort(p)}\n"
+    "return {ol:ol.slice(0,6).map(datei).join(' '),on:ol.length,ca:ca,gn:g?datei(new URL(g.name,location.href).pathname):'',gt:g?m(g.transferSize):-1,to:m(performance.timeOrigin),p:ort(location.href),rs:document.readyState,ih:innerHeight,q:m(n.requestStart),a:m(n.responseStart),ae:m(n.responseEnd),dc:m(n.domContentLoadedEventEnd),lo:m(n.loadEventEnd),fc:f?m(f.startTime):-1,rz:l.length,of:S.of,ga:S.ga,zw:z?ort(z.name):'',ze:z?m(z.responseEnd):-1,gw:g?ort(g.name):'',gd:g?m(g.duration):-1}}})()\n";
 
 static BOOL mitMailtext = NO;
 static BOOL mitBlatt = NO;
@@ -991,6 +995,15 @@ static UIView *startAnsicht = nil;
 static NSMutableDictionary *startWerte = nil;
 static NSTimeInterval startBeginn = 0, startZuletzt = 0;
 static BOOL jetztOhneGlas = NO;
+// Versuch «leere Seite» (Weg 30): Platten- und Speicher-Cache der WebView leeren, sonst nichts. gl = 1, sobald WebKit fertig meldet
+static void cacheLeeren(CFNotificationCenterRef z, void *b, CFNotificationName n, const void *o, CFDictionaryRef i) {
+    NSSet *arten = [NSSet setWithObjects:WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache, nil];
+    [[WKWebsiteDataStore defaultDataStore] removeDataOfTypes:arten modifiedSince:[NSDate dateWithTimeIntervalSince1970:0] completionHandler:^{
+        startWerte[@"gl"] = @1;
+        NSData *daten = [NSJSONSerialization dataWithJSONObject:startWerte options:0 error:nil];
+        if (daten && startAnsicht) startAnsicht.accessibilityValue = [[NSString alloc] initWithData:daten encoding:NSUTF8StringEncoding];
+    }];
+}
 static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName n, const void *o, CFDictionaryRef i) { jetztOhneGlas = YES; }
 
 + (void)load {
@@ -1055,8 +1068,22 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     if (knoepfeSpaeter) {
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, knoepfeJetzt, CFSTR("rundgang.knoepfe"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     }
+    CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, cacheLeeren, CFSTR("rundgang.cacheleeren"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+    // Stand des Platten-Caches vor dem Start (nur Zahl und Grösse der Dateien)
+    long dateien = 0, bytes = 0;
+    if ([argumente containsObject:@"-RundgangCacheStand"]) {
+        NSURL *ort = [[[NSFileManager defaultManager] URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask] firstObject];
+        NSArray *felder = @[NSURLFileSizeKey, NSURLIsRegularFileKey];
+        for (NSURL *u in [[NSFileManager defaultManager] enumeratorAtURL:ort includingPropertiesForKeys:felder options:0 errorHandler:nil]) {
+            if (![u.path containsString:@"NetworkCache"]) continue;
+            NSDictionary *w = [u resourceValuesForKeys:felder error:nil];
+            if ([w[NSURLIsRegularFileKey] boolValue]) { dateien++; bytes += [w[NSURLFileSizeKey] longValue]; }
+        }
+    }
     startBeginn = startZuletzt = [NSDate timeIntervalSinceReferenceDate];
     startWerte = [NSMutableDictionary dictionaryWithObject:@((long long)([[NSDate date] timeIntervalSince1970] * 1000)) forKey:@"t0"];
+    startWerte[@"cd"] = @(dateien);
+    startWerte[@"cb"] = @(bytes);
     dispatch_async(dispatch_get_main_queue(), ^{
         [[NSRunLoop mainRunLoop] addTimer:[NSTimer timerWithTimeInterval:0.2 repeats:YES block:^(NSTimer *t) { [RundgangSonde startTakt:t]; }] forMode:NSRunLoopCommonModes];
         NSTimer *zeitgeber = [NSTimer timerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *t) {
@@ -1102,6 +1129,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     if (!web || !fenster) return;
     [self startSetzen:@"wd"];
     @try { if ([[web valueForKey:@"_webProcessIdentifier"] intValue] > 0) [self startSetzen:@"pr"]; } @catch (NSException *e) { startWerte[@"pr"] = @(-1); }
+    startWerte[@"fo"] = @((long)(web.estimatedProgress * 100));
     if (web.URL.host) [self startSetzen:@"ur"];
     if (web.estimatedProgress > 0) [self startSetzen:@"pa"];
     if (web.estimatedProgress > 0.11) [self startSetzen:@"pw"];
@@ -1116,6 +1144,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     [web evaluateJavaScript:@"JSON.stringify(window.__rgStart&&location.protocol==='https:'?window.__rgStart.lies():{})" completionHandler:^(id ergebnis, NSError *fehler) {
         if (![ergebnis isKindOfClass:[NSString class]]) return;
         [RundgangSonde startSetzen:@"js"];
+        startWerte[@"jz"] = @((long)(([NSDate timeIntervalSinceReferenceDate] - startBeginn) * 1000));
         NSDictionary *seite = [NSJSONSerialization JSONObjectWithData:[(NSString *)ergebnis dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
         if (![seite isKindOfClass:[NSDictionary class]] || !seite[@"to"]) return;
         // Bis die Seite steht und eine Sekunde danach, dann bleibt der Stand
