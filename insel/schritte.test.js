@@ -105,10 +105,10 @@ test('ein grosses Bild wird kleiner; geht das nicht, fehlt es, und der Text sagt
 
 test('nur ein Zug, dem die Hülle es anbot, und die Seite sieht die Schritte nie', () => {
   const quelle = fs.readFileSync(path.join(__dirname, 'insel.js'), 'utf8');
-  assert.match(quelle, /const steuert = !!lage && lage\.steuernCloud === true && !!steuern\(\);/);
-  assert.match(quelle, /else if \(m\.art === 'schritte'\) \{ if \(fahrt\.steuern\) void schritte\(m\.zug, m, fahrt\.wert\); \}/);
+  assert.match(quelle, /const steuert = frei\.ja && !!lage && lage\.steuernCloud === true && !!steuern\(\);/);
+  assert.match(quelle, /else if \(m\.art === 'schritte'\) \{ if \(fahrt\.steuern && frei\.ja\) void schritte\(m\.zug, m, fahrt\.wert\); \}/);
   // The sentence where the screen goes: before the first call in the cloud, in the question
-  assert.match(quelle, /get steuernInCloud\(\) \{ return einstellungen\.steuern === true && einstellungen\.steuernCloudGesehen === true; \}/);
+  assert.match(quelle, /get steuernInCloud\(\) \{ return steuernAn\(\) && einstellungen\.steuernCloudGesehen === true; \}/);
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
   assert.match(main, /an: \(wolke\) => \(wolke \? insel\.steuernInCloud : insel\.steuern\)/);
   const { WOLKE, worte } = require('./ui/fragen');

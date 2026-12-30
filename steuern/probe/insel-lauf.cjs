@@ -6,6 +6,7 @@ const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const http = require('node:http');
 
 const daten = fs.mkdtempSync(path.join(os.tmpdir(), 'space-insel-lauf-'));
 app.setPath('userData', daten);
@@ -32,16 +33,20 @@ const helfer = {
 app.whenReady().then(async () => {
   const { createInselHost } = require('../../insel/insel');
   const { createSteuernHost } = require('../steuern');
+  // The server allows it (insel/frei.js) and answers nothing else; who it does not allow: sperre-lauf.cjs
+  const dienst = http.createServer((q, r) => { const da = q.url === '/api/voice/status'; r.writeHead(da ? 200 : 404, { 'content-type': 'application/json' }).end(da ? '{"inselSteuernFrei":true}' : '{}'); });
+  await new Promise((ja) => dienst.listen(0, '127.0.0.1', ja));
   for (const an of [false, true]) {
     const ordner = path.join(daten, String(an));
     fs.mkdirSync(ordner);
     fs.writeFileSync(path.join(ordner, 'insel.json'), JSON.stringify({ an, diktat: false, pet: true, begruesst: true, toene: false }));
     let steuern = null;
     const log = []; const wege = []; const zuege = []; const app = [];
-    const insel = createInselHost({ beiEinstellungen: (e) => { if (steuern) steuern.schalterGeaendert(); app.push(e); }, /* as main.js */ steuern: () => steuern, appUrl: 'http://127.0.0.1:9', appPartition: 'probe', userDataDir: ordner, isDev: true, zeigen() { wege.push('App vorne'); }, navigieren: (p) => wege.push(p), dateiZumChat() {}, seite: { da: () => true, zug: (a) => zuege.push(a), stopp() {} }, log: (z) => log.push(z), appFokussiert: () => false });
-    steuern = createSteuernHost({ an: () => insel.steuern, einschalten: () => insel.steuernSchalten(true), anzeige: insel.anzeige, helfer, log: (z) => log.push(z) });
+    const insel = createInselHost({ beiEinstellungen: (e) => { if (steuern) steuern.schalterGeaendert(); app.push(e); }, /* as main.js */ steuern: () => steuern, appUrl: `http://127.0.0.1:${dienst.address().port}`, appPartition: 'probe', userDataDir: ordner, isDev: true, zeigen() { wege.push('App vorne'); }, navigieren: (p) => wege.push(p), dateiZumChat() {}, seite: { da: () => true, zug: (a) => zuege.push(a), stopp() {} }, log: (z) => log.push(z), appFokussiert: () => false });
+    steuern = createSteuernHost({ frei: () => insel.steuernFrei, an: () => insel.steuern, einschalten: () => insel.steuernSchalten(true), anzeige: insel.anzeige, helfer, log: (z) => log.push(z) });
     insel.starten();
     await warten(an ? 2500 : 100);
+    pruefen('der Server erlaubt es', await bis(() => insel.steuernFrei));
     const fenster = () => BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'SPACE Insel');
     const js = (code) => { const w = fenster(); return w ? w.webContents.executeJavaScript(code) : Promise.resolve(null); };
     const satz = () => js("document.getElementById('z-satz').textContent");

@@ -34,8 +34,10 @@ const { absageImText, grundFuer } = require('./grund');
 const { createZug } = require('./zug');
 const { createZeigen } = require('./zeigen');
 const { createMarke } = require('./marke');
+const { createFrei } = require('./frei');
 const { createAbgeben } = require('./abgeben');
 const { createSchritte } = require('./schritte');
+const { createStand } = require('./stand');
 const { huelleVon, neuerWert } = require('./huelle');
 const { blank } = require('./ui/gliederung');
 const { laeuftNoch } = require('./zustand');
@@ -82,6 +84,7 @@ const STANDARD = {
 /** What the app's settings (Einstellungen → Bot → Insel) may read and change — never the internal flags. */
 // v4 (Desktop 1.0.13): lokalDiktat (dictation through the model on this PC) plus the read-only lokalBereit.
 // v6: `steuern` («Computer steuern»); the first time on this computer only a click at the island switches it on.
+// From 1.0.25 on `steuern`, `steuernFragt` and `steuernWartet` are missing where the server does not allow it (frei.js).
 // v11: `zeigen` («Auf etwas zeigen») and the read-only `steuernFragt` (that question stands at the island now) and
 // `steuernWartet` (after a no the app cannot bring it up for a minute, only the sheet at the island can).
 const FUER_APP = ['an', 'diktat', 'toene', 'hoverOeffnen', 'pet', 'lokalDiktat', 'zeigen', 'steuern'];
@@ -113,7 +116,7 @@ function bildVerkleinern({ data }, max) {
 
 const ANTWORT_ANFANG = 240; // of the last answer, for the overview
 
-function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, appUrl, appPartition, userDataDir, isDev, zeigen, navigieren, dateiZumChat, log, testText, demo, beiLage, beiEinstellungen, appFokussiert, lokalKi, liveTest }) {
+function createInselHost({ steuern = () => null, geraet = () => null, seite: appSeite, helferBauen, appUrl, appPartition, userDataDir, isDev, zeigen, navigieren, dateiZumChat, log, testText, demo, beiLage, beiEinstellungen, appFokussiert, lokalKi, liveTest }) {
   const seite = { da: () => false, kommt: () => false, zug() {}, stopp() {}, ...appSeite }; // the app's page: takes turns, is about to
   const datei = path.join(userDataDir, 'insel.json');
   let einstellungen = { ...STANDARD };
@@ -190,10 +193,25 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
   /** The settings as the island's own windows see them: plus whether the pet is active right now. */
   // testDiktat (unpackaged, SPACE_INSEL_TEST_TEXT): the pill keeps a silent take, so the paste can be tested without a voice
   // lokalBereit: the model on this PC (lokal.js) is there → the pill sends WAV when lokalDiktat is on
-  const fuerFenster = () => ({ ...einstellungen, inselVerschoben: anteil() !== 0.5, taste: tasteVon(einstellungen), letztesDiktat: letztesDa(), antwortHier: seite.da(), aussehen: aussehenJetzt(), groesse: faktor(), lokalBereit: !!(lokalKi && lokalKi.bereit()), petAktiv: !!(pet && pet.aktiv()), testDiktat: !!testText });
+  // Whether this account has «Computer steuern» at all (frei.js): everything about that switch asks here first
+  const frei = createFrei({ api: (...a) => api(...a), cookies: () => appSession.cookies.get({}), geaendert: () => freiGeaendert() });
+  const steuernAn = () => frei.ja && einstellungen.steuern === true;
+  /** Without that nobody sees the switch: no window, no page, whatever insel.json says. The windows keep what they had, so
+   *  `steuernFrei` tells them in plain words */
+  const ohneSteuern = ({ steuern: _an, steuernBestaetigt: _ja, steuernCloudGesehen: _gesehen, ...rest }) => rest;
+  const fuerFenster = () => ({ ...(frei.ja ? einstellungen : ohneSteuern(einstellungen)), steuernFrei: frei.ja, inselVerschoben: anteil() !== 0.5, taste: tasteVon(einstellungen), letztesDiktat: letztesDa(), antwortHier: seite.da(), aussehen: aussehenJetzt(), groesse: faktor(), lokalBereit: !!(lokalKi && lokalKi.bereit()), petAktiv: !!(pet && pet.aktiv()), testDiktat: !!testText });
   /** The app's settings page: the switches plus whether the model on this PC is there (lokalBereit). */
   const steuernWartetMs = () => { const host = einstellungen.steuernBestaetigt === true ? null : steuern(); return host ? host.seiteWartetMs() : 0; };
-  const fuerAppJetzt = () => ({ ...fuerApp(einstellungen, lokalKi && lokalKi.bereit()), steuernFragt, steuernWartet: steuernWartetMs() > 0 });
+  const fuerAppJetzt = () => {
+    const e = fuerApp(einstellungen, lokalKi && lokalKi.bereit());
+    return frei.ja ? { ...e, steuernFragt, steuernWartet: steuernWartetMs() > 0 } : ohneSteuern(e);
+  };
+  /** The server's answer changed: every place that shows the switch hears it, a running turn or an open question ends (main.js) */
+  function freiGeaendert() {
+    if (beendet) return;
+    einstellungenSenden();
+    if (beiEinstellungen) beiEinstellungen(fuerAppJetzt());
+  }
 
   // ---- windows ----
 
@@ -619,7 +637,8 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
   }
 
   // The app signs in without a page load (router.push), so did-navigate → neuLaden misses it: the session cookie tells.
-  const cookieGeaendert = (_e, cookie, _grund, entfernt) => {
+  const cookieGeaendert = (_e, cookie, grund, entfernt) => {
+    frei.cookie(cookie, grund, entfernt);
     if (entfernt || !cookie.value || !SITZUNGS_COOKIE.test(cookie.name)) return;
     anmeldungen++;
     if (abgemeldet) lagePlanen(true, ANMELDUNG_WARTE_MS);
@@ -1052,7 +1071,7 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
         if (transkription && transkription.bot) transkription.abgebrochen = true;
       },
     },
-    an: () => ({ zeigen: einstellungen.zeigen !== false, sprechen: einstellungen.steuern === true }),
+    an: () => ({ zeigen: einstellungen.zeigen !== false, sprechen: steuernAn() }),
     farbe: () => petFarbe(lageMitApp()),
     schirm: schirmSetzen,
     vor: () => { if (insel && !insel.isDestroyed()) insel.moveTop(); },
@@ -1209,6 +1228,7 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
     if (ms) wartetUhr = setTimeout(() => fragtMelden(steuernFragt), ms + 50); // the app hears when its switch asks again
   };
   function steuernWaehlen(an, vonSeite = false) {
+    if (!frei.ja) return;
     if (!an || einstellungen.steuernBestaetigt === true) { if (an !== einstellungen.steuern) aendern({ steuern: an }); return; }
     const host = steuern();
     const wolke = !!lage && lage.steuernCloud === true;
@@ -1218,7 +1238,7 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
     void antwort.then((ja) => { if (beendet) return; if (ja) steuernSchalten(true, { wolke }); fragtMelden(false); });
   }
   /** A yes in the shell itself (tray, the island's question) also counts as the confirmation of this computer. */
-  function steuernSchalten(an, { wolke = false } = {}) { aendern(an ? { steuern: true, steuernBestaetigt: true, ...(wolke ? { steuernCloudGesehen: true } : {}) } : { steuern: false }); }
+  function steuernSchalten(an, { wolke = false } = {}) { if (frei.ja) aendern(an ? { steuern: true, steuernBestaetigt: true, ...(wolke ? { steuernCloudGesehen: true } : {}) } : { steuern: false }); }
 
   /** Right-click on the pill / «Einstellungen…» on the pet: the island opens straight into the sheet «Diktat». */
   function blattZeigen() {
@@ -1277,7 +1297,7 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
     const team = (lage && lage.team) || [];
     const ziel = (weiter && fahrt && fahrt.bot) || (bot && bot !== 'aktiv' && (team.find((b) => b.id === bot) || { id: bot, name: '' })) || aktiverBot;
     // Whether the bot may is asked at the island, by the host; here only that this app can
-    const steuert = !!lage && lage.steuernCloud === true && !!steuern();
+    const steuert = frei.ja && !!lage && lage.steuernCloud === true && !!steuern();
     fahrt = { zug: nummer, bot: ziel ? { id: ziel.id, name: ziel.name } : null, abgeben: darf === true, steuern: steuert, wert: neuerWert() };
     const auftrag = { zug: nummer, botId: ziel ? ziel.id : null, text: satz, gezeigt: gezeigt || null, geschuetzt: geschuetzt === true, abgeben: darf === true, steuern: steuert, huelle: huelleVon(fahrt.wert) };
     const inDenChat = () => {
@@ -1298,7 +1318,7 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
     else if (m.art === 'faden') { if (FADEN.test(String(m.faden))) fahrt.faden = m.faden; }
     else if (m.art === 'schritt') zug.anzeige.melden({ art: 'schritt', zug: m.zug, satz: wort(m.satz, 120) });
     else if (m.art === 'abholen') { if (fahrt.abgeben) void abgeben(m.zug, m, fahrt.wert); }
-    else if (m.art === 'schritte') { if (fahrt.steuern) void schritte(m.zug, m, fahrt.wert); }
+    else if (m.art === 'schritte') { if (fahrt.steuern && frei.ja) void schritte(m.zug, m, fahrt.wert); }
     else if (m.art === 'ende') {
       const h = steuern();
       if (h && fahrt.steuern) h.zugEnde(`insel-${m.zug}`);
@@ -1421,6 +1441,9 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
     aendern({ [schluessel]: wert });
   }
 
+  // «Computer steuern» on or off: ready, or why not (stand.js)
+  const stand = createStand({ api, geraet, an: steuernAn, frei: () => zug.stand().zustand === 'ruhe', zeigen: (d) => senden(insel, 'insel:stand', d) });
+
   /**
    * Change settings: save, act (dictation off, island on/off, pet shown/hidden), tell the windows; the app's settings
    * page hears about it when one of its switches changed (or opts.app).
@@ -1450,6 +1473,7 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
     if (einstellungen.an && keys.some((k) => k === 'pet' || k === 'petName' || k === 'petVersteckt')) pet.einstellungen();
     senden(insel, 'insel:einstellungen', fuerFenster());
     senden(pille, 'insel:einstellungen', fuerFenster());
+    if (keys.includes('steuern') && vorher.steuern !== einstellungen.steuern) void stand.geschaltet();
     const fuerDieApp = keys.some((k) => FUER_APP.includes(k) || k === 'petName') || (opts && opts.app);
     if (fuerDieApp && beiEinstellungen) beiEinstellungen(fuerAppJetzt());
   }
@@ -1457,6 +1481,7 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
   // ---- lifecycle ----
 
   function starten() {
+    frei.fragen(); // also while the island is off: the app's settings and the tray show the switch
     if (!einstellungen.an) return;
     beendet = false;
     // Every window is created at launch (hidden), never later — first show stays instant.
@@ -1520,10 +1545,12 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
     schalten(an) { einstellungsAenderung('an', !!an); },
     diktatSchalten(an) { einstellungsAenderung('diktat', !!an); },
     get lokalDiktat() { return einstellungen.lokalDiktat; },
-    get steuern() { return einstellungen.steuern === true; },
+    /** This account has «Computer steuern» at all (frei.js) */
+    get steuernFrei() { return frei.ja; },
+    get steuern() { return steuernAn(); },
     steuernSchalten,
     /** In a turn in the cloud: only after the sentence where the screen goes */
-    get steuernInCloud() { return einstellungen.steuern === true && einstellungen.steuernCloudGesehen === true; },
+    get steuernInCloud() { return steuernAn() && einstellungen.steuernCloudGesehen === true; },
     get aussehen() { return aussehenJetzt(); },
     lokalDiktatSchalten(an) { einstellungsAenderung('lokalDiktat', !!an); },
     /** The app page's theme (data-theme: dark | liquid-glass), for «Aussehen: wie die App» (S7). Kept in insel.json. */
@@ -1570,9 +1597,10 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
       lageSenden();
     },
     /** Something changed in the app (sign-in, a run started): ask the API now, who-is-who included. */
-    neuLaden() { stamm = null; anmeldungen++; lagePlanen(true); },
+    neuLaden() { stamm = null; anmeldungen++; lagePlanen(true); frei.fragen(); },
     shutdown() {
       beendet = true;
+      frei.aus();
       nichtWarten();
       nativeTheme.removeListener('updated', themaGeaendert);
       appSession.cookies.removeListener('changed', cookieGeaendert);

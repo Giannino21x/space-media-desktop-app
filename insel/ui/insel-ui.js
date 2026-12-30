@@ -960,6 +960,18 @@
     $('ansage').textContent = `${titel}. ${text}`;
   }
 
+  /** «Computer steuern» went on or off (stand.js): a tap on the example sends it, to the leading bot (one for
+   *  staff files or accounts never has the tool); it goes by itself, not under the mouse */
+  function standZeigen(d) {
+    const zu = () => {
+      if (st.ansicht !== 'hinweis' || $('h-titel').textContent !== d.titel) return;
+      if (st.drin) { uhr('nachHinweis', 2000, zu); return; }
+      ansichtZeigen('uebersicht'); modusSetzen('kompakt'); zuPlanen();
+    };
+    hinweis(d.titel, d.satz, d.wash, d.beispiel ? [[d.beispiel, () => { uhr('nachHinweis', null); void api.fragen(d.beispiel, null); }, 'haupt']] : []);
+    uhr('nachHinweis', d.ms, zu);
+  }
+
   // ---------------------------------------------------------------- the sheet «Diktat» (settings at the island)
   // One sheet, right-click on the island, the pill or «Einstellungen…» on the pet. Every row acts at once, no save
   // button; a row that differs from its default shows «Standard» (Plan 2026-11-25-insel-diktat.md, S1).
@@ -1139,7 +1151,8 @@
         zeigen.setAttribute('aria-describedby', satz.id);
         liste.append(satz);
       }
-      liste.append(zeile('Computer steuern', 'Dein Bot klickt und tippt hier, du siehst zu. Esc stoppt',
+      // Missing where the server does not allow it (insel/frei.js)
+      if (e.steuernFrei === true) liste.append(zeile('Computer steuern', 'Dein Bot klickt und tippt hier, du siehst zu. Esc stoppt',
         schalter('Computer steuern', e.steuern === true, (an) => setzen('steuern', an)), null));
     } else if (blattSt.mikrofonOffen) {
       mikrofonZeilen(liste);
@@ -1801,6 +1814,7 @@
   document.addEventListener('mouseup', (e) => { if (e.button === 0 && st.zieht && api.ziehenLos) api.ziehenLos(); });
   api.onDiktat(diktatNeu);
   if (api.onZug) api.onZug(zugNeu);
+  if (api.onStand) api.onStand(standZeigen);
   // The key while a turn is on: no second one starts, the face says it was heard
   if (api.onAbsage) api.onAbsage(() => gesichtKlein.hupf(0.14));
   api.onPegel((p) => { gesichtKlein.pegel(p); gesichtGross.pegel(p); });
@@ -1837,6 +1851,7 @@
       zeiger: zeigerNeu,
       begruessen,
       hinweis,
+      stand: standZeigen,
       datei: (name, groesse) => dateiNehmen(new File([new Uint8Array(groesse || 2000)], name || 'Offerte Huber.pdf', { type: 'application/pdf' }), { x: 500, y: 90 }),
       diktat: diktatNeu,
       zug: zugNeu,

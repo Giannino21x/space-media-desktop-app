@@ -54,6 +54,10 @@ steuern/           → «Computer steuern» (nur Windows, Standard aus): der Bot
                      Windows-Helfer in C# (jeder Windows-Bau baut ihn mit und bricht ohne ihn ab, `helfer/paket.cjs`; lokal `node steuern/helfer/bauen.cjs`).
                      Weg: Claude Code → Relais des Connectors → IPC (`SME_COMPUTER=1`) → Host. Nie über stdout, nichts vom
                      Bildschirm in Log, Platte oder Fehler. Die Rückfrage hängt nie allein an der Angabe des Modells.
+                     Nur wo der Server es erlaubt (insel/frei.js, `inselSteuernFrei` aus `GET /api/voice/status`): sonst kein Schalter an Insel, Menü
+                     und App, der Host lehnt jeden Aufruf ab. Keine Antwort, abgemeldet, anderes Konto = nein; steht nie in insel.json.
+                     Beim Ein- und Ausschalten sagt die Insel den Stand (insel/stand.js, `GET /api/computer-stand`; Sätze nur vom Server).
+                     Probe: `sperre-lauf.cjs [<Paket>/resources/app.asar]`. «Auf etwas zeigen» hängt nicht daran.
                      Das erste Einschalten bestätigt die Person an der Insel (`einschaltenFragen`), nie eine Seite.
                      Hülle gegen Staging: nur über `node steuern/probe/staging-tuer.cjs <Adresse>` (localhost, die Hülle nimmt sonst nichts an).
                      Echte Eingabe nur mit `--echte-eingabe` und dem Ja der Person. Plan `docs/plans/2026-12-24-computer-steuern.md`
