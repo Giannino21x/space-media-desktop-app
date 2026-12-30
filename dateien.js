@@ -348,7 +348,7 @@ function befehlLaufen(cwd, befehl, zeitMs, { platform = process.platform, env = 
     const win = platform === 'win32';
     const proc = win
       ? spawn(env.ComSpec || env.COMSPEC || 'cmd.exe', ['/d', '/s', '/c', `"${befehl}"`], { cwd, env: umgebungFuer(env, platform), windowsHide: true, windowsVerbatimArguments: true, stdio: ['ignore', 'pipe', 'pipe'] })
-      : spawn('/bin/sh', ['-c', befehl], { cwd, env: umgebungFuer(env, platform), stdio: ['ignore', 'pipe', 'pipe'] });
+      : spawn('/bin/sh', ['-c', befehl], { cwd, env: umgebungFuer(env, platform), detached: true, stdio: ['ignore', 'pipe', 'pipe'] }); // own group, so the time limit reaches what the shell started
     const start = Date.now();
     const out = []; const err = [];
     let bytes = 0; let abgeschnitten = false; let zeit = false; let beendet = false;
@@ -363,7 +363,7 @@ function befehlLaufen(cwd, befehl, zeitMs, { platform = process.platform, env = 
     proc.stderr.on('data', sammeln(err));
     const toeten = () => {
       if (win) spawnSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true, timeout: 5_000 });
-      else { try { proc.kill('SIGKILL'); } catch { /* gone */ } }
+      else { try { process.kill(-proc.pid, 'SIGKILL'); } catch { /* gone */ } }
     };
     const timer = setTimeout(() => { zeit = true; toeten(); }, zeitMs);
     const fertig = (code) => {
