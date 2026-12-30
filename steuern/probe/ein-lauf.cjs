@@ -446,6 +446,7 @@ async function lauf(merken) {
   const ab = Date.now();
   await taste('esc');
   const { x, um } = await tippen;
+  if (um < ab) console.log(`         das Tippen endete vor der Taste: ok ${x.ok}, ${String(x.text).split('\n')[0].slice(0, 160)}`);
   const nachher = await anzeige();
   await warten(700);
   beleg(`Esc mitten im Tippen: nach ${um - ab} ms Schluss, keine Taste mehr`, !x.ok && /gestoppt/.test(x.text) && (await anzeige()) === nachher);
