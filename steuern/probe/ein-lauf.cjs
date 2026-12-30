@@ -415,7 +415,8 @@ async function lauf(merken) {
   await warten(500);
 
   a = await rufen();
-  const frage = rufen([{ art: 'klicken', nummer: nummer(a, 'Löschen|Clear') }], false);
+  // An English Windows says «Clear», which the words of regeln.js do not know (30.12.2026): there the bot says the effect itself
+  const frage = rufen([{ art: 'klicken', nummer: nummer(a, 'Löschen|Clear'), ...(/«Clear»/.test(a.text) ? { wirkung: 'loeschen' } : {}) }], false);
   await inselKlick('z-nein');
   beleg('Rückfrage vor «Löschen», Nein gilt, die 4 steht noch da', /Nein gesagt/.test((await frage).text) && (await anzeige()) === '4');
 
