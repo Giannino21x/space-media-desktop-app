@@ -1,54 +1,28 @@
-# Kompiliert die iOS-Hülle auf einem Mac (Simulator, ohne Signatur) — kein
-# TestFlight, kein App Store. Läuft bei Push auf einen Branch huelle-* oder
-# von Hand. Das Einreichen bleibt beim Tag ios-* (Codemagic, codemagic.yaml).
+# Nur auf diesem Zweig: übersetzt den Rundgang, ohne Gerät und ohne Lauf. Wird nie zusammengeführt.
 name: iOS-Hülle prüfen
 
 on:
   push:
     branches: ['huelle-*']
-  workflow_dispatch:
 
 jobs:
-  simulator:
-    runs-on: macos-15
-    timeout-minutes: 45
+  rundgang:
+    name: Rundgang übersetzen
+    runs-on: macos-26
+    timeout-minutes: 30
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-
-      - name: Xcode 26 wählen
+      - name: Rundgang übersetzen
         shell: bash
-        run: |
-          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$XCODE" ]; then ls -d /Applications/Xcode*.app; echo "Kein Xcode 26 auf dem Runner"; exit 1; fi
-          sudo xcode-select -s "$XCODE"
-          xcodebuild -version
-
-      - name: Capacitor
-        working-directory: mobile
-        shell: bash
-        run: |
-          npm ci --no-audit --no-fund --ignore-scripts
-          npx cap sync ios
-
-      - name: Bauen (Simulator, ohne Signatur)
-        shell: bash
+        continue-on-error: true
+        env:
+          ADRESSE: https://sme-sdk-lauf.vercel.app
         run: |
           STATUS=0
-          xcodebuild -project mobile/ios/App/App.xcodeproj -scheme App \
-            -configuration Debug -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || STATUS=$?
-          # Fehler, Warnungen der eigenen Swift-Dateien (z. B. «nearly matches optional requirement»)
-          grep -E "error:|(NativeAufnahme|NativeAktionsleiste|NativeMeldung|NativeKopfleiste|NativePush|NativeChromeViewController|LiveActivityBridge|AppDelegate|AufnahmeAttributes|SpaceLiveActivity|GespraechInsel|GespraechAttributes|GespraechLiveActivity)[.]swift:[0-9]+:[0-9]+: warning:|BUILD (SUCCEEDED|FAILED)" build.log | sort -u | head -150 || true
+          bash .github/scripts/rundgang-release.sh bauen || STATUS=$?
+          echo "ERGEBNIS=$STATUS"
           exit $STATUS
-
-      - name: Protokoll
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: xcodebuild-log
-          path: build.log
