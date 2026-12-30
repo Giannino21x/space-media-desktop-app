@@ -166,11 +166,17 @@ ipcRenderer.on('insel:datei-bereit', () => window.dispatchEvent(new Event('insel
 // hidden pet back too, setzen('petName', string) renames it. v4 (30.10.2026): `lokalDiktat` (switch) and the read-only
 // `lokalBereit` (the model on this PC is there). v5 (Desktop 1.0.16): `taste` ('strgRechts' | 'aus') in einstellungen(),
 // setzen('taste', …); `diktat` and `hoverOeffnen` stay for the page of 1.0.15 (hoverOeffnen has no effect any more).
+// v8: a turn may carry `abgeben`, the page then passes the server's request for what she pointed at on ({ art: 'abholen' }).
+// v9: a turn may carry `steuern`, the page then passes the slip of the bot's steps on ({ art: 'schritte' }); it never sees them.
+// v10: every turn carries `huelle`, the hash of a value only the main process knows (insel/huelle.js); the page sends it with the turn.
 // Web: lib/insel/desktop.ts.
 contextBridge.exposeInMainWorld('spaceInselApp', {
-  version: 5,
+  version: 10,
   einstellungen: () => ipcRenderer.invoke('insel:app-einstellungen'),
-  setzen: (schluessel, wert) => ipcRenderer.invoke('insel:app-einstellung', {
+  // «Computer steuern»: without a click the page cannot even bring up the question. The protection is the shell's own window
+  // the first time (main.js), not this line
+  setzen: (schluessel, wert) => (schluessel === 'steuern' && wert && !navigator.userActivation?.isActive)
+    ? ipcRenderer.invoke('insel:app-einstellungen') : ipcRenderer.invoke('insel:app-einstellung', {
     schluessel: String(schluessel),
     // petName is text, taste one of a few words (1.0.16 turned it into a boolean: «Aus» arrived as true); the rest are switches
     wert: schluessel === 'petName' ? String(wert == null ? '' : wert).slice(0, 24)
@@ -181,6 +187,20 @@ contextBridge.exposeInMainWorld('spaceInselApp', {
     ipcRenderer.on('insel:app-einstellungen', listener);
     return () => ipcRenderer.removeListener('insel:app-einstellungen', listener);
   },
+  // A sentence from the island runs in this page, which reports how it goes (web repo lib/insel/desktop.ts)
+  zuege: ({ zug, stopp }) => {
+    const beiZug = (_event, auftrag) => zug(auftrag);
+    const beiStopp = (_event, nummer) => stopp(nummer);
+    ipcRenderer.on('insel:zug-auftrag', beiZug);
+    ipcRenderer.on('insel:zug-stopp', beiStopp);
+    ipcRenderer.send('insel:zuege', true);
+    return () => {
+      ipcRenderer.send('insel:zuege', false);
+      ipcRenderer.removeListener('insel:zug-auftrag', beiZug);
+      ipcRenderer.removeListener('insel:zug-stopp', beiStopp);
+    };
+  },
+  zugMelden: (meldung) => ipcRenderer.send('insel:zug-meldung', meldung),
   aktiverBot: (bot) => {
     if (!bot || typeof bot.id !== 'string') return;
     ipcRenderer.send('insel:aktiver-bot', {

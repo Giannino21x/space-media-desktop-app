@@ -1,0 +1,123 @@
+// The turn on the island: one row with what the bot is doing (Stopp always in the same place), below it the question,
+// the answer or the field to type into. insel.js sends the state, this draws it and decides nothing.
+(function () {
+  const F = window.SpaceSteuernFragen;
+  const S = window.SpaceSymbole;
+  const $ = (id) => document.getElementById(id);
+  const KOPF_HOEHE = 40;
+  const MIT_STOPP = new Set(['zeigt', 'tippt', 'denkt', 'handelt', 'fragt', 'pause']);
+
+  function satzFuer(s, bot) {
+    switch (s.zustand) {
+      case 'zeigt': return s.hoert ? 'Ich höre zu' : 'Zeig, was du meinst';
+      case 'tippt': return s.hoert ? 'Ich höre zu' : 'Was soll ich damit tun?';
+      case 'fragt': return 'Wartet auf dein Ja';
+      case 'pause': return 'Pausiert, du bist dran';
+      case 'antwortet': return s.laeuft ? s.satz || bot : s.fehler ? 'Das hat nicht geklappt' : bot;
+      default: return s.satz || '';
+    }
+  }
+
+  /**
+   * @param {object} o
+   * @param {(was: string, angaben?: object) => void} o.taste
+   * @param {(hoehe: number) => void} o.hoehe      the island's height for what is shown now
+   * @param {(feld: HTMLElement|null) => void} o.fokus  the keyboard for a field, null gives it back
+   */
+  function erstellen({ taste, hoehe, fokus }) {
+    let s = { zustand: 'ruhe' };
+    let teil = '';
+    let hinweis = false; // the first time: what goes along, and what is blackened
+
+    $('z-stopp').innerHTML = '<span>Stopp</span><kbd>Esc</kbd>';
+    $('z-zu').innerHTML = S.kreuz;
+    $('z-senden').innerHTML = S.senden;
+
+    function teilZeigen(name) {
+      for (const t of document.querySelectorAll('.z-teil')) {
+        const da = t.dataset.teil.split(' ').includes(name);
+        // Only what is new comes in, below the row; what stood there stays still
+        t.classList.toggle('neu', da && (t.hidden || (name === teil && t.classList.contains('neu'))));
+        t.hidden = !da;
+      }
+      teil = name;
+    }
+
+    function zeichnen(neu, bot) {
+      const vorher = s;
+      s = neu;
+      const satz = satzFuer(s, bot);
+      $('z-satz').textContent = satz;
+      $('z-satz').title = satz;
+      $('z-schild').textContent = s.schild || '';
+      $('z-schild').hidden = !s.schild;
+      const art = s.zustand === 'meldung' ? s.art : s.fehler ? 'fehler' : '';
+      $('z-art').dataset.art = art;
+      $('z-art').innerHTML = art === 'gut' ? S.check : art === 'fehler' ? S.kreuz : '';
+      $('z-art').hidden = art !== 'gut' && art !== 'fehler';
+      $('z-chat').hidden = !s.faden;
+      $('z-chat').classList.toggle('haupt', s.imChat === true);
+      $('z-dazu').textContent = s.hinweis || '';
+      $('z-dazu').hidden = !s.hinweis;
+      $('z-weiter').hidden = s.zustand !== 'pause';
+      const laeuft = MIT_STOPP.has(s.zustand) || (s.zustand === 'antwortet' && s.laeuft);
+      $('z-stopp').hidden = !laeuft;
+      // With Shift and Ctrl held, Esc belongs to Windows
+      $('z-stopp').lastChild.textContent = s.zustand === 'zeigt' && s.hoert ? 'Rechtsklick' : 'Esc';
+      $('z-zu').hidden = laeuft || s.zustand !== 'antwortet';
+
+      if (s.zustand === 'fragt') {
+        const w = F.worte(s.frage, bot);
+        $('z-frage').textContent = w.frage;
+        $('z-ort').textContent = w.ort;
+        $('z-ort').hidden = !w.ort;
+        $('z-ort').classList.toggle('ganz', ['einschalten', 'fremd'].includes(s.frage.art)); // what she agrees to is never cut off
+        $('z-text').textContent = w.text;
+        $('z-text').hidden = !w.text;
+        $('z-text').scrollTop = 0;
+        $('z-ja').textContent = w.ja;
+        $('z-nein').textContent = w.nein;
+        $('ansage').textContent = `${w.frage} ${w.ort}`;
+      } else if (satz !== $('ansage').textContent) $('ansage').textContent = s.zustand === 'antwortet' && !s.laeuft ? `${s.antwort} ${s.hinweis || ''}` : satz;
+
+      if (s.zustand === 'antwortet') {
+        const a = $('z-antwort');
+        const unten = a.scrollHeight - a.scrollTop - a.clientHeight < 8;
+        if (a.textContent !== s.antwort) a.textContent = s.antwort;
+        // While it writes, the newest line stays in sight, unless she scrolled up
+        if (s.laeuft && unten) a.scrollTop = a.scrollHeight;
+      }
+      const feld = s.zustand === 'tippt' || (s.zustand === 'antwortet' && !s.laeuft);
+      teilZeigen(s.zustand === 'fragt' ? 'fragt' : s.zustand === 'antwortet' ? (feld ? 'antwort-feld' : 'antwort') : hinweis && s.zustand === 'zeigt' ? 'hinweis' : hinweis && feld ? 'hinweis-feld' : feld ? 'feld' : '');
+      $('z-eingabe').placeholder = s.zustand === 'tippt' ? 'Schreib oder sprich' : 'Nachfragen';
+      if (s.zustand !== vorher.zustand) {
+        if (!feld) { $('z-eingabe').value = ''; $('z-senden').disabled = true; fokus(null); }
+        // She asked for the field herself; under an answer it waits for her click
+        if (s.zustand === 'tippt') fokus($('z-eingabe'));
+      }
+      messen();
+    }
+
+    /** The row plus whatever is below it */
+    function messen() { hoehe(KOPF_HOEHE + (teil ? $('z-koerper').offsetHeight : 0)); }
+
+    $('z-stopp').addEventListener('click', () => taste('stopp'));
+    $('z-zu').addEventListener('click', () => taste('zu'));
+    $('z-chat').addEventListener('click', () => taste('chat'));
+    $('z-weiter').addEventListener('click', () => taste('weiter'));
+    for (const was of ['ja', 'nein']) $(`z-${was}`).addEventListener('click', () => { if (s.frage) taste(was, { id: s.frage.id }); });
+    $('z-eingabe').addEventListener('mousedown', () => fokus($('z-eingabe')));
+    $('z-eingabe').addEventListener('input', () => { $('z-senden').disabled = !$('z-eingabe').value.trim(); });
+    $('z-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = $('z-eingabe').value.trim();
+      if (text) taste('eingabe', { text });
+    });
+    // A button never takes the keyboard from the window the bot works in
+    $('zug').addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
+
+    return { zeichnen, set hinweis(an) { hinweis = an; }, set cloud(an) { $('z-cloud').hidden = !an; } };
+  }
+
+  window.SpaceZug = { erstellen };
+})();

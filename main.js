@@ -12,6 +12,9 @@ const { appModelId, fensterWache } = require('./fenster');
 const { downloadWache } = require('./herunterladen');
 const { tonWache } = require('./ton');
 const { createInselHost } = require('./insel/insel');
+const { createSteuernHost, eigenePids } = require('./steuern/steuern');
+const { createHelfer, helferPfad } = require('./steuern/helfer');
+const { createPcFrage } = require('./pc-frage');
 const { createLokalHost } = require('./lokal');
 const { schemaFuer, einladungsPfad, einladungAusArgv } = require('./einladung');
 
@@ -224,7 +227,8 @@ function createWindow() {
     }));
   }
   // Signed in or out (a full navigation): the island asks the app again.
-  mainWindow.webContents.on('did-navigate', () => { if (insel) insel.neuLaden(); });
+  mainWindow.webContents.on('did-navigate', () => { zugSeiteWeg(); if (insel) insel.neuLaden(); });
+  mainWindow.webContents.on('render-process-gone', zugSeiteWeg);
 
   // The window (taskbar, Alt+Tab) is always «SPACE Engine» — without
   // this Electron takes the page title («SPACE Bot», «Chat · SPACE Bot»).
@@ -238,6 +242,7 @@ function createWindow() {
     // without its own window («Beenden» did nothing, a loaded update never installed). They go with the app window,
     // then window-all-closed quits. Not in before-quit: a page that refuses to close (a recording) keeps the island.
     if (insel) insel.shutdown();
+    if (steuern) steuern.shutdown();
   });
 
   // Windows titlebar overlay: follow the web app's *target* theme immediately.
@@ -421,6 +426,7 @@ function trayMenue() {
       { label: 'Insel oben anzeigen', type: 'checkbox', checked: insel.an, click: (item) => insel.schalten(item.checked) },
       // the dictation's settings live in the sheet «Diktat» at the island (right-click on it), not here
       { label: 'SPACE Pet anzeigen', type: 'checkbox', checked: insel.pet, enabled: insel.an, click: (item) => insel.petSchalten(item.checked) },
+      { label: 'Computer steuern', type: 'checkbox', checked: insel.steuern, click: (item) => insel.steuernSchalten(item.checked) },
     ] : []),
     { type: 'separator' },
     // Giannino 25.11.2026: «Nach Update suchen» with the version, one click checks and says the result in a sentence
@@ -487,6 +493,8 @@ lokalKanal('lokal:entfernen', (art) => lokal.entfernen(art));
 // The island (insel/insel.js): SPACE at the top edge of the screen, also while this window is closed — Flow
 // dictation (right Ctrl), approvals, a dropped file for the chat. Windows for now.
 let insel = null;
+// «Computer steuern» (steuern/steuern.js): the run and the helper; the island shows it. Its calls come from the connector.
+let steuern = null;
 // A file dropped on the island, waiting for the chat to take it (once, two minutes).
 let inselDatei = null;
 
@@ -507,6 +515,17 @@ function appNavigieren(pfad, opts) {
   });
 }
 
+// Turns of the island run in the app window's page while it says it takes them; only that window, never one it opened.
+let zugSeite = false;
+const vonAppFenster = (event) => !!insel && !!mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents && !!appSenderOrigin(event);
+const anZugSeite = (kanal, daten) => { if (zugSeite && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(kanal, daten); };
+ipcMain.on('insel:zuege', (event, an) => { if (vonAppFenster(event)) zugSeite = an === true; });
+ipcMain.on('insel:zug-meldung', (event, m) => { if (vonAppFenster(event)) insel.zugVonSeite(m); });
+function zugSeiteWeg() {
+  zugSeite = false;
+  if (insel) insel.seiteWeg();
+}
+
 ipcMain.on('insel:aktiver-bot', (event, bot) => {
   if (!insel || !appSenderOrigin(event)) return;
   insel.aktiverBot(bot);
@@ -521,6 +540,14 @@ ipcMain.handle('insel:app-einstellungen', (event) => {
 ipcMain.handle('insel:app-einstellung', (event, input) => {
   if (!insel || !appSenderOrigin(event) || !input || typeof input.schluessel !== 'string') return null;
   const { schluessel, wert } = input;
+  // «Computer steuern» for the first time on this computer: the page comes from the network and may only ask. The person
+  // says yes in a window of the shell; from then on the page switches freely. Off always works at once. The page does not
+  // wait for the window (it gives up after a few seconds): it hears «still off» now, and a yes as every other change.
+  if (schluessel === 'steuern' && wert === true && !insel.steuernBestaetigt) {
+    const wolke = insel.steuernCloud;
+    aufDiesemPcBestaetigen({ art: 'steuern', wolke }).then((ja) => { if (ja && insel) insel.steuernSchalten(true, { wolke }); }, () => {});
+    return insel.einstellungenFuerApp();
+  }
   // petName is text, taste one of a few words (checked in insel.js); every other setting is a switch
   return insel.einstellungSetzen(schluessel, schluessel === 'petName' || schluessel === 'taste' ? String(wert == null ? '' : wert) : !!wert);
 });
@@ -585,44 +612,8 @@ ipcMain.handle('connector:entkoppeln', (event) => { connectorSenderOrigin(event)
 // «Error invoking remote method …».
 let dateien = null;
 let ordnerDialogOffen = false;
-let pcFrageOffen = false;
-/** The web tool waits 90 s (WARTEN_BESTAETIGUNG_MS), a request can take up to 30 s to arrive: an unanswered question ends first, as a no. */
-const PC_FRAGE_MS = 55_000;
-
-/**
- * The person's own yes on this PC (security review 02.11.2026): before a bot opens something, and once per folder before
- * the bot may work in it (Scheibe 4). Runs in the main process, so a page cannot answer it, only someone at this computer
- * can. One question at a time, the careful answer is the default, no answer within 55 s is a no. No parent window: the
- * main window may be hidden in the tray.
- */
-const aufDiesemPcBestaetigen = async (frage) => {
-  if (pcFrageOffen) return false;
-  pcFrageOffen = true;
-  const abbruch = new AbortController();
-  const zeit = setTimeout(() => abbruch.abort(), PC_FRAGE_MS);
-  try {
-    const arbeit = frage.art === 'arbeit';
-    const { response } = await dialog.showMessageBox({
-      type: 'question',
-      title: APP_NAME,
-      message: arbeit
-        ? `Darf ${APP_NAME} in «${frage.name}» arbeiten?`
-        : (frage.ordner ? 'Ein Bot möchte diesen Ordner auf diesem PC öffnen.' : 'Ein Bot möchte diese Datei auf diesem PC öffnen.'),
-      detail: arbeit
-        ? [frage.ort, '', 'Der Bot legt Ordner an, verschiebt Dateien und schreibt neue Dateien. Gelöscht wird nichts. Jede Änderung lässt sich zurücknehmen.'].join('\n')
-        : frage.ort,
-      buttons: arbeit ? ['Nur lesen', 'Arbeiten lassen'] : ['Abbrechen', 'Öffnen'],
-      defaultId: 0,
-      cancelId: 0,
-      noLink: true,
-      signal: abbruch.signal,
-    });
-    return response === 1;
-  } finally {
-    clearTimeout(zeit);
-    pcFrageOffen = false;
-  }
-};
+/** «Darf dein Bot …?» in a window of the shell (pc-frage.js) */
+const aufDiesemPcBestaetigen = createPcFrage({ dialog, name: APP_NAME });
 /** webContents id → { seite, abos: Map(abo → abmelden) }; seite counts the page's navigations */
 const dateienSeiten = new Map();
 
@@ -766,6 +757,7 @@ app.on('ready', () => {
   });
   connector = createConnectorHost({
     laufzeit,
+    computer: () => steuern,
     userDataDir: app.getPath('userData'),
     isDev,
     allowedOrigins: APP_ORIGINS,
@@ -827,6 +819,9 @@ app.on('ready', () => {
     });
     lokalBereitZuletzt = lokal.bereit();
     insel = createInselHost({
+      steuern: () => steuern,
+      seite: { da: () => zugSeite, zug: (auftrag) => anZugSeite('insel:zug-auftrag', auftrag), stopp: (nummer) => anZugSeite('insel:zug-stopp', nummer) },
+      helferBauen: () => createHelfer({ pfad: helferPfad({ verpackt: app.isPackaged, ressourcen: process.resourcesPath }), eigene: eigenePids }),
       lokalKi: lokal,
       appUrl: isDev ? (process.env.SPACE_DEV_URL || 'http://localhost:3000') : APP_URL,
       appPartition: 'persist:spaceapp',
@@ -843,6 +838,7 @@ app.on('ready', () => {
       appFokussiert: () => !!(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && mainWindow.isFocused()),
       beiEinstellungen: (e) => {
         trayMenue();
+        if (steuern) steuern.schalterGeaendert();
         // A switch flipped on the island or in the tray shows up on the open settings page at once.
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('insel:app-einstellungen', e);
       },
@@ -859,6 +855,13 @@ app.on('ready', () => {
       demo: !app.isPackaged && process.env.SPACE_INSEL_DEMO === '1',
       // live text against a local socket double (unpackaged only, ws://127.0.0.1 only — live.js checks the address)
       liveTest: !app.isPackaged && /^ws:\/\/127\.0\.0\.1:\d+\//.test(process.env.SPACE_INSEL_LIVE_TEST || '') ? process.env.SPACE_INSEL_LIVE_TEST : null,
+    });
+    steuern = createSteuernHost({
+      an: (wolke) => (wolke ? insel.steuernInCloud : insel.steuern),
+      einschalten: (wolke) => insel.steuernSchalten(true, { wolke }),
+      anzeige: insel.anzeige,
+      gezeigtes: insel.gezeigtes,
+      log: (zeile) => console.log(`[steuern] ${zeile}`),
     });
     // After the first paint of the app window, so the island never competes with it.
     setTimeout(() => insel.starten(), versteckterStart ? 1500 : 2500);
@@ -887,6 +890,7 @@ app.on('before-quit', () => { beenden = true; });
 
 // Stop the connector with the app (also before an update installs — it runs from the app's own exe).
 app.on('will-quit', () => {
+  if (steuern) steuern.shutdown();
   if (insel) insel.shutdown();
   if (lokal) lokal.shutdown();
   if (laufzeit) laufzeit.shutdown();

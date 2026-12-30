@@ -57,7 +57,7 @@
 
   const z = {
     farbe: '51,170,255', name: '', steno: false, tooltip: '', wachheit: 'wach',
-    diktat: 'aus',
+    diktat: 'aus', zug: { an: false, gesicht: 'bereit' },
     hover: false, menueOffen: null, nameOffen: false, druck: null,
     pegel: new Array(BAENDER).fill(0), ziel: new Array(BAENDER).fill(0),
   };
@@ -232,6 +232,7 @@
     if (a === 'diktieren') { menueSchliessen(false); api.petTaste('freihand'); }
     // «Notiz an mich»: aufnehmen, nicht einfügen — die Zusagen kommen in die To-dos (Plan «Treffen vor Ort», Teil 4)
     else if (a === 'notiz') { menueSchliessen(false); api.petTaste('notiz'); }
+    else if (a === 'zeigen') { menueSchliessen(false); api.petTaste('zeigen'); }
     else if (a === 'nochmals') { menueSchliessen(false); if (api.petNochmals) api.petNochmals(); }
     else if (a === 'oeffnen') { menueSchliessen(false); api.petOeffnen('/'); }
     // the app's settings page, Bot tab: island switches, the pet, which service turns dictation into text
@@ -268,6 +269,7 @@
     // «Letztes Diktat einfügen» only while there is one (10 minutes, insel.js)
     const nochmals = document.querySelector('[data-aktion="nochmals"]');
     if (nochmals) nochmals.hidden = !s.letztes;
+    document.querySelector('[data-aktion="zeigen"]').hidden = !s.zeigen;
     kopf.figur(z.steno ? 'steno' : 'space');
     kopf.farbe(z.steno ? null : z.farbe); // Steno keeps its gold and amber, like on the island
     if (s.wachheit && s.wachheit !== z.wachheit) {
@@ -295,7 +297,16 @@
     else if (d.zustand === 'meldung') pilleLook('meldung', { text: d.text, art: d.art });
     else if (d.zustand === 'fehler') pilleLook('meldung', { text: d.text || 'Das Diktat liess sich nicht lesen.', art: 'fehler' });
     else pilleLook('aus');
+    if (z.zug.an) zugZeigen();
   });
+
+  // A turn with the bot: the island has the words, the head shows the same state. A dictation in progress goes first.
+  function zugZeigen() {
+    if (z.diktat !== 'aus') return;
+    kopf.hoert(z.zug.gesicht === 'hoert');
+    kopf.zustand(z.zug.gesicht);
+  }
+  if (api.onPetZug) api.onPetZug((s) => { if (s) { z.zug = s; zugZeigen(); } });
 
   if (api.onPetLive) api.onPetLive((d) => {
     if (!d) return;

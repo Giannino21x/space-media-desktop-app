@@ -169,6 +169,8 @@ body.live .blase { visibility: hidden; }
 
 /* The SPACE Pet shows the pill next to the figure: this window records unseen. */
 body.pet .kapsel, body.pet .blase, body.pet .live-zeile { visibility: hidden; }
+/* Words for the bot: island and pet show the listening */
+body.still .kapsel, body.still .blase, body.still .live-zeile { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   .kapsel { transition: width 0.12s, height 0.12s; }

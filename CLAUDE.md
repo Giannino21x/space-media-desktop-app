@@ -30,11 +30,37 @@ insel/             → Die Insel (Desktop, Windows): SPACE oben am Bildschirmran
                      gesicht.js zeichnet darauf Augen und Visierrand in der Farbe des Bots (Geometrie KOPF);
                      pet.js = SPACE Pet (Main: Fenster unten rechts, Ziehen, Verstecken, Zähler, Wurf), ui/pet.html/-ui.js/.css
                      (der Kopf der Insel über gesicht.js) + ui/wurf.html/-ui.js/.css (Wurf-Overlay)
+                     Ein Zug mit dem Bot (zeigen, denken, handeln, Rückfrage, Antwort, Stopp) hat EINEN Zustand: zustand.js (rein),
+                     zeigen.js + geste.js = «Zeigen» (Standard an, Schalter `zeigen`): Umschalt + Strg rechts halten oder Strg+Alt+Z,
+                     auf etwas zeigen, sprechen oder tippen; ui/maske.* = Rahmen-Fenster (nimmt die Maus, nie den Fokus). Das
+                     Gezeigte bleibt im Speicher, einmal abholbar für den Connector und einmal für die Cloud (`createAblage`), nie in Log, Satz oder Zustand;
+                     der Zug läuft in der Seite des App-Fensters, ohne dass sie wechselt (Brücke `spaceInselApp` v10: `zuege`,
+                     `zugMelden`; Web `lib/insel/zug.ts`), das Gezeigte holt der Connector über seinen IPC-Kanal (`gezeigt`), in der
+                     Cloud gibt es abgeben.js auf Anfrage des Servers selbst ab (`POST /api/gesehen`, nur nach dem Satz dazu an der Insel);
+                     huelle.js = Wert je Zug: bleibt im Hauptprozess, die Seite bekommt nur den sha256, der Server gibt und nimmt nur mit dem Wert;
+                     schritte.js = «Computer steuern» aus der Cloud (`POST /api/computer-schritte`): holt die Schritte selbst, führt sie über
+                     den Host aus, gibt das Ergebnis ab; die Seite sieht nur den Schein;
+                     buehne.js (wann er zu sehen ist), zug.js (Fenster, Ausweichen, Stopp), ui/zug-ui.js + ui/fragen.js (Ansicht
+                     `zug`, liegt über allem anderen der Insel); das Pet zeigt dasselbe Gesicht. Keine zweite Leiste. Insel aus =
+                     das Fenster kommt nur für den Zug. Proben mit Fenstern NUR über `node steuern/probe/nebenan.cjs …`
+                     (unsichtbarer Desktop): `insel-bilder.cjs <Ordner>` (Bilder, nichts springt), `insel-lauf.cjs` (Insel + Host), `zeigen-insel-lauf.cjs` (Zeigen), `faelle-lauf.cjs cloud|fenster|abo` (Fälle S1 bis S5 und S9 des Plans);
+                     alles mit echter Maus und Taste nur in `ein-lauf.cjs --echte-eingabe` und nur mit dem Ja der Person, `film.cjs` macht den Film
+steuern/           → «Computer steuern» (nur Windows, Standard aus): der Bot sieht, zeigt, klickt und tippt am Computer der Person.
+                     steuern.js = Host (zeigt sich nur an der Insel über `anzeige`, Marken, Hook: Esc stoppt), ablauf.js = Lauf eines Aufrufs, regeln.js =
+                     Rückfragen und Verbote (rein), eingabe.js = Eingabe der Person oder des Bots, helfer.js + helfer/ =
+                     Windows-Helfer in C# (jeder Windows-Bau baut ihn mit und bricht ohne ihn ab, `helfer/paket.cjs`; lokal `node steuern/helfer/bauen.cjs`).
+                     Weg: Claude Code → Relais des Connectors → IPC (`SME_COMPUTER=1`) → Host. Nie über stdout, nichts vom
+                     Bildschirm in Log, Platte oder Fehler. Die Rückfrage hängt nie allein an der Angabe des Modells.
+                     Das erste Einschalten bestätigt die Person im Fenster der Hülle.
+                     Hülle gegen Staging: nur über `node steuern/probe/staging-tuer.cjs <Adresse>` (localhost, die Hülle nimmt sonst nichts an).
+                     Echte Eingabe nur mit `--echte-eingabe` und dem Ja der Person. Plan `docs/plans/2026-12-24-computer-steuern.md`
 connector.js       → SPACE Connector im Hintergrund: Bundle von <App>/connector/space-connector.mjs laden, mit
                      Electrons Node (ELECTRON_RUN_AS_NODE) `pair`/`run` starten, beim Beenden stoppen;
                      reine Teile in connector.test.js (`npm test`)
 dateien.js         → PC-Ordner für «Dateien» (nur Lesen): Freigaben in <userData>/dateien.json (Dev: dateien-dev.json),
                      Pfadprüfung, liste/alle/lesen, fs.watch; dateien.test.js (`npm test`)
+pc-frage.js        → Das Ja der Person in einem Fenster der Hülle (Computer steuern, Arbeiten in einem Ordner, Öffnen): keine Seite kann es geben,
+                     ohne Antwort in 55 s ist es ein Nein
 fenster.js         → Was im App-Fenster laden darf (window.open + will-navigate), exakte Herkunft wie bei den
                      Brücken; fenster.test.js (`npm test`)
 lokal.js           → «KI auf dem Gerät» auf dem PC (Windows): Brücke `window.spaceLokal` v1 wie in der Handy-App — LFM3-Omni-2B

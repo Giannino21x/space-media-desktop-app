@@ -216,6 +216,9 @@ function inselLage({ laufend, freigaben, team, profil, sprache, jetzt, jetztMs =
     angemeldet: !!profil,
     steno,
     diktatDienst,
+    // The server takes what she points at for a turn in the cloud (abgeben.js)
+    zeigenCloud: !!sprache && sprache.inselZeigen === true,
+    steuernCloud: !!sprache && sprache.inselSteuern === true,
     name: (profil && typeof profil.nickname === 'string' && profil.nickname.trim()) || null,
     laufend: laeufe.map((l) => ({ id: String(l.id), titel: String(l.titel || 'Auftrag'), bot: l.bot || null, start: l.start || null })),
     fertig: fertig.map((f) => ({ id: String(f.id), titel: String(f.titel || 'Auftrag'), bot: f.bot || null, ok: !!f.ok })),
@@ -490,7 +493,7 @@ function aufraeumen(text) {
 // The dictation key is stored as `diktat` (one source: «Strg rechts» = on, «Aus» = off), so a step back to 1.0.15
 // keeps working. `hoverOeffnen` is still accepted (the app page of 1.0.15 sends it) but nothing reads it any more.
 const TASTEN = ['strgRechts', 'aus'];
-const SCHALTER_EINSTELLUNGEN = ['an', 'diktat', 'toene', 'hoverOeffnen', 'begruesst', 'pet', 'lokalDiktat', 'zeigtLaeufe', 'zeigtFreigaben'];
+const SCHALTER_EINSTELLUNGEN = ['an', 'diktat', 'toene', 'hoverOeffnen', 'begruesst', 'pet', 'lokalDiktat', 'zeigtLaeufe', 'zeigtFreigaben', 'zeigen'];
 /** One change → the patch to store, or null when the key or the value is not allowed. */
 function einstellungPruefen(schluessel, wert) {
   if (schluessel === 'taste') return TASTEN.includes(wert) ? { diktat: wert !== 'aus' } : null;
@@ -522,6 +525,19 @@ function inselZiehen(start, zeiger, bounds, breite) {
   const dx = zeiger.x - start.zeigerX;
   if (!start.gezogen && Math.abs(dx) < ZIEH_SCHWELLE) return null;
   return Math.round(Math.min(bounds.x + bounds.width - breite, Math.max(bounds.x, start.fensterX + dx)));
+}
+/**
+ * The island lies over the place the bot is about to click: where its window goes (new x), or null = it is not in the way.
+ * To the side with the shorter way, never off the screen. `flaeche`: what is drawn, inside the window; all in DIP.
+ */
+function inselAusweichen({ fenster, flaeche, punkt, schirm, luft = 24 }) {
+  const links = fenster.x + flaeche.x;
+  const rechts = links + flaeche.width;
+  if (punkt.x < links - luft || punkt.x > rechts + luft || punkt.y < fenster.y - luft || punkt.y > fenster.y + flaeche.y + flaeche.height + luft) return null;
+  const wege = [punkt.x - luft - rechts, punkt.x + luft - links] // to the left, to the right
+    .filter((w) => links + w >= schirm.x && rechts + w <= schirm.x + schirm.width)
+    .sort((a, b) => Math.abs(a) - Math.abs(b));
+  return wege.length ? Math.round(fenster.x + wege[0]) : null;
 }
 /**
  * The screen set-up the island sits on (primary display: size in DIP and scaling). A dragged spot belongs to one set-up;
@@ -704,7 +720,7 @@ function diktatFehler(status, antwort) {
 
 return {
   HALTEN_MIN_MS, DOPPEL_MS, MAX_AUFNAHME_MS,
-  diktatTaste, inselRahmen, pillenRahmen, imRechteck, weckStreifen, inselLage, terminFuerInsel, fertigFuerInsel, TERMIN_VORLAUF_MIN, BOT_FARBEN, multipart, formular, notizErgebnis, liveWeg, liveZeile, liveStabil, liveErgebnis, LIVE_SCHLUSS_MS, LIVE_SCHLANGE_BYTES, LIVE_ZEICHEN, LIVE_SITZUNG_MS, LIVE_SITZUNG_SICHER_MS, diktatFehler, aufraeumen, TASTEN, einstellungPruefen, tasteVon, LETZTES_MS, letztesDiktatGueltig, ZIEH_SCHWELLE, inselZiehen, inselAnteil, inselAufbau, inselAnteilFuer,
+  diktatTaste, inselRahmen, pillenRahmen, imRechteck, weckStreifen, inselLage, terminFuerInsel, fertigFuerInsel, TERMIN_VORLAUF_MIN, BOT_FARBEN, multipart, formular, notizErgebnis, liveWeg, liveZeile, liveStabil, liveErgebnis, LIVE_SCHLUSS_MS, LIVE_SCHLANGE_BYTES, LIVE_ZEICHEN, LIVE_SITZUNG_MS, LIVE_SITZUNG_SICHER_MS, diktatFehler, aufraeumen, TASTEN, einstellungPruefen, tasteVon, LETZTES_MS, letztesDiktatGueltig, ZIEH_SCHWELLE, inselZiehen, inselAusweichen, inselAnteil, inselAufbau, inselAnteilFuer,
   GROESSEN, groesseFaktor, AUSSEHEN, aussehenWirksam, lageFuerInsel, freigabenAbfragen, mikrofonPruefen,
   // the pet
   DOESEN_MS, SCHLAFEN_MS, REAKTION_PAUSE_MS, WURF_MS, LEVEL_STUFEN, ECKE_RAND, TASKLEISTE_DIP,

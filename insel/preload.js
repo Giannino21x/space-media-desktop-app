@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld('spaceInsel', {
   woerter: () => ipcRenderer.invoke('insel:woerter'),
   ziehen: () => ipcRenderer.invoke('insel:ziehen'),
   ziehenLos: () => ipcRenderer.invoke('insel:ziehen-los'),
+  /** A button in a turn: stopp | weiter | ja | nein | eingabe | zu */
+  zug: (was, angaben) => ipcRenderer.invoke('insel:zug', { ...angaben, was }),
   wort: (wort) => ipcRenderer.invoke('insel:wort', wort),
   // pill → main
   pillenFlaechen: (rects) => ipcRenderer.invoke('pille:flaechen', rects),
@@ -64,6 +66,8 @@ contextBridge.exposeInMainWorld('spaceInsel', {
   onZiehenEnde: abo('insel:ziehen-ende'),
   onAnzeige: abo('insel:anzeige'),
   onDiktat: abo('insel:diktat'),
+  onZug: abo('insel:zug'),
+  onAbsage: abo('insel:absage'),
   onPegel: abo('insel:pegel'),
   onPilleZeiger: abo('pille:zeiger'),
   onPilleStart: abo('pille:start'),
@@ -73,6 +77,7 @@ contextBridge.exposeInMainWorld('spaceInsel', {
   // main → pet
   onPetZustand: abo('pet:zustand'),
   onPetDiktat: abo('pet:diktat'),
+  onPetZug: abo('pet:zug'),
   onPetPegel: abo('pet:pegel'),
   onPetLive: abo('pet:live'),
   onPetZeiger: abo('pet:zeiger'),
@@ -83,6 +88,8 @@ contextBridge.exposeInMainWorld('spaceInsel', {
   onPetReaktion: abo('pet:reaktion'),
   onPetWurf: abo('pet:wurf'),
   onPetFokusWeg: abo('pet:fokus-weg'),
+  // main → the frame while pointing
+  onRahmen: abo('zeigen:rahmen'),
   // main → throw overlay
   onWurfStart: abo('wurf:start'),
 });

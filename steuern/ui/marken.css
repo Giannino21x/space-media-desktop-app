@@ -1,0 +1,26 @@
+/* Marks on the screen: a frame around what the bot means and a label beside it. Dark line inside a light one, so the
+   frame shows on any app, light or dark. */
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none; }
+.marke {
+  position: absolute;
+  border-radius: 8px;
+  border: 2px solid #2b8ef0;
+  box-shadow: 0 0 0 1.5px #fff, inset 0 0 0 1px rgb(255 255 255 / 0.7);
+  animation: ein 0.2s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.wort {
+  position: absolute;
+  max-width: 280px;
+  padding: 5px 11px;
+  border-radius: 13px;
+  background: rgb(0 0 0 / 0.92);
+  color: #f5f6f8;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16), 0 4px 12px rgba(0, 0, 0, 0.35);
+  animation: ein 0.2s cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes ein { from { opacity: 0; transform: scale(0.96); } }
+@media (prefers-reduced-motion: reduce) { @keyframes ein { from { opacity: 0; } } }

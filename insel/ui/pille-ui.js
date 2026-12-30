@@ -149,6 +149,7 @@
 
   async function aufnahmeStarten(id, zweck, live) {
     if (st.aufnahme) aufnahmeVerwerfen();
+    document.body.classList.toggle('still', zweck === 'bot');
     liveZeile.leeren();
     const a = { id, zweck: zweck === 'notiz' ? 'notiz' : 'diktat', live: !!live, chunks: [], start: 0, peak: 0, messungen: 0, stopp: null, freihand: false, stream: null, recorder: null, ctx: null, analyser: null, pcmCtx: null, pcmEnde: false };
     st.aufnahme = a;
@@ -177,6 +178,7 @@
       if (st.aufnahme !== a) return;
       st.aufnahme = null;
       api.leer(id);
+      document.body.classList.remove('still');
       K.spielen('fehler');
       meldung('Mikrofon nicht verfügbar', 'fehler', 4000);
     }
@@ -259,6 +261,7 @@
       const r = await api.audio(a.id, mime, daten, a.messungen > 3 ? a.peak : null);
       if (r && r.ok) {
         if (r.notiz) meldung(r.art === 'fehler' ? r.meldung : 'Notiz gespeichert', r.art === 'fehler' ? 'fehler' : 'info', r.art === 'fehler' ? 4000 : 2200);
+        else if (r.gesagt) meldung(r.gesagt, 'info', 1800);
         else if (r.kopiert) meldung('Kopiert · Strg+V zum Einfügen', 'info', 1800);
         else { gesicht.fertig(); look(st.hover ? 'werkzeug' : 'ruhe'); }
       } else if (r && r.still) {
