@@ -5,7 +5,9 @@ const config: CapacitorConfig = {
   appName: 'SPACE Media Engine',
   webDir: 'www',
   server: {
-    url: 'https://app.space-media.ch',
+    /* Nur Version 99.x (NICHT MERGEN): Handy-Vorschau auf dem Bau von dev bei Vercel, Staging-Daten.
+       Nur TestFlight, nur interne Tester, nie zur Store-Prüfung. Die Store-Fassung lädt https://app.space-media.ch. */
+    url: 'https://sme-testflight-redesign.vercel.app',
     cleartext: false,
     androidScheme: 'https',
   },
