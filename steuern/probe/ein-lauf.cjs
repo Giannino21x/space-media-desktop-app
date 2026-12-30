@@ -218,6 +218,7 @@ async function messen(test, flaeche, fremde) {
   for (const p of offen) { p.x = flaeche.x + (p.i % 2) * b; p.y = flaeche.y + Math.floor(p.i / 2) * ho; await hand.ruf('legen', p.h, p.x, p.y, b, ho); }
   // The test window in front, in the middle: what is read lies behind it, as in the worst case
   await hand.ruf('legen', test, flaeche.x + b - 310, flaeche.y + ho - 230, 0, 0);
+  await hand.ruf('heben', test);
   await zu({ x: flaeche.x + b, y: flaeche.y + ho - 215 }, 300);
   await klick();
   await warten(1200);
@@ -280,6 +281,7 @@ async function lauf(merken) {
   const buehne = { x: Math.round(d.bounds.x + d.bounds.width / 2 - 560), y: d.bounds.y, width: 1120, height: Math.min(760, d.workArea.height) };
   const links = screen.dipToScreenPoint({ x: buehne.x + 20, y: buehne.y + 250 });
   await hand.ruf('legen', test, links.x, links.y, 0, 0);
+  await hand.ruf('legen', griffe[1], links.x, flaeche.y + flaeche.height - 100, 0, 0); // at 150 % the second one lay over the field
   let rechner = null;
   if (!trocken) {
     const alleRechner = async () => `${await hand.ruf('suchen', 'CalculatorApp')} ${await hand.ruf('suchen', 'win32calc')}`.split(' ');
@@ -323,7 +325,7 @@ async function lauf(merken) {
   const insel = merken.insel = createInselHost({ steuern: () => host, beiEinstellungen: () => { if (host) host.schalterGeaendert(); }, helferBauen: lesend, testText: 'Was steht hier?', appUrl: `http://127.0.0.1:${dienst.address().port}`, appPartition: 'probe', userDataDir: daten, isDev: true, zeigen() {}, navigieren() {}, dateiZumChat() {}, log: (z) => log.push(z), appFokussiert: () => false,
     seite: { da: () => true, zug: (a) => zuege.push(a), stopp: (n) => stopps.push(n) } });
   const papierHelfer = trocken ? papier() : null;
-  host = merken.host = createSteuernHost({ frei: () => insel.steuernFrei, an: () => insel.steuern, einschalten: () => insel.steuernSchalten(true), anzeige: insel.anzeige, gezeigtes: (k) => { const x = insel.gezeigtes(k); if (x && papierHelfer) papierHelfer.stelle(x.ort); return x; }, log: (z) => log.push(z), ...(papierHelfer ? { helfer: papierHelfer } : { helferBauen: ({ pfad, eigene }) => createHelfer({ pfad, eigene, nurFenster: [rechner] }) }) });
+  host = merken.host = createSteuernHost({ frei: () => insel.steuernFrei, an: () => insel.steuern, einschalten: () => insel.steuernSchalten(true), anzeige: insel.anzeige, gezeigtes: (k) => { const x = insel.gezeigtes(k); if (x && papierHelfer) papierHelfer.stelle(x.ort); return x; }, log: (z) => log.push(z), ...(papierHelfer ? { helfer: papierHelfer } : { helferBauen: ({ pfad, eigene }) => createHelfer({ pfad, eigene, nurFenster: [rechner, ...(editor ? [editor] : [])] }) }) });
   insel.starten();
   muss('die Insel ist da', await bis(() => seite('SPACE Insel') && seite('SPACE Zeigen') && seite('SPACE Pet'), 5000));
   await warten(1500);
@@ -331,7 +333,7 @@ async function lauf(merken) {
   merken.kamera = kamera(buehne, async () => Promise.all([f, r].filter(Boolean).map((w) => linse.ruf('bild', { fenster: w.id }).catch(() => ({})))));
 
   // The test window in front: a click on its title bar
-  const nachVorne = async (w) => { await zu({ x: w.x + w.breite * 0.4, y: w.y + 14 }); await klick(); await warten(150); };
+  const nachVorne = async (w) => { await hand.ruf('heben', w.id.split(':')[0]); await zu({ x: w.x + w.breite * 0.4, y: w.y + 14 }); await klick(); await warten(150); };
   await nachVorne(f);
 
   const antworten = async (zug, worte) => {
@@ -345,9 +347,12 @@ async function lauf(merken) {
   const zeigenUndFragen = async (wo, schild, frage) => {
     await taste('strg', 'alt', 'z');
     await zu(wo, 700);
-    muss(`das Schild sagt ${schild}`, await schildIst(schild));
+    const passt = await schildIst(schild);
+    if (!passt) console.log(`         das Schild: ${JSON.stringify(await text('z-schild'))}`);
+    muss(`das Schild sagt ${schild}`, passt);
     await warten(500);
     const h = await klick();
+    if (h !== griff(seite('SPACE Zeigen'))) console.log(`         getroffen: ${h === String(rechner) ? 'der Rechner' : h === test ? 'das Testfenster' : (fensterVon(h) || {}).__titel || 'ein anderes eigenes Fenster'}, Rahmen sichtbar: ${seite('SPACE Zeigen').isVisible()}`);
     muss('der Klick traf nur den Rahmen, nie das Programm', h === griff(seite('SPACE Zeigen')));
     muss('das Feld für die Frage steht da', await bis(() => sichtbar('z-form')));
     if (!trocken) muss('und hat die Tastatur', await bis(async () => (await hand.ruf('vorne')) === griff(seite('SPACE Insel')), 2000));
@@ -501,23 +506,28 @@ async function lauf(merken) {
   await warten(400);
 
   if (editor) {
-    const stelle = screen.dipToScreenPoint({ x: buehne.x + 60, y: buehne.y + 330 });
-    await hand.ruf('legen', editor, stelle.x, stelle.y, Math.round(500 * d.scaleFactor), Math.round(300 * d.scaleFactor));
-    await zu({ x: stelle.x + Math.round(200 * d.scaleFactor), y: stelle.y + Math.round(170 * d.scaleFactor) }, 300);
-    await klick();
-    await warten(400);
+    // Where neither the calculator (under the island) nor the test window lies: over the editor a click would reach those
+    const stelle = screen.dipToScreenPoint({ x: buehne.x + 740, y: buehne.y + 200 });
+    await hand.ruf('legen', editor, stelle.x, stelle.y, Math.round(360 * d.scaleFactor), Math.round(300 * d.scaleFactor));
+    await zu({ x: stelle.x + Math.round(150 * d.scaleFactor), y: stelle.y + Math.round(150 * d.scaleFactor) }, 300);
+    await hand.ruf('heben', editor);
+    muss('der Klick traf den Editor', (await klick()) === String(editor));
+    await bis(async () => (await hand.ruf('vorne')) === String(editor), 2000);
   }
   const tippziel = editor || rechner;
   const stand = editor ? async () => Number(await hand.ruf('laenge', editor)) : anzeige;
   const tippen = host.aufruf('zug', { schritte: [{ art: 'tippen', text: LANG }] }).then((x) => ({ x, um: Date.now() }));
-  await warten(900);
-  if (!trocken) muss('das Ziel des Tippens ist vorne', (await hand.ruf('vorne')) === tippziel);
+  if (editor) {
+    // The first letter is there: only now is it «in the middle». A new program may ask first
+    muss('das Tippen läuft', await bis(async () => { if (await sichtbar('z-ja')) await inselKlick('z-ja'); return (await stand()) > 0; }, 8000));
+  } else await warten(900);
+  if (!trocken) muss('das Ziel des Tippens ist vorne', (await hand.ruf('vorne')) === String(tippziel));
   const ab = Date.now();
   await taste('esc');
   const { x, um } = await tippen;
   if (um < ab) console.log(`         das Tippen endete vor der Taste: ok ${x.ok}, ${String(x.text).split('\n')[0].slice(0, 160)}`);
   const nachher = await stand();
-  await warten(700);
+  await warten(1500);
   beleg(`Esc mitten im Tippen: nach ${um - ab} ms Schluss, keine Taste mehr`, !x.ok && /gestoppt/.test(x.text) && (await stand()) === nachher && (!editor || (nachher > 0 && nachher < LANG.length)));
   if (editor) console.log(`         ${nachher} von ${LANG.length} Zeichen getippt`);
   beleg('ein weiterer Aufruf läuft nicht', !(await host.aufruf('zug', {})).ok);
@@ -538,6 +548,7 @@ app.whenReady().then(async () => {
   } catch (err) {
     ergebnis.abbruch = err.message;
     console.error(`Abbruch: ${err.message}`);
+    if (merken.hand) console.error(`         vorne steht: ${await Promise.race([merken.hand.ruf('wer').catch(() => '?'), warten(500).then(() => '?')])}`);
   }
   clearTimeout(uhr);
   // First everything that could still press a key, then pictures and windows

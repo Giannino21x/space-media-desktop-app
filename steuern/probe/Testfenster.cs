@@ -10,6 +10,7 @@ sealed class Testfenster : Form {
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr nach, int x, int y, int b, int ho, uint f);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int wie);
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr wie);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [StructLayout(LayoutKind.Sequential)] struct Eingabe { public uint Groesse, Zeit; }
   [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref Eingabe e);
@@ -125,7 +126,7 @@ sealed class Testfenster : Form {
 
   [STAThread]
   static void Main(string[] args) {
-    SetProcessDPIAware();
+    if (!SetProcessDpiAwarenessContext(new IntPtr(-4) /* per screen: its pixels are never stretched, also when the scale changed after sign-in */)) SetProcessDPIAware();
     vorne = Array.IndexOf(args, "vorne") > 0;
     bool dokumente = args.Length > 0 && args[0] == "dokumente";
     var f = dokumente ? new Testfenster(true) : args.Length > 0 && args[0] == "zeigen" ? Zeigen() : new Testfenster();

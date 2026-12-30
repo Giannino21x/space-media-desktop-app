@@ -31,7 +31,7 @@ insel/             → Die Insel (Desktop, Windows): SPACE oben am Bildschirmran
                      pet.js = SPACE Pet (Main: Fenster unten rechts, Ziehen, Verstecken, Zähler, Wurf), ui/pet.html/-ui.js/.css
                      (der Kopf der Insel über gesicht.js) + ui/wurf.html/-ui.js/.css (Wurf-Overlay)
                      Ein Zug mit dem Bot (zeigen, denken, handeln, Rückfrage, Antwort, Stopp) hat EINEN Zustand: zustand.js (rein),
-                     zeigen.js + geste.js = «Zeigen» (Standard an, Schalter `zeigen`): Umschalt + Strg rechts halten oder Strg+Alt+Z,
+                     zeigen.js + geste.js = «Zeigen» (Standard an, Schalter `zeigen`, nur mit `inselSteuernFrei`): Umschalt + Strg rechts halten oder Strg+Alt+Z,
                      auf etwas zeigen, sprechen oder tippen; ui/maske.* = Rahmen-Fenster (nimmt die Maus, nie den Fokus). Das
                      Gezeigte bleibt im Speicher, einmal abholbar für den Connector und einmal für die Cloud (`createAblage`), nie in Log, Satz oder Zustand;
                      der eigene Satz (`gefragt`) steht über dem Zug, die letzte Antwort 10 Min. in der Übersicht (`antwortMerken`), beides nur im Speicher;
@@ -56,7 +56,8 @@ steuern/           → «Computer steuern» (nur Windows, Standard aus): der Bot
                      Bildschirm in Log, Platte oder Fehler. Die Rückfrage hängt nie allein an der Angabe des Modells.
                      Nur wo der Server es erlaubt (insel/frei.js, `inselSteuernFrei` aus `GET /api/voice/status`): sonst kein Schalter an Insel, Menü
                      und App, der Host lehnt jeden Aufruf ab. Keine Antwort, abgemeldet, anderes Konto = nein; steht nie in insel.json.
-                     Probe: `sperre-lauf.cjs [<Paket>/resources/app.asar]`. «Auf etwas zeigen» hängt nicht daran.
+                     Probe: `sperre-lauf.cjs [<Paket>/resources/app.asar]`. «Auf etwas zeigen» hängt an derselben Antwort: ohne sie kein Schalter,
+                     kein Kurzbefehl, keine Geste, kein Rahmen-Fenster, kein Helfer; Diktat, Fragen und Pet laufen weiter.
                      Das erste Einschalten bestätigt die Person an der Insel (`einschaltenFragen`), nie eine Seite.
                      Hülle gegen Staging: nur über `node steuern/probe/staging-tuer.cjs <Adresse>` (localhost, die Hülle nimmt sonst nichts an).
                      Echte Eingabe nur mit `--echte-eingabe` und dem Ja der Person. Plan `docs/plans/2026-12-24-computer-steuern.md`

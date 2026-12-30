@@ -1,4 +1,4 @@
-// «Computer steuern» only where the server allows it (insel/frei.js): the real createInselHost and createSteuernHost, wired as
+// «Computer steuern» and «Auf etwas zeigen» only where the server allows it (insel/frei.js): the real createInselHost and createSteuernHost, wired as
 // in main.js, with a stand-in for Electron, a played server and a mocked clock. insel.json says «on and confirmed» throughout.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -14,7 +14,7 @@ const MIN = 60 * SEK;
 const sitzung = (konto, nr = 1) => `base64-${Buffer.from(JSON.stringify({ access_token: `kopf.${Buffer.from(JSON.stringify({ iss: 'x', sub: konto, nr })).toString('base64url')}.unterschrift` })).toString('base64url')}`;
 const INTERN = { inselSteuernFrei: true, inselSteuern: true };
 
-function aufbau(t, { status = () => ({ daten: INTERN }), json = { steuern: true, steuernBestaetigt: true, steuernCloudGesehen: true }, konto = 'a' } = {}) {
+function aufbau(t, { status = () => ({ daten: INTERN }), json = { zeigen: true, steuern: true, steuernBestaetigt: true, steuernCloudGesehen: true }, konto = 'a' } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
   const w = { status, konto, app: [], helfer: 0, gemeldet: [], fragen: 0, menue: null };
   const cookies = Object.assign(new EventEmitter(), { get: async () => (w.konto ? [{ name: 'sb-abc-auth-token.0', value: sitzung(w.konto) }] : []) });
@@ -70,14 +70,17 @@ function aufbau(t, { status = () => ({ daten: INTERN }), json = { steuern: true,
 }
 
 /** Nothing to see and nothing to use, whatever is tried */
-async function gesperrt({ w, insel, steuern, tray, ruhe }) {
+async function gesperrt({ w, insel, steuern, tray, ruhe, datei }) {
   const e = insel.einstellungenFuerApp();
-  for (const k of ['steuern', 'steuernFragt', 'steuernWartet', 'steuernBestaetigt']) assert.equal(k in e, false, k);
-  assert.equal(e.zeigen, true); // «Auf etwas zeigen» stays
+  for (const k of ['zeigen', 'steuern', 'steuernFragt', 'steuernWartet', 'steuernBestaetigt']) assert.equal(k in e, false, k);
+  assert.deepEqual([e.pet, e.diktat], [true, true]); // the rest stays
   assert.equal(tray().includes('Computer steuern'), false);
   assert.ok(tray().includes('SPACE Pet anzeigen'));
   insel.einstellungSetzen('steuern', true);
   insel.steuernSchalten(true, { wolke: true });
+  const vorher = datei();
+  insel.einstellungSetzen('zeigen', false);
+  assert.deepEqual(datei(), vorher); // the switch is not there, so nobody turns it
   assert.deepEqual([insel.steuernFrei, insel.steuern, insel.steuernInCloud], [false, false, false]);
   const [helfer, gemeldet] = [w.helfer, w.gemeldet.length];
   for (const wolke of [false, true]) {
@@ -87,7 +90,8 @@ async function gesperrt({ w, insel, steuern, tray, ruhe }) {
   assert.equal(steuern.einschaltenFragen({}), null);
   await ruhe();
   assert.deepEqual([w.helfer, w.gemeldet.length], [helfer, gemeldet]); // no look, no question, nothing at the island
-  assert.equal(steuern.gezeigtes('zug-z', 'k').ok, true);
+  assert.deepEqual(steuern.gezeigtes('zug-z', 'k'), { ok: false, text: '' }); // nor does what she pointed at go to the connector
+  assert.equal(insel.gezeigtes('k'), null);
 }
 const bild = async ({ steuern }, id, o) => (await steuern.aufruf(id, {}, o)).ok;
 
@@ -97,6 +101,8 @@ test('our own firm: switch, tray and tool as before, also from the cloud', async
   await a.warte(SEK);
   assert.equal(a.insel.einstellungenFuerApp().steuern, true);
   assert.equal(a.insel.einstellungenFuerApp().steuernFragt, false);
+  assert.equal(a.insel.einstellungenFuerApp().zeigen, true);
+  assert.equal(a.steuern.gezeigtes('z0', 'k').ok, true);
   assert.ok(a.tray().includes('Computer steuern'));
   assert.equal(await bild(a, 'z1'), true);
   a.steuern.zugEnde('z1');
@@ -104,6 +110,10 @@ test('our own firm: switch, tray and tool as before, also from the cloud', async
   a.steuern.zugEnde('z2');
   a.insel.einstellungSetzen('steuern', false);
   assert.equal(a.insel.steuern, false);
+  assert.equal(a.steuern.gezeigtes('z3', 'k').ok, true); // pointing needs the server's yes, not that switch
+  a.insel.einstellungSetzen('zeigen', false);
+  assert.equal(a.insel.einstellungenFuerApp().zeigen, false);
+  assert.equal(a.datei().zeigen, false);
 });
 
 for (const [name, status] of [
@@ -230,10 +240,13 @@ test('after shutdown it asks nothing', async (t) => {
   assert.equal(a.w.fragen, fragen);
 });
 
-test('the sheet at the island asks the plain word, not a missing switch: its page keeps what it had before (seen 30.12.2026)', () => {
+test('the sheet at the island asks the plain word for the whole group, not a missing switch: its page keeps what it had before (seen 30.12.2026)', () => {
   const seite = fs.readFileSync(path.join(__dirname, 'ui', 'insel-ui.js'), 'utf8');
-  assert.match(seite, /if \(e\.steuernFrei === true\) liste\.append\(zeile\('Computer steuern'/);
+  assert.match(seite, /\.\.\.\(frei \? \[\{ wert: 'bot', inhalt: 'Bot am Computer'/);
+  assert.match(seite, /if \(blattSt\.gruppe === 'bot' && e\.steuernFrei !== true\) blattSt\.gruppe = 'diktat';\s*liste\.append\(gruppenZeile\(\)\);/);
+  assert.match(seite, /steuernFrei === true && st\.einstellungen\.zeigen !== false && st\.einstellungen\.zeigenGesehen === false/);
+  assert.equal(seite.split("zeile('Auf etwas zeigen'").length, 2);
   assert.equal(seite.split("zeile('Computer steuern'").length, 2);
   // after the file's own values, so nobody writes it by hand
-  assert.match(fs.readFileSync(path.join(__dirname, 'insel.js'), 'utf8'), /ohneSteuern\(einstellungen\)\), steuernFrei: frei\.ja,/);
+  assert.match(fs.readFileSync(path.join(__dirname, 'insel.js'), 'utf8'), /ohneBeides\(einstellungen\)\), steuernFrei: frei\.ja,/);
 });

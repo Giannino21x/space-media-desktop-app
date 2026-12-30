@@ -50,7 +50,7 @@ test('abgeben darf ein Zug nur, wenn der Satz zur Cloud beim Zeigen da stand', (
   const quelle = fs.readFileSync(path.join(__dirname, 'insel.js'), 'utf8');
   assert.match(quelle, /if \(e\.art === 'zeigen'\) cloudGesagt = !!lage && lage\.zeigenCloud === true;/);
   assert.match(quelle, /const cloud = !!auftrag\.gezeigt && cloudGesagt;/);
-  assert.match(quelle, /if \(m\.art === 'abholen'\) \{ if \(fahrt\.abgeben\) void abgeben\(m\.zug, m, fahrt\.wert\); \}/);
+  assert.match(quelle, /if \(m\.art === 'abholen'\) \{ if \(fahrt\.abgeben && frei\.ja\) void abgeben\(m\.zug, m, fahrt\.wert\); \}/);
   assert.match(fs.readFileSync(path.join(__dirname, 'ui', 'insel.html'), 'utf8'), /id="z-cloud" hidden>[^<]*Cloud[^<]*unseren Server[^<]*Modell/);
   // …and for good at the switch, only where the server says it applies
   assert.match(fs.readFileSync(path.join(__dirname, 'ui', 'insel-ui.js'), 'utf8'), /if \(st\.lage && st\.lage\.zeigenCloud === true\) \{[^}]*Cloud[^}]*unseren Server[^}]*KI-Modell/);
