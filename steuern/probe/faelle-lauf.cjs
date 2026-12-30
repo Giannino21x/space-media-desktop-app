@@ -88,7 +88,7 @@ app.whenReady().then(async () => {
           if (n.art === 'ergebnis') auftrag.fertig(n.ergebnis);
           return;
         }
-        const d = { '/api/profile': { id: 'u', first_name: 'Test' }, '/api/voice/status': { inselSteuern: cloud }, '/api/runs/laufend': {} }[q.url];
+        const d = { '/api/profile': { id: 'u', first_name: 'Test' }, '/api/voice/status': { inselSteuernFrei: true, inselSteuern: cloud }, '/api/runs/laufend': {} }[q.url];
         r.writeHead(d ? 200 : 404, { 'content-type': 'application/json' }).end(JSON.stringify(d || {}));
       });
     });
@@ -111,6 +111,7 @@ app.whenReady().then(async () => {
       seite: { da: () => true, zug: (a) => zuege.push(a), stopp: (n) => stopps.push(n) },
     });
     steuern = createSteuernHost({
+      frei: () => insel.steuernFrei,
       an: (wolke) => (wolke ? insel.steuernInCloud : insel.steuern), einschalten: (wolke) => insel.steuernSchalten(true, { wolke }),
       anzeige: insel.anzeige, gezeigtes: insel.gezeigtes, helfer: helferFuer(test, gedrueckt), log: (z) => log.push(z),
     });

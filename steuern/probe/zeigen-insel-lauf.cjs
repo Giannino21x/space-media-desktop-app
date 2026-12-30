@@ -227,7 +227,7 @@ app.whenReady().then(async () => {
       },
       beenden() {},
     };
-    steuern = createSteuernHost({ an: () => true, einschalten() {}, anzeige: insel.anzeige, helfer: papier, log: (z) => log.push(z) });
+    steuern = createSteuernHost({ frei: () => true, an: () => true, einschalten() {}, anzeige: insel.anzeige, helfer: papier, log: (z) => log.push(z) });
     const klicken = { schritte: [{ art: 'klicken', nummer: 1 }] };
     const arbeit = await frag('Schick das an Anna');
     pruefen('der erste Blick', (await steuern.aufruf('a', {})).ok === true);

@@ -1078,7 +1078,8 @@
         zeigen.setAttribute('aria-describedby', satz.id);
         liste.append(satz);
       }
-      liste.append(zeile('Computer steuern', 'Dein Bot klickt und tippt hier, du siehst zu. Esc stoppt',
+      // Missing where the server does not allow it (insel/frei.js)
+      if (e.steuernFrei === true) liste.append(zeile('Computer steuern', 'Dein Bot klickt und tippt hier, du siehst zu. Esc stoppt',
         schalter('Computer steuern', e.steuern === true, (an) => setzen('steuern', an)), null));
     } else if (blattSt.mikrofonOffen) {
       mikrofonZeilen(liste);
