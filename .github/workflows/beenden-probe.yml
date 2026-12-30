@@ -13,7 +13,7 @@ on:
         description: Lauf von windows-release.yml, dessen Dateien geprüft werden
         required: true
       nur:
-        description: leer = alles, «ziehen» = nur Kopf und Insel ziehen
+        description: leer = alles, «ziehen» = nur Kopf und Insel ziehen, «comet» = nur «Computer steuern»
         default: ''
 
 permissions:
@@ -57,6 +57,7 @@ jobs:
 
   # the pet and the island dragged in their real windows; the version before it is the counter-check and may be red
   ziehen:
+    if: inputs.nur != 'comet'
     runs-on: windows-latest
     timeout-minutes: 20
     strategy:
@@ -98,6 +99,57 @@ jobs:
           foreach ($i in 1..2) { node --test dateien.test.js | Select-String '^(not ok|# (pass|fail))' }
           cd ..; foreach ($i in 1..2) { node --test dateien.test.js | Select-String '^(not ok|# (pass|fail))' }
           exit 0
+
+  # «Computer steuern»: the invisible runs, then the one with real mouse and keys (nobody sits at GitHub's machine)
+  comet:
+    if: inputs.nur == 'comet'
+    runs-on: ${{ matrix.maschine }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        maschine: [windows-latest, windows-11-arm]
+        skala: ['1', '1.25']
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PROBE_SKALA: ${{ matrix.skala }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          architecture: x64
+      - run: npm ci --no-audit --no-fund
+      - run: node steuern/helfer/bauen.cjs
+      - run: .github/ziehen/bildschirm.ps1
+      - name: Tests
+        if: always()
+        run: npm test
+      - name: Fenster
+        if: always()
+        run: node steuern/probe/nebenan.cjs steuern/probe/faelle-lauf.cjs fenster
+      - name: Cloud
+        if: always()
+        run: node steuern/probe/nebenan.cjs --sekunden 90 steuern/probe/faelle-lauf.cjs cloud
+      - name: Der ganze Ablauf, unsichtbar
+        if: always()
+        run: node steuern/probe/nebenan.cjs --sekunden 120 steuern/probe/ein-lauf.cjs "$env:RUNNER_TEMP\comet-trocken"
+      - name: Der ganze Ablauf mit echter Maus und Tastatur
+        if: always()
+        run: |
+          Get-Command calc.exe | Select-Object -ExpandProperty Source
+          node steuern/probe/nebenan.cjs --echte-eingabe steuern/probe/ein-lauf.cjs "$env:RUNNER_TEMP\comet-echt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: comet-${{ matrix.maschine }}-${{ matrix.skala }}
+          path: |
+            ${{ runner.temp }}/comet-*/ergebnis.json
+            ${{ runner.temp }}/comet-*/film.json
+            ${{ runner.temp }}/comet-*/bilder
+          retention-days: 14
 
   mac:
     if: inputs.nur == ''

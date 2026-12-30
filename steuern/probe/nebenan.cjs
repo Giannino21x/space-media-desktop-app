@@ -6,7 +6,9 @@
 // The one exception is ein-lauf.cjs with --echte-eingabe, on the person's own desktop in the time she agreed to: it calls
 // `nurLauf()`. Its devices stay pretended; only the key and mouse hook listens for real.
 const { abwarten, ausfuehren } = require('./starten.cjs');
-const { SCHALTER, nurScheingeraete } = require('./geraete.cjs');
+const { SCHALTER: GERAETE, nurScheingeraete } = require('./geraete.cjs');
+// PROBE_SKALA=1.25: the same run at another scale of Windows
+const SCHALTER = [...GERAETE, ...(process.env.PROBE_SKALA ? [`force-device-scale-factor=${process.env.PROBE_SKALA}`] : [])];
 const fs = require('node:fs');
 const path = require('node:path');
 
