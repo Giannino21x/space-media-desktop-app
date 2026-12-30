@@ -426,7 +426,7 @@ function trayMenue() {
       { label: 'Insel oben anzeigen', type: 'checkbox', checked: insel.an, click: (item) => insel.schalten(item.checked) },
       // the dictation's settings live in the sheet «Diktat» at the island (right-click on it), not here
       { label: 'SPACE Pet anzeigen', type: 'checkbox', checked: insel.pet, enabled: insel.an, click: (item) => insel.petSchalten(item.checked) },
-      { label: 'Computer steuern', type: 'checkbox', checked: insel.steuern, click: (item) => insel.steuernSchalten(item.checked) },
+      ...(insel.steuernFrei ? [{ label: 'Computer steuern', type: 'checkbox', checked: insel.steuern, click: (item) => insel.steuernSchalten(item.checked) }] : []),
     ] : []),
     { type: 'separator' },
     // Giannino 25.11.2026: «Nach Update suchen» with the version, one click checks and says the result in a sentence
@@ -857,6 +857,7 @@ app.on('ready', () => {
       liveTest: !app.isPackaged && /^ws:\/\/127\.0\.0\.1:\d+\//.test(process.env.SPACE_INSEL_LIVE_TEST || '') ? process.env.SPACE_INSEL_LIVE_TEST : null,
     });
     steuern = createSteuernHost({
+      frei: () => insel.steuernFrei,
       an: (wolke) => (wolke ? insel.steuernInCloud : insel.steuern),
       einschalten: (wolke) => insel.steuernSchalten(true, { wolke }),
       anzeige: insel.anzeige,
