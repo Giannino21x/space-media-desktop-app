@@ -38,7 +38,9 @@ async function los() {
   const js = (s) => f.webContents.executeJavaScript(s);
   pruefe(await js('window.spaceInsel.ziehen()'), 'das Ziehen beginnt');
   const z0 = { ...zeiger }; const abstand = []; const breiten = new Set(); const hoehen = new Set();
-  const schritte = [...Array(30).keys()].map((i) => -10 * (i + 1)).concat([...Array(60).keys()].map((i) => -300 + 10 * (i + 1)));
+  // 30 steps to the left, 60 to the right; at the edge of the screen the island rightly stops
+  const weit = Math.min(300, Math.floor((g.width - b0.width) / 2) - 10); const s = weit / 30;
+  const schritte = [...Array(30).keys()].map((i) => Math.round(-s * (i + 1))).concat([...Array(60).keys()].map((i) => Math.round(-weit + s * (i + 1))));
   for (const dx of schritte) {
     zeiger = { x: z0.x + dx, y: z0.y }; await warte(45);
     const b = f.getBounds(); abstand.push(Math.abs(b.x - b0.x - dx)); breiten.add(b.width); hoehen.add(b.height);
@@ -47,7 +49,7 @@ async function los() {
   const b = f.getBounds();
   pruefe(Math.max(...abstand) <= 2, `Abstand Insel zu Zeiger höchstens ${Math.max(...abstand)} px in ${schritte.length} Schritten`);
   pruefe(Math.max(...breiten) <= b0.width + 1 && Math.max(...hoehen) <= b0.height + 1, `Grösse: Breite ${Math.min(...breiten)} bis ${Math.max(...breiten)}, Höhe ${Math.min(...hoehen)} bis ${Math.max(...hoehen)} (am Anfang ${b0.width}×${b0.height})`);
-  pruefe(Math.abs(b.x - b0.x - 300) <= 2 && b.y === b0.y, `losgelassen bleibt sie dort: ${b.x - b0.x} px weiter, oben ${b.y}`);
+  pruefe(Math.abs(b.x - b0.x - weit) <= 2 && b.y === b0.y, `losgelassen bleibt sie dort: ${b.x - b0.x} von ${weit} px weiter, oben ${b.y}`);
   zeiger = { x: z0.x - 200, y: z0.y }; await warte(200);
   pruefe(Math.abs(f.getBounds().x - b.x) <= 1, 'danach klebt sie nicht am Zeiger');
 }
