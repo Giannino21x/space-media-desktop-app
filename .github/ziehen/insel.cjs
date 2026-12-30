@@ -43,7 +43,8 @@ async function los() {
   const schritte = [...Array(30).keys()].map((i) => Math.round(-s * (i + 1))).concat([...Array(60).keys()].map((i) => Math.round(-weit + s * (i + 1))));
   for (const dx of schritte) {
     zeiger = { x: z0.x + dx, y: z0.y }; await warte(45);
-    const b = f.getBounds(); abstand.push(Math.abs(b.x - b0.x - dx)); breiten.add(b.width); hoehen.add(b.height);
+    const b = f.getBounds(); if (Math.abs(dx) >= 8 || abstand.length) abstand.push(Math.abs(b.x - b0.x - dx)); // the first px are the threshold between click and drag
+     breiten.add(b.width); hoehen.add(b.height);
   }
   await js('window.spaceInsel.ziehenLos()'); await warte(300);
   const b = f.getBounds();
