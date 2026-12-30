@@ -3589,7 +3589,7 @@ extension RundgangUITests {
             ("m5", "von-mehrere", { try self.snVon() }), ("m6", "mail-mehr-menue", { try self.daMailMenue() }),
             ("m7", "schreiben-rest", { try self.daRest() }), ("m8", "schreiben-quer", { try self.daQuer() }),
             ("w1", "chat-unschaerfe", { try self.whBild() }), ("w2", "chat-unschaerfe-film", { try self.whFilm() }),
-            ("w3", "chat-unschaerfe-zeiten", { try self.whZeiten() }),
+            ("w3", "chat-unschaerfe-zeiten", { try self.whZeiten() }), ("w4", "chat-unschaerfe-lagen", { try self.whLagen() }),
             ("f1", "firma-team", { try self.fmFirma() }),
             ("q1", "rollen-seiten", { try self.roSeiten() }), ("q2", "rollen-einstellungen", { try self.roEinstellungen() }),
             ("q2", "rollen-blaetter", { try self.roBlaetter() }), ("q3", "rollen-mail", { try self.roMail() }),
@@ -10748,7 +10748,7 @@ extension RundgangUITests {
 
 // MARK: - Unschärfe oben und unten im Chat (Auftrag 30.12.2026, vorher und nachher)
 
-/// Wege w1 bis w3, nur auf Wunsch. Der Faden ist erfunden und immer derselbe (Sonde, -RundgangWhats), gesendet wird nichts. Angehalten wird
+/// Wege w1 bis w4, nur auf Wunsch. Der Faden ist erfunden und immer derselbe (Sonde, -RundgangWhats), gesendet wird nichts. Angehalten wird
 /// auf festen Massen, damit vorher und nachher dieselbe Zeile unter Kopf und Feld steht. Bildzeiten: Simulator auf einem GitHub-Mac, kein
 /// iPhone; sie zählen nur im Vergleich zweier Läufe
 extension RundgangUITests {
@@ -10770,9 +10770,9 @@ extension RundgangUITests {
         warte(2)
     }
 
-    private func whStelle() throws -> String {
-        whBefehl("stelle")
-        warte(0.6)
+    private func whStelle(_ art: String = "stelle") throws -> String {
+        whBefehl(art)
+        warte(1.1)
         guard warteBis(20, { self.whZahl("ok") != 0 && self.whZahl("ok") != 9 }), whZahl("ok") == 1 else { throw Abbruch(grund: "die Stelle im Faden ist nicht erreicht (\(Int(whZahl("ok"))))") }
         warte(1.2)
         let w: [String: Any] = wh()
@@ -10786,6 +10786,45 @@ extension RundgangUITests {
         roSchwung(620, 300, tempo: 240)
         roSchwung(640, 260, tempo: 2600)
         warte(2.6)
+    }
+
+    /// w4: Anfang und Ende des Verlaufs, bei offener Tastatur gerollt, und eine Tabelle, die unter Kopf und Feld durchläuft
+    private func whLagen() throws {
+        var fehler: [String] = [], teile: [String] = []
+        try mitArgumenten(["-RundgangWhats"]) {
+            try self.whOeffnen()
+            for (art, name) in [("ende", "Ende"), ("anfang", "Anfang")] {
+                self.whBefehl(art)
+                self.warte(1.1)
+                guard self.warteBis(15, { self.whZahl("ok") == 1 }) else { fehler.append("\(name) nicht erreicht"); self.bild("w4-\(art)"); continue }
+                self.warte(1.2)
+                self.bild("w4-\(art)")
+                let s: Int = Int(self.whZahl("s")), m: Int = Int(self.whZahl("m"))
+                teile.append("\(name): Stand \(s) von \(m)")
+                if art == "ende" ? s < m - 2 : s > 0 { fehler.append("\(name): der Verlauf steht nicht dort") }
+            }
+            self.roTeil("w4-tastatur", &fehler) { (_: inout [String]) in
+                _ = try self.whStelle()
+                try self.tippe(self.feld(Name.eingabe), "Eingabefeld")
+                try self.warteAufTastatur("Eingabefeld")
+                self.warte(1.5)
+                let satz: String = try self.whStelle("tast")
+                self.bild("w4-tastatur")
+                teile.append("Tastatur \(self.app.keyboards.firstMatch.exists ? "offen" : "zu"): \(satz)")
+                if !self.app.keyboards.firstMatch.exists { throw Abbruch(grund: "die Tastatur ging beim Rollen zu") }
+            }
+        }
+        roTeil("w4-tabelle", &fehler) { (_: inout [String]) in
+            try self.mitArgumenten(["-RundgangWhats", "-RundgangWhatsTabelle"]) {
+                try self.whOeffnen()
+                // Zuerst zum Fliesstext derselben Antwort, damit ihre Zeile gezeichnet ist
+                _ = try self.whStelle()
+                let satz: String = try self.whStelle("tab")
+                self.bild("w4-tabelle")
+                teile.append("Tabelle: \(satz)")
+            }
+        }
+        try ruUrteil(fehler, teile)
     }
 
     private func whBild() throws {
