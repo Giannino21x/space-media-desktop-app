@@ -202,10 +202,11 @@ helfer() {
 }
 
 # ---- Leere Seite auf iOS 27 (Weg 30, Auftrag 30.12.2026): liegt es am Simulator, am Test oder an der App? ----
-# Je Fall fährt der Simulator neu hoch, denn leer blieb bisher nur der erste Start danach. Drei Fälle, je dreimal im Wechsel:
+# Je Fall fährt der Simulator neu hoch, denn leer blieb bisher nur der erste Start danach. Vier Fälle, je dreimal:
 #   rein   die App ohne Sonde und ohne XCUITest, die Anmeldung steht
 #   neu    dasselbe frisch installiert: Website-Speicher leer, keine Anmeldung
 #   test   wie im Rundgang: Sonde und XCUITest; bleibt sie 60 s leer, lädt der Test dieselbe WebView einmal neu
+#   still  wie «test», nur fragen Sonde und XCUITest die Seite 60 s lang nichts: steht sie dann, blockiert der Test sie
 # Aufrufstapel und WebKit-Protokoll gehen nur verschlüsselt ins Artefakt (diagnose.pem), ohne Suchteile, Cookies und Tokens.
 
 # Ist die Bildmitte eine einzige Farbe? Ausgang 0 = leer
@@ -291,7 +292,7 @@ leer_versuch() {
   kopf=$(curl -s -m 20 -D "$RG/kopf.txt" -o "$RG/seite.html" -w '%{http_code}, %{size_download} Bytes, erstes Byte nach %{time_starttransfer} s' "${ADRESSE%/}/login" || true)
   leer_zeile "dokument" "$kopf; $(grep -iE '^(content-type|content-length|content-encoding|transfer-encoding|cache-control|x-vercel-cache):' "$RG/kopf.txt" | tr -d '\r' | tr '\n' ';'); beginnt $(head -c 24 "$RG/seite.html"); endet $(tail -c 24 "$RG/seite.html")"
   for n in 1 2 3; do
-    for fall in rein test neu; do
+    for fall in rein test still neu; do
       if [ "$SECONDS" -gt 3700 ]; then leer_zeile "abbruch" "Zeit um vor $fall-$n"; return 0; fi
       if [ "$fall" = neu ]; then
         # Danach ist niemand mehr angemeldet: darum erst in der letzten Runde alle drei
@@ -307,13 +308,13 @@ leer_versuch() {
       fi
       leer_hochfahren
       if [ "$fall" = rein ]; then leer_rein "rein-$n"; continue; fi
-      AUS="$RG/leer-test-$n"; mkdir -p "$AUS"
-      helfer "leer$n" & helferpid=$!
-      TEST_RUNNER_RUNDGANG_RELEASE=1 TEST_RUNNER_RUNDGANG_LEER="test-$n" \
+      AUS="$RG/leer-$fall-$n"; mkdir -p "$AUS"
+      helfer "leer$fall$n" & helferpid=$!
+      TEST_RUNNER_RUNDGANG_RELEASE=1 TEST_RUNNER_RUNDGANG_LEER="$fall-$n" \
       TEST_RUNNER_RUNDGANG_KENNUNG="$KENNUNG" TEST_RUNNER_RUNDGANG_THEMA="$THEMA" TEST_RUNNER_RUNDGANG_AUSGABE="$AUS" \
-        xcodebuild test-without-building -xctestrun "$xctestrun" -destination "id=$UDID" -resultBundlePath "$RG/ergebnis-leer-$n.xcresult" \
+        xcodebuild test-without-building -xctestrun "$xctestrun" -destination "id=$UDID" -resultBundlePath "$RG/ergebnis-leer-$fall-$n.xcresult" \
           -test-timeouts-enabled YES -default-test-execution-time-allowance 400 -maximum-test-execution-time-allowance 400 \
-          2>&1 | tee "$RG/test-leer-$n.log" | grep --line-buffered -E '^RUNDGANG\|' | ohne_geheimnis | tee -a "$RG/zeilen.txt" || true
+          2>&1 | tee "$RG/test-leer-$fall-$n.log" | grep --line-buffered -E '^RUNDGANG\|' | ohne_geheimnis | tee -a "$RG/zeilen.txt" || true
       touch "$AUS/.helfer-ende"
       wait "$helferpid" || true
       find "$AUS" -maxdepth 1 -name '*.png' -exec cp {} "$ABLAGE/" \;

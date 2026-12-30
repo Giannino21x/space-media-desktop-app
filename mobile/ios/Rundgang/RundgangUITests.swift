@@ -3451,8 +3451,21 @@ extension RundgangUITests {
     }
 
     /// Ein Start wie im Rundgang gleich nach dem Hochfahren. Bleibt er 60 s leer, lädt dieselbe WebView einmal neu
+    /// «still»: Sonde und Test fragen 60 s lang nichts, auch nicht über die Bedienungshilfen; dann sagen die Zeiten der Seite, wann sie stand
     private func leerStart(_ name: String) {
-        neustartMessen(name, 60)
+        if name.hasPrefix("still") {
+            app.launchArguments.append("-RundgangStill")
+            let uhr = ISO8601DateFormatter().string(from: Date())
+            app.launch()
+            warte(30)
+            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: ausgabe.appendingPathComponent("30-\(name)-30s-ios-\(kennung)-\(thema).png"))
+            warte(33)
+            let da = warteBis(12) { self.seiteGeladen() }
+            startBericht(name, uhr, da, 75)
+            if !da { FileManager.default.createFile(atPath: ausgabe.appendingPathComponent(".leer-" + name).path, contents: Data()) }
+        } else {
+            neustartMessen(name, 60)
+        }
         if !seiteGeladen() {
             let marke = ausgabe.appendingPathComponent(".leer-" + name + ".steht").path
             _ = warteBis(90) { FileManager.default.fileExists(atPath: marke) }

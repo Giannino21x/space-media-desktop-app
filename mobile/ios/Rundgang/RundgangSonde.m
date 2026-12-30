@@ -1333,6 +1333,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
 static UIView *startAnsicht = nil;
 static NSMutableDictionary *startWerte = nil;
 static NSTimeInterval startBeginn = 0, startZuletzt = 0;
+static BOOL startStill = NO;
 static BOOL jetztOhneGlas = NO;
 // Versuch «leere Seite» (Weg 30): Platten- und Speicher-Cache der WebView leeren, sonst nichts. gl = 1, sobald WebKit fertig meldet
 static void cacheLeeren(CFNotificationCenterRef z, void *b, CFNotificationName n, const void *o, CFDictionaryRef i) {
@@ -1446,7 +1447,10 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     startWerte = [NSMutableDictionary dictionaryWithObject:@((long long)([[NSDate date] timeIntervalSince1970] * 1000)) forKey:@"t0"];
     startWerte[@"cd"] = @(dateien);
     startWerte[@"cb"] = @(bytes);
-    dispatch_async(dispatch_get_main_queue(), ^{
+    // Leere Seite (Weg 30): -RundgangStill fragt die Seite in den ersten 60 s nichts
+    startStill = [argumente containsObject:@"-RundgangStill"];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, startStill ? 60 * NSEC_PER_SEC : 0), dispatch_get_main_queue(), ^{
+        startZuletzt = [NSDate timeIntervalSinceReferenceDate];
         [[NSRunLoop mainRunLoop] addTimer:[NSTimer timerWithTimeInterval:0.2 repeats:YES block:^(NSTimer *t) { [RundgangSonde startTakt:t]; }] forMode:NSRunLoopCommonModes];
         NSTimer *zeitgeber = [NSTimer timerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *t) {
             [RundgangSonde messen];
@@ -1569,7 +1573,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
         startWerte[@"se"] = seite;
         if ([seite[@"rs"] isEqual:@"complete"] && [seite[@"ih"] intValue] > 0) [RundgangSonde startSetzen:@"jc"];
     }];
-    if (!startWerte[@"jc"] && web.URL.host && jetzt - startBeginn > 20) [self startKontrolle:web];
+    if (!startWerte[@"jc"] && web.URL.host && jetzt - startBeginn > (startStill ? 90 : 20)) [self startKontrolle:web];
     if (!startAnsicht) {
         startAnsicht = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 2, 2)];
         startAnsicht.userInteractionEnabled = NO;
