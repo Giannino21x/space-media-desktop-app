@@ -152,22 +152,6 @@ ohne_geheimnis() {
 #   .film-<Name>.an    aufnehmen, .laeuft = Aufnahme läuft, .aus = Ende, .fertig = geschrieben. Der Film kommt nur ins Artefakt,
 #                      wenn der Test .ok hinlegt (keine Kontoadresse im Bild): ein Film lässt sich nicht schwärzen.
 #   .ruhig-<an|aus>    «Bewegung reduzieren» am Simulator, .ruhig-<an|aus>.steht = gesetzt
-# Weg l1: Proxy für die WebView der Hülle (rundgang-netz.mjs). Der eigene Aussteller entsteht je Lauf, gilt nur in diesem Simulator und
-# kommt nie ins Artefakt
-netz_an() {
-  local host="${ADRESSE#https://}" d="$RG/netz"
-  host="${host%%/*}"
-  mkdir -p "$d"
-  if [ ! -f "$d/blatt.pem" ]; then
-    printf '[req]\ndistinguished_name=n\nprompt=no\nx509_extensions=ca\n[n]\nCN=Rundgang Netz\n[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n[blatt]\nbasicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:%s\n' "$host" > "$d/netz.cnf"
-    openssl req -x509 -newkey rsa:2048 -nodes -days 2 -config "$d/netz.cnf" -keyout "$d/ca.key" -out "$d/ca.pem" 2>/dev/null
-    openssl req -newkey rsa:2048 -nodes -config "$d/netz.cnf" -subj "/CN=$host" -keyout "$d/blatt.key" -out "$d/blatt.csr" 2>/dev/null
-    openssl x509 -req -in "$d/blatt.csr" -CA "$d/ca.pem" -CAkey "$d/ca.key" -CAcreateserial -days 2 -extfile "$d/netz.cnf" -extensions blatt -out "$d/blatt.pem" 2>/dev/null
-  fi
-  xcrun simctl keychain "$UDID" add-root-cert "$d/ca.pem"
-  node .github/scripts/rundgang-netz.mjs 18080 "$host" "$d/blatt.key" "$d/blatt.pem" "$AUS" & NETZPID=$!
-}
-
 helfer() {
   local an name rec log w
   while [ ! -f "$AUS/.helfer-ende" ]; do
@@ -386,8 +370,6 @@ fahren() {
     xcrun simctl uninstall "$UDID" "$BUNDLE" 2>/dev/null || true
     xcrun simctl install "$UDID" "$app"
     xcrun simctl privacy "$UDID" grant microphone "$BUNDLE" 2>/dev/null || true
-    NETZPID=""
-    if [[ ",${WEGE:-}," == *,l1,* ]]; then netz_an || echo "::warning::Der Proxy für den Weg l1 startet nicht"; fi
     helfer "$versuch" & filmpid=$!
     TEST_RUNNER_RUNDGANG_RELEASE=1 \
     TEST_RUNNER_RUNDGANG_KENNUNG="$KENNUNG" \
@@ -403,7 +385,6 @@ fahren() {
         2>&1 | tee "$RG/test-$versuch.log" | grep --line-buffered -E '^RUNDGANG\|' | ohne_geheimnis | tee "$RG/zeilen.txt" || true
     touch "$AUS/.helfer-ende"
     wait "$filmpid" || true
-    if [ -n "$NETZPID" ]; then kill "$NETZPID" 2>/dev/null || true; fi
     # Hergang aus xcodebuild: nur feste Muster
     grep -E "Test Case .*(started|passed|failed)|Executed [0-9]+ test|Restarting after|unexpected exit|Early unexpected|Failing tests|error: .*(launch|install|Runner)" "$RG/test-$versuch.log" \
       | ohne_geheimnis | cut -c1-240 | sort -u | head -12 || true
@@ -416,7 +397,7 @@ fahren() {
   if [ "${WEGE:-}" = 30 ]; then leer_versuch "$app" "$xctestrun" || echo "::warning::Der Versuch zur leeren Seite brach ab"; fi
 
   # Nur diese Dateien kommen ins Artefakt
-  find "$AUS" -maxdepth 1 \( -name '*.png' -o -name '*.mp4' -o -name 'c1-*.json' \) -exec cp {} "$ABLAGE/" \;
+  find "$AUS" -maxdepth 1 \( -name '*.png' -o -name '*.mp4' \) -exec cp {} "$ABLAGE/" \;
   cp "$RG/zeilen.txt" "$ABLAGE/zeilen-ios-$KENNUNG-$THEMA.txt"
   if { [ "${DIAGNOSE:-false}" = true ] || [ "${WEGE:-}" = 30 ] || [[ ",${WEGE:-}," == *,l1,* ]]; } && [ -d "$AUS/diagnose" ]; then diagnose_verschluesseln; fi
   node -e '

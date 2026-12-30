@@ -174,7 +174,7 @@ jobs:
     needs: [bauen, fahren]
     if: always() && !inputs.gegen && (github.event_name != 'workflow_dispatch' || github.actor == 'github-actions[bot]')
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -197,22 +197,6 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=50" > bilder/jobs.json || echo '{}' > bilder/jobs.json
           node .github/scripts/rundgang-uebersicht.mjs bilder mobile/ios/Rundgang/release-wege.json "$GERAETE" "$WEGE" "$THEMEN" \
             | tee uebersicht.md | tee -a "$GITHUB_STEP_SUMMARY"
-      # Weg c1: Einzelbilder rund um Anfang und Ende jedes Clips und die Abweichung von Bild zu Bild
-      - name: Clips der Figuren
-        if: always() && contains(inputs.wege, 'c1')
-        continue-on-error: true
-        shell: bash
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
-          node .github/scripts/rundgang-clips.mjs bilder figuren >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        if: always() && contains(inputs.wege, 'c1')
-        with:
-          name: bilder-figuren
-          overwrite: true
-          path: figuren/
-          retention-days: 7
-          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
         with:
