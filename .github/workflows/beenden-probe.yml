@@ -51,6 +51,43 @@ jobs:
           path: ${{ runner.temp }}/bilder
           retention-days: 14
 
+  # the pet and the island dragged in their real windows; the version before it is the counter-check and may be red
+  ziehen:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        skala: ['1', '1.25', '1.5']
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: v1.0.23
+          path: davor
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: .github/ziehen/bildschirm.ps1
+      - name: Gegenprobe mit der Version davor
+        run: |
+          $env:HUELLE = "$PWD\davor"
+          npx electron --force-device-scale-factor=${{ matrix.skala }} tests/pet-ziehen.cjs
+          npx electron --force-device-scale-factor=${{ matrix.skala }} .github/ziehen/insel.cjs
+          exit 0
+      - name: Kopf ziehen
+        run: npx electron --force-device-scale-factor=${{ matrix.skala }} tests/pet-ziehen.cjs
+      - name: Insel ziehen
+        if: always()
+        run: npx electron --force-device-scale-factor=${{ matrix.skala }} .github/ziehen/insel.cjs
+      - name: Tests
+        if: always() && matrix.skala == '1'
+        run: npm test
+
   mac:
     runs-on: macos-15
     timeout-minutes: 30

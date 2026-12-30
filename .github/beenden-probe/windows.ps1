@@ -10,7 +10,8 @@
 param([Parameter(Mandatory)][string]$Arbeit, [Parameter(Mandatory)][string]$Bilder, [Parameter(Mandatory)][string]$Kandidat,
   [Parameter(Mandatory)][ValidateSet('beenden', 'abgemeldet', 'anmelden', 'update')][string]$Teil)
 $ErrorActionPreference = 'Stop'
-$alt = '1.0.22'; $naechste = '1.0.24'
+# 1.0.22 is the last version that asks every 20 s while signed out: the counter-check of «abgemeldet» needs it
+$alt = if ($Teil -eq 'abgemeldet') { '1.0.22' } else { '1.0.23' }; $naechste = '1.0.25'
 $neu = (Get-Content package.json -Raw | ConvertFrom-Json).version
 $inst = Join-Path $env:LOCALAPPDATA 'Programs\space-media'
 $exe = Join-Path $inst 'SPACE Media Engine.exe'
