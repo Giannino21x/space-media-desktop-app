@@ -3560,7 +3560,8 @@ extension RundgangUITests {
             ("m4", "schreiben-ganz", { try self.daGanz("normal") }), ("m4", "schreiben-ganz-gross", { try self.daGanz("gross") }),
             ("m5", "von-mehrere", { try self.snVon() }), ("m6", "mail-mehr-menue", { try self.daMailMenue() }),
             ("m7", "schreiben-rest", { try self.daRest() }),
-            ("b1", "antwort-knoepfe", { try self.tbKnoepfe() }), ("b2", "antwort-tabelle", { try self.tbTabelle() }),
+            ("b1", "antwort-knoepfe", { try self.tbKnoepfe() }), ("b2", "antwort-tabelle", { try self.tbTabelle(gross: false) }),
+            ("b2", "antwort-tabelle-gross", { try self.tbTabelle(gross: true) }),
             ("b3", "zurueck-und-titel", { try self.tbTitel() }),
             ("d1", "datum-mail-hoch", { try self.dpMail(false) }), ("d2", "datum-mail-tief", { try self.dpMail(true) }),
             ("d3", "datum-steno", { try self.dpSteno() }),
@@ -9435,31 +9436,56 @@ extension RundgangUITests {
         }
     }
 
-    private func tbTabelle() throws {
+    /// Kopf des Tabellen-Blatts: kein Knopf auf dem Titel, der Titel ganz und frei (im alten Vollbild lag der runde Knopf darauf)
+    private func tbKopf(_ teile: inout [String]) -> [String] {
+        let titel: [String: Any] = tb()["tt"] as? [String: Any] ?? [:]
+        let l: [Int] = (titel["l"] as? [NSNumber])?.map { $0.intValue } ?? []
+        guard l.count == 4 else { return ["der Titel des Blatts fehlt"] }
+        teile.append("Titel «\(titel["t"] as? String ?? "?")» \(l[0]) bis \(l[1]), \(l[2]) bis \(l[3]) breit")
+        var fehler: [String] = []
+        for k in tb()["bk"] as? [[String: Any]] ?? [] {
+            let b: [Int] = (k["l"] as? [NSNumber])?.map { $0.intValue } ?? []
+            guard b.count == 4 else { continue }
+            let name: String = k["n"] as? String ?? "?"
+            teile.append("«\(name)» \(b[2]) bis \(b[3])")
+            if b[2] < l[3] - 1, b[3] > l[2] + 1, b[0] < l[1] - 1, b[1] > l[0] + 1 { fehler.append("«\(name)» liegt auf dem Titel") }
+        }
+        if (titel["ab"] as? NSNumber)?.intValue != 0 { fehler.append("der Titel ist abgeschnitten") }
+        if (titel["g"] as? NSNumber)?.intValue != 1 { fehler.append("der Titel ist verdeckt") }
+        return fehler
+    }
+
+    private func tbTabelle(gross: Bool) throws {
+        let bilder: String = gross ? "b2-gross" : "b2"
+        defer { if gross { _ = grStelle("large") } }
+        if gross { guard grStelle("accessibility-extra-extra-extra-large") else { throw Abbruch(grund: "Textgrösse liess sich nicht stellen") } }
         try mitArgumenten(["-RundgangTabelle"]) {
             try self.tbAntwort("tabelle")
             var fehler: [String] = [], teile: [String] = ["Antwort nachgestellt"]
-            guard self.warteBis(10, { self.tbZahl("ze") >= 18 }) else { self.bild("b2-karten"); throw Abbruch(grund: "die Tabelle steht nicht in der Antwort (\(self.tbZahl("ze")) Zeilen)") }
+            guard self.warteBis(10, { self.tbZahl("ze") >= 18 }) else { self.bild("\(bilder)-karten"); throw Abbruch(grund: "die Tabelle steht nicht in der Antwort (\(self.tbZahl("ze")) Zeilen)") }
             if self.tbZahl("ka") != 1 { fehler.append("keine Karte je Zeile") }
             if self.tbZahl("br") != 0 { fehler.append("\(self.tbZahl("br")) Felder sind abgeschnitten oder ragen aus dem Bild") }
             // Zum Anfang der Tabelle: dort steht «Tabelle vergrössern»
             let frei = { () -> Bool in (self.tbLage("gr").map { $0[0] > 130 && $0[1] < 640 }) ?? false }
-            for _ in 0..<20 where !frei() { self.ruZug(x: 200, y: 260, dx: 0, dy: 330, tempo: 1200, halten: 0) }
+            for _ in 0..<(gross ? 40 : 20) where !frei() { self.ruZug(x: 200, y: 260, dx: 0, dy: 330, tempo: 1200, halten: 0) }
             self.warte(1)
-            self.bild("b2-karten")
+            self.bild("\(bilder)-karten")
             guard frei(), let g = self.tbLage("gr") else { throw Abbruch(grund: "«Tabelle vergrössern» kommt nicht ins Bild") }
-            let film: Bool = self.rrFilmAn("b2-tabelle")
-            defer { self.rrFilmAus("b2-tabelle") }
+            let film: Bool = gross || self.rrFilmAn("b2-tabelle")
+            defer { if !gross { self.rrFilmAus("b2-tabelle") } }
             if !film { teile.append("Film lief nicht an") }
             self.kmTippe(g)
             let offen = { () -> Bool in self.tbZahl("bo") == 1 }
-            guard self.warteBis(8, offen) else { self.bild("b2-blatt"); throw Abbruch(grund: "ein Tipp öffnet kein Blatt") }
+            guard self.warteBis(8, offen) else { self.bild("\(bilder)-blatt"); throw Abbruch(grund: "ein Tipp öffnet kein Blatt") }
             self.warte(1.5)
-            self.bild("b2-blatt")
+            self.bild("\(bilder)-blatt")
             guard let blatt = self.tbLage("bl"), let feld = self.tbLage("sc") else { throw Abbruch(grund: "das Blatt ist nicht messbar") }
             teile.append("Blatt \(blatt[0]) bis \(blatt[1]), Inhalt rollt \(self.tbZahl("sh")) nach unten und \(self.tbZahl("sw")) zur Seite")
+            fehler += self.tbKopf(&teile)
             if blatt[0] < 54 { fehler.append("das Blatt ragt unter die Statusleiste (\(blatt[0]))") }
             if self.tbZahl("ri") == 1 { fehler.append("im Blatt steht ein Ring um einen Knopf") }
+            // Bei grösster Schrift zählen Karten und Kopf; das Rollen prüft der andere Weg
+            if gross { try self.ruUrteil(fehler, teile) }
             let mitte: CGFloat = CGFloat(feld[0] + feld[1]) / 2
             // Seitwärts: die erste Spalte steht
             if self.tbZahl("sw") > 20, let erste = self.tbLage("z1") {
