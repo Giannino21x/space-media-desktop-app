@@ -289,6 +289,26 @@ function inEcke(lage, workArea, figur, rand) {
   return rechts >= workArea.x + workArea.width - m && unten >= workArea.y + workArea.height - m;
 }
 
+// Let go near the left or right edge of the screen, the head slides to a small gap beside it. Further in it stays where
+// she put it; the spot it starts at (28 px from the edge) is one of those.
+const RAND_FANG = 24;
+const RAND_ABSTAND = 8;
+const RAND_GLEIT_MS = 180;
+/** Where a released head comes to rest: at the edge it is near, else where it is. */
+function petAnRand(lage, workArea, figur) {
+  const links = lage.x + figur.x - workArea.x;
+  const rechts = workArea.x + workArea.width - (lage.x + figur.x + figur.width);
+  if (Math.min(links, rechts) >= RAND_FANG) return { x: lage.x, y: lage.y };
+  const x = links <= rechts ? workArea.x + RAND_ABSTAND - figur.x : workArea.x + workArea.width - RAND_ABSTAND - figur.width - figur.x;
+  return { x: Math.round(x), y: lage.y };
+}
+/** The way there, 0–1: fast at first, slowing down, never past the end. */
+function petGleiten(von, nach, teil) {
+  const t = Math.min(1, Math.max(0, teil));
+  const e = 1 - Math.pow(1 - t, 3);
+  return { x: Math.round(von.x + (nach.x - von.x) * e), y: Math.round(von.y + (nach.y - von.y) * e) };
+}
+
 /** «1 Minute» / «1 Stunde» / «bis ich es zurückhole» → the moment it comes back (ms), −1 = until brought back, 0 = never hidden. */
 function petVersteckBis(wahl, jetzt) {
   if (wahl === '1min') return jetzt + 60 * 1000;
@@ -688,7 +708,7 @@ return {
   GROESSEN, groesseFaktor, AUSSEHEN, aussehenWirksam, lageFuerInsel, freigabenAbfragen, mikrofonPruefen,
   // the pet
   DOESEN_MS, SCHLAFEN_MS, REAKTION_PAUSE_MS, WURF_MS, LEVEL_STUFEN, ECKE_RAND, TASKLEISTE_DIP,
-  petRahmen, petLage, petArbeitsbereich, inEcke, petVersteckBis, petVersteckt, petWachheit, petReaktion,
+  petRahmen, petLage, petAnRand, petGleiten, RAND_GLEIT_MS, petArbeitsbereich, inEcke, petVersteckBis, petVersteckt, petWachheit, petReaktion,
   lokalerTag, naechsterTag, petZaehlen, petLevel, petTooltip, wurfBogen, wurfText, petFarbe,
 };
 });

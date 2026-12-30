@@ -44,7 +44,8 @@ contextBridge.exposeInMainWorld('spaceInsel', {
   // pet → main
   petFlaechen: (flaechen, figur) => ipcRenderer.invoke('pet:flaechen', { flaechen, figur }),
   petBereit: () => ipcRenderer.invoke('pet:bereit'),
-  petZiehen: () => ipcRenderer.invoke('pet:ziehen'),
+  petZiehen: (griff) => ipcRenderer.invoke('pet:ziehen', griff),
+  petLos: () => ipcRenderer.invoke('pet:los'),
   petFokus: (an) => ipcRenderer.invoke('pet:fokus', an),
   petTaste: (was) => ipcRenderer.invoke('pet:taste', was),
   petOeffnen: (pfad) => ipcRenderer.invoke('pet:oeffnen', pfad),
@@ -75,6 +76,7 @@ contextBridge.exposeInMainWorld('spaceInsel', {
   onPetPegel: abo('pet:pegel'),
   onPetLive: abo('pet:live'),
   onPetZeiger: abo('pet:zeiger'),
+  onPetGezogen: abo('pet:gezogen'),
   onPetBlick: abo('pet:blick'),
   onPetEcke: abo('pet:ecke'),
   onPetAussenKlick: abo('pet:aussen-klick'),
