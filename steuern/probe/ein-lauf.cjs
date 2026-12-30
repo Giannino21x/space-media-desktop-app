@@ -336,6 +336,8 @@ async function lauf(merken) {
     muss('das Feld für die Frage steht da', await bis(() => sichtbar('z-form')));
     if (!trocken) muss('und hat die Tastatur', await bis(async () => (await hand.ruf('vorne')) === griff(seite('SPACE Insel')), 2000));
     const vorher = zuege.length;
+    // a hand needs this long for the first key; faster, and the first letters are lost (seen on GitHub, 30.12.2026)
+    await warten(500);
     await schreiben(frage);
     await warten(200);
     await taste('enter');
