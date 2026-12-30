@@ -6,6 +6,8 @@ name: beenden-probe
 #   gh workflow run beenden-probe.yml --ref <release branch> -f lauf=<run id of windows-release.yml>
 # «anmelden» signs in with Apple's review account, reading only, as the iPhone round does.
 
+# A red step makes no red run: GitHub would mail the person whose login starts it, at every attempt. Whoever starts it
+# reads the jobs (`gh run view <id> --json jobs`): a job keeps its own conclusion.
 on:
   workflow_dispatch:
     inputs:
@@ -24,6 +26,7 @@ jobs:
   windows:
     if: inputs.nur == ''
     runs-on: windows-latest
+    continue-on-error: true
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -59,6 +62,7 @@ jobs:
   ziehen:
     if: inputs.nur != 'comet'
     runs-on: windows-latest
+    continue-on-error: true
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -104,6 +108,7 @@ jobs:
   comet:
     if: inputs.nur == 'comet'
     runs-on: ${{ matrix.maschine }}
+    continue-on-error: true
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -166,6 +171,7 @@ jobs:
   mac:
     if: inputs.nur == ''
     runs-on: macos-15
+    continue-on-error: true
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
