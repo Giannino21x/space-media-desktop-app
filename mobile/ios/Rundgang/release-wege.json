@@ -197,6 +197,8 @@
   { "nr": "v2", "weg": "voiceover-ein-tipp", "bilder": ["v2-ohne-vorher", "v2-ohne-nach-tipp", "v2-mit-vorher", "v2-mit-nach-tipp"], "film": "v2-mit", "aufWunsch": true },
   { "nr": "v3", "weg": "voiceover-freigaben", "bilder": ["v3-senden-vorher", "v3-senden-nachher", "v3-senden-entschieden", "v3-ablehnen-vorher", "v3-ablehnen-nachher", "v3-ablehnen-entschieden"], "film": "v3-ablehnen", "aufWunsch": true },
   { "nr": "l1", "weg": "karten-langsames-netz", "bilder": ["l1-0s-karten", "l1-5s-wartet", "l1-5s-karten"], "film": "l1-5s", "aufWunsch": true },
+  { "nr": "c1", "weg": "figuren-fehler", "bilder": ["c1-fehler"], "film": "c1-fehler", "aufWunsch": true },
+  { "nr": "c1", "weg": "figuren-rest", "bilder": ["c1-rest"], "film": "c1-rest", "aufWunsch": true },
   { "nr": "w1", "weg": "chat-unschaerfe", "bilder": ["w1-chat"], "aufWunsch": true },
   { "nr": "w2", "weg": "chat-unschaerfe-film", "bilder": [], "film": "w2-rollen", "aufWunsch": true },
   { "nr": "w3", "weg": "chat-unschaerfe-zeiten", "bilder": [], "aufWunsch": true },

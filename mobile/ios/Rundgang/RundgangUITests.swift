@@ -3593,6 +3593,7 @@ extension RundgangUITests {
             ("f1", "firma-team", { try self.fmFirma() }),
             ("v1", "voiceover-anpassen", { try self.voAnpassen() }), ("v2", "voiceover-ein-tipp", { try self.voEinTipp() }),
             ("v3", "voiceover-freigaben", { try self.voFreigaben() }), ("l1", "karten-langsames-netz", { try self.neKarten() }),
+            ("c1", "figuren-fehler", { try self.clFiguren("fehler") }), ("c1", "figuren-rest", { try self.clFiguren("rest") }),
             ("q1", "rollen-seiten", { try self.roSeiten() }), ("q2", "rollen-einstellungen", { try self.roEinstellungen() }),
             ("q2", "rollen-blaetter", { try self.roBlaetter() }), ("q3", "rollen-mail", { try self.roMail() }),
             ("b1", "antwort-knoepfe", { try self.tbKnoepfe() }), ("b2", "antwort-tabelle", { try self.tbTabelle(gross: false) }),
@@ -3693,7 +3694,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n", "u", "q", "w", "v", "l"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n", "u", "q", "w", "v", "l", "c"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -12124,5 +12125,72 @@ extension RundgangUITests {
         let marke: URL = ausgabe.appendingPathComponent(".leer-" + name)
         FileManager.default.createFile(atPath: marke.path, contents: Data())
         _ = warteBis(90) { FileManager.default.fileExists(atPath: marke.path + ".steht") }
+    }
+}
+
+// MARK: Clips der Figuren (31.12.2026, Weg c1)
+
+extension RundgangUITests {
+    private func cl() -> [String: Any] { sonde()["cl"] as? [String: Any] ?? [:] }
+    private func clStand() -> String { cl()["st"] as? String ?? "" }
+
+    /// Je Clip zweimal Standbild, Clip, Standbild: zuerst nur für den Film, dann misst die Seite jedes Bild der Figur selbst
+    private func clFiguren(_ teil: String) throws {
+        let name: String = "c1-\(teil)"
+        var fehler: [String] = [], teile: [String] = ["Zustand der Figur im Test gestellt, kein Modell"]
+        try mitArgumenten(["-RundgangClips:\(teil)"]) {
+            try self.neuStarten("/chat")
+            guard self.warteBis(100, { ["bereit", "laeuft", "fehlt"].contains(self.clStand()) }), self.clStand() != "fehlt" else {
+                throw Abbruch(grund: "die Figur der App ist in ihren Bausteinen nicht zu finden (\(self.cl()["w"] as? String ?? "")), nichts geprüft")
+            }
+            // Die Seite wartet nach «bereit» 30 s auf den Film
+            let film: Bool = self.rrFilmAn(name)
+            defer { self.rrFilmAus(name) }
+            if !film { teile.append("Film lief nicht an") } else if self.clStand() != "bereit" { teile.append("der Film begann erst nach dem ersten Clip") }
+            let dauer: Double = (self.cl()["sek"] as? NSNumber)?.doubleValue ?? 180
+            self.bild(name)
+            // Jede Nachfrage hält die Seite kurz auf: erst gegen Ende und selten
+            self.warte(dauer * 0.8)
+            let ende = Date().addingTimeInterval(300)
+            while self.clStand() != "fertig", Date() < ende { self.warte(12) }
+            guard self.clStand() == "fertig" else { throw Abbruch(grund: "die Clips laufen nach \(Int(dauer * 0.8) + 300) s noch, Stand \(self.cl()["i"] ?? "?")") }
+            var werte: [Int: [String: Any]] = [:]
+            let anzahl: Int = (self.cl()["k"] as? NSNumber)?.intValue ?? 0
+            _ = self.warteBis(Double(anzahl) * 6) {
+                let c: [String: Any] = self.cl()
+                if let nr = (c["nr"] as? NSNumber)?.intValue, let d = c["d"] as? [String: Any] { werte[nr] = d }
+                return werte.count >= anzahl
+            }
+            if werte.count < anzahl { fehler.append("nur \(werte.count) von \(anzahl) Ergebnissen gelesen") }
+            let reihe: [[String: Any]] = werte.keys.sorted().compactMap { werte[$0] }
+            if let daten = try? JSONSerialization.data(withJSONObject: reihe) {
+                let datei: String = "\(name)-werte\(self.kennung.isEmpty ? "" : "-ios-\(self.kennung)")-\(self.thema).json"
+                try? daten.write(to: self.ausgabe.appendingPathComponent(datei))
+            }
+            for d in reihe { self.clClip(d, &fehler, &teile) }
+        }
+        try ruUrteil(fehler, teile)
+    }
+
+    private func clClip(_ d: [String: Any], _ fehler: inout [String], _ teile: inout [String]) {
+        let zahl = { (k: String) -> Int in (d[k] as? NSNumber)?.intValue ?? 0 }
+        let zustand: [String: String] = ["fehler": "Fehler", "hoert": "Hört zu", "denkt": "Denkt", "arbeitet": "Arbeitet"]
+        let wer: String = "\(d["n"] as? String ?? "?") «\(zustand[d["z"] as? String ?? ""] ?? "?")»"
+        let gemessen: Bool = zahl("m") == 1
+        if let grund = d["x"] as? String { if gemessen { fehler.append("\(wer): \(grund)") }; return }
+        if zahl("fd") == 1 { if gemessen { fehler.append("\(wer): die Datei fehlt auf diesem Bau") }; return }
+        if zahl("da") == 0 { fehler.append("\(wer): spielt nicht an, das Standbild bleibt (ein Bild alle \(zahl("bt")) ms)"); return }
+        if zahl("ta") == 1 { teile.append("\(wer): erst mit gleichmässig gestellten Bildzeiten, die App hielt das Gerät für gedrosselt") }
+        if zahl("en") == 0 { fehler.append("\(wer): endet nicht") }
+        guard gemessen else { return }
+        let ende: Int = zahl("zz")
+        let ort = { (t: Int) -> String in "\(t) ms\(abs(t - ende) < 500 ? " (Ende)" : t < 500 ? " (Anfang)" : "")" }
+        for f in (d["f"] as? [[NSNumber]] ?? []).map({ $0.map { $0.doubleValue } }) where f.count == 3 {
+            fehler.append("\(wer) SPRINGT bei \(ort(Int(f[0]))): \(f[1] / 100) statt höchstens \(f[2] / 100)")
+        }
+        for f in (d["fl"] as? [[NSNumber]] ?? []).map({ $0.map { $0.intValue } }) where f.count == 3 {
+            fehler.append("\(wer) FLACKERT bei \(ort(f[0])): Deckung \(f[1]) statt \(f[2])")
+        }
+        teile.append("\(wer): \(zahl("bi")) Bilder, Clip \(ende) ms, grösste Abweichung \(Double(zahl("mx")) / 100), Pausen der Seite \(zahl("lu"))\(zahl("l") > 0 ? ", davon \(zahl("l")) nicht beurteilbar" : "")")
     }
 }
