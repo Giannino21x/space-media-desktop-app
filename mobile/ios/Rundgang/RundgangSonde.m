@@ -22,6 +22,7 @@
 // keine Texte, keine Antworten, keine Felder.
 @import UIKit;
 @import WebKit;
+@import Network;
 #import <AVFoundation/AVFoundation.h>
 #import <objc/runtime.h>
 
@@ -113,7 +114,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "if(window.__rgVO)r.vo=window.__rgVO;var WH=window.__rgWhats;if(WH)r.wh=WH.lies();var RO=window.__rgRoll;if(RO)r.ro=RO.lies();var FM=window.__rgFirma;if(FM)r.fm=FM.lies();var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SK=window.__rgSprach;if(SK)try{r.sk=SK.lies()}catch(x){r.sk={x:String(x).slice(0,80)}}if(!window.__rgBf){window.__rgBf=performance.now();requestAnimationFrame(function(){window.__rgBf=0})}r.bf=Math.round(performance.now()-window.__rgBf);if(window.__rgSteno)r.sg=window.__rgSteno.g;if(window.__rgTast)r.ta=window.__rgTast.lies();var NK=window.__rgKopf;if(NK)try{r.nk=NK.lies()}catch(x){r.nk={x:String(x).slice(0,80)}}var KT=window.__rgKante;if(KT)try{r.kt=KT.lies()}catch(x){r.kt={x:String(x).slice(0,80)}}var TB=window.__rgTabelle;if(TB)try{r.tb=TB.lies()}catch(x){r.tb={x:String(x).slice(0,80)}}var OZ=window.__rgOffen;if(OZ)try{r.oz=OZ.lies()}catch(x){}var KM=window.__rgTermin;if(KM)try{r.km=KM.lies()}catch(x){r.km={x:String(x).slice(0,80)}}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
+    "if(window.__rgVO)r.vo=window.__rgVO;var LK=window.__rgKarten;if(LK)r.lk=LK.lies();var WH=window.__rgWhats;if(WH)r.wh=WH.lies();var RO=window.__rgRoll;if(RO)r.ro=RO.lies();var FM=window.__rgFirma;if(FM)r.fm=FM.lies();var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SK=window.__rgSprach;if(SK)try{r.sk=SK.lies()}catch(x){r.sk={x:String(x).slice(0,80)}}if(!window.__rgBf){window.__rgBf=performance.now();requestAnimationFrame(function(){window.__rgBf=0})}r.bf=Math.round(performance.now()-window.__rgBf);if(window.__rgSteno)r.sg=window.__rgSteno.g;if(window.__rgTast)r.ta=window.__rgTast.lies();var NK=window.__rgKopf;if(NK)try{r.nk=NK.lies()}catch(x){r.nk={x:String(x).slice(0,80)}}var KT=window.__rgKante;if(KT)try{r.kt=KT.lies()}catch(x){r.kt={x:String(x).slice(0,80)}}var TB=window.__rgTabelle;if(TB)try{r.tb=TB.lies()}catch(x){r.tb={x:String(x).slice(0,80)}}var OZ=window.__rgOffen;if(OZ)try{r.oz=OZ.lies()}catch(x){}var KM=window.__rgTermin;if(KM)try{r.km=KM.lies()}catch(x){r.km={x:String(x).slice(0,80)}}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -1097,6 +1098,34 @@ static NSString *const kWhats =
     "W.lies=function(){var m=roller(),r={nr:W.nr,tz:Date.now(),zg:W.zug||0,ok:W.ok==null?9:W.ok,o:W.o,u:W.u,js:W.js,na:W.na};if(m){r.da=m.querySelector('.chat-message')?1:0;r.s=Math.round(m.scrollTop);r.m=m.scrollHeight-m.clientHeight}\n"
     "var k=document.querySelector('.gck-kapsel'),f=document.querySelector('.chat-input-container');if(k)r.k=Math.round(k.getBoundingClientRect().bottom*10)/10;if(f)r.f=Math.round(f.getBoundingClientRect().top*10)/10;return r}})()";
 
+// Chat mit Karten bei langsamem Netz (31.12.2026, -RundgangKarten). Der Verlauf geht wirklich über das Netz, nur sein Inhalt wird danach durch
+// einen erfundenen mit zwei Karten ersetzt (wie tests/e2e/verlauf-ohne-sprung.spec.ts der Web-App). Alle Zeiten in ms seit dem Laden der
+// Seite (to = Uhrzeit davon): vl Anfrage des Verlaufs, tt erstes Bild mit dem Text, tk erstes Bild mit den Karten, lb längste Lücke zwischen zwei
+// Bildern und lh längster Halt des Hauptfadens dazwischen, sc Rollen, ti Tipps (Finger, Ankunft im Hauptfaden), fz Schreibmarke im Feld,
+// js die langsamsten nachgeladenen Dateien (Name, Beginn, Ende)
+static NSString *const kKarten =
+    @"(function(){if(window.__rgKarten)return;var W=window.__rgKarten={vl:0,tt:0,tk:0,lb:0,lh:0,sc:[],ti:[],fz:0,nb:0};\n"
+    "var A='Am dringendsten: Die Huber AG will bis heute Abend eine Antwort zur Offerte Umbau (erfunden).\\n\\n```openui-lang\\nroot = Stack([huber, meier, liste])\\nhuber = Card([frage, ja, nein], \"Offerte Umbau an die Huber AG\")\\nfrage = Text(\"Sie fragt nach dem Baustart und dem Rabatt.\")\\nja = Button(\"Zusage entwerfen\", @ToAssistant(\"Entwurf\"), \"primary\")\\nnein = Button(\"Mehr Zeit erbitten\", @ToAssistant(\"Entwurf\"))\\nmeier = Card([passt], \"Frau Meier fragt, ob Donnerstag 10 Uhr passt\")\\npasst = Button(\"Passt\", @ToAssistant(\"Entwurf\"))\\nliste = List([abnahme])\\nabnahme = ListItem(\"16:00 Abnahme Lindenweg, neu im Kalender\")\\n```\\n\\nDazu 3 automatische Meldungen.';\n"
+    "function zeile(i,r,c){return {id:'44444444-3333-4444-8555-'+('00000000000'+i).slice(-12),role:r,content:c,created_at:new Date(Date.now()-(40-i)*1000).toISOString()}}\n"
+    "function faden(){var l=[];for(var i=0;i<20;i++)l.push(zeile(i,i%2?'assistant':'user','Eintrag '+(i+1)+': Der Stand beim Projekt Seeblick (erfunden), nach Datum geordnet.'));l.push(zeile(20,'user','Wie ist der Stand?'),zeile(21,'assistant',A));return l}\n"
+    "var echt=window.fetch.bind(window);\n"
+    "window.fetch=function(x,i){try{var u=new URL(typeof x==='string'||x instanceof URL?x:x.url,location.href),m=((i&&i.method)||(x&&x.method)||'GET').toUpperCase();if(u.origin===location.origin&&m==='GET'&&/^\\/api\\/conversations\\/[^\\/]+\\/messages$/.test(u.pathname)){if(!W.tt)W.vl=jetzt();return echt(x,i).then(function(){return new Response(JSON.stringify({messages:u.searchParams.get('before')?[]:faden(),hasMore:false,vor:null}),{status:200,headers:{'Content-Type':'application/json'}})})}}catch(e){}return echt(x,i)};\n"
+    "function jetzt(){return Math.round(performance.now())}\n"
+    "try{performance.setResourceTimingBufferSize(2000)}catch(e){}\n"
+    "function wartet(){return W.tt&&!W.tk}\n"
+    "var zb=0,zh=0,kanal=new MessageChannel();kanal.port1.onmessage=function(){var t=jetzt();W.nb=t;if(wartet()&&zb&&t-zb>W.lb)W.lb=t-zb;zb=t;if(W.tk)return;\n"
+    "if(!W.tt&&[].some.call(document.querySelectorAll('.chat-messages p'),function(p){return p.textContent.indexOf('Am dringendsten')>=0&&p.getBoundingClientRect().height>0}))W.tt=t;\n"
+    "if(W.tt&&document.querySelectorAll('.chat-messages .genui-card').length>=2)W.tk=t};\n"
+    "(function bild(){kanal.port2.postMessage(0);requestAnimationFrame(bild)})();\n"
+    "setInterval(function(){var t=jetzt();if(wartet()&&zh&&t-zh>W.lh)W.lh=t-zh;zh=t},50);\n"
+    "document.addEventListener('scroll',function(e){var k=e.target;if(W.tt&&W.ti.length&&k.closest&&k.closest('.chat-messages')&&W.sc.length<400)W.sc.push([jetzt(),Math.round(k.scrollTop)])},{capture:true,passive:true});\n"
+    "document.addEventListener('pointerdown',function(e){if(W.ti.length<12)W.ti.push([Math.round(e.timeStamp),jetzt()])},true);\n"
+    "document.addEventListener('focusin',function(e){if(!W.fz&&W.ti.length&&e.target.closest&&e.target.closest('.chat-input-container'))W.fz=jetzt()},true);\n"
+    "W.lies=function(){var s=W.sc,r={tz:Date.now(),to:Math.round(performance.timeOrigin),vl:W.vl,tt:W.tt,tk:W.tk,lb:W.lb,lh:W.lh,fz:W.fz,nb:W.nb,ti:W.ti,sn:s.length};\n"
+    "if(s.length){var y=s.map(function(z){return z[1]});r.sa=s[0][0];r.se=s[s.length-1][0];r.sw=Math.max.apply(null,y)-Math.min.apply(null,y)}\n"
+    "var f=document.querySelector('.chat-input-container textarea,.chat-input-container [contenteditable]');if(f){var b=f.getBoundingClientRect();r.fe=[Math.round(b.left+b.width/2),Math.round(b.top+b.height/2)]}\n"
+    "r.js=performance.getEntriesByType('resource').filter(function(e){return /\\/_next\\/static\\/.*\\.js/.test(e.name)}).sort(function(a,b){return b.duration-a.duration}).slice(0,6).map(function(e){return [e.name.split('?')[0].split('/').pop(),Math.round(e.startTime),Math.round(e.responseEnd)]});return r}})()";
+
 // Tabelle und Knöpfe in den Zeilen einer Antwort, dazu Titel und «‹» oben (30.12.2026, -RundgangTabelle)
 static NSString *const kTabelle =
     @"(function(){if(window.__rgTabelle)return;var Q=window.__rgTabelle={};\n"
@@ -1293,6 +1322,8 @@ static BOOL mitAuto = NO;
 static BOOL mitTermin = NO;
 static BOOL mitGross = NO;
 static BOOL mitEntscheid = NO;
+static BOOL mitKarten = NO;
+static NSString *netzPort = nil;
 static BOOL mitZug = NO;
 static BOOL mitOffen = NO;
 static BOOL mitKante = NO;
@@ -1356,9 +1387,27 @@ static void skriptAnhaengen(WKWebViewConfiguration *konfiguration, NSString *que
     [konfiguration.userContentController addUserScript:skript];
 }
 
+/// Weg l1: die WebView geht durch den Proxy auf dem Mac (rundgang-netz.mjs) und fängt mit leerem Cache an, sonst käme der Code der Karten
+/// von der Platte statt aus dem Netz. Die Anmeldung (Cookies, Speicher der Seite) bleibt
+static void netzStellen(WKWebsiteDataStore *lager) {
+    static BOOL gestellt = NO;
+    if (gestellt) return;
+    gestellt = YES;
+    if (@available(iOS 17.0, *)) {
+        nw_endpoint_t mac = nw_endpoint_create_host("127.0.0.1", netzPort.UTF8String);
+        lager.proxyConfigurations = @[nw_proxy_config_create_http_connect(mac, NULL)];
+    }
+    __block BOOL leer = NO;
+    NSSet *arten = [NSSet setWithObjects:WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeFetchCache, WKWebsiteDataTypeServiceWorkerRegistrations, nil];
+    [lager removeDataOfTypes:arten modifiedSince:[NSDate dateWithTimeIntervalSince1970:0] completionHandler:^{ leer = YES; }];
+    NSDate *ende = [NSDate dateWithTimeIntervalSinceNow:5];
+    while (!leer && ende.timeIntervalSinceNow > 0) [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+}
+
 /// initWithFrame:configuration: mit den Skripten der Nachstellung, bevor die Seite das erste Mal lädt
 static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguration *konfiguration) {
     if (konfiguration) {
+        if (netzPort) netzStellen(konfiguration.websiteDataStore);
         // Zuerst: alles Spätere (auch die feste Antwort) geht durch die Sperre
         if (mitHinaus) skriptAnhaengen(konfiguration, kHinaus);
         skriptAnhaengen(konfiguration, kStart);
@@ -1397,6 +1446,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (grossBot) skriptAnhaengen(konfiguration, @"window.__rgGrossBot=1");
         if (mitEntscheid) skriptAnhaengen(konfiguration, @"window.__rgEntscheid=1");
         if (mitGross) skriptAnhaengen(konfiguration, kGross);
+        if (mitKarten) skriptAnhaengen(konfiguration, kKarten);
         if (zugChats) skriptAnhaengen(konfiguration, @"window.__rgZugChats=1");
         if (zugMail) skriptAnhaengen(konfiguration, @"window.__rgZugGeste='mail'");
         if (zugPendenz) skriptAnhaengen(konfiguration, @"window.__rgZugGeste='pendenz'");
@@ -1543,6 +1593,8 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitWhats = [argumente containsObject:@"-RundgangWhats"];
     mitVoice = [argumente containsObject:@"-RundgangVoiceOver"];
     mitEntscheid = [argumente containsObject:@"-RundgangEntscheid"];
+    mitKarten = [argumente containsObject:@"-RundgangKarten"];
+    for (NSString *argument in argumente) if ([argument hasPrefix:@"-RundgangNetz:"]) netzPort = [argument substringFromIndex:14];
     whatsTabelle = [argumente containsObject:@"-RundgangWhatsTabelle"];
     whatsFoto = [argumente containsObject:@"-RundgangWhatsFoto"];
     mitDateien = [argumente containsObject:@"-RundgangDateien"];
