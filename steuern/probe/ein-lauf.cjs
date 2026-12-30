@@ -289,7 +289,18 @@ async function lauf(merken) {
     const rechts = screen.dipToScreenPoint({ x: buehne.x + 740, y: buehne.y + 200 });
     await hand.ruf('legen', rechner, rechts.x, rechts.y, Math.round(340 * d.scaleFactor), Math.round(540 * d.scaleFactor));
   }
-  const nur = [...griffe, ...(rechner ? [rechner] : [])];
+  // The old calculator moves its focus while keys arrive, and the text stops by itself (`feld-anders`): there the old editor.
+  // It opens here because the helper works only with the windows named at its start.
+  let editor = null;
+  if (rechner && !trocken && !(await hand.ruf('suchen', 'CalculatorApp')).split(' ').includes(String(rechner))) {
+    const datei = path.join(ordner, `${ZEICHEN}-tippen.txt`);
+    fs.writeFileSync(datei, '');
+    merken.editor = starten('notepad.exe', [datei], { stdio: 'ignore' });
+    editor = await bis(async () => (await hand.ruf('suchen', 'notepad', ZEICHEN)).split(' ').find(Boolean), 15_000);
+    muss('ein eigener Editor ist offen', editor);
+    await hand.ruf('darf', editor);
+  }
+  const nur = [...griffe, ...(rechner ? [rechner] : []), ...(editor ? [editor] : [])];
   const lesend = () => createHelfer({ pfad: helferPfad(), eigene: eigenePids, nurFenster: nur, nurMuster: true });
   const linse = merken.linse = lesend();
   const alle = await linse.ruf('fenster');
@@ -440,16 +451,7 @@ async function lauf(merken) {
   beleg(`die Insel weicht der Maus des Bots aus (${weiteste} px), der Klick kommt an`, k.ok && weiteste > 20);
   await warten(400);
 
-  // The old calculator moves its focus while keys arrive, and the text stops by itself (`feld-anders`): there the old editor
-  const alt = !trocken && !(await hand.ruf('suchen', 'CalculatorApp')).split(' ').includes(String(rechner));
-  let editor = null;
-  if (alt) {
-    const datei = path.join(ordner, `${ZEICHEN}-tippen.txt`);
-    fs.writeFileSync(datei, '');
-    merken.editor = starten('notepad.exe', [datei], { stdio: 'ignore' });
-    editor = await bis(async () => (await hand.ruf('suchen', 'notepad', ZEICHEN)).split(' ').find(Boolean), 15_000);
-    muss('ein eigener Editor ist offen', editor);
-    await hand.ruf('darf', editor);
+  if (editor) {
     const stelle = screen.dipToScreenPoint({ x: buehne.x + 60, y: buehne.y + 330 });
     await hand.ruf('legen', editor, stelle.x, stelle.y, Math.round(500 * d.scaleFactor), Math.round(300 * d.scaleFactor));
     await zu({ x: stelle.x + Math.round(200 * d.scaleFactor), y: stelle.y + Math.round(170 * d.scaleFactor) }, 300);
