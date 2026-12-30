@@ -1067,16 +1067,19 @@ static NSString *const kWhats =
     "['Was die Kunden wissen müssen','Die Kunden erfahren die neue Adresse vier Wochen vorher in einem kurzen Schreiben und ein zweites Mal in der Woche des Umzugs. Auf der Webseite, in den Offerten und auf den Rechnungen wechselt die Adresse am selben Tag. Die Post leitet Briefe danach ein ganzes Jahr lang nach.',['Schreiben an alle Kunden: Ende Januar','Webseite und Vorlagen: am Tag des Umzugs','Nachsendung der Post: zwölf Monate']],\n"
     "['Was noch offen ist','Offen sind die Schlüssel für das Lager, der Vertrag für die Parkplätze und die Frage, wer am Samstag die Spedition empfängt. Diese drei Punkte sollten bis zur nächsten Sitzung geklärt sein. Alles andere kann warten, bis die Regale stehen und jeder seinen Platz gefunden hat.',['Schlüssel: beim Verwalter anfragen','Parkplätze: zwei genügen für den Anfang','Empfang am Samstag: jemand aus der Montage']]];\n"
     "function text(l){return l.map(function(n){var t=T[n];return '**'+t[0]+'**\\n\\n'+t[1]+'\\n\\n'+t[2].map(function(z){return '- '+z}).join('\\n')}).join('\\n\\n')}\n"
-    "function faden(){var tag=new Date(Date.now()-864e5).toISOString().slice(0,10);return [['user','Wie bereiten wir den Umzug ins neue Büro vor?'],['assistant','Hier ist ein Überblick für den Anfang.\\n\\n'+text([0,2,4])],['user','Schreib mir bitte alles im Einzelnen auf.'],['assistant',MARKE+'\\n\\n'+text([0,1,2,3,4,5])+'\\n\\n'+text([3,1])],['user','Und was machen wir danach?'],['assistant','Nach dem Umzug bleiben ein paar Dinge zu tun.\\n\\n'+text([5,2,3,1,0,4])]].map(function(z,n){return {id:'00000000-0000-4000-8000-0000000b0b0'+n,role:z[0],content:z[1],created_at:tag+'T08:0'+n+':00.000Z'}})}\n"
+    "function tabelle(){var o='| Kiste | Inhalt | Raum | Wer |\\n|---|---|---|---|',i=['Ordner','Bildschirme','Lampen','Werkzeug','Muster','Bücher'],w=['Empfang','Gestaltung','Montage'],p=['Anna','Ben','Carla','David'];for(var n=1;n<=20;n++)o+='\\n| '+n+' | '+i[n%6]+' | '+w[n%3]+' | '+p[n%4]+' |';return o}\n"
+    "function faden(){var tag=new Date(Date.now()-864e5).toISOString().slice(0,10);return [['user','Wie bereiten wir den Umzug ins neue Büro vor?'],['assistant','Hier ist ein Überblick für den Anfang.\\n\\n'+text([0,2,4])],['user','Schreib mir bitte alles im Einzelnen auf.'],['assistant',MARKE+'\\n\\n'+(window.__rgWhatsTab?text([0,1])+'\\n\\n'+tabelle()+'\\n\\n':'')+text([0,1,2,3,4,5])+'\\n\\n'+text([3,1])],['user','Und was machen wir danach?'],['assistant','Nach dem Umzug bleiben ein paar Dinge zu tun.\\n\\n'+text([5,2,3,1,0,4])]].map(function(z,n){return {id:'00000000-0000-4000-8000-0000000b0b0'+n,role:z[0],content:z[1],created_at:tag+'T08:0'+n+':00.000Z'}})}\n"
     "var echt=window.fetch.bind(window);\n"
     "window.fetch=function(x,i){try{var u=new URL(typeof x==='string'||x instanceof URL?x:x.url,location.href),m=((i&&i.method)||(x&&x.method)||'GET').toUpperCase();if(u.origin===location.origin&&m==='GET'&&/^\\/api\\/conversations\\/[^\\/]+\\/messages$/.test(u.pathname))return Promise.resolve(new Response(JSON.stringify({messages:u.searchParams.get('before')?[]:faden(),hasMore:false,vor:null}),{status:200,headers:{'Content-Type':'application/json'}}))}catch(z){}return echt(x,i)};\n"
     "function roller(){return document.querySelector('.chat-main > .chat-messages')||document.querySelector('.chat-messages')}\n"
     "function antwort(m){return [].filter.call(m.querySelectorAll('.chat-message.bot'),function(e){return e.textContent.indexOf(MARKE)>=0})[0]}\n"
-    "function zeilen(e){var l=[],w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT),n;while((n=w.nextNode())){var p=n.parentElement;if(!p||!p.closest('p,li')||p.closest('button,.sr-only'))continue;var re=/\\S+/g,k;while((k=re.exec(n.data))){var r=document.createRange();r.setStart(n,k.index);r.setEnd(n,k.index+k[0].length);var b=r.getBoundingClientRect();if(b.height<8)continue;var y=(b.top+b.bottom)/2,a=l[l.length-1];if(a&&Math.abs(a.y-y)<5){a.r=b.right;a.t+=' '+k[0]}else l.push({y:y,l:b.left,r:b.right,t:k[0]})}}return l}\n"
-    "function paar(e){var z=zeilen(e),b=e.getBoundingClientRect(),g=null;z.forEach(function(o){var h=(o.y-b.top)/b.height;if(h<0.12||h>0.6||o.r-o.l<200)return;z.forEach(function(u){if(u.r-u.l<200)return;var f=Math.abs(u.y-o.y-(UNTEN-OBEN));if(!g||f<g.f-0.2)g={f:f,o:o,u:u}})});return g}\n"
-    "W.stelle=function(){W.ok=0;W.zug=0;var n=0;(function schritt(){var m=roller(),e=m&&antwort(m);n++;if(n>25){W.ok=-1;return}if(!m){setTimeout(schritt,300);return}\n"
+    "function zeilen(e,wo){var l=[],w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT),n;while((n=w.nextNode())){var p=n.parentElement;if(!p||!p.closest(wo||'p,li')||p.closest('button,.sr-only'))continue;var re=/\\S+/g,k;while((k=re.exec(n.data))){var r=document.createRange();r.setStart(n,k.index);r.setEnd(n,k.index+k[0].length);var b=r.getBoundingClientRect();if(b.height<8)continue;var y=(b.top+b.bottom)/2,a=l[l.length-1];if(a&&Math.abs(a.y-y)<5){a.r=b.right;a.t+=' '+k[0]}else l.push({y:y,l:b.left,r:b.right,t:k[0]})}}return l}\n"
+    "function paar(e,art){var tab=art==='tab',t=tab&&e.querySelector('table');if(tab&&!t)return null;var z=zeilen(t||e,tab?'td,th':''),b=(t||e).getBoundingClientRect(),g=null,min=tab?0:200;z.forEach(function(o){var h=(o.y-b.top)/b.height;if(h<(tab?0.02:0.12)||h>0.6||o.r-o.l<min)return;z.forEach(function(u){if(u.r-u.l<min)return;var f=Math.abs(u.y-o.y-(UNTEN-OBEN));if(!g||f<g.f-0.2)g={f:f,o:o,u:u}})});return g}\n"
+    "W.stelle=function(art){W.ok=0;W.zug=0;var n=0;UNTEN=743;if(art==='tast'){var fe=document.querySelector('.chat-input-container'),vo=window.visualViewport?visualViewport.offsetTop:0;if(fe)UNTEN=Math.round(fe.getBoundingClientRect().top-vo)}\n"
+    "if(art==='ende'||art==='anfang'){(function rand(){var m=roller();if(m)m.scrollTop=art==='ende'?m.scrollHeight:0;if(++n<8)setTimeout(rand,300);else{W.s=m?Math.round(m.scrollTop):-1;W.o=W.u=null;W.ok=m?1:-1}})();return}\n"
+    "(function schritt(){var m=roller(),e=m&&antwort(m);n++;if(n>25){W.ok=-1;return}if(!m){setTimeout(schritt,300);return}\n"
     "if(!e){m.scrollTop=Math.max(0,m.scrollTop-m.clientHeight*0.7);setTimeout(schritt,300);return}\n"
-    "var g=paar(e);if(!g){W.ok=-2;return}var d=g.o.y-OBEN+(g.u.y-g.o.y-(UNTEN-OBEN))/2;if(Math.abs(d)>0.6&&W.zug<12){W.zug++;m.scrollTop=m.scrollTop+d;setTimeout(schritt,400);return}\n"
+    "var g=paar(e,art);if(!g){W.ok=-2;return}var d=g.o.y-OBEN+(g.u.y-g.o.y-(UNTEN-OBEN))/2;if(Math.abs(d)>0.6&&W.zug<12){W.zug++;m.scrollTop=m.scrollTop+d;setTimeout(schritt,400);return}\n"
     "W.o=[g.o.t.slice(0,60),Math.round(g.o.y*10)/10];W.u=[g.u.t.slice(0,60),Math.round(g.u.y*10)/10];W.s=Math.round(m.scrollTop);W.ok=1})()};\n"
     "function werte(z,s){var a=[],b=[],i,k=0;for(i=1;i<z.length;i++){var d=z[i]-z[i-1];b.push(d);while(k<s.length&&s[k]<z[i-1]-100)k++;if(k<s.length&&s[k]<=z[i]+100)a.push(d)}var r=s.length>4?a:b;if(!r.length)return null;var q=r.slice().sort(function(x,y){return x-y}),su=r.reduce(function(x,y){return x+y},0);function e(x){return Math.round(x*10)/10}\n"
     "return {n:r.length,mi:e(su/r.length),p:e(q[Math.ceil(q.length*0.95)-1]),mx:e(q[q.length-1]),v:r.filter(function(x){return x>25}).length,ro:s.length>4?1:0}}\n"
@@ -1285,6 +1288,7 @@ static BOOL mitTabelle = NO;
 static BOOL mitFirma = NO;
 static BOOL mitRoll = NO;
 static BOOL mitWhats = NO;
+static BOOL whatsTabelle = NO;
 static BOOL mitDateien = NO;
 static BOOL mitSteno = NO;
 static BOOL mitTast = NO;
@@ -1409,6 +1413,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
             skriptAnhaengen(konfiguration, kSprach);
         }
         if (mitRoll) skriptAnhaengen(konfiguration, kRoll);
+        if (whatsTabelle) skriptAnhaengen(konfiguration, @"window.__rgWhatsTab=1");
         if (mitWhats) skriptAnhaengen(konfiguration, kWhats);
         if (pilleAlt) skriptAnhaengen(konfiguration, kPilleAlt);
         if (hellerInhalt) skriptAnhaengen(konfiguration, kHellerInhalt);
@@ -1462,8 +1467,8 @@ static void whatsBefehl(CFNotificationCenterRef z, void *b, CFNotificationName n
     NSString *name = (__bridge NSString *)n;
     WKWebView *web = seiteJetzt();
     if (!web) return;
-    if ([name hasSuffix:@".stelle"]) {
-        [web evaluateJavaScript:@"window.__rgWhats&&window.__rgWhats.stelle()" completionHandler:nil];
+    if (![name hasSuffix:@".an"] && ![name hasSuffix:@".aus"]) {
+        [web evaluateJavaScript:[NSString stringWithFormat:@"window.__rgWhats&&window.__rgWhats.stelle('%@')", name.pathExtension] completionHandler:nil];
     } else if ([name hasSuffix:@".an"]) {
         messPause = YES;
         bildZeiten = [NSMutableArray array];
@@ -1519,6 +1524,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitFirma = [argumente containsObject:@"-RundgangFirma"];
     mitRoll = [argumente containsObject:@"-RundgangRoll"];
     mitWhats = [argumente containsObject:@"-RundgangWhats"];
+    whatsTabelle = [argumente containsObject:@"-RundgangWhatsTabelle"];
     mitDateien = [argumente containsObject:@"-RundgangDateien"];
     mitSteno = [argumente containsObject:@"-RundgangSteno"];
     mitTast = [argumente containsObject:@"-RundgangTast"];
@@ -1562,7 +1568,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, cacheLeeren, CFSTR("rundgang.cacheleeren"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, neuLaden, CFSTR("rundgang.neuladen"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     if (mitWhats) {
-        for (NSString *befehl in @[@"rundgang.whats.stelle", @"rundgang.whats.an", @"rundgang.whats.aus"]) {
+        for (NSString *befehl in @[@"rundgang.whats.stelle", @"rundgang.whats.tab", @"rundgang.whats.tast", @"rundgang.whats.ende", @"rundgang.whats.anfang", @"rundgang.whats.an", @"rundgang.whats.aus"]) {
             CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, whatsBefehl, (__bridge CFStringRef)befehl, NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         }
     }
