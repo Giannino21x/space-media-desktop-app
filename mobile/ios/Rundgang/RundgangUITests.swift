@@ -10901,8 +10901,11 @@ extension RundgangUITests {
                 try self.whOeffnen()
                 _ = try self.whStelle()
                 var grund: String?
-                do { teile.append("Code: \(try self.whStelle("code"))") } catch { grund = (error as? Abbruch)?.grund ?? "?" }
-                self.bild("w4-code")
+                // Dazu dieselbe Fläche ohne Schrift und ohne Bild, einmal dunkelblau und einmal schwarz
+                for art in ["code", "blau", "schwarz"] {
+                    do { teile.append("\(art): \(try self.whStelle(art))") } catch { grund = "\(art): \((error as? Abbruch)?.grund ?? "?")" }
+                    self.bild("w4-\(art)")
+                }
                 if let grund { throw Abbruch(grund: grund) }
             }
         }
