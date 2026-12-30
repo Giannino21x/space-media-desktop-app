@@ -130,6 +130,9 @@ jobs:
           Get-Process | Where-Object MainWindowTitle | ForEach-Object { "$($_.ProcessName): $($_.MainWindowTitle)" }
           Get-AppxPackage *Calculator* | ForEach-Object { $_.PackageFullName }
           (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = New-Object System.Drawing.Bitmap 1920, 1080; [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size)
+          mkdir -Force "$env:RUNNER_TEMP\comet-davor\bilder" | Out-Null; $b.Save("$env:RUNNER_TEMP\comet-davor\bilder\bildschirm.png")
           node steuern/probe/nebenan.cjs --echte-eingabe steuern/probe/ein-lauf.cjs "$env:RUNNER_TEMP\comet-echt"
       - name: Tests
         if: always()

@@ -160,7 +160,7 @@ static class Hand {
   /// The window a click would reach now
   static IntPtr Unter() {
     var h = GetAncestor(WindowFromPoint(Ort()), 2 /* GA_ROOT */);
-    if (!Darf(h)) throw new Nein("fremd");
+    if (!Darf(h)) { var k = new StringBuilder(200); GetClassName(h, k, 200); throw new Nein("fremd " + k); } // only the kind of window, never its title
     return h;
   }
   /// The window a key would reach now. On an invisible desktop none is in front

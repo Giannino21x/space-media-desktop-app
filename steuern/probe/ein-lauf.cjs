@@ -339,6 +339,7 @@ async function lauf(merken) {
     await schreiben(frage);
     await warten(200);
     await taste('enter');
+    setTimeout(() => { if (zuege.length === vorher || zuege.at(-1).text !== frage) console.log(`         angekommen: ${JSON.stringify(zuege.slice(vorher).map((z) => [z.text, !!z.gezeigt]))}, erwartet ${JSON.stringify(frage)}`); }, 3500);
     muss('der Satz geht mit einer Kennung los', await bis(() => zuege.length > vorher && zuege.at(-1).text === frage && /^[0-9a-f-]{36}$/.test(zuege.at(-1).gezeigt || '')));
     return zuege.at(-1);
   };
