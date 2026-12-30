@@ -119,8 +119,6 @@ app.whenReady().then(async () => {
   await anmelden('a');
   pruefen('intern: der Server erlaubt es', await bis(() => w.insel.steuernFrei));
   pruefen('intern: der Schalter steht im Blatt und im Menü', (await w.blatt()).includes('Computer steuern') && w.tray().includes('Computer steuern') && w.insel.einstellungenFuerApp().steuern === true);
-  // Four seconds after the last stop the host takes no turn it does not know (steuern.js, NACH_STOPP_MS)
-  await warten(4200);
   pruefen('intern: der Bot sieht den Bildschirm', (await w.steuern.aufruf('eigen', {})).ok === true && (await w.steuern.aufruf('eigen', { schritte: [{ art: 'scrollen', nummer: 1, richtung: 'runter' }] })).ok === true);
   console.log('--- Kontowechsel, während der Bot arbeitet');
   pruefen('der Zug läuft', w.steuern.arbeitet);
