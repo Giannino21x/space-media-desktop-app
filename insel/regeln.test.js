@@ -4,6 +4,7 @@ const {
   HALTEN_MIN_MS, DOPPEL_MS, MAX_AUFNAHME_MS,
   diktatTaste, inselRahmen, pillenRahmen, imRechteck, inselLage, multipart, diktatFehler,
 } = require('./regeln');
+const { GESICHT_PX, gesichtDatei, teamFuerInsel } = require('./regeln');
 
 const ab = (taste, folge) => folge.map(([art, zeit]) => taste.ereignis({ art, zeit }));
 
@@ -81,6 +82,33 @@ test('island state from the app answers', () => {
   assert.deepEqual(leer.laufend, []);
   // Seit 01.12.2026 ist das Paket Steno im Team: die Insel zeigt keinen Steno-Modus mehr
   assert.equal(inselLage({ profil: { access: { plan: 'spacebot' } } }).steno, false);
+});
+
+test('a bot brings his face: the file with every pixel of this screen, only from the app\'s own portraits', () => {
+  // as GET /api/team?gesicht=18 answers it
+  const NORMA = '/images/bots/norma-icon-18.webp?v=22&g=18 18w, /images/bots/norma-icon-23.webp?v=22&g=18 23w, /images/bots/norma-icon-27.webp?v=22&g=18 27w, /images/bots/norma-icon-36.webp?v=22&g=18 36w';
+  assert.equal(GESICHT_PX, 18);
+  assert.equal(gesichtDatei(NORMA, 18), '/images/bots/norma-icon-18.webp?v=22&g=18');
+  assert.equal(gesichtDatei(NORMA, 18 * 1.25), '/images/bots/norma-icon-23.webp?v=22&g=18');
+  assert.equal(gesichtDatei(NORMA, 36), '/images/bots/norma-icon-36.webp?v=22&g=18');
+  assert.equal(gesichtDatei(NORMA, 54), '/images/bots/norma-icon-36.webp?v=22&g=18', 'grösser als alles: die grösste');
+  for (const fremd of [undefined, null, 7, '', 'https://boese.ch/images/bots/a-18.webp 18w', '//boese.ch/a.webp 18w', '/images/bots/../../api/profile 18w', '/api/profile 18w', '/images/bots/norma.webp']) {
+    assert.equal(gesichtDatei(fremd, 18), null, String(fremd));
+  }
+});
+
+test('the team for the island: all bots but the archived ones, each with his picture once it is there', () => {
+  const bots = [{ id: 'chef', name: 'SPACE Bot', color: 'sky', isDefault: true, gesicht: 'A 18w' }, { id: 'alt', name: 'Alt', archivedAt: '2026-01-01' },
+    ...Array.from({ length: 12 }, (_, i) => ({ id: `b${i}`, name: `Bot ${i}`, color: 'teal', gesicht: `B${i} 18w` }))];
+  const da = { 'A 18w': 'data:a' };
+  const team = teamFuerInsel({ bots }, (srcset) => da[srcset]);
+  assert.equal(team.length, 13);
+  assert.deepEqual(team[0], { id: 'chef', name: 'SPACE Bot', farbe: 'sky', standard: true, gesicht: 'data:a' });
+  assert.equal(team[1].gesicht, null);
+  // an older app sends no faces, and nothing is fetched
+  assert.equal(teamFuerInsel({ bots: [{ id: 'x', name: 'X' }] })[0].gesicht, null);
+  assert.deepEqual(teamFuerInsel(null), []);
+  assert.equal(inselLage({ profil: {}, team: { bots }, bild: (srcset) => da[srcset] }).team[0].gesicht, 'data:a');
 });
 
 test('multipart body carries the file', () => {

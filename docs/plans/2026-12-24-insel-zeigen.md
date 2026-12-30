@@ -566,11 +566,10 @@ Gebaut, und was dabei genauer wurde
 - Eine Rückfrage wartet, während sie zeigt (höchstens die 24 s, die sie immer hat). Sagt sie etwas, ist es ein Nein. Sagt sie nichts, kann
   sie noch antworten; hat sie beim Zeigen geklickt, schaut der Bot nach dem Ja zuerst neu hin und fragt nochmals.
 - Ein Zug, der im App-Fenster begann, lässt sich so nicht korrigieren: dort bleibt die Absage.
-OFFEN: Stopp beim eigenen Abo. Die Hülle merkt sich einen gestoppten Zug erst, wenn er schon einmal am Computer war. Hat der alte Zug bis
-zum Stopp nur geschrieben und beginnt er in der Sekunde danach doch noch zu steuern, bevor sein Prozess beendet ist, hält ihn die Hülle
-für einen neuen: die Insel zeigt ihn, Rückfragen und Esc gelten, aber der Stopp galt ihm. Das gibt es heute schon beim Knopf «Stopp».
-Mögliche Lösung: der Connector meldet der Hülle den Beginn jedes Zugs mit seiner Kennung, dann kennt sie ihn vor dem ersten Schritt. Das
-ändert den Kanal des Connectors, darum zuerst als Diff an Chief. In der Cloud gibt es die Lücke nicht (die Nummer des Zugs reist mit).
+Stopp beim eigenen Abo (behoben 30.12.2026): Hatte der Zug bis zum Stopp nur geschrieben, kannte die Hülle ihn nicht, und er konnte in der
+Sekunde danach noch zu steuern beginnen. Jetzt nimmt sie nach so einem Stopp 4 s lang keinen ihr unbekannten Zug vom eigenen Abo an; er
+bekommt «gestoppt» und bleibt es. Ausgenommen: ein Zug, der seither neu Gezeigtes abgeholt hat (die Korrektur), und Züge in der Cloud. Der
+Kanal des Connectors bleibt, wie er ist. Grenze: Ein anderer Zug, der genau in diesen 4 s zum ersten Mal steuern will, wird auch abgewiesen.
 Prüfen: Zustände und Ablage als Test; auf dem unsichtbaren Desktop mit nachgestellter Seite: Korrektur beim Schreiben, beim Steuern, bei
 der Rückfrage, ohne Satz, mit Esc, und dass nach dem Beginn des Zeigens kein Schritt mehr läuft. Reihenfolge im Gespräch als Web-Test. Ob
 ein echtes Modell die Korrektur richtig versteht, kann erst Betrieb auf Staging zeigen.

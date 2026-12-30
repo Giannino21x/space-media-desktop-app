@@ -17,6 +17,7 @@ const SCHONFRIST_MS = 400;    // a click already on its way when the question ap
 const MARKEN_MS = 6_000;
 const EINSCHALTEN_MS = 55_000; // the question outside a turn: she may still be looking at the app's settings
 const SEITE_WIEDER_MS = 60_000; // after a no, a page of the app may bring that question up again
+const NACH_STOPP_MS = 4_000;  // as long as the page waits for the stop to arrive (web repo lib/insel/zug.ts)
 const ZUG_STILL_MS = 90_000;  // no call and no end of the turn: the connection is gone, the display goes too
 
 /** Every process of the app: main, renderers (app window, island, pill, pet, marks), GPU and services */
@@ -40,6 +41,11 @@ function createSteuernHost({ frei = () => false, an, einschalten, anzeige, gezei
   let gesperrt = false;      // the screen is locked
   let zug = null;            // the turn that is steering
   const gestoppteZuege = new Set();
+  // She stopped a turn that had not touched the computer yet, so its number is unknown here. With her own subscription it may
+  // still begin to steer until its process has ended: for a moment no turn may that is new here…
+  let neueErstAb = -Infinity;
+  let stoppt = false;
+  const frisch = new Set();  // …except the one that has just fetched what she pointed at after the stop
   const wolken = new Set();  // the turns that run in the cloud (insel/schritte.js)
   let frage = null;          // { id, art, ab, antworten }
   let neinUm = -Infinity;    // when «Computer steuern» was last refused or left unanswered
@@ -169,7 +175,10 @@ function createSteuernHost({ frei = () => false, an, einschalten, anzeige, gezei
 
   /** `ersetzt`: her next sentence took the turn's place, so the island already shows the new one and must not hear of a stop */
   function stopp({ ersetzt = false } = {}) {
-    if (zug === null) { if (frage) frage.antworten(false); return; }
+    if (zug === null) {
+      if (frage) frage.antworten(false); else if (!stoppt) { neueErstAb = Date.now() + NACH_STOPP_MS; frisch.clear(); }
+      return;
+    }
     log('steuern: gestoppt');
     const war = zug;
     // The turn may still call: it gets «gestoppt» and shows nothing (aufruf below)
@@ -177,7 +186,10 @@ function createSteuernHost({ frei = () => false, an, einschalten, anzeige, gezei
     zug = null;
     stille(0);
     ablauf.stopp(war);
+    // The island answers with a stop of its own: this turn was known, no other one has to wait
+    stoppt = true;
     if (!ersetzt) anzeige.melden({ art: 'stopp' });
+    stoppt = false;
     abgang();
   }
 
@@ -229,7 +241,8 @@ function createSteuernHost({ frei = () => false, an, einschalten, anzeige, gezei
       if (zu || !frei()) return { ok: false, text: SATZ.fehlt };
       const z = String(id);
       if (wolke) wolken.add(z);
-      if (gestoppteZuege.has(z)) return ablauf.aufruf(z, angaben, { fremd });
+      if (zug !== z && !wolke && !frisch.has(z) && Date.now() < neueErstAb && !gestoppteZuege.has(z)) { gestoppteZuege.add(z); log('steuern: kam nach dem Stopp'); }
+      if (gestoppteZuege.has(z)) return { ok: false, text: SATZ.gestoppt };
       if (zug !== z) { if (zug === null && frage) frage.antworten(false); zug = z; anzeige.melden({ art: 'handelt', satz: 'Schaut' }); }
       stille(0);
       hookStarten();
@@ -245,11 +258,12 @@ function createSteuernHost({ frei = () => false, an, einschalten, anzeige, gezei
       const g = zu ? null : gezeigtes(kennung);
       if (!g) return { ok: false, text: '' };
       ablauf.beginntBei(id, g.ort);
+      frisch.add(String(id));
       return g.ergebnis;
     },
     /** The turn `id` starts where she pointed, if it works at the computer at all */
     beginntBei(id, ort) { if (!zu) ablauf.beginntBei(id, ort); },
-    zugEnde(id) { gestoppteZuege.delete(String(id)); zugEnde(id); wolken.delete(String(id)); },
+    zugEnde(id) { gestoppteZuege.delete(String(id)); frisch.delete(String(id)); zugEnde(id); wolken.delete(String(id)); },
     stopp,
     einschaltenFragen,
     seiteWartetMs,

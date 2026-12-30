@@ -346,8 +346,18 @@ html[data-streifen] .griff { opacity: 1; }
 /* When even the panel's 400 px are not enough the text scrolls, the buttons stay in sight */
 .stapel > :is(.titel, .text) { max-height: 230px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(var(--ueber) / 0.25) transparent; }
 .wer { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 7px; font-size: 12px; min-width: 0; }
-.wer .punkt { width: 7px; height: 7px; border-radius: 4px; background: var(--wer-farbe, var(--akzent)); flex: none; }
-.wer .name { font-weight: 600; color: var(--ink); max-width: calc(100% - 14px); overflow-wrap: anywhere; }
+.wer-gesicht { display: inline-flex; flex: none; }
+.wer-gesicht[hidden] { display: none; }
+/* A bot's face as the app draws it (its bot-portrait.css): his picture, a ring and a faint glow in his colour. Size and
+   --punkt, one pixel of this screen, come from insel-ui.js (gesichtVon). */
+.bot-gesicht {
+  display: block;
+  flex: none;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 38%, rgba(var(--bot-rgb), 0.32), rgba(var(--bot-rgb), 0.08) 70%);
+  box-shadow: 0 0 0 round(1.5px, var(--punkt, 1px)) rgba(var(--bot-rgb), 0.7), 0 0 5px rgba(var(--bot-rgb), 0.28);
+}
+.wer .name { font-weight: 600; color: var(--ink); max-width: calc(100% - 26px); overflow-wrap: anywhere; } /* beside the face */
 /* A look at the last answer: the whole one is behind «Ansehen» and in the title */
 .stapel > .titel.vorschau { max-height: none; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; font-weight: 500; }
 .wer .rolle { color: var(--dim-2); overflow-wrap: anywhere; }
@@ -525,21 +535,21 @@ html[data-streifen] .griff { opacity: 1; }
   line-height: 1.45;
 }
 .frage-hinweis:only-child, .frage-hinweis.allein { top: 22px; }
-.frage-hinweis b { color: var(--ink); font-weight: 600; }
 .frage-bots { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; max-height: 190px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(var(--ueber) / 0.25) transparent; }
 .frage-bots button {
-  height: 22px;
-  padding: 0 9px 0 4px;
-  border-radius: 11px;
+  max-width: 100%;
+  min-height: 26px;
+  padding: 0 10px 0 5px;
+  border-radius: 13px;
   font-size: 11.5px;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   background: rgb(var(--ueber) / 0.05);
   color: var(--dim);
 }
+.frage-bots span { min-width: 0; text-align: left; overflow-wrap: anywhere; }
 .frage-bots button[aria-pressed="true"] { background: rgba(var(--bot-rgb, 166, 218, 255), 0.18); color: var(--ink); }
-.frage-bots i { width: 14px; height: 14px; border-radius: 7px; background: rgb(var(--bot-rgb, 166, 218, 255)); display: inline-block; }
 
 /* drop zone */
 .zone {

@@ -3,7 +3,7 @@
 
 const { execFile } = require('child_process');
 const fs = require('fs');
-const path = require('path');
+const path = require('path').win32; // Windows only, and its tests run on every system
 
 /** Where Windows registered an installed program («App Paths»), or null */
 function ausRegister(name, ausfuehren = execFile, wurzel = process.env.SystemRoot || 'C:\\Windows') {

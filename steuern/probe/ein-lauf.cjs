@@ -33,6 +33,7 @@ const { createHelfer, helferPfad } = require('../helfer');
 const { FELD_MUSTER } = require('../regeln');
 const { createSteuernHost, eigenePids } = require('../steuern');
 const { papier } = require('./papier.cjs');
+const { programmPfad } = require('./rechner.cjs');
 const wurfTeil = require('./wurf-teil.cjs');
 
 const FRIST_MS = 120_000;
@@ -183,9 +184,6 @@ function kamera(buehne, fremde) {
 // ---- A: Word, Excel, Chrome, Edge ----
 
 function programme() {
-  const p = (...o) => o.find((x) => fs.existsSync(x)) || null;
-  const pf = process.env.ProgramFiles;
-  const pf86 = process.env['ProgramFiles(x86)'];
   const brief = path.join(ordner, `${ZEICHEN}.rtf`);
   const liste = path.join(ordner, `${ZEICHEN}.csv`);
   const web = path.join(ordner, `${ZEICHEN}.html`);
@@ -195,10 +193,10 @@ function programme() {
   fs.writeFileSync(web, `<!doctype html><meta charset="utf-8"><title>${ZEICHEN}</title><style>body{font:18px sans-serif;margin:16px}</style>${`<p>${absatz}</p>`.repeat(8)}`);
   const browser = (name) => [`--user-data-dir=${path.join(ordner, name)}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--disable-component-update', '--mute-audio', '--use-fake-device-for-media-stream', '--new-window', `file:///${web.replace(/\\/g, '/')}`];
   return [
-    { name: 'Word', prozess: 'WINWORD', exe: p(`${pf}\\Microsoft Office\\root\\Office16\\WINWORD.EXE`), args: ['/q', brief], alleine: true, rolle: /absatz/ },
-    { name: 'Excel', prozess: 'EXCEL', exe: p(`${pf}\\Microsoft Office\\root\\Office16\\EXCEL.EXE`), args: ['/e', liste], alleine: true, rolle: /eintrag|feld/ },
-    { name: 'Chrome', prozess: 'chrome', exe: p(`${pf}\\Google\\Chrome\\Application\\chrome.exe`, `${pf86}\\Google\\Chrome\\Application\\chrome.exe`), args: browser('chrome'), rolle: /absatz|text/ },
-    { name: 'Edge', prozess: 'msedge', exe: p(`${pf86}\\Microsoft\\Edge\\Application\\msedge.exe`, `${pf}\\Microsoft\\Edge\\Application\\msedge.exe`), args: browser('edge'), rolle: /absatz|text/ },
+    { name: 'Word', prozess: 'WINWORD', exe: programmPfad('winword.exe'), args: ['/q', brief], alleine: true, rolle: /absatz/ },
+    { name: 'Excel', prozess: 'EXCEL', exe: programmPfad('excel.exe'), args: ['/e', liste], alleine: true, rolle: /eintrag|feld/ },
+    { name: 'Chrome', prozess: 'chrome', exe: programmPfad('chrome.exe'), args: browser('chrome'), rolle: /absatz|text/ },
+    { name: 'Edge', prozess: 'msedge', exe: programmPfad('msedge.exe'), args: browser('edge'), rolle: /absatz|text/ },
   ];
 }
 
@@ -218,10 +216,18 @@ async function oeffnen(liste, flaeche, fremde) {
     fremde.push(h);
     offen.push({ ...p, h, i });
   }));
+  return { offen, ...(await anordnen(offen, flaeche)) };
+}
+/** A quarter of the display each */
+async function anordnen(offen, flaeche) {
   const b = Math.floor(flaeche.width / 2);
   const ho = Math.floor(flaeche.height / 2);
-  for (const p of offen) { p.x = flaeche.x + (p.i % 2) * b; p.y = flaeche.y + Math.floor(p.i / 2) * ho; await hand.ruf('legen', p.h, p.x, p.y, b, ho); }
-  return { offen, b, ho };
+  for (const p of offen) {
+    p.x = flaeche.x + (p.i % 2) * b; p.y = flaeche.y + Math.floor(p.i / 2) * ho;
+    // Twice: on a display with another scale a program changes its own size once more
+    for (let n = 0; n < 2; n++) await hand.ruf('legen', p.h, p.x, p.y, b, ho);
+  }
+  return { b, ho };
 }
 
 async function messen(test, flaeche, fremde) {
@@ -273,16 +279,21 @@ async function wurfLauf(merken) {
   if (!trocken && (await hand.ruf('laeuft', 'SPACE Media Engine')) === '1') throw new Error('SPACE Media Engine läuft noch: im Infobereich «Beenden». Es wurde nichts gedrückt.');
   const d = screen.getPrimaryDisplay();
   if (trocken) gedacht = { x: d.bounds.x + 700, y: d.bounds.y + 600 };
-  ergebnis.skala = d.scaleFactor;
   const gaeste = [];
   for (const [name, prozess] of [['neues Outlook', 'olk'], ['Teams', 'ms-teams']]) {
     const griffe = (await hand.ruf('suchen', prozess)).split(' ').filter(Boolean);
     if (griffe.length) gaeste.push({ name, griffe }); else ergebnis.nichtGemessen[name] = 'nicht offen';
   }
-  const flaeche = screen.dipToScreenRect(null, d.workArea);
-  const { offen, b, ho } = await oeffnen(wurfTeil.schreibbar(programme(), ordner, ZEICHEN), flaeche, merken.fremde);
+  const { offen } = await oeffnen(wurfTeil.schreibbar(programme(), ordner, ZEICHEN), screen.dipToScreenRect(null, d.workArea), merken.fremde);
   try {
-    await wurfTeil.messen({ offen, b, ho, trocken, ordner, ergebnis, beleg, klickAuf: async (p) => { await zu(p, 350); return klick(); }, vorne: () => hand.ruf('vorne'), merken });
+    // On every display, each with its own scale: the pet stays on the first one
+    const alle = [d, ...screen.getAllDisplays().filter((x) => x.id !== d.id)];
+    for (const [i, bild] of alle.entries()) {
+      if (offen.length) console.log(`--- Bildschirm ${i + 1} von ${alle.length}, ${Math.round(bild.scaleFactor * 100)} %`);
+      const flaeche = screen.dipToScreenRect(null, bild.workArea);
+      if (i) await anordnen(offen, flaeche);
+      await wurfTeil.messen({ offen, b: Math.floor(flaeche.width / 2), ho: Math.floor(flaeche.height / 2), bild, nummer: i + 1, trocken, ordner, ergebnis, beleg, klickAuf: async (p) => { await zu(p, 350); return klick(); }, vorne: () => hand.ruf('vorne'), merken });
+    }
   } finally {
     for (const p of offen) await hand.ruf('schliessen', p.h).catch(() => {});
   }
@@ -291,6 +302,7 @@ async function wurfLauf(merken) {
   person = () => {}; // from here on she clicks herself, and the hand is gone
   hand.ende();
   merken.hand = null;
+  merken.frist(gaeste.length * 40_000);
   await wurfTeil.fragen({ gaeste, ergebnis, beleg });
 }
 
@@ -569,14 +581,17 @@ async function lauf(merken) {
 app.whenReady().then(async () => {
   const merken = { fremde: [] };
   let uhr;
+  let zeitUm = () => {};
+  merken.frist = (ms) => { clearTimeout(uhr); uhr = setTimeout(() => zeitUm(), ms); };
   if (trocken) screen.getCursorScreenPoint = () => ({ ...(gedacht || { x: 0, y: 0 }) });
   try {
     await Promise.race([
       process.argv[3] === 'wurf' ? wurfLauf(merken) : lauf(merken),
-      new Promise((_, nein) => { person = () => nein(new Error('Die Person hat selbst Maus oder Tastatur berührt.')); uhr = setTimeout(() => nein(new Error('Zeit um.')), FRIST_MS); }),
+      new Promise((_, nein) => { person = () => nein(new Error('Die Person hat selbst Maus oder Tastatur berührt.')); zeitUm = () => nein(new Error('Zeit um.')); merken.frist(FRIST_MS); }),
     ]);
   } catch (err) {
     ergebnis.abbruch = err.message;
+    if (/^Die Person/.test(err.message)) ergebnis.person = true;
     console.error(`Abbruch: ${err.message}`);
   }
   clearTimeout(uhr);

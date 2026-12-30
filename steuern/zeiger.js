@@ -19,6 +19,7 @@ const GEZEIGT_MS = 5000;
 function createZeiger({ helfer, maske = () => [] }) {
   let laeuft = false;
   let naechster = null;
+  let still = false; // the choice is made or the gesture over
 
   /** → { erlaubt, programm, fenster, element: { id, rolle, x, y, breite, hoehe } | null } or null (nothing of others there) */
   async function lesen({ x, y }, frist) {
@@ -34,13 +35,21 @@ function createZeiger({ helfer, maske = () => [] }) {
    */
   async function verfolgen(punkt, melden) {
     naechster = punkt;
+    still = false;
     if (laeuft) return;
     laeuft = true;
     try {
       while (naechster) {
         const p = naechster;
         naechster = null;
-        melden(await lesen(p, FRIST_RAHMEN).catch(() => null), p);
+        const ab = Date.now();
+        let fehler = false;
+        const kurz = await lesen(p, FRIST_RAHMEN).catch(() => { fehler = true; return null; });
+        melden(kurz, p);
+        // A program asked for the first time may need longer than that. While the pointer rests nothing would ask again
+        const zuLangsam = fehler || (kurz && kurz.erlaubt && !kurz.element && Date.now() - ab >= FRIST_RAHMEN - 20);
+        const genau = zuLangsam && !naechster && !still && await lesen(p, FRIST_WAHL).catch(() => null);
+        if (genau) melden(genau, p);
       }
     } finally { laeuft = false; }
   }
@@ -52,6 +61,7 @@ function createZeiger({ helfer, maske = () => [] }) {
    */
   async function nehmen({ punkt, bereich = null }) {
     naechster = null;
+    still = true;
     const wo = bereich ? { x: bereich.x + bereich.breite / 2, y: bereich.y + bereich.hoehe / 2 } : punkt;
     for (let versuch = 0; ; versuch++) {
       try {
@@ -73,7 +83,7 @@ function createZeiger({ helfer, maske = () => [] }) {
     }
   }
 
-  return { verfolgen, nehmen, vergessen() { naechster = null; } };
+  return { verfolgen, nehmen, vergessen() { naechster = null; still = true; } };
 }
 
 module.exports = { createZeiger };

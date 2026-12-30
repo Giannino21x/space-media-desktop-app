@@ -164,6 +164,7 @@ test('teilPfad: the binary for Claude, the folder with python(.exe) and the PDF 
   assert.equal(R.teilPfad(claude, 'C:\\d\\laufzeit', 'win32'), 'C:\\d\\laufzeit\\claude-0.3.346\\claude.exe');
   assert.equal(R.teilPfad(python, 'C:\\d\\laufzeit', 'win32'), `C:\\d\\laufzeit\\${python.ordner}`);
   assert.equal(R.teilPfad(pdf, 'C:\\d\\laufzeit', 'win32'), 'C:\\d\\laufzeit\\poppler-26.09.0-0');
+  assert.equal(R.teilPfad(claude, '/tmp/laufzeit', 'win32'), '/tmp/laufzeit/claude-0.3.346/claude.exe', 'the parts for Windows, set up by a test on Linux');
   const [, pyMac] = R.teileFuer('darwin', 'arm64', 'h');
   assert.equal(R.teilPfad(pyMac, '/d/laufzeit', 'darwin'), `/d/laufzeit/${pyMac.ordner}/bin`);
   // Git: the bash.exe Claude Code is pointed at (the launcher in bin\, as in an installed Git)

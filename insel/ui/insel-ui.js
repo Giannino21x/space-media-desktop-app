@@ -11,6 +11,7 @@
   const S = window.SpaceSymbole;
   const K = window.SpaceKlang;
   const G = window.SpaceGesicht;
+  const W = window.SpaceBotWahl;
   const $ = (id) => document.getElementById(id);
   const insel = $('insel');
   const PANEL = 720;
@@ -20,7 +21,7 @@
   // At least so high; every view grows with what stands in it (hoeheFuer), up to the panel
   const HOEHE = { uebersicht: 160, freigabe: 160, fragen: 160, ablage: 176, datei: 176, mail: 240, einstellungen: 160, hinweis: 160, begruessung: 150 };
   const PANEL_H = 400;
-  const TITEL = { uebersicht: '', freigabe: 'Freigabe', fragen: 'SPACE Bot fragen', ablage: 'Datei ablegen', datei: '', mail: 'Per Mail senden', einstellungen: 'Anpassen', hinweis: '', begruessung: '' };
+  const TITEL = { uebersicht: '', freigabe: 'Freigabe', fragen: '', ablage: 'Datei ablegen', datei: '', mail: 'Per Mail senden', einstellungen: 'Anpassen', hinweis: '', begruessung: '' };
   const KOMPAKT_ZU_MS = 60_000;
   const OFFEN_ZU_MS = 15_000;
   const HOVER_ZU_MS = 600;
@@ -384,7 +385,7 @@
     // Drawn first: its height comes from what stands in it
     if (name === 'uebersicht') uebersichtZeichnen();
     if (name === 'einstellungen') { einstellungenZeichnen(); woerterLaden(); }
-    if (name === 'fragen') fragenZeichnen();
+    if (name === 'fragen') fragenZeichnen(); else helmFaerben();
     if (st.modus === 'offen') geoZiel(OFFEN_B, hoeheFuer(name), 22);
     const f = FACE[name] && FACE[name]();
     if (f) {
@@ -605,7 +606,7 @@
   function minisStoppen() { for (const m of minis) m.engine.stoppen(); }
   function minisStarten() {
     for (const m of minis) {
-      const sichtbar = (st.modus === 'kompakt' && m.ort === 'kompakt') || (st.modus === 'offen' && m.ort === 'raster' && st.ansicht === 'uebersicht');
+      const sichtbar = (st.modus === 'kompakt' && m.ort === 'kompakt') || (st.modus === 'offen' && st.ansicht === (m.ort === 'raster' ? 'uebersicht' : m.ort));
       if (sichtbar) m.engine.starten(); else m.engine.stoppen();
     }
   }
@@ -618,6 +619,40 @@
     if (status === 'wartet') engine.zustand('wartet');
     minis.push({ engine, el: canvas, ort });
     return engine;
+  }
+
+  // ---- a bot's face, 18 px ----
+  const GESICHT_PX = 18; // the same number in insel.js, which asks the app for the pictures
+  /** As the app draws it: his picture (main hands it over with the team), a ring in his colour. Without a picture (an older web
+   *  app, no net) the drawn helm with eyes in his colour, never a bare dot. */
+  function gesichtVon(bot, ort) {
+    const farbe = BOT_FARBEN[bot.farbe] || BOT_FARBEN.sky;
+    const el = document.createElement(bot.gesicht ? 'img' : 'canvas');
+    el.className = 'bot-gesicht';
+    el.style.setProperty('--bot-rgb', farbe);
+    // Whole pixels of this screen: at 125 % 18 px are 22.5 of them, and the exact file would be computed anew and look soft
+    const punkt = 1 / ((window.devicePixelRatio || 1) * zoom());
+    el.style.setProperty('--punkt', `${punkt}px`);
+    if (bot.gesicht) {
+      el.alt = '';
+      el.draggable = false;
+      el.decoding = 'sync';
+      el.src = bot.gesicht;
+    } else mini(el, GESICHT_PX, farbe, ort, 'bereit');
+    el.style.width = el.style.height = `${Math.round(GESICHT_PX / punkt + 0.01) * punkt}px`;
+    return el;
+  }
+  const gezeigt = {}; // what stands in a place now: drawn again only when it changed
+  const stand = (b) => (b ? `${b.id} ${b.farbe} ${b.name} ${b.gesicht || ''}` : '');
+  /** The face in front of a name (overview, approval) */
+  function werGesicht(id, bot, ort) {
+    const b = W.stehtGross(bot, aktiverBotInfo()) ? null : bot;
+    if (gezeigt[id] === stand(b)) return;
+    gezeigt[id] = stand(b);
+    minisWeg(ort);
+    $(id).hidden = !b;
+    $(id).replaceChildren(...(b ? [gesichtVon(b, ort)] : []));
+    minisStarten();
   }
 
   const BOT_FARBEN = { sky: '51,170,255', amber: '251,191,36', emerald: '52,211,153', teal: '45,212,191', orange: '251,146,60', red: '248,113,113', gold: '234,179,8', slate: '148,163,184' };
@@ -685,9 +720,10 @@
     delete titel.dataset.gekuerzt;
     titel.removeAttribute('title');
     const standard = aktiverBotInfo();
-    $('u-punkt').style.setProperty('--wer-farbe', `rgb(${(standard && BOT_FARBEN[standard.farbe]) || BOT_FARBEN.sky})`);
+    let wer = standard; // whose name stands there
     if (!l || !l.angemeldet) {
       name.textContent = 'SPACE Bot';
+      wer = null;
       rolle.textContent = 'nicht angemeldet';
       zeit.textContent = '';
       titel.className = 'titel';
@@ -708,6 +744,7 @@
     } else if (l.laufend.length) {
       const h = l.laufend[0];
       name.textContent = h.bot || (standard && standard.name) || 'SPACE Bot';
+      if (h.bot) wer = l.team.find((b) => b.name === h.bot) || null;
       rolle.textContent = h.chat ? 'schreibt' : 'arbeitet';
       zeit.textContent = h.start ? dauer(Date.now() - Date.parse(h.start)) : '';
       titel.className = 'titel schimmer';
@@ -757,6 +794,8 @@
       if (api.notiz) knoepfe.append(notizKnopf());
       karte.dataset.wash = '';
     }
+
+    werGesicht('u-gesicht', wer, 'uebersicht');
 
     // right card: the team (several bots) or quick actions — rebuilt only when something changed
     const raster = $('u-raster');
@@ -815,7 +854,7 @@
     if (!a) return;
     const bot = l.team.find((b) => b.id === a.bot) || l.team.find((b) => b.standard);
     $('f-name').textContent = bot ? bot.name : 'SPACE Bot';
-    $('f-punkt').style.setProperty('--wer-farbe', `rgb(${(bot && BOT_FARBEN[bot.farbe]) || BOT_FARBEN.amber})`);
+    werGesicht('f-gesicht', bot, 'freigabe');
     const zeile = $('f-zeile');
     zeile.textContent = a.titel + (a.text ? ` · ${a.text}` : '');
     zeile.title = a.text || a.titel;
@@ -850,28 +889,48 @@
   }
 
   // ---------------------------------------------------------------- ask
-  function fragenZeichnen() {
-    const l = st.lage;
-    const bots = l ? l.team : [];
-    const ak = aktiverBotInfo();
-    const gewaehlt = bots.find((b) => b.id === st.botWahl) || (ak && bots.find((b) => b.id === ak.id)) || bots.find((b) => b.standard) || null;
+  let gefragterBot = null; // the bot on screen: he gets the question
+  /** `bleibt`: the view is open already. A new lage may bring the faces, but never changes whom she is about to ask. */
+  function fragenZeichnen(bleibt) {
+    const bots = st.lage ? st.lage.team : [];
+    gefragterBot = W.gefragt(st.lage, (bleibt && gefragterBot && gefragterBot.id) || st.botWahl);
+    const worte = W.worte(gefragterBot);
+    $('kopf-titel').textContent = worte.titel;
+    $('q-eingabe').placeholder = worte.platzhalter;
+    $('q-eingabe').setAttribute('aria-label', worte.feld);
+    helmFaerben();
+    const reihe = bots.length > 1 ? bots : [];
+    const wo = st.einstellungen.antwortHier ? 'hier' : 'im Chat';
+    const neu = `${wo}|${stand(gefragterBot)}|${reihe.map(stand).join('|')}`;
+    if (gezeigt.fragen === neu) { minisStarten(); return; }
+    gezeigt.fragen = neu;
+    minisWeg('fragen');
     const hinweisEl = $('q-hinweis');
-    hinweisEl.innerHTML = `Frag <b>${escape(gewaehlt ? gewaehlt.name : 'SPACE Bot')}</b>${st.einstellungen.antwortHier ? '. Die Antwort kommt hier.' : '. Die Antwort kommt im Chat.'}`;
-    hinweisEl.classList.toggle('allein', bots.length <= 1);
-    if (bots.length > 1) {
-      const reihe = document.createElement('div');
-      reihe.className = 'frage-bots';
-      for (const b of bots) {
-        const k = document.createElement('button');
-        k.type = 'button';
-        k.style.setProperty('--bot-rgb', BOT_FARBEN[b.farbe] || BOT_FARBEN.sky);
-        k.setAttribute('aria-pressed', String(gewaehlt && gewaehlt.id === b.id));
-        k.innerHTML = `<i></i>${escape(b.name)}`;
-        k.addEventListener('click', () => { st.botWahl = b.id; fragenZeichnen(); $('q-eingabe').focus(); });
-        reihe.append(k);
-      }
-      hinweisEl.append(reihe);
+    hinweisEl.textContent = `Die Antwort kommt ${wo}.`;
+    hinweisEl.classList.toggle('allein', !reihe.length);
+    if (!reihe.length) return;
+    const wahl = document.createElement('div');
+    wahl.className = 'frage-bots';
+    wahl.setAttribute('role', 'group');
+    wahl.setAttribute('aria-label', 'Bot wählen');
+    for (const b of reihe) {
+      const k = document.createElement('button');
+      k.type = 'button';
+      k.style.setProperty('--bot-rgb', BOT_FARBEN[b.farbe] || BOT_FARBEN.sky);
+      k.setAttribute('aria-pressed', String(b === gefragterBot));
+      const name = document.createElement('span');
+      name.textContent = b.name;
+      k.append(gesichtVon(b, 'fragen'), name);
+      k.addEventListener('click', () => { st.botWahl = b.id; fragenZeichnen(); $('q-eingabe').focus(); });
+      wahl.append(k);
     }
+    hinweisEl.append(wahl);
+    minisStarten();
+  }
+  /** The big helm wears the light of the bot this view is about: the one she asks, else the one open in the app. */
+  function helmFaerben() {
+    const bot = st.ansicht === 'fragen' ? gefragterBot : aktiverBotInfo();
+    gesichtGross.farbe(st.lage && !st.lage.steno ? W.helmLicht(bot, BOT_FARBEN) : null);
   }
   $('q-eingabe').addEventListener('input', () => { $('q-senden').disabled = !$('q-eingabe').value.trim(); });
   $('q-form').addEventListener('submit', async (e) => {
@@ -882,7 +941,9 @@
     $('q-eingabe').value = '';
     $('q-senden').disabled = true;
     fokusAus();
-    if (await api.fragen(text, st.botWahl)) return;
+    // The answer comes here: the next question goes to him again. In the chat he is open then, and the app says who is
+    if (await api.fragen(text, gefragterBot ? gefragterBot.id : null)) return;
+    st.botWahl = null;
     hinweis('Unterwegs', 'Die Antwort kommt im Chat.', 'blau', []);
     uhr('nachHinweis', 1800, () => { if (st.ansicht === 'hinweis') { ansichtZeigen('uebersicht'); modusSetzen('kompakt'); zuPlanen(); } });
   });
@@ -899,7 +960,8 @@
     $('ansage').textContent = `${titel}. ${text}`;
   }
 
-  /** «Computer steuern» went on or off (stand.js): a tap on the example sends it; it goes by itself, not under the mouse */
+  /** «Computer steuern» went on or off (stand.js): a tap on the example sends it, to the leading bot (one for
+   *  staff files or accounts never has the tool); it goes by itself, not under the mouse */
   function standZeigen(d) {
     const zu = () => {
       if (st.ansicht !== 'hinweis' || $('h-titel').textContent !== d.titel) return;
@@ -1266,10 +1328,8 @@
 
     // Steno has its own robot (the protocol astronaut), the Bot-Team the SPACE helmet
     const figur = lage.steno ? 'steno' : 'space';
-    const ak = aktiverBotInfo();
-    const rgbAktiv = !lage.steno && ak && !ak.standard ? BOT_FARBEN[ak.farbe] || null : null;
-    gesichtKlein.farbe(rgbAktiv);
-    gesichtGross.farbe(rgbAktiv);
+    gesichtKlein.farbe(lage.steno ? null : W.helmLicht(aktiverBotInfo(), BOT_FARBEN));
+    helmFaerben();
     insel.dataset.produkt = lage.steno ? 'steno' : 'team';
     gesichtKlein.figur(figur);
     gesichtGross.figur(figur);
@@ -1277,6 +1337,7 @@
     // work reveals the compact island
     if (st.modus === 'versteckt' && (lage.laufend.length || lage.freigaben.length)) modusSetzen('kompakt');
     if (st.modus === 'kompakt') kompaktZeichnen();
+    if (st.modus === 'offen' && st.ansicht === 'fragen') fragenZeichnen(true);
     if (st.modus === 'offen' && st.ansicht === 'uebersicht') {
       uebersichtZeichnen();
     }
@@ -1728,7 +1789,7 @@
     tonSymbol();
     if (st.ansicht === 'einstellungen' && st.modus === 'offen') { einstellungenZeichnen();  }
     if (st.ansicht === 'uebersicht' && st.modus === 'offen') uebersichtZeichnen();
-    if (st.ansicht === 'fragen' && st.modus === 'offen') fragenZeichnen();
+    if (st.ansicht === 'fragen' && st.modus === 'offen') fragenZeichnen(true);
   };
   const letzteAntwortNeu = (a) => {
     st.letzteAntwort = a;
@@ -1753,8 +1814,8 @@
   document.addEventListener('mouseup', (e) => { if (e.button === 0 && st.zieht && api.ziehenLos) api.ziehenLos(); });
   api.onDiktat(diktatNeu);
   if (api.onZug) api.onZug(zugNeu);
-  // The key while a turn is on: no second one starts, the face says it was heard
   if (api.onStand) api.onStand(standZeigen);
+  // The key while a turn is on: no second one starts, the face says it was heard
   if (api.onAbsage) api.onAbsage(() => gesichtKlein.hupf(0.14));
   api.onPegel((p) => { gesichtKlein.pegel(p); gesichtGross.pegel(p); });
 

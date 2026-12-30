@@ -65,7 +65,7 @@ test('the door to staging: own host and origin outside, localhost inside, stream
 
 test('every probe with a window asks first whether it runs on the invisible desktop', () => {
   for (const [name, text] of skripte) {
-    if (['starten.cjs', 'nebenan.cjs', 'geraete.cjs', 'papier.cjs', 'film.cjs', 'staging-tuer.cjs'].includes(name)) continue;
+    if (['starten.cjs', 'nebenan.cjs', 'geraete.cjs', 'papier.cjs', 'film.cjs', 'staging-tuer.cjs', 'rechner.cjs', 'start.cjs'].includes(name)) continue;
     const frage = text.indexOf(name === 'ein-lauf.cjs' ? 'nurLauf();' : ['blinken.cjs', 'wurf-teil.cjs'].includes(name) ? 'nurGeprueft();' : 'nurNebenan();');
     assert.ok(frage > 0, name);
     for (const tun of ["require('electron')", 'starten(', "require('../helfer')"]) { const n = text.indexOf(tun); assert.ok(n < 0 || n > frage, `${name}: ${tun}`); }
@@ -102,7 +102,8 @@ test('real input is for one script only, and its devices stay pretended', () => 
   const r = spawnSync(process.execPath, [path.join(ordner, 'nebenan.cjs'), '--echte-eingabe', path.join(ordner, 'insel-lauf.cjs')], { windowsHide: true, encoding: 'utf8' });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /nur für ein-lauf\.cjs/);
-  for (const [name, text] of skripte) if (!['ein-lauf.cjs', 'nebenan.cjs'].includes(name)) assert.doesNotMatch(text, /echte-eingabe|nurLauf|hand\.exe/, name);
+  for (const [name, text] of skripte) if (!['ein-lauf.cjs', 'nebenan.cjs', 'start.cjs'].includes(name)) assert.doesNotMatch(text, /echte-eingabe|nurLauf|hand\.exe/, name);
+  // start.cjs hands it on to that one script, only with --los
   const g = require('./probe/geraete.cjs');
   let echt = 0;
   const h = { start: () => { echt++; }, stop: () => {}, keyTap: () => { echt += 10; }, keyToggle: () => { echt += 10; } };
@@ -120,4 +121,20 @@ test('the hand presses only where a window of the run is, and the person ends it
   for (const art of ['klick', 'runter']) assert.match(hand, new RegExp(`case "${art}": \\{ var h = Unter\\(\\);`));
   for (const art of ['halten', 'tasten']) assert.match(hand, new RegExp(`case "${art}":( \\{)?\\s+Vorne\\(\\);`));
   assert.match(hand, /case "text": foreach .*\{ Vorne\(\); Senden/);
+});
+
+test('a computer is looked at before a run with real input: what is open or missing is said, and nothing is guessed', () => {
+  const { beurteilen, prozesse } = require('./probe/rechner.cjs');
+  const liste = (...n) => prozesse(['"node.exe","10","Console","2","1 K"', '"explorer.exe","11","Console","2","1 K"', ...n.map((x, i) => `"${x}","${20 + i}","Console","2","1 K"`)].join('\r\n'));
+  const gut = { system: 'win32', pid: 10, prozesse: liste('olk.exe', 'ms-teams.exe'), bildschirme: [{ skala: 1 }, { skala: 1.25 }], da: { Word: true }, ffmpeg: true };
+  assert.deepEqual(beurteilen(gut), { halt: [], fehlt: [] });
+  assert.deepEqual(beurteilen({ ...gut, prozesse: liste('SPACE Media Engine.exe', 'Notepad.exe') }), { halt: ['Noch offen, bitte schliessen: SPACE (im Infobereich «Beenden»)', 'Noch offen, bitte schliessen: Editor'], fehlt: ['Das neue Outlook ist nicht offen', 'Teams ist nicht offen'] });
+  assert.deepEqual(beurteilen({ ...gut, bildschirme: [{ skala: 1.5 }], da: { Word: false } }).fehlt, ['Word ist nicht installiert', 'Kein Bildschirm steht auf 100 %', 'Kein Bildschirm steht auf 125 %', 'Kein zweiter Bildschirm']);
+  assert.match(beurteilen({ ...gut, prozesse: prozesse('"node.exe","10","Services","0","1 K"\r\n"explorer.exe","11","Console","2","1 K"') }).halt[0], /nicht in der Sitzung/);
+  assert.match(beurteilen({ ...gut, prozesse: liste('LogonUI.exe') }).halt[0], /gesperrt/);
+  assert.equal(beurteilen({ ...gut, system: 'linux' }).halt.length, 1);
+  // Real input only with the word for it
+  const start = skripte.find(([n]) => n === 'start.cjs')[1];
+  assert.match(start, /const art = los \? \['--echte-eingabe'\]/);
+  assert.match(start, /if \(los && halt\.length\) enden/);
 });

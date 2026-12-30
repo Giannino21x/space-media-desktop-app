@@ -64,6 +64,33 @@ function aufbau(o = {}) {
 const klick = [{ art: 'klicken', nummer: 1 }];
 const nachSchonfrist = () => new Promise((r) => setTimeout(r, 420));
 
+test('a turn stopped before it touched the computer does not begin to steer afterwards', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const w = aufbau();
+  try {
+    w.gezeigt = { neu: { ergebnis: { ok: true, text: 'Feld' }, ort: { fenster: '7:1:1', x: 0, y: 0, breite: 10, hoehe: 10 } } };
+    w.wolke = true;
+    // It only wrote so far: the host has never heard of it
+    w.buehne.ereignis({ art: 'frage', text: 'Schreib Anna' });
+    w.buehne.ereignis({ art: 'stopp' });
+    t.mock.timers.tick(900);
+    const spaet = await w.host.aufruf('alt', { schritte: klick });
+    assert.equal(spaet.ok, false);
+    assert.match(spaet.text, /gestoppt/);
+    assert.deepEqual([w.rufe, w.host.arbeitet, w.lage().satz], [[], false, 'Gestoppt'], 'nothing ran, nothing new on the island');
+    // A turn that fetched what she has just pointed at is the new one, and one in the cloud carries its own number
+    assert.equal(w.host.gezeigtes('korrektur', 'neu').ok, true);
+    assert.equal((await w.host.aufruf('korrektur', {})).ok, true);
+    w.host.zugEnde('korrektur');
+    assert.equal((await w.host.aufruf('wolke', {}, { wolke: true })).ok, true);
+    w.host.zugEnde('wolke');
+    // The stopped one stays stopped, any other is free again after four seconds
+    t.mock.timers.tick(4_000);
+    assert.match((await w.host.aufruf('alt', {})).text, /gestoppt/);
+    assert.equal((await w.host.aufruf('spaeter', {})).ok, true);
+  } finally { w.zu(); }
+});
+
 test('her next sentence takes the turn\'s place: the old one is stopped, the new one stays on the island', async () => {
   const w = aufbau();
   try {

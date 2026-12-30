@@ -53,7 +53,7 @@
         <header class="kopf" id="kopf">
           <div class="kopf-gruppe">
             <button type="button" data-tab="uebersicht" aria-label="Übersicht" title="Übersicht"></button>
-            <button type="button" data-tab="fragen" aria-label="SPACE Bot fragen" title="SPACE Bot fragen"></button>
+            <button type="button" data-tab="fragen" aria-label="Frage stellen" title="Frage stellen"></button>
             <button type="button" data-tab="ablage" aria-label="Datei ablegen" title="Datei ablegen"></button>
           </div>
           <span class="kopf-titel" id="kopf-titel"></span>
@@ -68,7 +68,7 @@
           <section class="ansicht" data-name="uebersicht">
             <div class="karte uebersicht-links" id="u-karte">
               <div class="stapel">
-                <div class="wer"><span class="punkt" id="u-punkt"></span><span class="name" id="u-name">SPACE Bot</span><span class="rolle" id="u-rolle">bereit</span><span class="rechts" id="u-zeit"></span></div>
+                <div class="wer"><span class="wer-gesicht" id="u-gesicht" hidden></span><span class="name" id="u-name">SPACE Bot</span><span class="rolle" id="u-rolle">bereit</span><span class="rechts" id="u-zeit"></span></div>
                 <div class="titel" id="u-titel"></div>
                 <div class="knoepfe" id="u-knoepfe"></div>
               </div>
@@ -81,7 +81,7 @@
             <div class="karte" data-wash="bernstein">
               <button type="button" class="zuklappen" id="f-zu" aria-label="Später — warten lassen" title="Später — warten lassen"></button>
               <div class="stapel">
-                <div class="wer"><span class="punkt" id="f-punkt"></span><span class="name" id="f-name"></span><span class="rolle">braucht deine Freigabe</span><span class="rechts" id="f-zahl"></span></div>
+                <div class="wer"><span class="wer-gesicht" id="f-gesicht" hidden></span><span class="name" id="f-name"></span><span class="rolle">braucht deine Freigabe</span><span class="rechts" id="f-zahl"></span></div>
                 <div class="zeile" id="f-zeile"></div>
                 <div class="knoepfe">
                   <button type="button" class="knopf" id="f-nein">Ablehnen</button>
@@ -97,7 +97,7 @@
             <div class="karte" id="q-karte">
               <div class="frage-hinweis" id="q-hinweis"></div>
               <form class="frage-feld" id="q-form" autocomplete="off">
-                <input id="q-eingabe" maxlength="2000" placeholder="Frag SPACE Bot …" aria-label="Frage an SPACE Bot">
+                <input id="q-eingabe" maxlength="2000">
                 <button type="submit" class="rund senden" id="q-senden" aria-label="Senden" disabled></button>
               </form>
             </div>
@@ -192,6 +192,7 @@
   <script src="fragen.js"></script>
   <script src="gliederung.js"></script>
   <script src="zug-ui.js"></script>
+  <script src="bot-wahl.js"></script>
   <script src="insel-ui.js"></script>
 </body>
 </html>

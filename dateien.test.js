@@ -455,7 +455,7 @@ function volumeJunction(tmp, link, ziel) {
   return r.status === 0 && fs.existsSync(link);
 }
 
-test('Windows: junctions to «\\??\\Volume{…}» count as links (hidden target invisible, no loop)', { skip: process.platform !== 'win32' }, async (t) => {
+test('Windows: junctions to «\\??\\Volume{…}» count as links (hidden target invisible, no loop)', { skip: process.platform !== 'win32' && 'only Windows has junctions' }, async (t) => {
   const { tmp, freigabe, draussen, host } = aufbauen();
   // The links first, each by itself: rmSync of Node 22 takes them for plain folders, walks round in «Kreis» and fails
   t.after(() => {
@@ -615,14 +615,14 @@ test('what she said yes to must still be what happens', async (t) => {
   assert.deepEqual(geoeffnet, []);
 });
 
-test('an 8.3 alias does not reach a hidden file (Windows, where the volume has short names)', async (t) => {
+test('an 8.3 alias does not reach a hidden file (Windows, where the volume has short names)', { skip: process.platform !== 'win32' && 'only Windows has 8.3 names' }, async (t) => {
   const { tmp, freigabe, host } = aufbauen();
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const { id } = await host.freigabeAnlegen(freigabe);
   host.freigabeAendern(id, { live: true });
   const versteckt = path.join(freigabe, '.env.txt');
   fs.writeFileSync(versteckt, 'geheim');
-  if (process.platform !== 'win32' || !fs.existsSync(path.join(freigabe, 'ENV~1.TXT'))) return;
+  if (!fs.existsSync(path.join(freigabe, 'ENV~1.TXT'))) return t.skip('this volume makes no short names');
   await abweisen(host.oeffnen(id, 'ENV~1.TXT'), 'nichtGefunden');
   assert.equal(fs.readFileSync(versteckt, 'utf8'), 'geheim');
 });
