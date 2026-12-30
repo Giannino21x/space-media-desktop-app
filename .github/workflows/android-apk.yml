@@ -52,3 +52,56 @@ jobs:
           name: space-media-apk
           path: mobile/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Name und Nummer aus der APK
+        run: |
+          A=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)
+          "$A/aapt2" dump badging mobile/android/app/build/outputs/apk/debug/app-debug.apk | grep -E "^package|application-label|launchable"
+
+  # Symbol und Name, wie der Startbildschirm sie zeigt. Die App wird installiert, aber nie geöffnet:
+  # sie würde sonst die echte Seite laden.
+  symbol:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: space-media-apk
+          path: apk
+
+      - name: Emulator, Bilder vom Startbildschirm
+        run: |
+          set -u
+          sudo chmod 666 /dev/kvm
+          B="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin"; I="system-images;android-34;google_apis;x86_64"
+          yes | "$B/sdkmanager" --install "$I" emulator platform-tools > /dev/null || true
+          export ANDROID_AVD_HOME="$HOME/avd"; mkdir -p "$ANDROID_AVD_HOME" bilder
+          echo no | "$B/avdmanager" create avd -n probe -k "$I" -d pixel_6
+          PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
+          "$ANDROID_SDK_ROOT/emulator/emulator" -avd probe -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 15
+          adb install apk/app-debug.apk
+          bild() { adb exec-out screencap -p > "bilder/$1.png"; }
+          adb shell input keyevent KEYCODE_HOME; sleep 3; bild 1-start
+          adb shell input swipe 540 2000 540 500 300; sleep 4
+          for i in 1 2 3 4; do
+            adb shell uiautomator dump /sdcard/u.xml > /dev/null; adb pull /sdcard/u.xml u.xml > /dev/null
+            grep -oE 'text="[^"]*SPACE[^"]*"' u.xml && break
+            adb shell input swipe 540 1800 540 900 400; sleep 2
+          done
+          bild 2-alle-apps
+          adb shell am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:ch.spacemedia.app; sleep 5; bild 3-app-info
+          adb shell cmd uimode night yes; adb shell input keyevent KEYCODE_HOME; sleep 2
+          adb shell input swipe 540 2000 540 500 300; sleep 4; bild 4-alle-apps-dunkel
+          grep -oE 'text="[^"]*SPACE[^"]*"' u.xml
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: symbol-bilder
+          path: bilder
+          retention-days: 7
