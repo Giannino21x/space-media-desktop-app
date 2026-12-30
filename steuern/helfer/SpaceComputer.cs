@@ -317,9 +317,7 @@ static class Programm {
     int pid;
     var g = new Win.Faden { cb = Marshal.SizeOf(typeof(Win.Faden)) };
     if (!Win.GetGUIThreadInfo(Win.GetWindowThreadProcessId(h, out pid), ref g)) g.fokus = g.marke = IntPtr.Zero;
-    var klasse = new StringBuilder(64);
-    Win.GetClassName(h, klasse, 64);
-    bool browser = klasse.ToString().StartsWith("Chrome_WidgetWin_");
+    bool browser = VonChrome(h) || VonChrome(g.fokus); // some programs only hold a browser in a window of their own
     Rectangle? feld = null;
     // In a browser the window with the focus is the whole page, not a field
     if (!browser && g.fokus != IntPtr.Zero && g.fokus != h) { Win.Rect r; if (Win.GetWindowRect(g.fokus, out r)) feld = Rectangle.FromLTRB(r.L, r.T, r.R, r.B); }
@@ -330,7 +328,7 @@ static class Programm {
     // from before blocks UI Automation for the next one too, then nobody is asked again
     var s = new Stand { Feld = feld };
     if (fragt == null || !fragt.IsAlive) {
-      fragt = new Thread(() => { try { ProgrammFragen(s, vorne, browser, g.fokus != IntPtr.Zero ? g.fokus : h, rahmen); } catch (Exception) { /* what is known so far */ } }) { IsBackground = true };
+      fragt = new Thread(() => { try { ProgrammFragen(s, vorne, browser, h, g.fokus, rahmen); } catch (Exception) { /* what is known so far */ } }) { IsBackground = true };
       fragt.SetApartmentState(ApartmentState.MTA);
       fragt.Start();
       fragt.Join((int)Math.Max(1, MaxMarkeMs - uhr.ElapsedMilliseconds));
@@ -347,12 +345,18 @@ static class Programm {
     return Ort("fenster", "", new Rectangle(rahmen.X + rahmen.Width / 2, rahmen.Y + rahmen.Height / 2, 0, 0));
   }
 
-  const int MaxMarkeMs = 130; // the whole command stays under 150 ms
+  static bool VonChrome(IntPtr h) {
+    var k = new StringBuilder(64);
+    return h != IntPtr.Zero && Win.GetClassName(h, k, 64) > 0 && k.ToString().StartsWith("Chrome_");
+  }
+
+  const int MaxMarkeMs = 120; // the whole command stays under 150 ms
   static Thread fragt;
   sealed class Stand { public Rectangle? Feld, Marke; public string Quelle; }
 
-  static void ProgrammFragen(Stand s, bool vorne, bool browser, IntPtr h, Rectangle rahmen) {
-    var m = GemeldeteMarke(h);
+  static void ProgrammFragen(Stand s, bool vorne, bool browser, IntPtr h, IntPtr fokus, Rectangle rahmen) {
+    var m = fokus == IntPtr.Zero ? null : GemeldeteMarke(fokus);
+    if (!Passt(m, s.Feld, rahmen) && fokus != h) m = GemeldeteMarke(h);
     if (Passt(m, s.Feld, rahmen)) { lock (s) { s.Marke = m; s.Quelle = "gemeldet"; } return; }
     // Chrome, Edge and their kin report a caret whenever a text field has one. UI Automation would tell nothing more, but it
     // makes them describe the whole page from then on: pages then draw about a third slower (measured, marke-lauf.cjs)
@@ -365,7 +369,9 @@ static class Programm {
     if (!b.IsEmpty && b.Width > 0 && b.Height > 0 && Ganz(b).IntersectsWith(rahmen) && (text || Rolle(e.Current.ControlType) == "feld")) lock (s) s.Feld = Ganz(b);
     // Windows' own edit fields have a system caret; asked for a range here some would activate their window (`Klassisch`)
     if (!text || Klassisch(e)) return;
-    m = TextMarke((TextPattern)muster);
+    // WPF tells the places of its text without the scale of Windows (measured at 200 %: half the way): its own caret or the edge
+    if (e.Current.FrameworkId == "WPF" && Dpi(h) != 96) return;
+    m = TextMarke((TextPattern)muster, s.Feld);
     if (Passt(m, s.Feld, rahmen)) lock (s) { s.Marke = m; s.Quelle = "text"; }
   }
 
@@ -409,8 +415,9 @@ static class Programm {
   }
 
   /// The start of the selection (the pasted words replace it). A range without a letter has no place of its own: then the
-  /// left edge of the next letter, or the right edge of the one before. Never ExpandToEnclosingUnit.
-  static Rectangle? TextMarke(TextPattern t) {
+  /// left edge of the next letter, or the right edge of the one before. On an empty line neither has a place: as many lines
+  /// below the last letter as there are breaks between. Never ExpandToEnclosingUnit.
+  static Rectangle? TextMarke(TextPattern t, Rectangle? feld) {
     var wahl = t.GetSelection();
     if (wahl.Length == 0) return null;
     var r = wahl[0].Clone();
@@ -418,9 +425,13 @@ static class Programm {
     var nach = r.Clone();
     if (nach.MoveEndpointByUnit(TextPatternRangeEndpoint.End, TextUnit.Character, 1) != 0)
       foreach (var z in nach.GetBoundingRectangles()) if (z.Height >= 2) return new Rectangle((int)Math.Round(z.X), (int)Math.Round(z.Y), 0, (int)Math.Round(z.Height));
-    if (r.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, -1) != 0) {
+    for (int zeilen = 0; zeilen < 4 && r.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, -1) != 0; zeilen++) {
       var alle = r.GetBoundingRectangles();
-      for (int i = alle.Length - 1; i >= 0; i--) if (alle[i].Height >= 2) return new Rectangle((int)Math.Round(alle[i].Right), (int)Math.Round(alle[i].Y), 0, (int)Math.Round(alle[i].Height));
+      for (int i = alle.Length - 1; i >= 0; i--) if (alle[i].Height >= 2) {
+        int hoehe = (int)Math.Round(alle[i].Height), y = (int)Math.Round(alle[i].Y);
+        if (zeilen == 0) return new Rectangle((int)Math.Round(alle[i].Right), y, 0, hoehe);
+        return feld == null ? (Rectangle?)null : new Rectangle(feld.Value.X + hoehe / 3, y + zeilen * hoehe, 0, hoehe);
+      }
     }
     return null;
   }

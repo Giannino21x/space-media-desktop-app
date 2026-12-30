@@ -14,6 +14,10 @@
 //   node steuern/probe/nebenan.cjs --sekunden 120 steuern/probe/ein-lauf.cjs <new folder>    the same steps on the invisible
 //        desktop, nothing real: hand, Word, Excel and calculator are pretended, Chrome is read for real
 // Then film.cjs makes the film from <new folder>.
+//
+// <new folder> wurf   another, shorter run instead: where the dictated text goes (wurf-teil.cjs), in Notepad, Word, Chrome and
+//        Edge with files of our own. After that the hand is gone, and new Outlook and Teams are asked while the person herself
+//        clicks into an empty message there: only what kind of place they tell, no picture, no title.
 const { bauen, nurLauf } = require('./nebenan.cjs');
 const { trocken } = nurLauf();
 const { starten } = require('./starten.cjs');
@@ -29,6 +33,7 @@ const { createHelfer, helferPfad } = require('../helfer');
 const { FELD_MUSTER } = require('../regeln');
 const { createSteuernHost, eigenePids } = require('../steuern');
 const { papier } = require('./papier.cjs');
+const wurfTeil = require('./wurf-teil.cjs');
 
 const FRIST_MS = 120_000;
 const ZEICHEN = `SPACE-Probe-${crypto.randomBytes(3).toString('hex')}`; // in the title of every test file: only such windows are ours
@@ -197,9 +202,10 @@ function programme() {
   ];
 }
 
-async function messen(test, flaeche, fremde) {
+/** Opens them side by side → the ones that came */
+async function oeffnen(liste, flaeche, fremde) {
   const offen = [];
-  await Promise.all(programme().map(async (p, i) => {
+  await Promise.all(liste.map(async (p, i) => {
     const nicht = (grund) => { ergebnis.nichtGemessen[p.name] = grund; console.log(`         ${p.name}: nicht gemessen, ${grund}`); };
     if (!p.exe) { nicht('nicht installiert'); return; }
     if (trocken && p.alleine) { nicht('nur im Lauf mit echter Eingabe'); return; }
@@ -212,10 +218,15 @@ async function messen(test, flaeche, fremde) {
     fremde.push(h);
     offen.push({ ...p, h, i });
   }));
-  if (!offen.length) return;
   const b = Math.floor(flaeche.width / 2);
   const ho = Math.floor(flaeche.height / 2);
   for (const p of offen) { p.x = flaeche.x + (p.i % 2) * b; p.y = flaeche.y + Math.floor(p.i / 2) * ho; await hand.ruf('legen', p.h, p.x, p.y, b, ho); }
+  return { offen, b, ho };
+}
+
+async function messen(test, flaeche, fremde) {
+  const { offen, b, ho } = await oeffnen(programme(), flaeche, fremde);
+  if (!offen.length) return;
   // The test window in front, in the middle: what is read lies behind it, as in the worst case
   await hand.ruf('legen', test, flaeche.x + b - 310, flaeche.y + ho - 230, 0, 0);
   await zu({ x: flaeche.x + b, y: flaeche.y + ho - 215 }, 300);
@@ -252,6 +263,35 @@ async function messen(test, flaeche, fremde) {
   }
   const zuGemacht = await bis(async () => (await Promise.all(offen.map((p) => hand.ruf('suchen', p.prozess, ZEICHEN)))).every((s) => !s), 6000);
   beleg('die Testdateien sind wieder zu', !!zuGemacht);
+}
+
+// ---- the throw, in a run of its own ----
+
+async function wurfLauf(merken) {
+  hand = merken.hand = handStarten();
+  await hand.ruf('prozesse', ...eigenePids());
+  if (!trocken && (await hand.ruf('laeuft', 'SPACE Media Engine')) === '1') throw new Error('SPACE Media Engine läuft noch: im Infobereich «Beenden». Es wurde nichts gedrückt.');
+  const d = screen.getPrimaryDisplay();
+  if (trocken) gedacht = { x: d.bounds.x + 700, y: d.bounds.y + 600 };
+  ergebnis.skala = d.scaleFactor;
+  const gaeste = [];
+  for (const [name, prozess] of [['neues Outlook', 'olk'], ['Teams', 'ms-teams']]) {
+    const griffe = (await hand.ruf('suchen', prozess)).split(' ').filter(Boolean);
+    if (griffe.length) gaeste.push({ name, griffe }); else ergebnis.nichtGemessen[name] = 'nicht offen';
+  }
+  const flaeche = screen.dipToScreenRect(null, d.workArea);
+  const { offen, b, ho } = await oeffnen(wurfTeil.schreibbar(programme(), ordner, ZEICHEN), flaeche, merken.fremde);
+  try {
+    await wurfTeil.messen({ offen, b, ho, trocken, ordner, ergebnis, beleg, klickAuf: async (p) => { await zu(p, 350); return klick(); }, vorne: () => hand.ruf('vorne'), merken });
+  } finally {
+    for (const p of offen) await hand.ruf('schliessen', p.h).catch(() => {});
+  }
+  beleg('die Testdateien sind wieder zu', !!(await bis(async () => (await Promise.all(offen.map((p) => hand.ruf('suchen', p.prozess, ZEICHEN)))).every((s) => !s), 6000)));
+  if (trocken || !gaeste.length) return;
+  person = () => {}; // from here on she clicks herself, and the hand is gone
+  hand.ende();
+  merken.hand = null;
+  await wurfTeil.fragen({ gaeste, ergebnis, beleg });
 }
 
 // ---- B and C ----
@@ -532,7 +572,7 @@ app.whenReady().then(async () => {
   if (trocken) screen.getCursorScreenPoint = () => ({ ...(gedacht || { x: 0, y: 0 }) });
   try {
     await Promise.race([
-      lauf(merken),
+      process.argv[3] === 'wurf' ? wurfLauf(merken) : lauf(merken),
       new Promise((_, nein) => { person = () => nein(new Error('Die Person hat selbst Maus oder Tastatur berührt.')); uhr = setTimeout(() => nein(new Error('Zeit um.')), FRIST_MS); }),
     ]);
   } catch (err) {
@@ -547,6 +587,7 @@ app.whenReady().then(async () => {
   if (merken.hand) await Promise.race([Promise.all(merken.fremde.map((h) => merken.hand.ruf('schliessen', h).catch(() => {}))), warten(800)]);
   if (merken.hand) still(() => merken.hand.ende());
   if (merken.kamera) await merken.kamera.aus();
+  if (merken.wurf) still(() => merken.wurf());
   if (merken.linse) still(() => merken.linse.beenden());
   if (merken.insel) still(() => merken.insel.shutdown());
   if (merken.dienst) still(() => merken.dienst.close());

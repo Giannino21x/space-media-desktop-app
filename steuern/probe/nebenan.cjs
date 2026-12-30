@@ -31,6 +31,14 @@ const LAUF = path.join(__dirname, 'ein-lauf.cjs');
 const ECHT = '--echte-eingabe';
 const wo = () => { try { return ausfuehren(exe, ['wo'], { encoding: 'utf8' }).trim(); } catch { return ''; /* not built: not there */ } };
 
+let geprueft = false;
+/** For parts that several probes share: ends the process unless the probe itself has asked first (`nurNebenan`, `nurLauf`) */
+function nurGeprueft() {
+  if (geprueft) return;
+  console.error('Nur als Teil einer Probe.');
+  process.exit(2);
+}
+
 /** For ein-lauf.cjs alone → { trocken }: true on the invisible desktop, false on the person's own with the word for it */
 function nurLauf() {
   const i = process.argv.indexOf(ECHT);
@@ -40,12 +48,13 @@ function nurLauf() {
   if (skript !== LAUF || wo() !== 'Default') { console.error(`Echte Eingabe gibt es nur für ein-lauf.cjs. (${skript} auf «${wo()}»)`); process.exit(2); }
   process.argv.splice(i, 1);
   nurScheingeraete({ hoeren: true });
+  geprueft = true;
   return { trocken: false };
 }
 
 /** Ends the process unless it really runs on such a desktop and with pretended devices (geraete.cjs): Windows is asked, a variable could be left over. */
 function nurNebenan() {
-  if (/^space-probe-\d+$/.test(wo())) { nurScheingeraete(); return; }
+  if (/^space-probe-\d+$/.test(wo())) { nurScheingeraete(); geprueft = true; return; }
   console.error('Nur auf dem eigenen Desktop: node steuern/probe/nebenan.cjs <skript>');
   process.exit(2);
 }
@@ -68,4 +77,4 @@ if (require.main === module) {
   process.exit(r.status === null ? 1 : r.status);
 }
 
-module.exports = { bauen, nurLauf, nurNebenan };
+module.exports = { bauen, nurGeprueft, nurLauf, nurNebenan };

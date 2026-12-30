@@ -66,7 +66,7 @@ test('the door to staging: own host and origin outside, localhost inside, stream
 test('every probe with a window asks first whether it runs on the invisible desktop', () => {
   for (const [name, text] of skripte) {
     if (['starten.cjs', 'nebenan.cjs', 'geraete.cjs', 'papier.cjs', 'film.cjs', 'staging-tuer.cjs'].includes(name)) continue;
-    const frage = text.indexOf(name === 'ein-lauf.cjs' ? 'nurLauf();' : 'nurNebenan();');
+    const frage = text.indexOf(name === 'ein-lauf.cjs' ? 'nurLauf();' : ['blinken.cjs', 'wurf-teil.cjs'].includes(name) ? 'nurGeprueft();' : 'nurNebenan();');
     assert.ok(frage > 0, name);
     for (const tun of ["require('electron')", 'starten(', "require('../helfer')"]) { const n = text.indexOf(tun); assert.ok(n < 0 || n > frage, `${name}: ${tun}`); }
   }
@@ -76,7 +76,7 @@ test('no probe reaches a real device: the one way to start gives pretended ones,
   const g = require('./probe/geraete.cjs');
   const nebenan = skripte.find(([n]) => n === 'nebenan.cjs')[1];
   assert.match(nebenan, /knoten \? \[\] : SCHALTER\.map/);
-  assert.match(nebenan, /test\(wo\(\)\)\) \{ nurScheingeraete\(\); return; \}/);
+  assert.match(nebenan, /test\(wo\(\)\)\) \{ nurScheingeraete\(\); geprueft = true; return; \}/);
   assert.deepEqual(g.fehlende({ hasSwitch: (s) => s === 'mute-audio' }), ['use-fake-device-for-media-stream', 'use-fake-ui-for-media-stream']);
   // the clipboard is one in memory, and what it does not know fails instead of reaching the real one
   let echt = 0;

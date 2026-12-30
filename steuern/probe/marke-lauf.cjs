@@ -10,9 +10,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const readline = require('node:readline');
-const { app, BrowserWindow, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, screen } = require('electron');
 const { createHelfer, helferPfad } = require('../helfer');
-const { createPet } = require('../../insel/pet');
+const { blinkOrt } = require('./blinken.cjs');
+const { endpunkt, kleinesPet } = require('./wurf-teil.cjs');
 
 const prozent = Number(process.argv[2] || 125);
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'space-marke-')));
@@ -23,8 +24,13 @@ let fehler = 0;
 const pruefen = (satz, ok) => { console.log(`${ok ? 'ok  ' : 'FEHLT'} ${prozent} % ${satz}`); if (!ok) fehler++; };
 const enden = [];
 
+const WPF = path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'WPF');
 function nativ(art) {
-  const kind = starten(bauen('markenfenster.exe', ['Markenfenster.cs']), [String(prozent), art], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const exe = art === 'text'
+    ? bauen('nurtext.exe', ['Nurtext.cs'], [`/lib:${WPF}`, '/r:UIAutomationProvider.dll', '/r:UIAutomationTypes.dll', '/r:WindowsBase.dll'])
+    : art === 'wpf' ? bauen('textfenster.exe', ['Textfenster.cs'], [`/lib:${WPF}`, '/r:PresentationFramework.dll', '/r:PresentationCore.dll', '/r:WindowsBase.dll', '/r:System.Xaml.dll'])
+    : bauen('markenfenster.exe', ['Markenfenster.cs']);
+  const kind = starten(exe, [String(prozent), art], { stdio: ['pipe', 'pipe', 'inherit'] });
   enden.push(() => kind.stdin.end());
   const offen = [];
   readline.createInterface({ input: kind.stdout }).on('line', (z) => { const w = offen.shift(); if (w) w(z.split(' ')); });
@@ -37,7 +43,13 @@ async function helferFuer(griff) {
   const h = createHelfer({ pfad: helferPfad(), eigene: [process.ppid], nurFenster: [griff], nurMuster: true, hinten: true });
   enden.push(() => h.beenden());
   const id = (await h.ruf('fenster')).find((f) => f.id.startsWith(`${griff}:`)).id;
-  return async () => { const t = performance.now(); const o = await h.ruf('schreibmarke', { fenster: id }); return { ...o, ms: performance.now() - t }; };
+  const frage = async () => { const t = performance.now(); const o = await h.ruf('schreibmarke', { fenster: id }); return { ...o, ms: performance.now() - t }; };
+  // What the picture says about it: the way the real programs are measured (ein-lauf.cjs)
+  frage.blinken = async (satz, x, y, hoehe) => {
+    const b = await blinkOrt(() => h.ruf('bild', { fenster: id }));
+    pruefen(`${satz}, im Bild gesehen: ${b ? `${Math.round(b.x - x)} / ${Math.round(b.y + b.hoehe / 2 - y - hoehe / 2)} px neben dem wahren Ort` : 'kein Blinken'}`, !!b && Math.abs(b.x - x) <= 4 && Math.abs(b.y + b.hoehe / 2 - y - hoehe / 2) <= 4);
+  };
+  return frage;
 }
 const abstand = (o, x, y, hoehe) => ({ dx: Math.round(o.x - x), dy: Math.round(o.y - (y + hoehe / 2)), hoehe: Math.round(hoehe) });
 function messen(satz, o, w) {
@@ -63,7 +75,7 @@ app.whenReady().then(async () => {
     const w = nativ(art);
     const [, griff] = await w.bereit;
     const frage = await helferFuer(griff);
-    for (const [feld, name] of [[0, 'Textfeld'], [1, 'Rich-Text-Feld']]) for (const stelle of [0, 9, 30, 47]) {
+    for (const [feld, name] of [[0, 'Textfeld'], [1, 'Rich-Text-Feld']]) for (const stelle of [0, 9, 30, 46, 48]) {
       const [, x, y, hoehe] = (await w.sagen(`setzen ${feld} ${stelle}`)).map(Number);
       messen(`Windows ${name}${art === 'unaware' ? ', von Windows vergrössert' : ''}, Stelle ${stelle}`, await frage(), [x, y, hoehe]);
     }
@@ -72,6 +84,7 @@ app.whenReady().then(async () => {
       const [, kx, ky, kh] = (await w.sagen('setzen 2 0')).map(Number);
       const amKnopf = await frage();
       pruefen(`keine Marke, aber ein Element mit Fokus: ${amKnopf.art}, ${amKnopf.x - kx} / ${amKnopf.y - (ky + kh / 2)} px neben seinem Rand`, amKnopf.art === 'feld' && Math.hypot(amKnopf.x - kx, amKnopf.y - (ky + kh / 2)) <= kh);
+      await warten(300);
       await w.sagen('haengen 1500');
       const zeiten = [];
       for (let n = 0; n < 4; n++) zeiten.push(await frage());
@@ -83,6 +96,31 @@ app.whenReady().then(async () => {
       const [, x, y, hoehe] = (await w.sagen('setzen 0 9')).map(Number);
       messen('danach wieder', await frage(), [x, y, hoehe]);
     }
+  }
+
+  // ---- a window that tells only through UI Automation ----
+  {
+    const w = nativ('text');
+    const frage = await helferFuer((await w.bereit)[1]);
+    await frage(); await warten(300); // the first question starts UI Automation, as the beginning of a take does (marke.js)
+    for (const stelle of [0, 9, 30, 45, 46, 47, 65]) { // 45 = the end of a line, 46 = an empty line, 65 = the very end
+      const [, x, y, hoehe] = (await w.sagen(`setzen 0 ${stelle}`)).map(Number);
+      const o = await frage();
+      messen(`Fenster nur mit UI Automation, Stelle ${stelle}`, o, [x, y, hoehe]);
+      if (o.quelle !== 'text') pruefen('der Weg war UI Automation', false);
+    }
+  }
+  {
+    const w = nativ('wpf');
+    const frage = await helferFuer((await w.bereit)[1]);
+    await frage(); await warten(300);
+    for (const stelle of [0, 9, 30, 46]) {
+      const [, x, y, hoehe] = (await w.sagen(`setzen 0 ${stelle}`)).map(Number);
+      messen(`WPF, Stelle ${stelle}`, await frage(), [x, y, hoehe]);
+    }
+    const [, x, y, hoehe] = (await w.sagen('setzen 1 30')).map(Number);
+    const o = await frage();
+    pruefen(`WPF ohne eigene Marke: ${o.art}, ${o.x - x} / ${o.y - (y + hoehe / 2)} px neben dem Rand des Felds`, o.art === 'feld' && Math.hypot(o.x - x, o.y - (y + hoehe / 2)) <= hoehe * 2);
   }
 
   // ---- text fields of a web page ----
@@ -109,29 +147,22 @@ app.whenReady().then(async () => {
     const b = w.getContentBounds();
     const p = screen.dipToScreenPoint({ x: b.x, y: b.y });
     const k = prozent / 100;
-    messen(`Webseite ${{ lang: 'Textfeld', kurz: 'Zeile', frei: 'freier Text' }[id]}, Stelle ${stelle}`, o, [p.x + x * k, p.y + y * k, hoehe * k]);
+    const wahr = [p.x + x * k, p.y + y * k, hoehe * k];
+    messen(`Webseite ${{ lang: 'Textfeld', kurz: 'Zeile', frei: 'freier Text' }[id]}, Stelle ${stelle}`, o, wahr);
+    if (id === 'lang' && stelle === 30) await frage.blinken('Webseite Textfeld', ...wahr);
   }
   // The throw itself: where does the bubble end, in screen pixels?
-  let start = null;
-  const pet = createPet({
-    fensterOptionen: (o) => ({ ...o, show: false, frame: false, transparent: true, focusable: false, webPreferences: { preload: path.join(__dirname, '../../insel/preload.js'), sandbox: true } }),
-    fensterSichern() {}, anzeige: () => screen.getPrimaryDisplay(), einstellungen: () => ({ pet: true, petVersteckt: 0, petZaehler: {} }), aendern() {},
-    senden: (f, name, d) => { if (name === 'wurf:start') start = { d, b: f.getBounds() }; if (f && !f.isDestroyed()) f.webContents.send(name, d); },
-    kanal: (name, _wer, f) => ipcMain.handle(name, f), taste() {}, oeffnen() {}, blatt() {}, letztes: () => null, aussehen: () => 'dunkel', nochmals() {}, log() {},
-  });
-  pet.abgleichen();
-  for (let n = 0; n < 100 && !pet.sichtbar(); n++) await warten(30);
-  await warten(700); // the page measures its head
+  const pet = await kleinesPet();
   const [wx, wy, wh] = await js(setzen('lang', 30));
   await warten(60);
   await pet.werfen('Die Offerte liegt bei', await frage());
-  if (start) {
+  if (pet.wurf()) {
     const b = w.getContentBounds();
-    const da = screen.dipToScreenPoint({ x: Math.round(start.b.x + start.d.nach.x), y: Math.round(start.b.y + start.d.nach.y) });
+    const da = endpunkt(pet.wurf());
     const soll = screen.dipToScreenPoint({ x: Math.round(b.x + wx), y: Math.round(b.y + wy + wh / 2) });
     pruefen(`der Wurf endet ${da.x - soll.x} / ${da.y - soll.y} px neben der Marke`, Math.hypot(da.x - soll.x, da.y - soll.y) <= wh * prozent / 100);
   } else pruefen('der Wurf', false);
-  pet.shutdown();
+  pet.ende();
   while (zeiten.length < 10) zeiten.push((await frage()).ms);
   await warten(300);
   const nachher = await bremse();
