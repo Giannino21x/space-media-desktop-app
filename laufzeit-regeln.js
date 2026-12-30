@@ -133,7 +133,8 @@ function laufzeitWurzel({ platform, env, userDataDir, name }) {
 
 /** Path of a ready part that goes into the environment: the binary for Claude and Bash, a folder for Python and PDF. */
 function teilPfad(teil, wurzel, platform) {
-  const join = platform === 'win32' ? path.win32.join : path.posix.join;
+  // By the folder it is in: a test may set up the parts for Windows on another system
+  const join = platform === 'win32' && !wurzel.startsWith('/') ? path.win32.join : path.posix.join;
   const dir = join(wurzel, teil.ordner);
   if (teil.id === 'claude') return join(dir, teil.datei);
   if (teil.id === 'git') return join(dir, 'bin', 'bash.exe');
