@@ -35,7 +35,9 @@ const wo = () => { try { return ausfuehren(exe, ['wo'], { encoding: 'utf8' }).tr
 function nurLauf() {
   const i = process.argv.indexOf(ECHT);
   if (i < 0) { nurNebenan(); return { trocken: true }; }
-  if (require.main.filename !== LAUF || wo() !== 'Default') { console.error(`Echte Eingabe gibt es nur für ein-lauf.cjs. (${require.main.filename} auf «${wo()}»)`); process.exit(2); }
+  // in Electron require.main is Electron itself: the script is the first argument that is no switch
+  const skript = path.resolve(process.argv.slice(1).find((a) => !a.startsWith('--')) || '');
+  if (skript !== LAUF || wo() !== 'Default') { console.error(`Echte Eingabe gibt es nur für ein-lauf.cjs. (${skript} auf «${wo()}»)`); process.exit(2); }
   process.argv.splice(i, 1);
   nurScheingeraete({ hoeren: true });
   return { trocken: false };
