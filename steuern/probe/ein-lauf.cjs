@@ -262,7 +262,7 @@ async function lauf(merken) {
   const griffe = await new Promise((ja, nein) => {
     const alle = [];
     setTimeout(() => nein(new Error('Die Testfenster kamen nicht.')), 10_000).unref();
-    readline.createInterface({ input: kind.stdout }).on('line', (z) => { if (z.startsWith('name ')) merken.name = Number(z.slice(5)); else if (z.startsWith('fenster ') && alle.push(z.slice(8)) === 2) ja(alle); });
+    readline.createInterface({ input: kind.stdout }).on('line', (z) => { if (z.startsWith('fenster ') && alle.push(z.slice(8)) === 2) ja(alle); });
   });
   await hand.ruf('darf', ...griffe);
   const test = griffe[0];
@@ -440,11 +440,24 @@ async function lauf(merken) {
   beleg(`die Insel weicht der Maus des Bots aus (${weiteste} px), der Klick kommt an`, k.ok && weiteste > 20);
   await warten(400);
 
-  // The old calculator moves its focus while keys arrive, and the text stops by itself (`feld-anders`): a plain field instead
+  // The old calculator moves its focus while keys arrive, and the text stops by itself (`feld-anders`): there the old editor
   const alt = !trocken && !(await hand.ruf('suchen', 'CalculatorApp')).split(' ').includes(String(rechner));
-  if (alt) { await zu(ort(100, 62), 300); await klick(); await warten(300); }
-  const tippziel = alt ? test : rechner;
-  const stand = alt ? async () => merken.name : anzeige;
+  let editor = null;
+  if (alt) {
+    const datei = path.join(ordner, `${ZEICHEN}-tippen.txt`);
+    fs.writeFileSync(datei, '');
+    merken.editor = starten('notepad.exe', [datei], { stdio: 'ignore' });
+    editor = await bis(async () => (await hand.ruf('suchen', 'notepad', ZEICHEN)).split(' ').find(Boolean), 15_000);
+    muss('ein eigener Editor ist offen', editor);
+    await hand.ruf('darf', editor);
+    const stelle = screen.dipToScreenPoint({ x: buehne.x + 60, y: buehne.y + 330 });
+    await hand.ruf('legen', editor, stelle.x, stelle.y, Math.round(500 * d.scaleFactor), Math.round(300 * d.scaleFactor));
+    await zu({ x: stelle.x + Math.round(200 * d.scaleFactor), y: stelle.y + Math.round(170 * d.scaleFactor) }, 300);
+    await klick();
+    await warten(400);
+  }
+  const tippziel = editor || rechner;
+  const stand = editor ? async () => Number(await hand.ruf('laenge', editor)) : anzeige;
   const tippen = host.aufruf('zug', { schritte: [{ art: 'tippen', text: LANG }] }).then((x) => ({ x, um: Date.now() }));
   await warten(900);
   if (!trocken) muss('das Ziel des Tippens ist vorne', (await hand.ruf('vorne')) === tippziel);
@@ -454,7 +467,8 @@ async function lauf(merken) {
   if (um < ab) console.log(`         das Tippen endete vor der Taste: ok ${x.ok}, ${String(x.text).split('\n')[0].slice(0, 160)}`);
   const nachher = await stand();
   await warten(700);
-  beleg(`Esc mitten im Tippen: nach ${um - ab} ms Schluss, keine Taste mehr`, !x.ok && /gestoppt/.test(x.text) && (await stand()) === nachher);
+  beleg(`Esc mitten im Tippen: nach ${um - ab} ms Schluss, keine Taste mehr`, !x.ok && /gestoppt/.test(x.text) && (await stand()) === nachher && (!editor || (nachher > 0 && nachher < LANG.length)));
+  if (editor) console.log(`         ${nachher} von ${LANG.length} Zeichen getippt`);
   beleg('ein weiterer Aufruf läuft nicht', !(await host.aufruf('zug', {})).ok);
   beleg('die Insel sagt «Gestoppt»', await satzIst('Gestoppt', 1500));
   beleg('und geht von selbst an ihren Platz zurück', await bis(async () => (await inselJs("document.getElementById('insel').dataset.modus")) !== 'zug' && Math.abs(seite('SPACE Insel').getBounds().x - weg.x) <= 1, 6000));
@@ -484,6 +498,7 @@ app.whenReady().then(async () => {
   if (merken.kamera) await merken.kamera.aus();
   if (merken.linse) still(() => merken.linse.beenden());
   if (merken.insel) still(() => merken.insel.shutdown());
+  if (merken.editor) still(() => merken.editor.kill()); // without its question whether to save
   if (merken.kind) still(() => merken.kind.stdin.end());
   ergebnis.sekunden = Math.round((Date.now() - start) / 100) / 10;
   fs.writeFileSync(path.join(ordner, 'ergebnis.json'), JSON.stringify(ergebnis, null, 2));

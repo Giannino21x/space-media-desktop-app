@@ -30,6 +30,8 @@ static class Hand {
   [DllImport("user32.dll")] static extern bool EnumWindows(Je f, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, Je f, IntPtr l);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr h, IntPtr nach, string klasse, string titel);
+  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int wie);
@@ -198,6 +200,11 @@ static class Hand {
         return "";
       }
       case "schliessen": PostMessage(Fenster(a[0]), 0x10, IntPtr.Zero, IntPtr.Zero); return "";
+      case "laenge": { // how much stands in a classic editor of the run, never what
+        var feld = FindWindowEx(Fenster(a[0]), IntPtr.Zero, "Edit", null);
+        if (feld == IntPtr.Zero) throw new Nein("kein-feld");
+        return SendMessage(feld, 0x0E /* WM_GETTEXTLENGTH */, IntPtr.Zero, IntPtr.Zero).ToInt64().ToString();
+      }
       case "rechner": {
         var h = Fenster(a[0]);
         var e = AutomationElement.FromHandle(h).FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "CalculatorResults"));

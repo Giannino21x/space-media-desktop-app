@@ -129,11 +129,15 @@ jobs:
         run: |
           Get-Process | Where-Object MainWindowTitle | ForEach-Object { "$($_.ProcessName): $($_.MainWindowTitle)" }
           Get-AppxPackage *Calculator* | ForEach-Object { $_.PackageFullName }
+          # new consoles in the old window: Windows Terminal would come to the front
+          New-Item 'HKCU:\Console\%%Startup' -Force | Out-Null
+          'DelegationConsole', 'DelegationTerminal' | ForEach-Object { Set-ItemProperty 'HKCU:\Console\%%Startup' $_ '{B23D10C0-E52E-411E-9D5B-C09FDF709C7D}' }
           # a fresh Windows 11 still shows its set-up page over everything
           Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker, SearchHost, StartMenuExperienceHost -ErrorAction SilentlyContinue | ForEach-Object { "zu: $($_.ProcessName)"; Stop-Process $_ -Force }
           Start-Sleep 3; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { "explorer fehlte"; Start-Process explorer; Start-Sleep 6 }
           (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
           $b = New-Object System.Drawing.Bitmap 1920, 1080; [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size)
           mkdir -Force "$env:RUNNER_TEMP\comet-davor\bilder" | Out-Null; $b.Save("$env:RUNNER_TEMP\comet-davor\bilder\bildschirm.png")
           node steuern/probe/nebenan.cjs --echte-eingabe steuern/probe/ein-lauf.cjs "$env:RUNNER_TEMP\comet-echt"
