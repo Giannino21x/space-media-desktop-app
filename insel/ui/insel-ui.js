@@ -589,7 +589,7 @@
     k.style.setProperty('--mehr', '0px');
     k.toggleAttribute('data-mehrzeilig', false);
     const mitte = $('k-mitte');
-    const mehr = Math.min(320, Math.max(0, Math.ceil(mitte.scrollWidth - mitte.clientWidth)));
+    const mehr = Math.min(320, Math.max(0, 2 * Math.ceil((mitte.scrollWidth - mitte.clientWidth) / 2))); // even: both ends move by whole pixels, so the faces stay sharp
     k.style.setProperty('--mehr', `${mehr}px`);
     k.toggleAttribute('data-mehrzeilig', mehr === 320);
     const h = Math.min(PANEL_H, Math.max(32, $('k-text').offsetHeight + 14));
@@ -613,12 +613,8 @@
   function minisWeg(ort) {
     minis = minis.filter((m) => { if (m.ort === ort) { m.engine.stoppen(); return false; } return true; });
   }
-  function mini(canvas, groesse, farbe, ort, status) {
-    const engine = G.erstellen(canvas, { groesse, rahmen: 'eng', farbe, details: false });
-    if (status === 'arbeitet') engine.zustand('arbeitet');
-    if (status === 'wartet') engine.zustand('wartet');
-    minis.push({ engine, el: canvas, ort });
-    return engine;
+  function mini(canvas, groesse, farbe, ort) {
+    minis.push({ engine: G.erstellen(canvas, { groesse, rahmen: 'eng', farbe, details: false }), el: canvas, ort });
   }
 
   // ---- a bot's face, 18 px ----
@@ -638,13 +634,13 @@
       el.draggable = false;
       el.decoding = 'sync';
       el.src = bot.gesicht;
-    } else mini(el, GESICHT_PX, farbe, ort, 'bereit');
+    } else mini(el, GESICHT_PX, farbe, ort);
     el.style.width = el.style.height = `${Math.round(GESICHT_PX / punkt + 0.01) * punkt}px`;
     return el;
   }
   const gezeigt = {}; // what stands in a place now: drawn again only when it changed
   const stand = (b) => (b ? `${b.id} ${b.farbe} ${b.name} ${b.gesicht || ''}` : '');
-  /** The face in front of a name (overview, approval) */
+  /** The face in front of a name (card of the overview, approval) */
   function werGesicht(id, bot, ort) {
     const b = W.stehtGross(bot, aktiverBotInfo()) ? null : bot;
     if (gezeigt[id] === stand(b)) return;
@@ -665,27 +661,22 @@
     return 'bereit';
   }
 
+  /** Three of the others, side by side; the default bot is the big face */
   function teamKompakt() {
-    const ziel = $('k-team');
-    const l = st.lage;
-    // the other team members as 13-px faces; the default bot is the big face
-    const andere = l ? l.team.filter((b) => !b.standard).slice(0, 4) : [];
-    const schluessel = andere.map((b) => `${b.id}:${botStatus(b)}`).join('|');
-    if (ziel.dataset.schluessel === schluessel) return;
-    ziel.dataset.schluessel = schluessel;
+    const andere = W.nebenan(st.lage && st.lage.team, botStatus);
+    const neu = andere.map((b) => `${stand(b)} ${botStatus(b)}`).join('|');
+    if (gezeigt['k-team'] === neu) return;
+    gezeigt['k-team'] = neu;
     minisWeg('kompakt');
-    ziel.innerHTML = '';
-    for (const b of andere) {
+    $('k-mitte').style.setProperty('--neben', andere.length);
+    $('k-team').replaceChildren(...andere.map((b) => {
       const wrap = document.createElement('div');
       wrap.className = 'mini';
-      const status = botStatus(b);
-      if (status === 'wartet') wrap.dataset.badge = 'wartet';
-      const c = document.createElement('canvas');
-      wrap.appendChild(c);
-      ziel.appendChild(wrap);
-      mini(c, 13, BOT_FARBEN[b.farbe] || BOT_FARBEN.sky, 'kompakt', status);
-    }
-    if (st.modus === 'kompakt') minisStarten();
+      wrap.dataset.status = botStatus(b);
+      wrap.append(gesichtVon(b, 'kompakt'));
+      return wrap;
+    }));
+    minisStarten();
   }
 
   // ---------------------------------------------------------------- overview
@@ -801,9 +792,9 @@
     const raster = $('u-raster');
     const bots = l && l.angemeldet ? l.team : [];
     const aktivId = standard ? standard.id : '';
-    const schluessel = `${!!(l && l.angemeldet)}|${l && l.steno}|${aktivId}|${bots.map((b) => `${b.id}:${b.farbe}:${botStatus(b)}`).join(',')}`;
-    if (raster.dataset.schluessel === schluessel) { minisStarten(); return; }
-    raster.dataset.schluessel = schluessel;
+    const neu = `${!!(l && l.angemeldet)}|${l && l.steno}|${aktivId}|${bots.map((b) => `${stand(b)} ${botStatus(b)}`).join('|')}`;
+    if (gezeigt.raster === neu) { minisStarten(); return; }
+    gezeigt.raster = neu;
     minisWeg('raster');
     raster.innerHTML = '';
     if (bots.length > 1) {
@@ -814,18 +805,15 @@
         const status = botStatus(b);
         k.dataset.status = status;
         if (b.id === aktivId) k.dataset.aktiv = '';
-        const c = document.createElement('canvas');
-        k.append(c);
         const s = document.createElement('span');
         s.textContent = b.name;
-        k.append(s);
+        k.append(gesichtVon(b, 'raster'), s);
         const p = document.createElement('i');
         p.className = 'k-punkt';
         k.append(p);
         k.title = `Mit ${b.name} chatten`;
         k.addEventListener('click', () => api.oeffnen(`/chat?bot=${encodeURIComponent(b.id)}`));
         raster.append(k);
-        mini(c, 22, BOT_FARBEN[b.farbe] || BOT_FARBEN.sky, 'raster', status);
       }
     } else {
       const aktionen = !l || !l.angemeldet
@@ -977,10 +965,10 @@
   // button; a row that differs from its default shows «Standard» (Plan 2026-11-25-insel-diktat.md, S1).
   /** The settings' footer: which service turns a dictation into text (lage.diktatDienst from the app, or the model on this PC). */
   function diktatDienstText(l, e) {
-    if (e && e.lokalDiktat && e.lokalBereit) return 'Zu Text auf diesem PC — nichts geht ins Netz.';
+    if (e && e.lokalDiktat && e.lokalBereit) return 'Zu Text auf diesem PC. Nichts geht ins Netz.';
     const d = l && l.diktatDienst;
     if (!d) return 'Zu Text nach deiner KI-Option in SPACE Engine.';
-    if (!d.server) return 'Kein Transkriptionsdienst hinterlegt — Diktate scheitern.';
+    if (!d.server) return 'Für deine KI-Option geht Diktieren noch nicht.';
     return `Zu Text durch ${d.name} · ${d.ort}.`;
   }
   /** Change one setting: the sheet shows it at once, main stores it and tells every window (and the app). */
@@ -1077,7 +1065,7 @@
       if (blattSt.mikrofonOffen) mikrofoneLaden();
       einstellungenZeichnen();
     });
-    liste.append(zeile('Mikrofon', da ? 'Womit du diktierst' : 'Nicht da — es hört das Standard-Mikrofon', b, m ? () => setzen('mikrofon', null) : null));
+    liste.append(zeile('Mikrofon', da ? 'Womit du diktierst' : 'Solange gilt das Mikrofon von Windows', b, m ? () => setzen('mikrofon', null) : null));
     if (!blattSt.mikrofonOffen) return;
     const wahl = document.createElement('div');
     wahl.className = 'e-liste-wahl';
@@ -1213,7 +1201,7 @@
   function woerterZeile() {
     const l = woerterSt.liste;
     const unter = woerterSt.meldung || (!l ? 'Namen und Fachwörter, die das Diktat richtig schreiben soll'
-      : !l.length ? 'Noch keine — zum Beispiel Namen von Kunden oder Projekten'
+      : !l.length ? 'Zum Beispiel Namen von Kunden oder Projekten'
         : l.slice(0, 3).join(' · ') + (l.length > 3 ? ` · +${l.length - 3}` : ''));
     const feld = document.createElement('input');
     feld.type = 'text';
@@ -1555,7 +1543,7 @@
     const { name, type, daten } = st.datei;
     await api.dateiZumChat(name, type, daten);
     dateiWeg();
-    hinweis('Liegt im Chat', `${name} ist im Chat bereit — frag, was du wissen willst.`, 'gruen', []);
+    hinweis('Liegt im Chat', `Frag, was du aus ${name} wissen willst.`, 'gruen', []);
     uhr('nachHinweis', 1800, () => { if (st.ansicht === 'hinweis') { ansichtZeigen('uebersicht'); modusSetzen('kompakt'); zuPlanen(); } });
   });
   $('d-mail').addEventListener('click', () => {
@@ -1602,7 +1590,7 @@
     const l = st.lage;
     const name = l && l.name ? ` ${l.name.split(' ')[0]}` : '';
     $('b-titel').textContent = erstesMal ? `Hallo${name}! Ich wohne jetzt hier oben.` : `Hallo${name}!`;
-    $('b-unter').innerHTML = 'Halte <span class="taste">Strg</span> rechts, sprich und lass los — der Text steht da, wo du gerade schreibst.';
+    $('b-unter').innerHTML = 'Halte <span class="taste">Strg</span> rechts, sprich und lass los. Der Text steht dort, wo du gerade schreibst.';
     st.begruessungBis = Date.now() + (erstesMal ? 9000 : 4600);
     alarm('begruessung');
     gesichtGross.zustand('bereit');

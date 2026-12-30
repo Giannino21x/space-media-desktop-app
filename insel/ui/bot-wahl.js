@@ -25,7 +25,14 @@
     return (bot && !bot.standard && farben[bot.farbe]) || null;
   }
 
-  const api = { gefragt, worte, stehtGross, helmLicht };
+  /** The faces in the compact strip, beside the big helm: at most three, first who waits for her, then who works, then the
+   *  order of the team. `standVon(bot)` → 'wartet' | 'arbeitet' | 'bereit' */
+  function nebenan(team, standVon) {
+    const rang = (b) => { const i = ['wartet', 'arbeitet'].indexOf(standVon(b)); return i < 0 ? 2 : i; };
+    return (team || []).filter((b) => !b.standard).sort((a, b) => rang(a) - rang(b)).slice(0, 3);
+  }
+
+  const api = { gefragt, worte, stehtGross, helmLicht, nebenan };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.SpaceBotWahl = api;
 })();

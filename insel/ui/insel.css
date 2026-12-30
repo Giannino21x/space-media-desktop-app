@@ -115,15 +115,15 @@ html[data-streifen] .griff { opacity: 1; }
 }
 #insel[data-modus="kompakt"] .kompakt { opacity: 1; transition: opacity 0.22s ease-out 0.06s; pointer-events: auto; }
 .kompakt-gesicht { position: absolute; left: 28px; transform: translateX(calc(var(--mehr) / -2)); top: 4px; width: 24px; height: 24px; }
-.kompakt-mitte {
+.kompakt-mitte { /* in the middle between the big helm and the faces; --neben = how many there are (insel-ui.js teamKompakt) */
   position: absolute;
   left: calc(62px - var(--mehr) / 2);
-  right: calc(62px - var(--mehr) / 2);
+  right: calc(max(62px, 25px + var(--neben, 0) * 23px) - var(--mehr) / 2);
   top: 0;
   min-height: 32px;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center; /* too long: from the left, so that kompaktBreite measures all of it */
   gap: 6px;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -135,31 +135,30 @@ html[data-streifen] .griff { opacity: 1; }
 .kompakt-mitte .k-zeit { color: var(--dim); }
 .kompakt-mitte .k-zeichen { display: inline-flex; width: 14px; height: 14px; border-radius: 7px; align-items: center; justify-content: center; color: #05070b; }
 .kompakt-mitte .k-zeichen svg { width: 10px; height: 10px; }
+.kompakt-mitte > :empty { display: none; } /* no sign, no time: no room for them either */
 .kompakt-mitte[data-art="erfolg"] .k-zeichen { background: var(--gruen); }
 .kompakt-mitte[data-art="fehler"] .k-zeichen { background: var(--rot); }
 .kompakt-mitte[data-art="info"] .k-zeichen { background: var(--akzent); }
 .kompakt-team {
   position: absolute;
-  right: calc(22px - var(--mehr) / 2);
-  top: 2px;
-  display: grid;
-  grid-template-columns: 13px 13px;
-  gap: 3px;
+  right: calc(20px - var(--mehr) / 2);
+  top: 7px;
+  display: flex;
+  gap: 5px;
 }
-.kompakt-team canvas { display: block; width: 13px; height: 13px; }
-.kompakt-team .mini { position: relative; display: block; width: 13px; height: 13px; }
-.kompakt-team .mini[data-badge]::after {
+.kompakt-team .mini { position: relative; }
+.kompakt-team .mini:is([data-status="wartet"], [data-status="arbeitet"])::after {
   content: '';
   position: absolute;
   top: -2px;
   right: -2px;
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 3px;
   background: var(--bernstein);
-  box-shadow: 0 0 0 1.5px #000;
+  box-shadow: 0 0 0 1.5px rgb(var(--grund));
 }
-.kompakt-team .mini[data-badge="fertig"]::after { background: var(--gruen); }
+.kompakt-team .mini[data-status="arbeitet"]::after { background: #40a6ff; }
 
 /* ---- a turn (440 wide): one row that stays still, below it what the bot asks, says or wants to know ---- */
 .zug {
@@ -475,8 +474,8 @@ html[data-streifen] .griff { opacity: 1; }
   transition: background 0.15s;
 }
 .kachel:hover { background: rgb(var(--ueber) / 0.08); color: var(--ink); }
-.kachel canvas, .kachel .k-symbol { flex: none; width: 22px; height: 22px; }
-.kachel .k-symbol { display: inline-flex; align-items: center; justify-content: center; color: var(--akzent); }
+.kachel .bot-gesicht { margin: 2px; } /* with its ring as large as a symbol */
+.kachel .k-symbol { flex: none; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; color: var(--akzent); }
 .kachel .k-symbol svg { width: 14px; height: 14px; }
 #insel[data-produkt="steno"] .kachel .k-symbol { color: #fbbf24; } /* Steno = Bernstein */
 .kachel span { min-width: 0; overflow-wrap: break-word; }

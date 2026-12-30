@@ -1,4 +1,5 @@
-// Whom a question from the island goes to (ui/bot-wahl.js), and that the page sends it to the very bot it shows.
+// The bots at the island (ui/bot-wahl.js): whom a question goes to, that the page sends it to the very bot it shows, and
+// that a bot stands there with his face.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -47,7 +48,85 @@ test('the big helm wears the light of a Fachbot, and its own with the default bo
   assert.equal(W.helmLicht(null, farben), null);
 });
 
+test('beside the big helm: at most three others, first who waits for her, then who works', () => {
+  const ARCHIE = bot('b5', 'Archie');
+  const stand = (namen) => (b) => namen[b.name] || 'bereit';
+  const wer = (team, namen = {}) => W.nebenan(team, stand(namen)).map((b) => b.name);
+  assert.deepEqual(wer([...TEAM, ARCHIE]), ['Steno', 'Postino', 'Norma']);
+  assert.deepEqual(wer([...TEAM, ARCHIE], { Norma: 'arbeitet', Archie: 'wartet', 'SPACE Bot': 'arbeitet' }), ['Archie', 'Norma', 'Steno']);
+  assert.deepEqual(wer([SPACE]), []);
+  assert.deepEqual(W.nebenan(undefined, stand({})), []);
+});
+
 // ---- the page's own lines, run with stand-ins for its elements ----
+
+test('compact strip: every bot with his own picture, the drawn helm only without one; redrawn when a picture or a state comes', () => {
+  const quelle = fs.readFileSync(path.join(__dirname, 'ui', 'insel-ui.js'), 'utf8');
+  const von = quelle.indexOf("  // ---- a bot's face, 18 px ----");
+  const bis = quelle.indexOf('  // ---------------------------------------------------------------- overview');
+  assert.ok(von > 0 && bis > von, 'der Abschnitt mit den Gesichtern steht nicht mehr da');
+  const neben = [];
+  const element = (tag) => ({ tag, kinder: [], dataset: {}, style: { setProperty(n, v) { if (n === '--neben') neben.push(v); } }, append(...k) { this.kinder.push(...k); }, replaceChildren(...k) { this.kinder = k; } });
+  const leiste = element('div');
+  let gezeichnet = 0;
+  const lage = { team: [SPACE, { ...POSTINO, gesicht: 'data:image/webp;base64,cG9z' }, NORMA], freigaben: [], laufend: [] };
+  const umfeld = {
+    W, st: { lage, modus: 'kompakt' }, $: () => leiste, window: { devicePixelRatio: 1.25 }, zoom: () => 1, document: { createElement: element },
+    mini: () => { gezeichnet += 1; }, minisWeg() {}, minisStarten() {}, aktiverBotInfo: () => SPACE,
+  };
+  vm.runInNewContext(`${quelle.slice(von, bis)}\nthis.zeichnen = teamKompakt;`, umfeld);
+  const zeigt = () => leiste.kinder.map((w) => [w.kinder[0].tag, w.kinder[0].src, w.dataset.status]);
+  umfeld.zeichnen();
+  assert.deepEqual(zeigt(), [['img', 'data:image/webp;base64,cG9z', 'bereit'], ['canvas', undefined, 'bereit']]);
+  assert.equal(gezeichnet, 1);
+  umfeld.zeichnen();
+  assert.equal(gezeichnet, 1); // nothing changed, nothing drawn anew
+  // Norma asks for something: she comes first, with her mark, and by now her picture is there
+  umfeld.st.lage = { ...lage, team: [SPACE, lage.team[1], { ...NORMA, gesicht: 'data:image/webp;base64,bm9y' }], freigaben: [{ bot: 'b4' }] };
+  umfeld.zeichnen();
+  assert.deepEqual(zeigt(), [['img', 'data:image/webp;base64,bm9y', 'wartet'], ['img', 'data:image/webp;base64,cG9z', 'bereit']]);
+  assert.deepEqual(neben, [2, 2]); // the sentence leaves them their room
+});
+
+test('compact strip: it grows by all a long name needs, by an even number of pixels (faces stay on whole ones)', () => {
+  const quelle = fs.readFileSync(path.join(__dirname, 'ui', 'insel-ui.js'), 'utf8');
+  const von = quelle.indexOf('  function kompaktBreite() {');
+  const bis = quelle.indexOf('  function dauer(ms) {');
+  assert.ok(von > 0 && bis > von);
+  const breite = (braucht, platz) => {
+    const gesetzt = {};
+    const umfeld = {
+      PANEL_H: 460, st: { modus: 'kompakt' }, geo: { ziel: { w: 288, h: 32 } }, geoZiel: (w, h) => Object.assign(gesetzt, { w, h }),
+      document: { querySelector: () => ({ style: { setProperty: (n, v) => { gesetzt[n] = v; } }, toggleAttribute() {} }) },
+      $: () => ({ scrollWidth: braucht, clientWidth: platz, offsetHeight: 16 }),
+    };
+    vm.runInNewContext(`${quelle.slice(von, bis)}\nkompaktBreite();`, umfeld);
+    return gesetzt;
+  };
+  assert.deepEqual(breite(108, 108), { '--mehr': '0px' });
+  assert.deepEqual(breite(157, 108), { '--mehr': '50px', w: 338, h: 32 });
+  const css = fs.readFileSync(path.join(__dirname, 'ui', 'insel.css'), 'utf8');
+  // Centred, the browser counts only the half that sticks out on the right: the time stood under the first face
+  assert.match(css, /\.kompakt-mitte \{[^}]*justify-content: safe center;/);
+  // «hidden» alone does not hide the sign, its own rule draws it: the sentence stood 10 px too far to the right
+  assert.match(css, /\.kompakt-mitte > :empty \{ display: none; \}/);
+});
+
+test('overview: each tile of the team draws the same face, no helm of its own', () => {
+  const quelle = fs.readFileSync(path.join(__dirname, 'ui', 'insel-ui.js'), 'utf8');
+  assert.match(quelle, /k\.append\(gesichtVon\(b, 'raster'\), s\);/);
+  assert.equal(quelle.match(/G\.erstellen\(/g).length, 3); // the two big helms, and the one that stands in for a missing picture
+});
+
+test('no sentence at the island carries a dash (Giannino 30.12.2026)', () => {
+  const leer = (s) => s.replace(/[^\n]/g, ' ');
+  const ohneKommentar = (s) => s.replace(/<!--[\s\S]*?-->/g, leer).replace(/\/\*[\s\S]*?\*\//g, leer).replace(/(^|[^:'"`\\])\/\/[^\n]*/g, (alles, davor) => davor + leer(alles.slice(davor.length)));
+  assert.equal(ohneKommentar("a('x — y'); // weg — hier").includes("'x — y'"), true);
+  assert.equal(ohneKommentar('// weg — hier').includes('—'), false);
+  const funde = ['.', 'ui'].flatMap((o) => fs.readdirSync(path.join(__dirname, o)).filter((f) => /\.(js|html)$/.test(f) && !/\.test\.js$/.test(f)).flatMap((f) =>
+    ohneKommentar(fs.readFileSync(path.join(__dirname, o, f), 'utf8')).split('\n').flatMap((z, i) => (z.includes('—') && !/\blog\(/.test(z) ? [`${o}/${f}:${i + 1} ${z.trim()}`] : []))));
+  assert.deepEqual(funde, []);
+});
 
 /** The section «ask» of insel-ui.js as it ships: draws, takes a tap, sends. `hier`: the answer comes in the island. */
 function fragenAnsicht(lage, hier = false) {
