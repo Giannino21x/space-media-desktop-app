@@ -457,7 +457,12 @@ function volumeJunction(tmp, link, ziel) {
 
 test('Windows: junctions to «\\??\\Volume{…}» count as links (hidden target invisible, no loop)', { skip: process.platform !== 'win32' }, async (t) => {
   const { tmp, freigabe, draussen, host } = aufbauen();
-  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  // The links first, each by itself: rmSync of Node 22 takes them for plain folders, walks round in «Kreis» and fails
+  t.after(() => {
+    for (const link of ['vgit', 'Kreis', 'Raus']) try { fs.rmdirSync(path.join(freigabe, link)); } catch { /* not made */ }
+    assert.ok(fs.existsSync(path.join(draussen, 'passwort.txt')), 'only the link goes, not what it points to');
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
   const { id } = await host.freigabeAnlegen(freigabe);
   if (!volumeJunction(tmp, path.join(freigabe, 'vgit'), path.join(freigabe, '.git'))) return t.skip('volume junction not available here');
   assert.equal(fs.lstatSync(path.join(freigabe, 'vgit')).isSymbolicLink(), false, 'lstat does not see it as a link');
