@@ -10905,8 +10905,8 @@ extension RundgangUITests {
                 try self.whOeffnen()
                 _ = try self.whStelle()
                 var grund: String?
-                // Dazu dieselbe Fläche ohne Schrift und ohne Bild, einmal dunkelblau und einmal schwarz
-                for art in ["code", "blau", "schwarz"] {
+                // Dazu dieselbe Fläche ohne Schrift und ohne Bild, einmal dunkelblau, einmal schwarz und einmal weiss
+                for art in ["code", "blau", "schwarz", "weiss"] {
                     do { teile.append("\(art): \(try self.whStelle(art))") } catch { grund = "\(art): \((error as? Abbruch)?.grund ?? "?")" }
                     self.bild("w4-\(art)")
                 }
