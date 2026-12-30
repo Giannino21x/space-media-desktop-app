@@ -56,7 +56,9 @@ app.whenReady().then(async () => {
     const einschalten = async (knopf) => {
       pruefen('die Insel fragt, bevor es an ist', await bis(async () => /Computer steuern\?$/.test(await fragt())) && !insel.steuern && insel.einstellungenFuerApp().steuernFragt === true);
       await warten(450);
-      pruefen('nichts liegt über dem Knopf', (await js(`(() => { const r = document.getElementById('${knopf}').getBoundingClientRect(); return [0.1, 0.5, 0.9].every((t) => document.getElementById('${knopf}').contains(document.elementFromPoint(r.x + r.width * t, r.y + r.height / 2))); })()`)) === true);
+      // Says what lies there: it was red once and then green in 46 runs, the reason is not known (31.12.2026)
+      const darueber = await js(`(() => { const k = document.getElementById('${knopf}'), r = k.getBoundingClientRect(); const e = [0.1, 0.5, 0.9].map((t) => document.elementFromPoint(r.x + r.width * t, r.y + r.height / 2)).find((x) => !k.contains(x)); return e === undefined ? '' : (e ? e.id || e.className || e.tagName : 'ausserhalb') + ', Knopf bei ' + Math.round(r.y) + ', Fenster ' + innerHeight; })()`);
+      pruefen(`nichts liegt über dem Knopf${darueber ? `: ${darueber}` : ''}`, darueber === '');
       await js(`document.getElementById('${knopf}').click()`);
       await warten(50);
     };
