@@ -783,8 +783,8 @@ static NSString *const kSchreiben =
     "var g=eins('.m2-blatt__inhalt',f);r.ro=g?Math.round(g.scrollTop):-1;r.zu2=re(eins('.mc-an',f));r.zt=(eins('.mc-an',f)||{}).textContent||'';r.of=eins('.mc-fields',f)?1:0;\n"
     "r.pe=['-an','-cc','-bcc'].map(function(k){var n=eins('input[id$=\"'+k+'\"]',f);return n?n.closest('.pp-container').querySelectorAll('.person-chip').length:-1});r.fa=re(eins('.mc-field-to',f)||eins('.mc-an',f));r.be=(eins('input[id$=\"-betreff\"]',f)||{}).value||'';\n"
     "r.fu=re(eins('.mc-blatt-fuss',f));r.zk=[].map.call(f.querySelectorAll('.mc-blatt-zeichen button'),re);var s=eins('[data-test=mail-senden],.mc-send-btn',f);r.s=re(s);r.sw=s?s.textContent.trim():'';r.sa=s&&(s.disabled||s.getAttribute('aria-disabled')==='true')?1:0;\n"
-    "var h=eins('.mc-blatt-fehler',f);r.fh=re(h);r.ft=h?h.textContent:'';r.an=(eins('.mc-blatt-zahl',f)||{}).textContent||'';r.gs=(eins('.mc-blatt-gesichert',f)||{}).textContent||'';r.zz=(eins('.mc-zeit-text',f)||{}).textContent||'';r.vo=(eins('.mc-von-auswahl',f)||{}).textContent||'';\n"
-    "var pf=eins('.mc-personen-fehler',f);r.pf=pf?pf.textContent:'';r.pl=re(pf);\n"
+    "var h=eins('.mc-blatt-fehler',f);r.fh=re(h);r.ft=h?h.textContent:'';r.an=(eins('.mc-blatt-zahl',f)||{}).textContent||'';r.gs=(eins('.mc-titel-stand,.mc-blatt-gesichert',f)||{}).textContent||'';r.gz=ganz(eins('.mc-titel-stand',f));r.zz=(eins('.mc-zeit-text',f)||{}).textContent||'';r.vo=(eins('.mc-von-auswahl',f)||{}).textContent||'';\n"
+    "var pf=eins('.mc-personen-fehler',f);r.pf=pf?pf.textContent:'';r.pl=re(pf);r.ar=(eins('.mc-field-to input',f)||{}).value||'';\n"
     "r.az=ganz(eins('.pp-item-free .pp-item-name'));r.ch=ganz([].slice.call(f.querySelectorAll('.person-chip-name')).pop());r.zg=ganz(eins('.mc-zeit-text',f));\n"
     "r.og=[].some.call(f.querySelectorAll('.mc-original,.mc-orig,[class*=mc-original]'),re)?1:0;\n"
     "var ue=0;f.querySelectorAll('button,input,textarea,h2,p,span').forEach(function(k){if(k.closest('.mc-bot__reihe')||k.closest('.sr-only'))return;var b=k.getBoundingClientRect();if(b.width>2&&b.height>2&&(b.right>innerWidth+1||b.left<-1))ue++});r.ue=ue;return r}})()\n";

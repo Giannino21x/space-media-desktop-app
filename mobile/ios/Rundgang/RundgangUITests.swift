@@ -3559,7 +3559,7 @@ extension RundgangUITests {
             ("m3", "daneben-gruppe", { try self.daGruppe() }), ("m3", "daneben-postfaecher", { try self.daPostfaecher() }),
             ("m4", "schreiben-ganz", { try self.daGanz("normal") }), ("m4", "schreiben-ganz-gross", { try self.daGanz("gross") }),
             ("m5", "von-mehrere", { try self.snVon() }), ("m6", "mail-mehr-menue", { try self.daMailMenue() }),
-            ("m7", "schreiben-rest", { try self.daRest() }),
+            ("m7", "schreiben-rest", { try self.daRest() }), ("m8", "schreiben-quer", { try self.daQuer() }),
             ("b1", "antwort-knoepfe", { try self.tbKnoepfe() }), ("b2", "antwort-tabelle", { try self.tbTabelle(gross: false) }),
             ("b2", "antwort-tabelle-gross", { try self.tbTabelle(gross: true) }),
             ("b3", "zurueck-und-titel", { try self.tbTitel() }),
@@ -7366,7 +7366,7 @@ extension RundgangUITests {
             try self.snNeu()
             try self.snAdresse("anna.muster@example.com", "An", "an", 0)
             try self.snSchreibe("Entwurf eins")
-            if self.warteBis(8, { self.snText("gs").contains("Entwurf gesichert") }) { teile.append("«Entwurf gesichert» steht unter dem Brief") } else { teile.append("«Entwurf gesichert» in 8 s nicht gesehen") }
+            if self.warteBis(8, { self.snText("gs").contains("Entwurf gesichert") }) { teile.append("«Entwurf gesichert» steht im Blatt") } else { teile.append("«Entwurf gesichert» in 8 s nicht gesehen") }
             self.bild("66-gesichert")
             try schliessen()
             self.warte(1)
@@ -10097,16 +10097,16 @@ extension RundgangUITests {
             fehler += vorschlag.fehler
             if !vorschlag.stand.isEmpty, (vorschlag.stand["t"] as? String ?? "") != adresse { fehler.append("im Vorschlag steht nicht die ganze Adresse") }
             if let l = (vorschlag.stand["l"] as? [NSNumber])?.map({ $0.intValue }), l.count == 4, self.app.keyboards.firstMatch.exists, l[1] > self.ktTastatur() { fehler.append("der Vorschlag liegt \(l[1] - self.ktTastatur()) pt unter der Tastatur") }
-            if let l = (vorschlag.stand["l"] as? [NSNumber])?.map({ $0.intValue }), l.count == 4, let postino = self.treffbar(NSPredicate(format: "label CONTAINS %@ OR placeholderValue CONTAINS %@", "Was soll die Mail sagen", "Was soll die Mail sagen")), l[1] > Int(postino.frame.minY) - 14 {
-                fehler.append("der Vorschlag reicht bis \(l[1]), der Fuss beginnt schon bei etwa \(Int(postino.frame.minY) - 14)")
+            if let l = (vorschlag.stand["l"] as? [NSNumber])?.map({ $0.intValue }), l.count == 4, let fuss = self.snLage("fu"), l[1] > fuss[0] {
+                fehler.append("der Vorschlag reicht bis \(l[1]), der Fuss beginnt schon bei \(fuss[0])")
                 var ende: Int = l[1]
-                for _ in 0..<4 where ende > Int(postino.frame.minY) - 14 {
+                for _ in 0..<4 where ende > fuss[0] {
                     self.ruZug(x: 200, y: 330, dx: 0, dy: -150, tempo: 300, halten: 0.2)
                     let neu: [Int] = ((self.sn()["az"] as? [String: Any])?["l"] as? [NSNumber])?.map { $0.intValue } ?? []
                     if neu.count == 4 { ende = neu[1] }
                 }
                 self.bild("m4-\(stufe)-adresse-gerollt")
-                let frei: Bool = ende <= Int(postino.frame.minY) - 14
+                let frei: Bool = ende <= fuss[0]
                 teile.append("nach dem Rollen endet der Vorschlag bei \(ende), das Ende ist \(frei ? "erreichbar" : "nicht erreichbar")")
             }
             let dazu = { () -> Bool in self.snPersonen().first == 1 }
@@ -10159,8 +10159,77 @@ extension RundgangUITests {
             if self.snZahl("da") != 1 { fehler.append("das Blatt ist zu") }
             if self.snZahl("se") != 0 { fehler.append("die Mail ging an den (nachgestellten) Versand") }
             if self.snText("fo") != "an" { teile.append("die Schreibmarke steht in «\(self.snText("fo"))»") }
+            // Schliessen und wieder öffnen: der halbe Name bleibt, im Kopf steht «Entwurf gesichert»
+            try self.snKnopf("Schliessen").tap()
+            guard self.warteBis(8, { self.snZahl("da") != 1 }) else { throw Abbruch(grund: "«Schliessen» schliesst das Blatt nicht (\((fehler + teile).joined(separator: "; ")))") }
+            self.warte(1)
+            self.bild("m7-rest-geschlossen")
+            try self.snNeu()
+            let gesagt: Bool = self.warteBis(4) { self.snText("gs").contains("Entwurf gesichert") }
+            self.bild("m7-rest-wieder-da")
+            let halb: String = self.snText("ar")
+            teile.append("nach dem Wiederöffnen steht in «An» «\(halb)», im Kopf \(gesagt ? "«Entwurf gesichert»" : "kein «Entwurf gesichert»")")
+            if halb != "Bruno Unfer" { fehler.append("der halbe Name ist nach dem Schliessen weg («\(halb)»)") }
+            if !gesagt { fehler.append("im Kopf fehlt nach dem Wiederöffnen «Entwurf gesichert»") } else { fehler += self.daText("Stand im Kopf", "gz", &teile).fehler }
+            try self.snMehr("Verwerfen")
             try self.ruUrteil(fehler, teile)
         }
+    }
+
+    /// Neue Mail quer, mit offener Tastatur: das Feld, in dem die Schreibmarke steht, bleibt zu sehen
+    private func daQuer() throws {
+        try snStart("senden", ["-RundgangKante"]) {
+            defer { XCUIDevice.shared.orientation = .portrait; self.warte(2) }
+            var fehler: [String] = [], teile: [String] = []
+            try self.snNeu()
+            XCUIDevice.shared.orientation = .landscapeLeft
+            self.warte(3)
+            let rand = self.app.windows.firstMatch.frame
+            if rand.width < rand.height { throw Hinweis(grund: "das Gerät dreht nicht") }
+            let sicht = { (wo: String, feld: [Int]?) -> Void in
+                let tastatur: Bool = self.app.keyboards.firstMatch.exists
+                let unten: Int = self.snTastatur()
+                guard let l = feld else { fehler.append("\(wo): das Feld fehlt"); return }
+                teile.append("\(wo): Feld \(l[0]) bis \(l[1]), Tastatur \(tastatur ? "ab \(unten)" : "zu"), Fuss ab \(self.snLage("fu")?[0] ?? -1)")
+                if !tastatur { fehler.append("\(wo): keine Tastatur") }
+                if l[1] > unten { fehler.append("\(wo): das Feld liegt \(l[1] - unten) pt unter der Tastatur") }
+                if l[0] < 0 { fehler.append("\(wo): das Feld ist oben aus dem Bild") }
+                if self.snZahl("ue") > 0 { fehler.append("\(wo): \(self.snZahl("ue")) Teile ragen seitlich hinaus") }
+            }
+            _ = try self.snInsFeld("An", "an")
+            self.warte(1)
+            self.bild("m8-quer-an")
+            sicht("quer, «An»", self.snLage("fa"))
+            self.app.typeText("anna.muster@example.com")
+            self.warte(1.5)
+            self.bild("m8-quer-vorschlag")
+            if let l = ((self.sn()["az"] as? [String: Any])?["l"] as? [NSNumber])?.map({ $0.intValue }), l.count == 4 {
+                teile.append("quer, Vorschlag \(l[0]) bis \(l[1])")
+                if l[0] >= min(self.snTastatur(), self.snLage("fu")?[0] ?? Int(rand.height)) { fehler.append("quer: der Vorschlag ist nicht zu sehen") }
+            } else { fehler.append("quer: kein Vorschlag") }
+            try self.snAdresseFertig()
+            _ = try self.snInsFeld("Betreff", "betreff")
+            self.app.typeText("Rundgang (erfunden)")
+            self.warte(1)
+            self.bild("m8-quer-betreff")
+            // Immer am Ende: der Text der Mail, mit der Marke zwischen Kopf und Fuss
+            do {
+                try self.snSchreibe("Hallo Anna")
+                if let f = self.snMarke("quer, Text", &teile) { fehler.append(f) }
+            } catch let h as Abbruch { fehler.append("quer: \(h.grund)") }
+            self.bild("m8-quer-text")
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// Den offenen Vorschlag antippen, bis eine Person in «An» steht
+    private func snAdresseFertig() throws {
+        for _ in 0..<3 where self.snPersonen().first != 1 {
+            let el: XCUIElement = app.descendants(matching: .any).matching(Self.neueAdresse).firstMatch
+            if el.exists { el.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+            _ = warteBis(3) { self.snPersonen().first == 1 }
+        }
+        guard snPersonen().first == 1 else { throw Abbruch(grund: "ein Tipp auf den Vorschlag bringt die Adresse nicht ins Feld") }
     }
 
     /// Menü «…» der offenen Mail über deren Text; ein Tipp in die Mail schliesst nur das Menü
@@ -10401,7 +10470,9 @@ extension RundgangUITests {
                     teile.append("\(name): \(z[0]) «\(z[1])» \(z[2])")
                     // Blau heisst ungelesen, Rot heisst «braucht dich» (SPACE Bot 30.12.2026)
                     if z[0] == "dm-unread-badge" {
-                        let farbe: [Int] = z[2].components(separatedBy: CharacterSet.decimalDigits.inverted).compactMap { Int($0) }
+                        // Dunkel meldet WebKit «color(srgb 0.71 0.86 1)», hell «rgb(0, 57, 168)»
+                        let anteile: Bool = z[2].contains("srgb")
+                        let farbe: [Int] = z[2].components(separatedBy: CharacterSet(charactersIn: "0123456789.").inverted).compactMap { Double($0) }.map { Int(anteile ? $0 * 255 : $0) }
                         if farbe.count < 3 || farbe[2] <= farbe[0] + 40 { fehler.append("\(name): die Zahl ungelesener Nachrichten steht auf \(z[2]) statt auf Blau") }
                     } else if z[2] != soll { fehler.append("\(name): \(z[0]) steht auf \(z[2]) statt auf \(soll)") }
                 }
