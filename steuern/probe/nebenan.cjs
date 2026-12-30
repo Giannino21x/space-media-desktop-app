@@ -35,7 +35,7 @@ const wo = () => { try { return ausfuehren(exe, ['wo'], { encoding: 'utf8' }).tr
 function nurLauf() {
   const i = process.argv.indexOf(ECHT);
   if (i < 0) { nurNebenan(); return { trocken: true }; }
-  if (require.main.filename !== LAUF || wo() !== 'Default') { console.error('Echte Eingabe gibt es nur für ein-lauf.cjs.'); process.exit(2); }
+  if (require.main.filename !== LAUF || wo() !== 'Default') { console.error(`Echte Eingabe gibt es nur für ein-lauf.cjs. (${require.main.filename} auf «${wo()}»)`); process.exit(2); }
   process.argv.splice(i, 1);
   nurScheingeraete({ hoeren: true });
   return { trocken: false };

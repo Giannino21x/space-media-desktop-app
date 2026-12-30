@@ -124,6 +124,11 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: node steuern/helfer/bauen.cjs
       - run: .github/ziehen/bildschirm.ps1
+      - name: Der ganze Ablauf mit echter Maus und Tastatur
+        if: always()
+        run: |
+          Get-Command calc.exe | Select-Object -ExpandProperty Source
+          node steuern/probe/nebenan.cjs --echte-eingabe steuern/probe/ein-lauf.cjs "$env:RUNNER_TEMP\comet-echt"
       - name: Tests
         if: always()
         run: npm test
@@ -136,11 +141,6 @@ jobs:
       - name: Der ganze Ablauf, unsichtbar
         if: always()
         run: node steuern/probe/nebenan.cjs --sekunden 120 steuern/probe/ein-lauf.cjs "$env:RUNNER_TEMP\comet-trocken"
-      - name: Der ganze Ablauf mit echter Maus und Tastatur
-        if: always()
-        run: |
-          Get-Command calc.exe | Select-Object -ExpandProperty Source
-          node steuern/probe/nebenan.cjs --echte-eingabe steuern/probe/ein-lauf.cjs "$env:RUNNER_TEMP\comet-echt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
