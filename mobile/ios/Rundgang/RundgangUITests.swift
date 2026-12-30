@@ -10870,8 +10870,11 @@ extension RundgangUITests {
                 try self.tippe(self.feld(Name.eingabe), "Eingabefeld")
                 try self.warteAufTastatur("Eingabefeld")
                 self.warte(1.5)
-                let satz: String = try self.whStelle("tast")
+                // Zuerst das Bild: «whStelle» rollt den Verlauf und schliesst dabei die Tastatur (Lauf 52782188964)
                 self.bild("w4-tastatur")
+                if !self.app.keyboards.firstMatch.exists { throw Abbruch(grund: "die Tastatur ist vor dem Rollen zu") }
+                let satz: String = try self.whStelle("tast")
+                self.bild("w4-tastatur-gerollt")
                 teile.append("Tastatur \(self.app.keyboards.firstMatch.exists ? "offen" : "zu"): \(satz)")
                 if !self.app.keyboards.firstMatch.exists { throw Abbruch(grund: "die Tastatur ging beim Rollen zu") }
             }
