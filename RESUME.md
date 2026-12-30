@@ -46,7 +46,7 @@ User loggt sich im DIESEM Fenster bei Play Console / ASC ein, dann übernimmt Cl
 
 ### Code & Infrastructure
 - ✅ Codemagic Auto-Trigger funktioniert (Push master → Debug APK)
-- ✅ Codemagic Android Release Workflow (Tag `v*` → Signed AAB → Play Store auto-submit)
+- ✅ Codemagic Android Release Workflow (Tag `play-*` → Signed AAB → Play Store auto-submit)
 - ✅ Android Release-Keystore generiert + in Codemagic Env-Vars
 - ✅ `mobile/android/app/build.gradle` signiert release builds
 - ✅ Privacy Policy HTML geschrieben (`datenschutz.html`)

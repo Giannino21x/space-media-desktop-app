@@ -6,7 +6,7 @@
 #
 # Debug-Signatur: jeder Lauf hat einen eigenen Schlüssel, ein Update über eine
 # ältere Test-APK braucht darum einmal Deinstallieren. Für den Play Store bleibt
-# Codemagic (Tag v*, android-release-workflow).
+# Codemagic (Tag play-*, android-release-workflow).
 name: Android APK
 
 on:

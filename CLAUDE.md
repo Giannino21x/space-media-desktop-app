@@ -98,7 +98,7 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
 - `ios-testflight` — Tag `testflight-*`: derselbe Build (YAML-Anker auf `ios-workflow`), lädt aber nur zu
   TestFlight (Internal Testers) hoch, ohne Review. Eingereicht wird danach in App Store Connect oder per Tag `ios-*`.
 - `android-workflow` — automatisch bei Push auf `master`, liefert eine installierbare Debug-APK.
-- `android-release-workflow` — Trigger `git tag v*`, baut ein signiertes AAB.
+- `android-release-workflow` — Trigger Tag `play-*` (z. B. `play-1.0.5`), baut ein signiertes AAB; installiert vorher das NDK für `llama-cpp-pro`.
   Play-Auto-Publish ist im YAML deaktiviert (kein Service-Account) → AAB manuell in der Play Console hochladen.
 
 ## Rules
@@ -106,8 +106,9 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
 - **KI auf dem Gerät (seit 29.10.2026):** Die Hülle stellt NUR Plugins bereit (`llama-cpp-pro`, `@capacitor/filesystem`);
   die Brücke `window.spaceLokal`, der Modell-Katalog und die Weiche leben im Web-Repo (`src/lib/lokal/`). Nie eine zweite
   Modell-Logik in Swift/Kotlin bauen; neue native Fähigkeit = Plugin dazu, Vertrag im Web-Repo (`lib/lokal/bruecke.ts`).
-- **Ein `v*`-Tag startet zwei Pipelines**: GitHub Actions (Desktop-Release) und Codemagic
-  (Android Release-AAB). Wer nur eines will, muss den anderen Build ignorieren bzw. abbrechen.
+- **Jede App hat ihren Tag** (seit 30.12.2026): `v*` = Desktop-Release (GitHub Actions), `play-*` = Android-AAB (Codemagic),
+  `android-*` = Test-APK (GitHub Actions), `testflight-*` und `ios-*` = iPhone. Codemagic liest die Regel aus dem
+  Commit, auf den der Tag zeigt: Ein `v*`-Tag auf einem älteren Stand startet dort noch den Android-Bau.
 - `package.json` → `version` **vor** dem Taggen auf die Tag-Version setzen. electron-updater vergleicht
   gegen diese Zahl; ein Tag ohne passenden Version-Bump erzeugt ein Release, das niemand als Update sieht.
 - Android-Versionen leben in `mobile/android/app/build.gradle` (`versionCode`/`versionName`), die
@@ -371,7 +372,8 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
     Anruf während der Aufnahme, Neustart der App mitten in einer Aufnahme.
 - **Android:** Store hat `versionCode 4` / 1.0.3 (gebaut vor dem `resizeOnFullScreen`-Fix — Tastatur
   überdeckt dort den WebView). `master` steht auf `versionCode 5` / `versionName 1.0.4`; AAB via
-  Codemagic gebaut (`downloads/app-release-v1.0.4.aab`), Play-Upload läuft manuell.
+  Codemagic gebaut (`downloads/app-release-v1.0.4.aab`), Play-Upload läuft manuell. `insel` steht seit 30.12.2026 auf
+  `versionCode 6` / `versionName 1.0.5` (neues Symbol, Name «SPACE Engine»), noch nicht gebaut.
   **Startsymbol (27.12.2026):** `ic_launcher*` nicht mit `capacitor-assets` neu erzeugen: Es setzt den Einzug von
   16.7 % wieder in `mipmap-anydpi-v26/*.xml`, und der dunkle Rand um den Kopf ist zurück. Die Bilder kommen aus dem
   Web-Bild `maskable-512.png`, 90 dp breit in der 108-dp-Ebene, ohne Einzug. Der Name unter dem Symbol ist

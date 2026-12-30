@@ -255,7 +255,8 @@ workflows:
       - mobile/android/app/build/outputs/apk/debug/*.apk
 
   # ---- Android: Release AAB + Play Store publishing ----
-  # Trigger: tag matching v* (e.g. v1.0.0). Does NOT auto-trigger on push.
+  # Trigger: Tag `play-*` (z. B. play-1.0.5), seit 30.12.2026 ein eigener Tag: `v*` baut nur noch die
+  # Desktop-App, `android-*` nur die Test-APK auf GitHub. Does NOT auto-trigger on push.
   # PRECONDITIONS (set up in Codemagic UI BEFORE running):
   #   1. Env group `play_store_credentials` with:
   #      - ANDROID_KEYSTORE_BASE64  (base64 of .signing/android/spacemedia-release.jks)
@@ -274,7 +275,7 @@ workflows:
       events:
         - tag
       tag_patterns:
-        - pattern: 'v*'
+        - pattern: 'play-*'
           include: true
     environment:
       groups:
@@ -295,6 +296,13 @@ workflows:
       - name: Set Android SDK location
         script: |
           echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/mobile/android/local.properties"
+      # llama-cpp-pro verlangt genau dieses NDK, und Gradle darf es ohne bestätigte Lizenz nicht nachladen
+      # (gleicher Schritt wie in .github/workflows/android-apk.yml)
+      - name: Install Android NDK
+        script: |
+          NDK=29.0.13113456
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK" > /dev/null || true
+          test -f "$ANDROID_SDK_ROOT/ndk/$NDK/source.properties"
       - name: Install signing keystore
         script: |
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > /tmp/keystore.jks
