@@ -29,7 +29,7 @@ on:
         description: 'iOS'
         type: choice
         # Mit Thema (26-hell) gilt «thema» nicht: einzelne Geräte statt aller Paare
-        options: ['neu,26', 'neu', '26', '26-hell,neu-dunkel', '26-hell,neu-hell,neu-dunkel', '26-hell', '26-dunkel', 'neu-hell', 'neu-dunkel']
+        options: ['neu,26', 'neu', '26', '26-hell,neu-hell', '26-hell,neu-dunkel', '26-hell,neu-hell,neu-dunkel', '26-hell', '26-dunkel', 'neu-hell', 'neu-dunkel']
         default: 'neu,26'
       thema:
         description: 'Darstellung'

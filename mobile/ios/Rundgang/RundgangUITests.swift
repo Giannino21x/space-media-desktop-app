@@ -5093,6 +5093,19 @@ extension RundgangUITests {
     /// 15: vom linken Rand wischen, das halbe Blatt steht. Über der Mail: abgebrochen bleibt beides, ganz geht beides hinaus. Dazu der
     /// ganze Wisch ganz oben am Titel und über dem Blatt. Je Wisch ein Bild davor, danach und nach 2 s
     private func rrAntwortHalbWisch() throws {
+        // Sechs Streifen von der Mitte bis über die Leiste: in wie vielen steht keine Schrift?
+        let leer = { () -> Int in
+            let b: UIImage = XCUIScreen.main.screenshot().image
+            let g: CGSize = b.size
+            var n: Int = 0
+            for i in 0..<6 {
+                let p: [Int] = self.rrHelligkeit(b, CGRect(x: 60, y: g.height * (0.45 + 0.065 * CGFloat(i)), width: g.width - 120, height: g.height * 0.065))
+                var kanten: Int = 0
+                for k in stride(from: 1, to: p.count, by: 1) where abs(p[k] - p[k - 1]) > 25 { kanten += 1 }
+                if kanten < 400 { n += 1 }
+            }
+            return n
+        }
         try brBereit {
             try self.rrMailListeBereit()
             try self.rrSchubAuf("Messestand Bern")
@@ -5105,9 +5118,13 @@ extension RundgangUITests {
             let wisch = { (name: String, y: CGFloat, dx: CGFloat, tempo: CGFloat, halten: TimeInterval) -> Void in
                 self.bild("48-\(name)-vorher")
                 self.brZiehen(von: CGVector(dx: 6, dy: y), um: CGVector(dx: dx, dy: 0), tempo: tempo, halten: halten)
+                let gleich: Int = leer()
                 self.bild("48-\(name)-danach")
                 self.warte(2)
                 self.bild("48-\(name)-nach-2s")
+                let spaeter: Int = leer()
+                teile.append("\(name): \(gleich) von 6 Streifen sofort leer, nach 2 s \(spaeter)")
+                if self.sbZahl("v") != 1, gleich > spaeter { fehler.append("\(name): die Liste dahinter steht nicht sofort bis unten da (\(gleich) von 6 Streifen leer, nach 2 s \(spaeter))") }
                 let m: [Int] = paar()
                 let bewegt: String = m.count == 2 ? "Blatt \(m[0]) px, Mail \(m[1]) px" : "nichts bewegt"
                 let finger: String = self.br()["fi"] as? String ?? "?"
@@ -7848,6 +7865,29 @@ extension RundgangUITests {
             if let f = self.snMenueZuUndWeiter("To-do", self.snNebenListe(), "er") { fehler.append(f) }
             self.warte(1)
             self.bild("39-todo-weiter")
+            // Tipp mitten in den Titel, in dem sie schreibt: nur die Liste geht zu, die Schreibmarke bleibt hinter dem Getippten
+            if fehler.isEmpty, mehr.exists, mehr.isHittable {
+                mehr.tap()
+                guard self.warteBis(6, { self.snLage("me") != nil }), let m = self.snLage("me") else { throw Abbruch(grund: "«…» öffnet die Liste kein zweites Mal") }
+                self.warte(0.6)
+                let r: CGRect = titel.frame
+                let verboten: CGRect = CGRect(x: m[2] - 12, y: m[0] - 12, width: m[3] - m[2] + 24, height: m[1] - m[0] + 24)
+                let stellen: [CGPoint] = [0.4, 0.3, 0.2, 0.1].flatMap { (a: CGFloat) -> [CGPoint] in [CGPoint(x: r.minX + r.width * a, y: r.minY + 16), CGPoint(x: r.minX + r.width * a, y: r.midY)] }
+                if let p = stellen.first(where: { !verboten.contains($0) }) {
+                    self.bild("39-todo-titel-vorher")
+                    self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p.x, dy: p.y)).tap()
+                    if !self.warteBis(6, { self.snLage("me") == nil }) { fehler.append("To-do: ein Tipp in den Titel schliesst die Liste nicht") }
+                    self.warte(0.8)
+                    if self.app.keyboards.firstMatch.exists {
+                        self.app.typeText("es")
+                        let hinten: Bool = self.warteBis(6) { self.snText("fw").contains(" neueres") }
+                        teile.append("Tipp in den Titel bei \(Int(p.x)), \(Int(p.y)), danach steht «\(self.snText("fw"))»")
+                        if !hinten { fehler.append("To-do: nach dem Tipp in den Titel landet das Weitergetippte nicht am Ende («\(self.snText("fw"))»)") }
+                    } else { fehler.append("To-do: nach dem Tipp in den Titel ist die Tastatur zu") }
+                    self.warte(0.8)
+                    self.bild("39-todo-titel-nachher")
+                } else { fehler.append("To-do: die Liste deckt den ganzen Titel, Tipp in den Titel nicht möglich") }
+            }
             try self.ruUrteil(fehler, teile)
         }
     }
@@ -8616,7 +8656,16 @@ extension RundgangUITests {
                 if self.kmZahl("oa") != 1, let nochmals = self.kmLage("oz") {
                     self.kmTippe(nochmals)
                     let da: Bool = self.warteBis(4) { self.kmZahl("oa") == 1 }
-                    teile.append("bekannter Fehler: der erste Tipp setzt den Cursor nicht in «Ort»; nach dem zweiten steht er \(da ? "in «Ort»" : "nicht in «Ort»")")
+                    fehler.append("der erste Tipp setzt den Cursor nicht in «Ort»; nach dem zweiten steht er \(da ? "in «Ort»" : "nicht in «Ort»")")
+                }
+                // Weiter tippen ohne neuen Tipp: es landet in «Ort»
+                if self.kmZahl("oa") == 1 {
+                    self.app.typeText("Halle 3")
+                    let steht: Bool = self.warteBis(5) { self.kmText("ow") == "Halle 3" }
+                    self.warte(0.8)
+                    self.bild("k3-ort")
+                    teile.append("weiter getippt: in «Ort» steht «\(self.kmText("ow"))»")
+                    if !steht { fehler.append("nach dem Tipp in «Ort» kommt der getippte Text nicht dort an") }
                 }
             } else { fehler.append("Feld «Ort» fehlt") }
             if self.kmZahl("pn") == 1 {
@@ -8754,7 +8803,11 @@ extension RundgangUITests {
             guard let anpassen = self.warteAufTreffer(12, self.label("label == %@", "Anpassen")) else { self.bild("k5-karte"); throw Abbruch(grund: "«Anpassen» fehlt an der Karte") }
             self.warte(1)
             self.bild("k5-karte")
-            let knopf: CGRect = anpassen.frame
+            // «✕» der Karte steht oben rechts im Blatt
+            let blattOben: CGFloat = CGFloat(self.kmLage("fl")?[0] ?? 540)
+            let kreuzWahl = NSPredicate(format: "label IN %@", Name.schliessen as NSArray)
+            let gemessen: CGRect = self.treffbar(kreuzWahl)?.frame ?? .zero
+            let kreuz: CGRect = gemessen.minY >= blattOben ? gemessen : CGRect(x: self.kmBreite - 60, y: blattOben + 12, width: 44, height: 44)
             anpassen.tap()
             let da: Bool = self.warteBis(10) { self.kmZahl("fo") == 1 }
             self.warte(1.5)
@@ -8772,17 +8825,34 @@ extension RundgangUITests {
                 if !self.warteBis(5, { self.kmText("tt").count == alt.count + 4 }) { fehler.append("im Titel kommt der getippte Text nicht an") }
                 self.warte(1)
                 fehler += self.kmWischFragt("aus der Mail", "k5-wisch", "/mail", &teile)
-                // Auf dem Bild stehen Karte und Mail noch da, das System findet sie nicht (Probe 30.12.2026): sagen, was es findet,
-                // und dort tippen, wo «Anpassen» vor dem Formular stand. Das öffnet nur das Formular
-                if !self.app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label ENDSWITH %@", "Anpassen", "zu dieser Mail")).firstMatch.waitForExistence(timeout: 6) {
+                // Auf dem Bild stehen Karte und Mail noch da, das System findet sie auf iOS 26 nicht (Lauf 52679425049): wann kommen sie
+                // wieder, und kommen sie nach Schliessen und Öffnen des Blatts?
+                let ab: Date = Date()
+                let wieder = NSPredicate(format: "label == %@", "Anpassen")
+                let findet = { (frist: TimeInterval) -> Bool in self.app.descendants(matching: .any).matching(wieder).firstMatch.waitForExistence(timeout: frist) }
+                if !findet(6) {
                     let namen: [String] = self.web.descendants(matching: .button).allElementsBoundByIndex.prefix(8).map { $0.label }
-                    self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: knopf.midX, dy: knopf.midY)).tap()
-                    let auf: Bool = self.warteBis(6) { self.kmZahl("fo") == 1 }
-                    self.warte(1)
-                    self.bild("k5-nochmals-anpassen")
                     let liste: String = namen.isEmpty ? "keine" : namen.joined(separator: ", ")
-                    let folge: String = auf ? "öffnet das Formular" : "tut nichts"
-                    fehler.append("nach «Verwerfen» findet das System «Anpassen» nicht mehr (Knöpfe: \(liste)); ein Tipp an seiner Stelle \(folge)")
+                    let seite: String = "in der Seite verborgen durch \(self.kmText("av")), offene Dialoge: \(self.kmText("am2"))"
+                    let spaeter: Bool = findet(24)
+                    let satz: String = spaeter ? "nach \(Int(Date().timeIntervalSince(ab))) s findet es ihn wieder" : "auch nach 30 s nicht"
+                    self.bild("k5-spaeter")
+                    var folge: String = ""
+                    if !spaeter {
+                        self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: kreuz.midX, dy: kreuz.midY)).tap()
+                        self.warte(2)
+                        self.bild("k5-blatt-zu")
+                        let nochmals: Bool = self.warteAufTreffer(10, self.label("label ENDSWITH %@", "zu dieser Mail")) != nil
+                        folge = nochmals ? "; mit geschlossenem Blatt findet es die Mail wieder" : "; auch mit geschlossenem Blatt findet es nichts in der Seite"
+                        if nochmals {
+                            self.warteAufTreffer(5, self.label("label ENDSWITH %@", "zu dieser Mail"))?.tap()
+                            self.warte(1.5)
+                            self.warteAufTreffer(8, self.label("label BEGINSWITH %@", "In den Kalender"))?.tap()
+                            folge += findet(12) ? ", und «Anpassen» nach dem Öffnen auch" : ", «Anpassen» nach dem Öffnen nicht"
+                            self.bild("k5-blatt-wieder-auf")
+                        }
+                    }
+                    fehler.append("nach «Verwerfen» findet das System «Anpassen» nicht mehr (Knöpfe: \(liste)); \(satz)\(folge); \(seite)")
                 }
             }
             try self.kmUrteil(fehler, teile)
@@ -10124,7 +10194,10 @@ extension RundgangUITests {
             fehler += vorschlag.fehler
             if !vorschlag.stand.isEmpty, (vorschlag.stand["t"] as? String ?? "") != adresse { fehler.append("im Vorschlag steht nicht die ganze Adresse") }
             if let l = (vorschlag.stand["l"] as? [NSNumber])?.map({ $0.intValue }), l.count == 4, self.app.keyboards.firstMatch.exists, l[1] > self.ktTastatur() { fehler.append("der Vorschlag liegt \(l[1] - self.ktTastatur()) pt unter der Tastatur") }
-            if let l = (vorschlag.stand["l"] as? [NSNumber])?.map({ $0.intValue }), l.count == 4, let fuss = self.snLage("fu"), l[1] > fuss[0] {
+            teile.append("Grund der Vorschläge \(self.snZahl("va")) % deckend\(self.snZahl("vi") == 1 ? ", mit Verlauf" : ""), Adresse \(self.snZahl("vf") == 1 ? "frei" : "verdeckt")")
+            if self.snZahl("vi") == 0, self.snZahl("va") >= 0, self.snZahl("va") < 80 { fehler.append("durch die Vorschläge scheint durch, was dahinter liegt (\(self.snZahl("va")) % deckend)") }
+            // Seit Runde 1100 liegt die Liste über dem Fuss: verdeckt ist sie nur, wenn etwas anderes darüber steht
+            if self.snZahl("vf") != 1, let l = (vorschlag.stand["l"] as? [NSNumber])?.map({ $0.intValue }), l.count == 4, let fuss = self.snLage("fu"), l[1] > fuss[0] {
                 fehler.append("der Vorschlag reicht bis \(l[1]), der Fuss beginnt schon bei \(fuss[0])")
                 var ende: Int = l[1]
                 for _ in 0..<4 where ende > fuss[0] {
@@ -10245,6 +10318,22 @@ extension RundgangUITests {
                 if let f = self.snMarke("quer, Text", &teile) { fehler.append(f) }
             } catch let h as Abbruch { fehler.append("quer: \(h.grund)") }
             self.bild("m8-quer-text")
+            // Dann der Bot: sein Feld, der Text und «Senden» stehen über der Tastatur
+            if self.snLage("bi") == nil { self.warteAufTreffer(8, self.label("label ENDSWITH %@", "schreibt mit"))?.tap() }
+            _ = self.warteBis(6) { self.snLage("bi") != nil }
+            self.warte(1)
+            if self.snText("fo") != "bot", let b = self.snLage("bi") {
+                self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: CGFloat(b[2] + b[3]) / 2, dy: CGFloat(b[0] + b[1]) / 2)).tap()
+            }
+            if !self.warteBis(6, { self.snText("fo") == "bot" }) { fehler.append("quer: nach dem Tipp auf den Bot steht die Schreibmarke nicht in seinem Feld") }
+            self.warte(1.2)
+            self.bild("m8-quer-bot")
+            sicht("quer, Bot", self.snLage("bi"))
+            for (was, lage) in [("«Senden»", self.snLage("s")), ("der Text", self.snLage("te"))] {
+                guard let l = lage else { fehler.append("quer, Bot offen: \(was) fehlt"); continue }
+                teile.append("quer, Bot offen: \(was) \(l[0]) bis \(l[1])")
+                if (was == "der Text" ? l[0] + 20 : l[1]) > self.snTastatur() { fehler.append("quer, Bot offen: \(was) liegt unter der Tastatur") }
+            }
             try self.ruUrteil(fehler, teile)
         }
     }
@@ -10284,6 +10373,30 @@ extension RundgangUITests {
             if let f = self.daTipp("Betreff", 60, 156) { fehler.append(f) } else { teile.append("Tipp auf den Betreff schliesst es") }
             self.bild("m6-betreff-nachher")
             if self.haZahl("of") != 1 { fehler.append("nach dem Tipp daneben ist die Mail zu") }
+            // Formatierte Mail, Tipp genau auf einen Link: nur das Menü geht zu; der nächste Tipp öffnet den Link (example.com, wie Weg 42)
+            try self.rrMailOeffnen("Newsletter Januar")
+            let link = self.rrText("label BEGINSWITH %@", "Link am linken Rand")
+            guard link.waitForExistence(timeout: 10) else { throw Abbruch(grund: "Link im Newsletter nicht gefunden (\((fehler + teile).joined(separator: "; ")))") }
+            let r: CGRect = link.frame
+            let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+            try self.snKnopf("Weitere Aktionen").tap()
+            _ = self.warteBis(6) { self.haLage("me") != nil }
+            self.warte(1)
+            self.bild("m6-link-vorher")
+            if let f = self.daTipp("Link in der Mail", r.minX + 12, r.midY) { fehler.append(f) } else { teile.append("Tipp auf den Link schliesst das Menü") }
+            self.warte(1.5)
+            let daneben: Bool = self.app.state != .runningForeground || safari.state == .runningForeground
+            if daneben { fehler.append("der Tipp neben das Menü öffnete den Link"); self.app.activate(); self.warte(2) }
+            self.bild("m6-link-nachher")
+            if self.haZahl("of") != 1 { fehler.append("nach dem Tipp auf den Link ist die Mail zu") }
+            if !daneben, self.haLage("me") == nil {
+                self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: r.minX + 12, dy: r.midY)).tap()
+                let offen: Bool = self.warteBis(12) { safari.state == .runningForeground || self.app.state != .runningForeground || self.app.buttons["Fertig"].exists }
+                teile.append("danach öffnet ein Tipp den Link: \(offen ? "ja" : "nein")")
+                if !offen { fehler.append("nach dem Schliessen des Menüs nimmt der Mailtext keinen Tipp mehr an") }
+                self.app.activate()
+                self.warte(2)
+            }
             try self.ruUrteil(fehler, teile)
         }
     }
@@ -10422,6 +10535,15 @@ extension RundgangUITests {
                 self.bild("n3-sitzung-\(name)")
                 fehler += self.nkLinie("Sitzung \(name)", mitte: true, &teile)
                 if name == "kurz" {
+                    // Im Dunkeln war er schwarz (Lauf 52666416088)
+                    if let knopf = self.treffbar(self.label("label == %@", "Freigeben und senden")) {
+                        let r: CGRect = knopf.frame, b: UIImage = XCUIScreen.main.screenshot().image
+                        let grund: [[Int]] = [CGPoint(x: r.minX + 18, y: r.midY), CGPoint(x: r.maxX - 18, y: r.midY)].map { self.rrFarbe(b, $0) }
+                        let hellste: Int = self.rrHelligkeit(b, r.insetBy(dx: r.width * 0.2, dy: r.height * 0.3)).max() ?? -1
+                        teile.append("«Freigeben und senden»: Grund \(grund.map { $0.map(String.init).joined(separator: ",") }.joined(separator: " und ")), hellste Stelle der Schrift \(hellste)")
+                        if !grund.allSatisfy({ $0.count == 3 && $0[2] > $0[0] + 50 && $0[2] > 110 }) { fehler.append("«Freigeben und senden» ist nicht blau") }
+                        if hellste < 225 { fehler.append("die Schrift auf «Freigeben und senden» ist nicht weiss") }
+                    } else { fehler.append("«Freigeben und senden» fehlt") }
                     try self.weQuer(true)
                     self.bild("n3-sitzung-quer")
                     fehler += self.nkLinie("Sitzung quer", mitte: true, quer: true, &teile)
