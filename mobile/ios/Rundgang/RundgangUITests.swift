@@ -10799,12 +10799,12 @@ extension RundgangUITests {
 
     /// w5 (30.12.2026): ganz oben muss alles scharf stehen, mit den ersten Punkten wächst die Unschärfe ohne Sprung. Je Ansicht ein
     /// Bild ganz oben, nach rund 20 Punkten und nach rund 150, dazwischen ein langsamer Zug (Film «w5-langsam»).
-    private func whLangsamAn(_ kurz: String) {
+    private func whLangsamAn(_ kurz: String, x: CGFloat = 0.5) {
         let f: CGRect = app.windows.firstMatch.frame
         bild("w5-\(kurz)-oben")
-        ruZug(x: f.width * 0.5, y: f.height * 0.62, dx: 0, dy: -30, tempo: 20, halten: 0.3)
+        ruZug(x: f.width * x, y: f.height * 0.62, dx: 0, dy: -30, tempo: 20, halten: 0.3)
         bild("w5-\(kurz)-anfang")
-        ruZug(x: f.width * 0.5, y: f.height * 0.62, dx: 0, dy: -130, tempo: 40, halten: 0.3)
+        ruZug(x: f.width * x, y: f.height * 0.62, dx: 0, dy: -130, tempo: 40, halten: 0.3)
         bild("w5-\(kurz)-gerollt")
     }
 
@@ -10832,7 +10832,8 @@ extension RundgangUITests {
                     try self.rrGehe(s.pfad)
                     if !s.anker.isEmpty, !self.rrText("label CONTAINS %@", s.anker).waitForExistence(timeout: 30) { throw Abbruch(grund: "der Inhalt erscheint nicht") }
                     self.warte(2)
-                    self.whLangsamAn(s.kurz)
+                    // «Heute»: am Rand neben den Karten, mitten darauf öffnete der kurze Zug eine Mail (Lauf 52762906370)
+                    self.whLangsamAn(s.kurz, x: s.kurz == "heute" ? 0.02 : 0.5)
                     teile.append(s.kurz)
                 }
             }
