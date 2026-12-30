@@ -3529,6 +3529,7 @@ extension RundgangUITests {
 
     private func releaseLauf(email: String, passwort: String) {
         if soll("18") { weg("18", "anmeldung-tastatur") { try self.rrAnmeldungTastatur() } }
+        if !nurWege.isEmpty, soll("q4") { weg("q4", "rollen-anmeldung") { try self.roAnmeldung() } }
         weg("00", "anmelden") { try self.p73Anmelden(email: email, passwort: passwort) }
         // Auf iOS 27 stand die Seite nach dem ersten Start einmal 272 s nicht (Lauf 52372475041): einmal nochmals anmelden,
         // sonst scheitert jeder Weg an «abgemeldet», ohne etwas über die App zu sagen
@@ -3588,6 +3589,8 @@ extension RundgangUITests {
             ("m5", "von-mehrere", { try self.snVon() }), ("m6", "mail-mehr-menue", { try self.daMailMenue() }),
             ("m7", "schreiben-rest", { try self.daRest() }), ("m8", "schreiben-quer", { try self.daQuer() }),
             ("f1", "firma-team", { try self.fmFirma() }),
+            ("q1", "rollen-seiten", { try self.roSeiten() }), ("q2", "rollen-einstellungen", { try self.roEinstellungen() }),
+            ("q2", "rollen-blaetter", { try self.roBlaetter() }), ("q3", "rollen-mail", { try self.roMail() }),
             ("b1", "antwort-knoepfe", { try self.tbKnoepfe() }), ("b2", "antwort-tabelle", { try self.tbTabelle(gross: false) }),
             ("b2", "antwort-tabelle-gross", { try self.tbTabelle(gross: true) }),
             ("b3", "zurueck-und-titel", { try self.tbTitel() }),
@@ -3686,7 +3689,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n", "u"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n", "u", "q"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -10480,6 +10483,263 @@ extension RundgangUITests {
             self.bild("f1-zurueck")
             if self.fmZahl("ge") > 0 { fehler.append("\(self.fmZahl("ge")) Schreibaufrufe gingen los (von der Sonde aufgehalten)") }
             try self.ruUrteil(fehler, teile)
+        }
+    }
+}
+
+// MARK: - Rollen mit Schwung (Auftrag 30.12.2026: handy-unschaerfe-leer)
+
+/// Wege q1 bis q4, nur auf Wunsch. Je Stelle ein Bild vorher, eines mitten im Rollen und eines danach; ob der Kopf klar über der Kante
+/// bleibt, entscheidet das Bild. Sonde -RundgangRoll misst Strecke, Schwung und Lücken und ob oben eine weiche Kante liegt. Nichts wird
+/// geschrieben. Nicht mehr am Handy: Abos in der Mail, Mail in einer Sitzung, Menü und altes Blatt (nur Tablet)
+extension RundgangUITests {
+
+    private func ro() -> [String: Any] { sonde()["ro"] as? [String: Any] ?? [:] }
+    private func roZahl(_ r: [String: Any], _ k: String) -> Int { (r[k] as? NSNumber)?.intValue ?? -1 }
+
+    private func roSchwung(_ y1: CGFloat, _ y2: CGFloat, tempo: CGFloat = 2600) {
+        let f: CGRect = app.windows.firstMatch.frame
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.width * 0.5, dy: y1))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: y2 - y1)), withVelocity: XCUIGestureVelocity(rawValue: tempo), thenHoldForDuration: 0)
+    }
+
+    /// Bild aus der Serie sichern. Die Adresse des Kontos kann mitgerollt sein: alles zwischen ihrer Stelle vorher und nachher wird schwarz
+    private func roSichern(_ name: String, _ aufnahme: XCUIScreenshot, _ vor: [CGRect], _ nach: [CGRect]) {
+        var png: Data? = aufnahme.pngRepresentation
+        if !vor.isEmpty || !nach.isEmpty {
+            let f: CGRect = app.windows.firstMatch.frame
+            var decke: CGRect = f
+            if vor.count == nach.count {
+                let oben: CGFloat = (vor + nach).map { $0.minY }.min() ?? 0, unten: CGFloat = (vor + nach).map { $0.maxY }.max() ?? f.height
+                decke = CGRect(x: 0, y: oben - 60, width: f.width, height: unten - oben + 120)
+            }
+            png = geschwaerzt(aufnahme.image, [decke])
+        }
+        guard let png else { return }
+        try? png.write(to: ausgabe.appendingPathComponent("\(name)-ios-\(kennung)-\(thema).png"))
+    }
+
+    /// Eine Stelle: vorher, mitten im Rollen, danach. `kopf`: Seite mit weicher Kante oben, die es in Ruhe nicht gibt. `eingabe`: Anmeldung,
+    /// dort nur Bilder mit leerem Feld
+    private func roStelle(_ kurz: String, _ wo: String, hoch: Bool = true, kopf: Bool = false, eingabe: XCUIElement? = nil,
+                          _ fehler: inout [String], _ hinweise: inout [String], _ teile: inout [String]) throws {
+        let f: CGRect = app.windows.firstMatch.frame
+        var y1: CGFloat = f.height * (hoch ? 0.72 : 0.35), y2: CGFloat = f.height * (hoch ? 0.3 : 0.75)
+        if app.keyboards.firstMatch.exists {
+            let rand: CGFloat = app.keyboards.firstMatch.frame.minY - 54
+            y1 = max(rand - 12, 60); y2 = max(rand * 0.25, 20)
+        }
+        if kopf { for _ in 0..<4 where roZahl(ro(), "cs") > 1 { roSchwung(f.height * 0.4, f.height * 0.75, tempo: 1200); warte(1.5) } }
+        warte(1)
+        let vor: [CGRect] = eingabe == nil ? adressFlaechen() : []
+        var leer = true
+        if let eingabe { leer = try rrAnmeldeBild("\(kurz)-vorher", eingabe).contains("Feld leer") } else { bild("\(kurz)-vorher") }
+        let v: [String: Any] = ro()
+        guard !v.isEmpty else { throw Abbruch(grund: "\(wo): die Sonde für das Rollen antwortet nicht") }
+        var serie: [(zeit: Double, bild: XCUIScreenshot)] = []
+        var m: [String: Any] = [:]
+        // Ein Blatt auf halber Höhe nimmt den ersten Zug für sich: dann rollt erst der zweite
+        for _ in 1...2 {
+            serie = []
+            roSchwung(y1, y2)
+            for _ in 0..<5 {
+                let davor: Double = Date().timeIntervalSince1970
+                let aufnahme: XCUIScreenshot = XCUIScreen.main.screenshot()
+                serie.append(((davor + Date().timeIntervalSince1970) * 500, aufnahme))
+            }
+            warte(2)
+            m = ro()
+            if abs(roZahl(m, "px")) >= 40 || roZahl(v, "cm") <= 4 { break }
+        }
+        let nach: [CGRect] = eingabe == nil ? adressFlaechen() : []
+        let t1: Double = (m["t1"] as? NSNumber)?.doubleValue ?? 0, t2: Double = (m["t2"] as? NSNumber)?.doubleValue ?? 0
+        let mitten: [XCUIScreenshot] = serie.filter { $0.zeit > t1 + 20 && $0.zeit < t2 - 40 }.map { $0.bild }
+        let luecke: Int = roZahl(m, "lu"), rollt: Int = m["px"] == nil ? 0 : abs(roZahl(m, "px")), schwung: Int = m["sw"] == nil ? 0 : abs(roZahl(m, "sw"))
+        if eingabe == nil || leer, let erstes = mitten.first ?? serie.first?.bild {
+            roSichern("\(kurz)-rollen", erstes, vor, nach)
+            if luecke >= 250 { for (n, s) in serie.enumerated() { roSichern("\(kurz)-serie-\(n + 1)", s.bild, vor, nach) } }
+        } else { hinweise.append("\(wo): Feld nicht leer, kein Bild mitten im Rollen") }
+        if let eingabe { _ = try rrAnmeldeBild("\(kurz)-nachher", eingabe) } else { bild("\(kurz)-nachher") }
+        let roller: String = (m["kl"] as? String) ?? (v["ck"] as? String) ?? "", platz: Int = roZahl(v, "cm")
+        var satz: String = "\(wo): \(rollt) px gerollt, davon \(schwung) px mit Schwung, grösste Lücke \(luecke) ms, \(mitten.count) von \(serie.count) Bildern mitten im Rollen, Roller \(roller)"
+        if let ios = v["ios"] as? String, !ios.isEmpty { satz += ", overflow-scrolling \(ios)" }
+        if rollt < 40 {
+            if platz <= 4 { hinweise.append("\(wo): der Inhalt passt ganz ins Bild, nichts zu rollen") } else { fehler.append("\(wo): rollt nicht (\(rollt) von \(platz) px)") }
+        } else {
+            if schwung < 20, platz > 300 { hinweise.append("\(wo): nach dem Loslassen kein Schwung") }
+            if luecke >= 250 { hinweise.append("\(wo): das Rollen stockte \(luecke) ms, Serie ansehen") }
+            if mitten.isEmpty { hinweise.append("\(wo): kein Bild der Serie fiel ins Rollen, im Film ansehen") }
+        }
+        if kopf {
+            let anfang: Int = roZahl(v, "cs")
+            satz += ", Kante oben vorher \(roZahl(v, "ra") == 1 ? "da" : "weg") (Stand \(anfang)), gerollt \(roZahl(m, "ra") == 1 ? "da" : "weg")"
+            if anfang <= 1, roZahl(v, "ra") == 1 { fehler.append("\(wo): am Anfang liegt oben schon die weiche Kante") }
+            if rollt >= 40, roZahl(m, "st") > 1, roZahl(m, "ra") != 1 { fehler.append("\(wo): gerollt fehlt die weiche Kante oben") }
+            for _ in 0..<6 where roZahl(ro(), "cs") > 1 { roSchwung(f.height * 0.4, f.height * 0.8, tempo: 1500); warte(1.8) }
+            let e: [String: Any] = ro()
+            if roZahl(e, "cs") <= 1, roZahl(e, "ra") == 1 { fehler.append("\(wo): zurück am Anfang bleibt die weiche Kante liegen") }
+        }
+        teile.append(satz)
+    }
+
+    /// Ein Teil darf scheitern, die übrigen laufen weiter
+    private func roTeil(_ kurz: String, _ fehler: inout [String], _ block: (inout [String]) throws -> Void) {
+        do { try block(&fehler) } catch {
+            bild("\(kurz)-fehler")
+            fehler.append("\(kurz): \((error as? Abbruch)?.grund ?? (error as? Hinweis)?.grund ?? "\(error)")")
+        }
+    }
+
+    private func roUrteil(_ fehler: [String], _ hinweise: [String], _ teile: [String]) throws {
+        if fehler.isEmpty, !hinweise.isEmpty { throw Hinweis(grund: (hinweise + teile).joined(separator: "; ")) }
+        try ruUrteil(fehler, hinweise + teile)
+    }
+
+    /// q1: Faden im Chat, dann Heute, Kalender, Mail und Dateien vom Anfang an
+    private func roSeiten() throws {
+        try mitArgumenten(["-RundgangRoll", "-RundgangViel"]) {
+            try self.neuStarten()
+            var fehler: [String] = [], hinweise: [String] = [], teile: [String] = []
+            try self.rrGehe("/chat")
+            if !self.rrFilmAn("q1-rollen") { hinweise.append("Film lief nicht an") }
+            defer { self.rrFilmAus("q1-rollen") }
+            self.roTeil("q1-chat", &fehler) { (fe: inout [String]) in
+                guard self.warteBis(20, { (self.zahl("ft") ?? -1) >= 0 }) else { throw Abbruch(grund: "Faden erscheint nicht") }
+                self.warte(2)
+                _ = self.rrFadenFuellen()
+                _ = self.rrErsteNachricht(30)
+                try self.roStelle("q1-chat", "Chat", hoch: false, &fe, &hinweise, &teile)
+            }
+            let seiten: [(pfad: String, kurz: String, wo: String, anker: String)] = [
+                ("/heute", "q1-heute", "Heute", "Dein Tag"), ("/calendar", "q1-kalender", "Kalender", "(erfunden)"),
+                ("/mail", "q1-mail", "Mail", "Messestand Bern"), ("/dateien", "q1-dateien", "Dateien", ""),
+            ]
+            for s in seiten {
+                self.roTeil(s.kurz, &fehler) { (fe: inout [String]) in
+                    try self.rrGehe(s.pfad)
+                    if !s.anker.isEmpty, !self.rrText("label CONTAINS %@", s.anker).waitForExistence(timeout: 30) { throw Abbruch(grund: "der Inhalt erscheint nicht") }
+                    self.warte(2)
+                    try self.roStelle(s.kurz, s.wo, kopf: true, &fe, &hinweise, &teile)
+                }
+            }
+            try self.roUrteil(fehler, hinweise, teile)
+        }
+    }
+
+    /// q2: Einstellungen (am Handy ein Blatt), darin «Datenschutz und KI» und eine Person der erfundenen Firma
+    private func roEinstellungen() throws {
+        try mitArgumenten(["-RundgangRoll", "-RundgangFirma"]) {
+            try self.neuStarten()
+            var fehler: [String] = [], hinweise: [String] = [], teile: [String] = ["Firma und Personen erfunden"]
+            self.roTeil("q2-konto", &fehler) { (fe: inout [String]) in
+                try self.rrKonto()
+                try self.roStelle("q2-konto", "Blatt Einstellungen", &fe, &hinweise, &teile)
+            }
+            self.roTeil("q2-seite", &fehler) { (fe: inout [String]) in
+                try self.rrKonto()
+                guard let zeile = self.warteAufTreffer(8, self.label("label BEGINSWITH %@", "Datenschutz und KI"), abY: 140) else { throw Abbruch(grund: "Zeile «Datenschutz und KI» fehlt") }
+                zeile.tap()
+                self.warte(4)
+                try self.roStelle("q2-seite", "Seite Datenschutz und KI", &fe, &hinweise, &teile)
+            }
+            self.roTeil("q2-fenster", &fehler) { (fe: inout [String]) in
+                try self.rrKonto()
+                guard let zeile = self.warteAufTreffer(8, self.label("label BEGINSWITH %@", "Firma und Team"), abY: 140) else { throw Abbruch(grund: "Zeile «Firma und Team» fehlt") }
+                zeile.tap()
+                guard self.warteBis(20, { self.fmZahl("zl") >= 10 }) else { throw Abbruch(grund: "die Personen der Firma erscheinen nicht") }
+                self.warte(1)
+                guard let person = self.warteAufTreffer(8, self.label("label CONTAINS %@", "Anna Beispiel"), abY: 140) else { throw Abbruch(grund: "Zeile «Anna Beispiel» ist nicht tippbar") }
+                person.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5)).tap()
+                self.warte(3)
+                try self.roStelle("q2-fenster", "Person in Firma und Team", &fe, &hinweise, &teile)
+            }
+            if self.fmZahl("ge") > 0 { fehler.append("\(self.fmZahl("ge")) Schreibaufrufe gingen los (von der Sonde aufgehalten)") }
+            try self.roUrteil(fehler, hinweise, teile)
+        }
+    }
+
+    /// q2: Modell und Termin mit der grössten Schrift, sonst passt ihr Inhalt ganz ins Bild; dazu «Frühere Chats»
+    private func roBlaetter() throws {
+        defer { _ = grStelle("large") }
+        var fehler: [String] = [], hinweise: [String] = [], teile: [String] = []
+        if !grStelle("accessibility-extra-extra-extra-large") { hinweise.append("grösste Schrift liess sich nicht stellen") }
+        roTeil("q2-modell", &fehler) { (fe: inout [String]) in
+            try self.mitArgumenten(["-RundgangRoll", "-RundgangGross"]) {
+                try self.neuStarten()
+                try self.rrGehe("/chat")
+                try self.tippe(self.element(Name.plus, beginnt: true, in: self.web), "Plus im Eingabefeld", sekunden: 20)
+                self.warte(1)
+                try self.tippe(self.element(Name.modell, beginnt: true, in: self.web, ausser: Name.plus), "Eintrag Modell")
+                self.warte(2)
+                try self.roStelle("q2-modell", "Blatt Modell", &fe, &hinweise, &teile)
+            }
+        }
+        roTeil("q2-termin", &fehler) { (fe: inout [String]) in
+            try self.mitArgumenten(["-RundgangRoll", "-RundgangGross", "-RundgangTermine"]) {
+                try self.neuStarten()
+                try self.kmSeite()
+                try self.kmTag(1)
+                self.kmTippe(try self.kmTermin("Besichtigung Dachstock"))
+                guard self.warteBis(8, { self.kmZahl("at") == 1 }) else { throw Abbruch(grund: "das Blatt des Termins öffnet nicht") }
+                self.warte(1.5)
+                try self.roStelle("q2-termin", "Blatt Termin", &fe, &hinweise, &teile)
+            }
+        }
+        _ = grStelle("large")
+        roTeil("q2-chats", &fehler) { (fe: inout [String]) in
+            try self.mitArgumenten(["-RundgangRoll", "-RundgangZug", "-RundgangZugChats"]) {
+                try self.neuStarten()
+                try self.rrGehe("/chat")
+                guard let kapsel = self.warteAufTreffer(20, self.label("label BEGINSWITH %@", "SPACE Bot")) else { throw Abbruch(grund: "Kapsel «SPACE Bot» fehlt") }
+                kapsel.tap()
+                guard let frueher = self.warteAufTreffer(8, self.label("label BEGINSWITH %@", "Frühere Chats")) else { throw Abbruch(grund: "«Frühere Chats» fehlt im Blatt des Bots") }
+                frueher.tap()
+                guard self.warteAufTreffer(10, self.label("label BEGINSWITH %@", "Test-Chat 02"), abY: 150) != nil else { throw Abbruch(grund: "die nachgestellten Chats fehlen") }
+                self.warte(1)
+                try self.roStelle("q2-chats", "Blatt Frühere Chats", &fe, &hinweise, &teile)
+            }
+        }
+        try roUrteil(fehler, hinweise, teile)
+    }
+
+    /// q3: Zusammenfassung im Blatt der offenen Mail; der Text ist erfunden, kein Modell läuft
+    private func roMail() throws {
+        try mitArgumenten(["-RundgangRoll"]) {
+            try self.neuStarten()
+            var fehler: [String] = [], hinweise: [String] = [], teile: [String] = ["Zusammenfassung nachgestellt"]
+            try self.rrMailOeffnen("Messestand Bern")
+            if !self.rrFilmAn("q3-rollen") { hinweise.append("Film lief nicht an") }
+            defer { self.rrFilmAus("q3-rollen") }
+            guard let knopf = self.warteAufTreffer(10, self.label("label ENDSWITH %@", "zu dieser Mail"), abY: 300) else { throw Abbruch(grund: "der Knopf des Bots fehlt an der Mail") }
+            knopf.tap()
+            guard let zeile = self.warteAufTreffer(10, self.label("label BEGINSWITH %@", "Zusammenfassen")) else { self.bild("q3-zusammenfassung-vorher"); throw Abbruch(grund: "«Zusammenfassen» fehlt im Blatt") }
+            zeile.tap()
+            guard self.rrText("label CONTAINS %@", "Punkt 1.").waitForExistence(timeout: 12) else { self.bild("q3-zusammenfassung-vorher"); throw Abbruch(grund: "die nachgestellte Zusammenfassung erscheint nicht") }
+            self.warte(1.5)
+            try self.roStelle("q3-zusammenfassung", "Zusammenfassung der Mail", &fehler, &hinweise, &teile)
+            try self.roUrteil(fehler, hinweise, teile)
+        }
+    }
+
+    /// q4: Anmeldung bei offener Tastatur, hoch und quer; vor dem Anmelden, das Feld bleibt leer
+    private func roAnmeldung() throws {
+        defer { XCUIDevice.shared.orientation = .portrait; warte(2) }
+        try mitArgumenten(["-RundgangRoll"]) {
+            try self.starten()
+            self.systemDialogeWeg()
+            var fehler: [String] = [], hinweise: [String] = [], teile: [String] = []
+            for (kurz, wo, quer) in [("q4-hoch", "Anmeldung hoch", false), ("q4-quer", "Anmeldung quer", true)] {
+                if quer { self.rrTastaturZu(); try self.weQuer(true) }
+                let eingabe: XCUIElement = self.feld(Name.email)
+                guard self.pfad() == "/login", eingabe.waitForExistence(timeout: 25) else { throw Abbruch(grund: "Anmeldeseite erscheint nicht") }
+                try self.tippe(eingabe, "Feld E-Mail")
+                try self.warteAufTastatur("Feld E-Mail")
+                self.warte(1.5)
+                try self.roStelle(kurz, wo, eingabe: eingabe, &fehler, &hinweise, &teile)
+            }
+            self.rrTastaturZu()
+            try self.weQuer(false)
+            try self.roUrteil(fehler, hinweise, teile)
         }
     }
 }
