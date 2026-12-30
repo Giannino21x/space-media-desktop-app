@@ -127,7 +127,9 @@ jobs:
       - name: Der ganze Ablauf mit echter Maus und Tastatur
         if: always()
         run: |
-          Get-Command calc.exe | Select-Object -ExpandProperty Source
+          Get-Process | Where-Object MainWindowTitle | ForEach-Object { "$($_.ProcessName): $($_.MainWindowTitle)" }
+          Get-AppxPackage *Calculator* | ForEach-Object { $_.PackageFullName }
+          (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
           node steuern/probe/nebenan.cjs --echte-eingabe steuern/probe/ein-lauf.cjs "$env:RUNNER_TEMP\comet-echt"
       - name: Tests
         if: always()

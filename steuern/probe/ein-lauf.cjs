@@ -279,9 +279,10 @@ async function lauf(merken) {
   await hand.ruf('legen', test, links.x, links.y, 0, 0);
   let rechner = null;
   if (!trocken) {
-    const vorher = new Set((await hand.ruf('suchen', 'CalculatorApp')).split(' '));
+    const alleRechner = async () => `${await hand.ruf('suchen', 'CalculatorApp')} ${await hand.ruf('suchen', 'win32calc')}`.split(' ');
+    const vorher = new Set(await alleRechner());
     starten('calc.exe', [], { stdio: 'ignore' });
-    rechner = await bis(async () => (await hand.ruf('suchen', 'CalculatorApp')).split(' ').find((h) => h && !vorher.has(h)), 8000);
+    rechner = await bis(async () => (await alleRechner()).find((h) => h && !vorher.has(h)), 20_000);
     muss('ein eigener Rechner ist offen', rechner);
     await hand.ruf('darf', rechner);
     merken.fremde.push(rechner);

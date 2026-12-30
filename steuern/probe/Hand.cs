@@ -201,7 +201,10 @@ static class Hand {
       case "rechner": {
         var h = Fenster(a[0]);
         var e = AutomationElement.FromHandle(h).FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "CalculatorResults"));
-        if (e == null || !Suchen("CalculatorApp", "").Contains(h.ToInt64())) throw new Nein("kein-rechner");
+        // Windows Server has the old one: its display is a text with a number for an id
+        if (e == null && Suchen("win32calc", "").Contains(h.ToInt64()))
+          foreach (var id in new[] { "150", "158" }) if (e == null) e = AutomationElement.FromHandle(h).FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, id));
+        if (e == null || !(Suchen("CalculatorApp", "").Contains(h.ToInt64()) || Suchen("win32calc", "").Contains(h.ToInt64()))) throw new Nein("kein-rechner");
         return e.Current.Name;
       }
       case "vorne": { var h = GetForegroundWindow(); return Darf(h) ? h.ToInt64().ToString() : "0"; }
