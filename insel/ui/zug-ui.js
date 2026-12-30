@@ -4,7 +4,6 @@
   const F = window.SpaceSteuernFragen;
   const S = window.SpaceSymbole;
   const $ = (id) => document.getElementById(id);
-  const KOPF_HOEHE = 40;
   const MIT_STOPP = new Set(['zeigt', 'tippt', 'denkt', 'handelt', 'fragt', 'pause']);
 
   function satzFuer(s, bot) {
@@ -59,6 +58,7 @@
       $('z-chat').classList.toggle('haupt', s.imChat === true);
       $('z-dazu').textContent = s.hinweis || '';
       $('z-dazu').hidden = !s.hinweis;
+      $('z-hilft').hidden = s.ki !== true;
       $('z-weiter').hidden = s.zustand !== 'pause';
       const laeuft = MIT_STOPP.has(s.zustand) || (s.zustand === 'antwortet' && s.laeuft);
       $('z-stopp').hidden = !laeuft;
@@ -98,11 +98,12 @@
       messen();
     }
 
-    /** The row plus whatever is below it */
-    function messen() { hoehe(KOPF_HOEHE + (teil ? $('z-koerper').offsetHeight : 0)); }
+    /** The row (a long sentence makes it higher) plus whatever is below it */
+    function messen() { hoehe($('z-zeile').offsetHeight + (teil ? $('z-koerper').offsetHeight : 0)); }
 
     $('z-stopp').addEventListener('click', () => taste('stopp'));
     $('z-zu').addEventListener('click', () => taste('zu'));
+    $('z-ki').addEventListener('click', () => taste('ki'));
     $('z-chat').addEventListener('click', () => taste('chat'));
     $('z-weiter').addEventListener('click', () => taste('weiter'));
     for (const was of ['ja', 'nein']) $(`z-${was}`).addEventListener('click', () => { if (s.frage) taste(was, { id: s.frage.id }); });

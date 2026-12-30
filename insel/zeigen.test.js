@@ -180,7 +180,7 @@ test('nach einem Stopp zählt nur der neue Zug, und neben einem laufenden beginn
 });
 
 test('Meldungen und fertige Antworten gehen von selbst, eine Antwort unter dem Zeiger bleibt', () => {
-  const f = lauf([...GESPROCHEN, { art: 'zugEnde', zug: 1, zeit: 10 }]).stand;
+  const f = lauf([...GESPROCHEN, { art: 'handelt', satz: 'Klickt' }, { art: 'zugEnde', zug: 1, zeit: 10 }]).stand;
   assert.deepEqual([f.zustand, f.satz], ['meldung', 'Fertig']);
   assert.equal(lauf([{ art: 'takt', zeit: 9 + MELDUNG_MS }], f).stand.zustand, 'meldung');
   assert.equal(lauf([{ art: 'takt', zeit: 10 + MELDUNG_MS }], f).stand.zustand, 'ruhe');

@@ -8,6 +8,8 @@ const MELDUNG_MS = 1_800;
 const ANTWORT_MS = 20_000;   // a finished answer nobody touches folds
 const MINDESTENS_MS = 400;   // a state stays readable; see `wannZeigen`
 
+const { KEINE_ANTWORT } = require('./grund');
+
 const IM_CHAT = 'Im Chat wartet etwas auf dich.';
 
 const RUHE = Object.freeze({ zustand: 'ruhe' });
@@ -33,7 +35,7 @@ function abschicken(s, text, bot) {
  * Events: from the gesture   zeigen { hoert }, ziel { schild }, gewaehlt { ziel }, abbruch
  *         from the voice     satz { text } ('' = nothing was said), hoert { an }
  *         from the island    eingabe { text }, frage { text, bot } (asked in the open island), stopp, weiter, zu, drin { an }
- *         from the turn      teil { zug, text }, schritt { zug, satz }, zugEnde { zug, fehler?, faden?, imChat?, hinweis? }, abgegeben { zug, satz } (the answer comes elsewhere)
+ *         from the turn      teil { zug, text }, schritt { zug, satz }, zugEnde { zug, fehler?, ki?, faden?, imChat?, hinweis? }, abgegeben { zug, satz } (the answer comes elsewhere)
  *         from the steering  handelt { satz }, fragt { frage }, frageWeg, pause, steuernEnde
  *         takt { zeit }
  * Every event carries `zeit`. A turn of the island has a number: what still comes from an older one is ignored. A turn
@@ -94,7 +96,7 @@ function schritt(s, e) {
       // The bot works at the computer: that shows whatever else is on, also for a turn from the chat window
       const eigen = laeuft && s.gesendet;
       return {
-        stand: { zustand: 'handelt', satz: e.satz || 'Arbeitet', gesendet: eigen, zug: s.zug, antwort: eigen ? s.antwort : '' },
+        stand: { zustand: 'handelt', satz: e.satz || 'Arbeitet', gesendet: eigen, getan: true, zug: s.zug, antwort: eigen ? s.antwort : '' },
         wirkungen: haeltGezeigtes(s) ? [{ art: 'wegwerfen' }] : [],
       };
     }
@@ -103,7 +105,7 @@ function schritt(s, e) {
       return { stand: { zustand: 'fragt', frage: e.frage, gesendet: false, zug: s.zug, antwort: '' }, wirkungen: haeltGezeigtes(s) ? [{ art: 'wegwerfen' }] : [] };
     case 'frageWeg':
       if (s.zustand !== 'fragt') return nur(s);
-      return nur({ zustand: 'handelt', satz: 'Arbeitet', gesendet: s.gesendet, zug: s.zug, antwort: s.antwort });
+      return nur({ zustand: 'handelt', satz: 'Arbeitet', gesendet: s.gesendet, getan: s.getan === true, zug: s.zug, antwort: s.antwort });
     case 'pause':
       return s.zustand === 'handelt' || s.zustand === 'denkt' ? nur({ ...s, zustand: 'pause' }) : nur(s);
     case 'weiter':
@@ -118,11 +120,15 @@ function schritt(s, e) {
 
     case 'zugEnde': {
       if (e.zug !== s.zug || !laeuft || !s.gesendet) return nur(s);
-      const antwort = [s.antwort, e.fehler].filter(Boolean).join('\n\n') || (e.imChat ? IM_CHAT : '');
+      // Without a word and without a step at the computer nothing happened: that is no «Fertig»
+      const fehler = e.fehler || (!s.antwort && !e.imChat && !e.hinweis && !s.getan ? KEINE_ANTWORT : '');
+      const antwort = [s.antwort, fehler].filter(Boolean).join('\n\n') || (e.imChat ? IM_CHAT : '');
       if (!antwort && !e.hinweis) return nur({ ...meldung('Fertig', 'gut', e.zeit), zug: s.zug });
       return nur({
-        zustand: 'antwortet', laeuft: false, zug: s.zug, antwort, bis: e.zeit + ANTWORT_MS,
-        ...(e.fehler ? { fehler: true } : {}), ...(e.faden ? { faden: e.faden, imChat: e.imChat === true } : {}), ...(e.hinweis ? { hinweis: e.hinweis } : {}),
+        zustand: 'antwortet', laeuft: false, zug: s.zug, antwort,
+        // Why it did not work stays until she has seen it: she looks at the window she pointed at, not up here
+        bis: fehler ? null : e.zeit + ANTWORT_MS,
+        ...(fehler ? { fehler: true, ...(e.ki ? { ki: true } : {}) } : {}), ...(e.faden ? { faden: e.faden, imChat: e.imChat === true } : {}), ...(e.hinweis ? { hinweis: e.hinweis } : {}),
       });
     }
 
@@ -139,7 +145,7 @@ function schritt(s, e) {
     case 'zu':
       return s.zustand === 'antwortet' && !s.laeuft ? nur({ ...RUHE, zug: s.zug }) : nur(s);
     case 'drin': // the pointer rests on the island: a finished answer waits
-      if (s.zustand !== 'antwortet' || s.laeuft) return nur(s);
+      if (s.zustand !== 'antwortet' || s.laeuft || s.fehler) return nur(s);
       return nur({ ...s, bis: e.an ? null : e.zeit + ANTWORT_MS });
     case 'takt':
       return s.bis && e.zeit >= s.bis ? nur({ ...RUHE, zug: s.zug }) : nur(s);

@@ -29,6 +29,7 @@ const {
 } = require('./regeln');
 const { diktatWeg } = require('../lokal-regeln');
 const { createPet } = require('./pet');
+const { absageImText, grundFuer } = require('./grund');
 const { createZug } = require('./zug');
 const { createZeigen } = require('./zeigen');
 const { createAbgeben } = require('./abgeben');
@@ -88,6 +89,7 @@ const fuerApp = (e, lokalBereit) => ({
 });
 
 // Her bot answered without what she pointed at (it runs in the cloud, or its connector is too old)
+const KI_WAHL = '/settings?tab=datenschutz'; // web: settings/_lib/tab-param.ts, the KI-Option and the subscription's switch
 const UNGESEHEN = 'Was du gezeigt hast, blieb auf diesem Computer. Dein Bot sieht es, wenn er hier mit deinem KI-Abo läuft.';
 
 /** A window full of photos is large as PNG. Same size in pixels: the bot's points in the picture stay right */
@@ -945,6 +947,7 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
     steuern,
     wirkung: (w) => { if (w.art === 'stoppen' && w.zug !== null) seite.stopp(w.zug); zeige.wirkung(w); },
     imChat: (faden) => { zeigen(); navigieren(`/chat?id=${faden}`); },
+    kiWahl: () => { zeigen(); navigieren(KI_WAHL); },
     bot: () => (fahrt && fahrt.bot ? fahrt.bot.name || null : null),
     log,
   });
@@ -1180,9 +1183,10 @@ function createInselHost({ steuern = () => null, seite = { da: () => false, zug(
     else if (m.art === 'ende') {
       const h = steuern();
       if (h && fahrt.steuern) h.zugEnde(`insel-${m.zug}`);
-      const fehler = wort(m.fehler, 400);
+      const grund = grundFuer(m) || absageImText(zug.stand().antwort);
+      const fehler = grund ? grund.satz.slice(0, 1000) : '';
       const ungesehen = zeige.ungesehen(m.zug);
-      zug.anzeige.melden({ art: 'zugEnde', zug: m.zug, fehler, imChat: m.imChat === true, faden: /^[0-9a-f-]{36}$/i.test(String(m.faden)) ? m.faden : null, hinweis: ungesehen && !fehler ? UNGESEHEN : '' });
+      zug.anzeige.melden({ art: 'zugEnde', zug: m.zug, fehler, ki: !!grund && grund.ki, imChat: m.imChat === true, faden: /^[0-9a-f-]{36}$/i.test(String(m.faden)) ? m.faden : null, hinweis: ungesehen && !fehler ? UNGESEHEN : '' });
     }
   }
 

@@ -37,8 +37,8 @@ app.whenReady().then(async () => {
     fs.mkdirSync(ordner);
     fs.writeFileSync(path.join(ordner, 'insel.json'), JSON.stringify({ an, diktat: false, pet: true, begruesst: true, steuern: true, steuernBestaetigt: true, toene: false }));
     let steuern = null;
-    const log = [];
-    const insel = createInselHost({ steuern: () => steuern, appUrl: 'http://127.0.0.1:9', appPartition: 'probe', userDataDir: ordner, isDev: true, zeigen() {}, navigieren() {}, dateiZumChat() {}, log: (z) => log.push(z), appFokussiert: () => false });
+    const log = []; const wege = []; const zuege = [];
+    const insel = createInselHost({ steuern: () => steuern, appUrl: 'http://127.0.0.1:9', appPartition: 'probe', userDataDir: ordner, isDev: true, zeigen() { wege.push('App vorne'); }, navigieren: (p) => wege.push(p), dateiZumChat() {}, seite: { da: () => true, zug: (a) => zuege.push(a), stopp() {} }, log: (z) => log.push(z), appFokussiert: () => false });
     steuern = createSteuernHost({ an: () => true, einschalten() {}, anzeige: insel.anzeige, helfer, log: (z) => log.push(z) });
     insel.starten();
     await warten(an ? 2500 : 100);
@@ -65,6 +65,29 @@ app.whenReady().then(async () => {
     await js("document.getElementById('z-stopp').click()");
     pruefen('Stopp auf der Insel hält ihn an', await bis(() => log.includes('steuern: gestoppt'), 1000) && /gestoppt/.test((await steuern.aufruf('z2', {})).text));
     pruefen('nichts Gelesenes im Protokoll', !/Senden/.test(log.join(' ')));
+    if (an) {
+      // The provider turns the turn down, in the words the app's page passes on today: never silence (30.12.2026)
+      const ABSAGEN = [
+        ['Dein Claude-Abo hat das Nutzungslimit erreicht. Es setzt sich am Do, 20:00 zurück. Schalte unter Einstellungen → Verbindungen dein KI-Abo aus, um jetzt weiterzuarbeiten.', 'Dein Claude-Abo hat sein Nutzungslimit erreicht. Es geht wieder am Donnerstag um 20:00, oder wähl eine andere KI.', true],
+        ['Claude ist auf deinem Computer nicht angemeldet. Öffne ein Terminal, starte «claude» und melde dich mit deinem Abo an.', 'Dein Claude-Abo ist auf dem Computer nicht angemeldet. Melde dich an oder wähl eine andere KI.', true],
+        ['Dein Computer mit dem KI-Abo ist aus. Öffne dort die SPACE Engine, dann antworte ich.', null, true],
+        ['Keine Verbindung. Prüfe dein Internet und versuch es nochmals.', null, false],
+        ['', 'Es kam keine Antwort. Frag nochmals oder schau im Chat nach.', false],
+      ];
+      for (const [fehlerText, soll, ki] of ABSAGEN) {
+        wege.length = 0;
+        await js("window.spaceInsel.fragen('Öffne den Rechner', null)");
+        const zug = zuege.at(-1).zug;
+        insel.zugVonSeite({ zug, art: 'ende', faden: null, imChat: false, ...(fehlerText ? { fehler: fehlerText } : {}) });
+        const steht = () => js("(() => { const a = document.getElementById('z-antwort'); return document.getElementById('insel').dataset.modus === 'zug' && !a.hidden ? a.textContent : ''; })()");
+        pruefen(`Absage steht an der Insel: ${soll || fehlerText}`, await bis(async () => (await steht()) === (soll || fehlerText), 1500));
+        pruefen(ki ? 'mit Knopf zur KI-Wahl' : 'ohne diesen Knopf', (await js("document.getElementById('z-ki').offsetHeight > 0")) === ki);
+        await js(`document.getElementById('${ki ? 'z-ki' : 'z-zu'}').click()`);
+        if (ki) pruefen('er öffnet die Wahl in der App', await bis(() => wege.join(' ') === 'App vorne /settings?tab=datenschutz', 1000));
+        pruefen('danach ist sie weg', await bis(async () => (await steht()) === '', 1500));
+      }
+      pruefen('kein Wort davon im Protokoll', !/Limit|Abo|Rechner/.test(log.join(' ')));
+    }
     rufe.length = 0;
     steuern.shutdown();
     insel.shutdown();
