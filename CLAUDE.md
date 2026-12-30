@@ -246,7 +246,8 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
   keinen Wurf. Höchstens 150 ms, das Einfügen wartet nie darauf. Chrome, Edge und Electron werden dafür nie über UI Automation gefragt:
   das schaltet dort die Bedienungshilfen ein, und Seiten zeichnen rund ein Drittel langsamer. Im Protokoll nur Art und Quelle, nie ein
   Ort. Probe: `node steuern/probe/nebenan.cjs --sekunden 60 steuern/probe/marke-lauf.cjs <100|125|150>` (höchstens eine Zeilenhöhe daneben).
-  WPF meldet Textstellen über UI Automation ohne die Skalierung von Windows, sie zählen darum nicht. Fremde Programme: `ein-lauf.cjs <Ordner> wurf`.
+  WPF meldet Textstellen über UI Automation ohne die Skalierung von Windows, sie zählen darum nicht. Fremde Programme: `node steuern/probe/start.cjs`
+  (prüft nur den Rechner; `--trocken` = alles unsichtbar; `--los` = beide Läufe mit echter Maus und Taste, nur mit dem Ja der Person).
 - **Kein Buchstabe geht verloren (seit 30.12.2026):** ein Feld der Insel nimmt die Tastatur in dem Moment, in dem es aufgeht (`fokusAn`,
   bei «Zeigen» gibt sie schon der Hauptprozess, `tippen` in zug.js), nie nach einer Animation. Probe: `steuern/probe/tippen-lauf.cjs`.
 - **Ein Zug endet nie still (seit 30.12.2026):** `insel/grund.js` macht aus dem Fehler der Seite einen Satz mit dem, was hilft

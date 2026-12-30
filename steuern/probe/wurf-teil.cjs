@@ -72,15 +72,17 @@ function zusammen(unten, oben, ort, faktor, kante = 220) {
   return nativeImage.createFromBitmap(aus, { width: n, height: n, scaleFactor: 1 }).toPNG();
 }
 
-async function messen({ offen, b, ho, trocken, ordner, ergebnis, beleg, klickAuf, vorne, merken }) {
+async function messen({ offen, b, ho, bild: schirm, nummer, trocken, ordner, ergebnis, beleg, klickAuf, vorne, merken }) {
   if (!offen.length) return;
-  ergebnis.wurf = {};
+  ergebnis.wurf = ergebnis.wurf || {};
+  const prozent = Math.round(schirm.scaleFactor * 100);
   const helfer = createHelfer({ pfad: helferPfad(), eigene: eigenePids, nurFenster: offen.map((p) => p.h), nurMuster: true, ...(trocken && { hinten: true }) });
   const pet = await kleinesPet();
   merken.wurf = () => { helfer.beenden(); pet.ende(); };
-  const faktor = screen.getPrimaryDisplay().scaleFactor;
+  const faktor = schirm.scaleFactor;
   const liste = await helfer.ruf('fenster');
-  for (const p of offen) {
+  for (const programm of offen) {
+    const p = { ...programm, name: `${programm.name}, Bildschirm ${nummer} (${prozent} %)`, datei: `${programm.name}-${nummer}` };
     const id = (liste.find((f) => f.id.startsWith(`${p.h}:`)) || {}).id;
     const angaben = trocken ? { fenster: id } : {};
     await klickAuf({ x: p.x + b * 0.4, y: p.y + ho * 0.7 });
@@ -91,7 +93,7 @@ async function messen({ offen, b, ho, trocken, ordner, ergebnis, beleg, klickAuf
     for (let n = 0; n < 10; n++) { const ab = performance.now(); o = await helfer.ruf('schreibmarke', angaben); zeiten.push(Math.round(performance.now() - ab)); }
     const bild = () => helfer.ruf('bild', { fenster: id });
     const wahr = trocken ? null : await blinkOrt(bild).catch(() => null);
-    const m = ergebnis.wurf[p.name] = { art: o && o.art, quelle: o && o.quelle, msErster: zeiten[0], msZehnter: zeiten[9] };
+    const m = ergebnis.wurf[p.name] = { art: o && o.art, quelle: o && o.quelle, skala: prozent, msErster: zeiten[0], msZehnter: zeiten[9] };
     if (!o) { beleg(`${p.name}: ein Ort`, false); continue; }
 
     const unten = await bild();
@@ -105,7 +107,7 @@ async function messen({ offen, b, ho, trocken, ordner, ergebnis, beleg, klickAuf
       const x = f && Math.max(0, teil.x - f.x); const y = f && Math.max(0, teil.y - f.y);
       const oben = f && await w.f.webContents.capturePage({ x, y, width: Math.min(220, f.width - x), height: Math.min(220, f.height - y) }).catch(() => null);
       const ecke = f && screen.dipToScreenPoint({ x: f.x + x, y: f.y + y });
-      fs.writeFileSync(path.join(ordner, 'bilder', `wurf-${p.name}-${n}.png`), zusammen(unten, oben && !oben.isEmpty() ? { bild: oben, x: ecke.x, y: ecke.y, breite: Math.min(220, f.width - x) * faktor } : {}, o, faktor));
+      fs.writeFileSync(path.join(ordner, 'bilder', `wurf-${p.datei}-${n}.png`), zusammen(unten, oben && !oben.isEmpty() ? { bild: oben, x: ecke.x, y: ecke.y, breite: Math.min(220, f.width - x) * faktor } : {}, o, faktor));
     }
     await flug;
     const ende = pet.wurf() && endpunkt(pet.wurf());

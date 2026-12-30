@@ -87,3 +87,21 @@ test('das Muster für den Helfer ist dasselbe wie für «nie tippen»', () => {
   for (const id of ['cc-number', 'cardnumber', 'card_number', 'ccName', 'cc-csc', 'cc_exp', 'card-no', 'security_code']) assert.ok(new RegExp(FELD_MUSTER, 'iu').test(id), id);
   for (const name of ['Betreff', 'Discard note', 'card-notes', 'Account', 'Accnumber']) assert.ok(!new RegExp(FELD_MUSTER, 'iu').test(name), name);
 });
+
+test('war das Lesen zu langsam und ruht der Zeiger, liest er dieselbe Stelle einmal in Ruhe nach', async () => {
+  const w = aufbau();
+  const element = w.unter.element;
+  let erstes = true;
+  w.unter = async (a) => { if (erstes) { erstes = false; await new Promise((r) => setTimeout(r, a.frist)); return { fenster: { id: '7:1:1', programm: 'outlook' }, geschuetzt: false, element: null }; } return { fenster: { id: '7:1:1', programm: 'outlook' }, geschuetzt: false, element }; };
+  const kam = [];
+  await w.zeiger.verfolgen(P, (r) => kam.push(r && r.element));
+  assert.deepEqual(kam, [null, element]);
+  assert.deepEqual(w.rufe.map((r) => r[1].frist), [250, 1000]);
+  // quick and nothing there: that is the answer. A failure is read again once, not for ever
+  const leer = aufbau({ unter: { fenster: { id: '7:1:1', programm: 'outlook' }, geschuetzt: false, element: null } });
+  await leer.zeiger.verfolgen(P, () => {});
+  assert.equal(leer.rufe.length, 1);
+  const kaputt = aufbau({ unter: async () => { throw new HelferFehler('zeit'); } });
+  await kaputt.zeiger.verfolgen(P, () => {});
+  assert.equal(kaputt.rufe.length, 2);
+});
