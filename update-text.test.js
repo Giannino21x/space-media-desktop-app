@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
 const { updateText, istNeuer } = require('./update-text');
 
 test('one sentence per result, with the version', () => {
@@ -9,6 +11,11 @@ test('one sentence per result, with the version', () => {
   assert.match(updateText({ art: 'fehler', version: '1.0.17' }).text, /1\.0\.17 läuft weiter/);
   assert.doesNotMatch(updateText({ art: 'fehler', version: '1.0.17' }).text, /Fehler/);
   assert.equal(updateText({ art: 'entwicklung' }).titel, 'Entwicklungsversion');
+});
+
+test('the banner in the window: two short sentences, no dash (Giannino 30.12.2026)', () => {
+  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  assert.match(main, /<\/span> Update v\$\{info\.version\} bereit\. Klicke zum Neustarten\.'/);
 });
 
 test('newer or not', () => {

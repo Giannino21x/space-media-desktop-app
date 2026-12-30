@@ -347,9 +347,9 @@ const MELDUNG = {
   pruefsumme: 'Die Datei stimmt nicht mit dem Original überein. Bitte nochmals laden.',
   abgebrochen: 'Abgebrochen.',
   server: 'Die KI auf diesem PC liess sich nicht starten.',
-  modellKaputt: 'Die Modelldatei ist beschädigt — bitte entfernen und nochmals laden.',
+  modellKaputt: 'Die Modelldatei ist beschädigt. Bitte entfernen und nochmals laden.',
   antwort: 'Die KI auf diesem PC hat nicht geantwortet.',
-  netz: 'Keine Verbindung — das Modell liess sich nicht herunterladen.',
+  netz: 'Keine Verbindung. Das Modell liess sich nicht herunterladen.',
 };
 
 module.exports = {

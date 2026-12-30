@@ -8,9 +8,13 @@ const {
   MODELLE, STANDARD_MODELL, LLAMA, N_CTX, N_PREDICT, SYSTEM_FRAGE, SYSTEM_HOEREN, HOEREN_FRAGE,
   modellBytes, groesseText, fortschritt, vollstaendig, kannText, hfBaum, hfSha256,
   benoetigteDatei, zipEintraege, portVorschlag, threadsFuer, serverArgs, vulkanGescheitert, modellGescheitert, startFehlerArt,
-  bildDataUrl, chatKoerper, antwortText, diktatText, diktatWeg, geraetName, standAus, modellStand, gesamtFortschritt,
+  bildDataUrl, chatKoerper, antwortText, diktatText, diktatWeg, geraetName, standAus, modellStand, gesamtFortschritt, MELDUNG,
 } = require('./lokal-regeln');
 const { pcmZuWav, aufMonoUndRate, istWav, WAV_RATE } = require('./lokal-wav');
+
+test('no message carries a dash (Giannino 30.12.2026)', () => {
+  for (const satz of Object.values(MELDUNG)) assert.doesNotMatch(satz, /[—–]/);
+});
 
 // ── Catalogue (1:1 with lib/lokal/modelle.ts) ───────────────────────────────────────────────────────────────────────
 

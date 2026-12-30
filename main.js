@@ -729,7 +729,7 @@ autoUpdater.on('update-downloaded', (info) => {
         const banner = document.createElement('div');
         banner.id = 'space-update-banner';
         banner.style.cssText = 'position:fixed;bottom:20px;right:20px;background:rgba(16,185,129,0.95);color:white;padding:12px 20px;border-radius:12px;font-family:Inter,sans-serif;font-size:13px;z-index:99999;cursor:pointer;box-shadow:0 8px 32px rgba(0,0,0,0.3);display:flex;align-items:center;gap:8px;backdrop-filter:blur(8px);';
-        banner.innerHTML = '<span style="font-size:16px">✨</span> Update v${info.version} bereit — klicke zum Neustarten';
+        banner.innerHTML = '<span style="font-size:16px">✨</span> Update v${info.version} bereit. Klicke zum Neustarten.';
         banner.onclick = () => { window.__electronRestart && window.__electronRestart(); };
         document.body.appendChild(banner);
       }
