@@ -3592,7 +3592,7 @@ extension RundgangUITests {
             ("w3", "chat-unschaerfe-zeiten", { try self.whZeiten() }), ("w4", "chat-unschaerfe-lagen", { try self.whLagen() }),
             ("f1", "firma-team", { try self.fmFirma() }),
             ("v1", "voiceover-anpassen", { try self.voAnpassen() }), ("v2", "voiceover-ein-tipp", { try self.voEinTipp() }),
-            ("v3", "voiceover-freigaben", { try self.voFreigaben() }),
+            ("v3", "voiceover-freigaben", { try self.voFreigaben() }), ("l1", "karten-langsames-netz", { try self.neKarten() }),
             ("q1", "rollen-seiten", { try self.roSeiten() }), ("q2", "rollen-einstellungen", { try self.roEinstellungen() }),
             ("q2", "rollen-blaetter", { try self.roBlaetter() }), ("q3", "rollen-mail", { try self.roMail() }),
             ("b1", "antwort-knoepfe", { try self.tbKnoepfe() }), ("b2", "antwort-tabelle", { try self.tbTabelle(gross: false) }),
@@ -3693,7 +3693,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n", "u", "q", "w", "v"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n", "u", "q", "w", "v", "l"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -12004,5 +12004,125 @@ extension RundgangUITests {
             }
             try self.ruUrteil(fehler, teile)
         }
+    }
+}
+
+// MARK: - Chat mit Karten bei langsamem Netz (Auftrag 31.12.2026)
+
+/// Weg l1, nur auf Wunsch. Die WebView geht durch einen Proxy auf dem Mac (1,6 Mbit/s, 150 ms), der den Code der Karten zusätzlich zurückhält.
+/// Der Verlauf ist erfunden (zwei Karten), seine Anfrage geht wirklich übers Netz. Getippt wird nur ins Eingabefeld
+extension RundgangUITests {
+
+    private func ne() -> [String: Any] { sonde()["lk"] as? [String: Any] ?? [:] }
+    private func neZahl(_ k: String) -> Int { (ne()[k] as? NSNumber)?.intValue ?? 0 }
+
+    /// Was der Proxy über den Code der Karten aufgeschrieben hat: Name, Anfrage und Ankunft als Uhrzeit in ms
+    private func neDatei(ab: Double) -> (name: String, an: Double, fertig: Double)? {
+        guard let text = try? String(contentsOf: ausgabe.appendingPathComponent(".netz-log"), encoding: .utf8) else { return nil }
+        let zeilen: [[String: Any]] = text.split(separator: "\n").compactMap { (z) -> [String: Any]? in
+            (try? JSONSerialization.jsonObject(with: Data(z.utf8))) as? [String: Any]
+        }
+        for z in zeilen.reversed() where z["karten"] as? Bool == true {
+            guard let name = z["datei"] as? String, let an = (z["an"] as? NSNumber)?.doubleValue, let fertig = (z["fertig"] as? NSNumber)?.doubleValue, an >= ab else { continue }
+            return (name, an, fertig)
+        }
+        return nil
+    }
+
+    private func neKarten() throws {
+        guard let log = try? String(contentsOf: ausgabe.appendingPathComponent(".netz-log"), encoding: .utf8), log.contains("bereit") else {
+            throw Abbruch(grund: "der Proxy läuft nicht, nichts geprüft")
+        }
+        var fehler: [String] = [], teile: [String] = ["Verlauf mit zwei Karten erfunden, Netz auf 1,6 Mbit/s und 150 ms gedrosselt"]
+        try mitArgumenten(["-RundgangNetz:18080", "-RundgangKarten"]) {
+            var reagiert: Bool = false
+            // Reichen 5 s nicht für beide Gesten, zeigt ein dritter Start mit 12 s, ob die Seite beim Warten reagiert
+            for ms in [0, 5000, 12000] where ms < 12000 || !reagiert {
+                let r = self.neLauf(ms, &fehler, &teile)
+                if ms > 0 { reagiert = r }
+            }
+            if !reagiert { fehler.append("dass die Seite beim Warten auf Rollen und Tipp reagiert, ist nicht belegt") }
+        }
+        try ruUrteil(fehler, teile)
+    }
+
+    /// Ein frischer Start mit leerem Cache; true, wenn Rollen und Tipp vor den Karten ankamen
+    private func neLauf(_ ms: Int, _ fehler: inout [String], _ teile: inout [String]) -> Bool {
+        let wo: String = ms == 0 ? "ohne Verzögerung" : "Karten \(ms / 1000) s später", kurz: String = "l1-\(ms / 1000)s"
+        try? "{\"karten\":\(ms)}".write(to: ausgabe.appendingPathComponent(".netz"), atomically: true, encoding: .utf8)
+        if !rrFilmAn(kurz) { teile.append("\(wo): Film lief nicht an") }
+        defer { rrFilmAus(kurz) }
+        app.terminate()
+        let start: Double = Date().timeIntervalSince1970 * 1000
+        app.launch()
+        guard warteBis(150, { self.seiteGeladen() }) else {
+            bild("\(kurz)-start-leer")
+            neStapel("\(kurz)-start")
+            fehler.append("\(wo): die Seite lädt nach dem Start in 150 s nicht, der Chat war nicht dran")
+            return false
+        }
+        if pfad() == "/login" { fehler.append("\(wo): nach dem Start abgemeldet"); return false }
+        if neZahl("tt") == 0, pfad() != "/chat", let url = URL(string: "spacemedia://oeffne?pfad=/chat") {
+            app.open(url)
+            if !warteBis(15, { self.pfad() == "/chat" || self.neZahl("vl") > 0 }) { app.open(url) }
+        }
+        guard warteBis(90, { self.neZahl("tt") > 0 }) else {
+            bild("\(kurz)-ohne-text")
+            neStapel("\(kurz)-text")
+            fehler.append("\(wo): der Text des Verlaufs steht nach 90 s nicht (Pfad \(pfad()), Anfrage bei \(neZahl("vl")) ms, Wert der Sonde \(neAlter()) s alt)")
+            return false
+        }
+        // Sofort und ohne weitere Suche: rollen, dann ein Tipp ins Eingabefeld
+        let feld: [Int] = (ne()["fe"] as? [NSNumber])?.map { $0.intValue } ?? []
+        roSchwung(330, 560, tempo: 900)
+        if feld.count == 2 { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: CGFloat(feld[0]), dy: CGFloat(feld[1]))).tap() }
+        if neZahl("tk") == 0 { bild("\(kurz)-wartet") }
+        let da: Bool = warteBis(TimeInterval(ms / 1000 + 45)) { self.neZahl("tk") > 0 }
+        if !da {
+            // Bleibt der Chat stehen: Stand des Hauptfadens jetzt und nach 60 s, der Film läuft weiter
+            bild("\(kurz)-steht")
+            neStapel("\(kurz)-steht")
+            warte(60)
+            bild("\(kurz)-steht-60s")
+            neStapel("\(kurz)-steht-60s")
+            fehler.append("\(wo): die Karten stehen \(ms / 1000 + 45) s nach den Gesten nicht, nach weiteren 60 s \(neZahl("tk") > 0 ? "schon" : "auch nicht"); Wert der Sonde \(neAlter()) s alt, letztes Bild der Seite bei \(neZahl("nb")) ms; Aufrufstapel in den Zeilen «leer-spuren»")
+        } else {
+            warte(1.5)
+            bild("\(kurz)-karten")
+        }
+        let w: [String: Any] = ne()
+        let z = { (k: String) -> Int in (w[k] as? NSNumber)?.intValue ?? 0 }
+        let tt: Int = z("tt"), tk: Int = z("tk"), vl: Int = z("vl")
+        let bis: Int = tk > 0 ? tk : Int.max
+        teile.append("\(wo): Verlauf angefragt \(vl) ms nach dem Laden der Seite, Text \(tt - vl) ms danach\(tk > 0 ? ", Karten \(tk - vl) ms danach (\(tk - tt) ms nach dem Text)" : ", Karten nie")")
+        // Beleg der Verzögerung aus zwei Quellen: Proxy und Seite
+        guard let datei = neDatei(ab: start) else {
+            fehler.append("\(wo): der Proxy sah den Code der Karten nicht, dieser Start gilt nicht")
+            return false
+        }
+        let an: Int = Int(datei.an) - z("to"), kam: Int = Int(datei.fertig) - z("to")
+        let js: [[Any]] = w["js"] as? [[Any]] ?? []
+        let seite: [Any]? = js.first { $0.count == 3 && $0[0] as? String == datei.name }
+        teile.append("\(wo): Code der Karten \(datei.name) angefragt bei \(an - vl) ms, da bei \(kam - vl) ms (Proxy)\(seite.map { ", laut Seite \((($0[1] as? NSNumber)?.intValue ?? 0) - vl) bis \((($0[2] as? NSNumber)?.intValue ?? 0) - vl) ms" } ?? "")")
+        if ms > 0 && (kam - an < ms || kam <= tt) { fehler.append("\(wo): die Verzögerung griff nicht, während der Text dastand; dieser Start gilt nicht") }
+        if ms == 0 && kam - an > 4000 { fehler.append("\(wo): auch ohne Verzögerung brauchte der Code der Karten \(kam - an) ms") }
+        if tk > 0 && tk - kam > 3000 { fehler.append("\(wo): die Karten stehen erst \(tk - kam) ms nach der Ankunft ihres Codes") }
+        // Rollen und Tipp zählen nur, wenn sie vor den Karten im Hauptfaden ankamen
+        let rollte: Bool = z("sn") > 0 && z("sa") < bis && z("sw") > 20
+        let tipps: [[Int]] = (w["ti"] as? [[NSNumber]] ?? []).map { $0.map { $0.intValue } }.filter { $0.count == 2 && $0[0] > tt && $0[0] < bis }
+        let traege: Int = tipps.map { $0[1] - $0[0] }.max() ?? 0
+        let getippt: Bool = tipps.count >= 2
+        teile.append("\(wo), beim Warten: \(rollte ? "rollte um \(z("sw")) px ab \(z("sa") - tt) ms nach dem Text" : "kein Rollen vor den Karten"), \(getippt ? "Tipp ins Feld kam \((tipps.last?[1] ?? 0) - tt) ms nach dem Text an, Schreibmarke \(z("fz") > 0 ? "nach \(z("fz") - tt) ms" : "nicht gemeldet")" : "kein Tipp vor den Karten"), Berührungen spätestens nach \(traege) ms im Hauptfaden, längster Halt \(z("lh")) ms, längste Lücke zwischen zwei Bildern \(z("lb")) ms")
+        if traege > 1000 { fehler.append("\(wo): eine Berührung wartete \(traege) ms auf den Hauptfaden") }
+        return rollte && getippt
+    }
+
+    private func neAlter() -> Int { neZahl("tz") == 0 ? -1 : Int(Date().timeIntervalSince1970 - ((ne()["tz"] as? NSNumber)?.doubleValue ?? 0) / 1000) }
+
+    /// Aufrufstapel der WebKit-Prozesse durch den Helfer (leer_spuren); der Inhalt geht nur verschlüsselt ins Artefakt
+    private func neStapel(_ name: String) {
+        let marke: URL = ausgabe.appendingPathComponent(".leer-" + name)
+        FileManager.default.createFile(atPath: marke.path, contents: Data())
+        _ = warteBis(90) { FileManager.default.fileExists(atPath: marke.path + ".steht") }
     }
 }
