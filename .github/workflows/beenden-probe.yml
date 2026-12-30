@@ -129,6 +129,9 @@ jobs:
         run: |
           Get-Process | Where-Object MainWindowTitle | ForEach-Object { "$($_.ProcessName): $($_.MainWindowTitle)" }
           Get-AppxPackage *Calculator* | ForEach-Object { $_.PackageFullName }
+          # a fresh Windows 11 still shows its set-up page over everything
+          Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker -ErrorAction SilentlyContinue | ForEach-Object { "zu: $($_.ProcessName)"; Stop-Process $_ -Force }
+          Start-Sleep 3; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { "explorer fehlte"; Start-Process explorer; Start-Sleep 6 }
           (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $b = New-Object System.Drawing.Bitmap 1920, 1080; [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size)
