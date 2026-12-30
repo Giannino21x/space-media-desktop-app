@@ -187,6 +187,7 @@
   { "nr": "n13", "weg": "rote-zahlen", "bilder": ["n13-heute", "n13-team", "n13-nachrichten"], "aufWunsch": true },
   { "nr": "m7", "weg": "schreiben-rest", "bilder": ["m7-text-vorher", "m7-text-nach-tipp", "m7-rest-getippt", "m7-rest-gesendet", "m7-rest-geschlossen", "m7-rest-wieder-da"], "aufWunsch": true },
   { "nr": "m8", "weg": "schreiben-quer", "bilder": ["m8-quer-an", "m8-quer-vorschlag", "m8-quer-betreff", "m8-quer-text", "m8-quer-bot"], "aufWunsch": true },
+  { "nr": "f1", "weg": "firma-team", "bilder": ["f1-seite", "f1-gerollt", "f1-ende", "f1-person", "f1-person-gerollt", "f1-zurueck"], "aufWunsch": true },
   { "nr": "b1", "weg": "antwort-knoepfe", "bilder": ["b1-knoepfe", "b1-nach-tipp", "b1-nach-tipp-2s"], "aufWunsch": true },
   { "nr": "b2", "weg": "antwort-tabelle", "bilder": ["b2-karten", "b2-blatt", "b2-seitwaerts", "b2-gerollt", "b2-nach-rollen", "b2-nach-zug"], "film": "b2-tabelle", "aufWunsch": true },
   { "nr": "b2", "weg": "antwort-tabelle-gross", "bilder": ["b2-gross-karten", "b2-gross-blatt"], "aufWunsch": true },
