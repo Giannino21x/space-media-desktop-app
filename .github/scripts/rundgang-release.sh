@@ -167,6 +167,16 @@ helfer() {
       if [ ! -f "$w" ] || [ -f "$w.steht" ]; then continue; fi
       if xcrun simctl ui "$UDID" content_size "${w##*/.gross-}"; then touch "$w.steht"; fi
     done
+    # VoiceOver (Wege v1 bis v3): der Test legt .vo-<Nummer>-an oder -aus an; in .steht steht, ob der Dienst läuft
+    for w in "$AUS"/.vo-*-an "$AUS"/.vo-*-aus; do
+      if [ ! -f "$w" ] || [ -f "$w.steht" ]; then continue; fi
+      xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility VoiceOverTouchEnabled -bool "$([ "${w##*-}" = an ] && echo true || echo false)" || true
+      xcrun simctl spawn "$UDID" notifyutil -p com.apple.accessibility.VoiceOverStatusDidChange > /dev/null 2>&1 || true
+      if [ "${w##*-}" = an ]; then xcrun simctl spawn "$UDID" launchctl kickstart system/com.apple.VoiceOverTouch > "$RG/voiceover.log" 2>&1 || true; fi
+      sleep 2
+      xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | awk '/VoiceOverTouch/ {print ($1 == "-") ? "steht" : "laeuft"; da=1} END {if (!da) print "fehlt"}' > "$w.neu" || true
+      mv "$w.neu" "$w.steht"
+    done
     # Freigabe des Mikrofons (Weg s3); das System beendet dabei die App
     for w in revoke grant; do
       if [ -f "$AUS/.mikro-$w" ] && [ ! -f "$AUS/.mikro-$w.steht" ]; then

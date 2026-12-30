@@ -3591,6 +3591,8 @@ extension RundgangUITests {
             ("w1", "chat-unschaerfe", { try self.whBild() }), ("w2", "chat-unschaerfe-film", { try self.whFilm() }),
             ("w3", "chat-unschaerfe-zeiten", { try self.whZeiten() }), ("w4", "chat-unschaerfe-lagen", { try self.whLagen() }),
             ("f1", "firma-team", { try self.fmFirma() }),
+            ("v1", "voiceover-anpassen", { try self.voAnpassen() }), ("v2", "voiceover-ein-tipp", { try self.voEinTipp() }),
+            ("v3", "voiceover-freigaben", { try self.voFreigaben() }),
             ("q1", "rollen-seiten", { try self.roSeiten() }), ("q2", "rollen-einstellungen", { try self.roEinstellungen() }),
             ("q2", "rollen-blaetter", { try self.roBlaetter() }), ("q3", "rollen-mail", { try self.roMail() }),
             ("b1", "antwort-knoepfe", { try self.tbKnoepfe() }), ("b2", "antwort-tabelle", { try self.tbTabelle(gross: false) }),
@@ -3691,7 +3693,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n", "u", "q", "w"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n", "u", "q", "w", "v"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -10245,30 +10247,34 @@ extension RundgangUITests {
         }
     }
 
+    private func daEinTipp(_ name: String, _ fehler: inout [String], _ teile: inout [String]) throws {
+        // Zwei Adressen, dann ein einziger Tipp in den leeren Text: er setzt die Schreibmarke (in Lauf 52679425049 schloss er nur die Tastatur)
+        try snAdresse("anna.muster@example.com", "An", "an", 0)
+        try snAdresse("bruno.test@example.com", "An", "an", 0)
+        bild("\(name)-vorher")
+        guard let te = snLage("te") else { throw Abbruch(grund: "Textfeld «Nachricht» fehlt") }
+        let tippY: Int = min(te[0] + 22, snTastatur() - 120)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: CGFloat(te[2]) + 60, dy: CGFloat(tippY))).tap()
+        let imText: Bool = warteBis(5) { self.snText("fo") == "text" && self.app.keyboards.firstMatch.exists }
+        warte(0.8)
+        bild("\(name)-nach-tipp")
+        let tipp: String = "Tipp bei \(tippY) in den leeren Text (\(te[0]) bis \(te[1]))"
+        if imText {
+            app.typeText("Hallo")
+            let da: Bool = warteBis(5) { self.snText("ta") == "Hallo" }
+            teile.append("\(tipp) setzt die Schreibmarke, danach steht dort «\(snText("ta"))»")
+            if !da { fehler.append("nach dem Tipp in den Text kommt das Getippte dort nicht an") }
+        } else {
+            fehler.append("\(tipp) setzt keine Schreibmarke, sie steht in «\(snText("fo"))», Tastatur \(app.keyboards.firstMatch.exists ? "offen" : "zu")")
+        }
+    }
+
     /// Ein angefangener Name in «An», dann «Senden»: das Blatt hält an und sagt es am Feld. Der Versand ist nachgestellt und zählt
     private func daRest() throws {
         try snStart("senden", ["-RundgangKante"]) {
             var fehler: [String] = [], teile: [String] = ["Versand nachgestellt"]
             try self.snNeu()
-            // Zwei Adressen, dann ein einziger Tipp in den leeren Text: er setzt die Schreibmarke (in Lauf 52679425049 schloss er nur die Tastatur)
-            try self.snAdresse("anna.muster@example.com", "An", "an", 0)
-            try self.snAdresse("bruno.test@example.com", "An", "an", 0)
-            self.bild("m7-text-vorher")
-            guard let te = self.snLage("te") else { throw Abbruch(grund: "Textfeld «Nachricht» fehlt") }
-            let tippY: Int = min(te[0] + 22, self.snTastatur() - 120)
-            self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: CGFloat(te[2]) + 60, dy: CGFloat(tippY))).tap()
-            let imText: Bool = self.warteBis(5) { self.snText("fo") == "text" && self.app.keyboards.firstMatch.exists }
-            self.warte(0.8)
-            self.bild("m7-text-nach-tipp")
-            let tipp: String = "Tipp bei \(tippY) in den leeren Text (\(te[0]) bis \(te[1]))"
-            if imText {
-                self.app.typeText("Hallo")
-                let da: Bool = self.warteBis(5) { self.snText("ta") == "Hallo" }
-                teile.append("\(tipp) setzt die Schreibmarke, danach steht dort «\(self.snText("ta"))»")
-                if !da { fehler.append("nach dem Tipp in den Text kommt das Getippte dort nicht an") }
-            } else {
-                fehler.append("\(tipp) setzt keine Schreibmarke, sie steht in «\(self.snText("fo"))», Tastatur \(self.app.keyboards.firstMatch.exists ? "offen" : "zu")")
-            }
+            try self.daEinTipp("m7-text", &fehler, &teile)
             try self.snMehr("Verwerfen")
             guard self.warteBis(8, { self.snZahl("da") != 1 }) else { throw Abbruch(grund: "«Verwerfen» schliesst das Blatt nicht (\((fehler + teile).joined(separator: "; ")))") }
             self.warte(1)
@@ -11830,6 +11836,171 @@ extension RundgangUITests {
                     teile.append("\(zurueck ? "zurück, " : "")\(rest) pt der Karte über dem Feld: Leiste \(leiste == nil ? "weg" : "da")")
                     if leiste != nil { fehler.append("\(rest) pt der Karte schauen hervor, die Leiste liegt trotzdem da") }
                 }
+            }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+}
+
+// MARK: - VoiceOver (Auftrag 30.12.2026, Zweig handy-voiceover-felder der Web-App)
+
+/// Wege v1 bis v3, nur auf Wunsch. VoiceOver schaltet der Helfer am Simulator ein. Die Tipps von XCUITest gehen an VoiceOver vorbei
+/// direkt an die App; «erreichbar» heisst hier: das Element steht im Baum der Bedienungshilfe, den auch VoiceOver liest. Das Wischen
+/// von Element zu Element und der Doppeltipp von VoiceOver sind nur am echten Gerät prüfbar
+extension RundgangUITests {
+
+    private func voLaeuft() -> Bool { ((sonde()["vo"] as? [String: Any])?["an"] as? NSNumber)?.intValue == 1 }
+    private func voFokus() -> String { (sonde()["vo"] as? [String: Any])?["fo"] as? String ?? "" }
+
+    /// Schaltet VoiceOver um und sagt, was der Simulator dazu meldet. Beim ersten Mal erklärt iOS die Gesten in einer Meldung mit «OK»
+    @discardableResult
+    private func voStelle(_ an: Bool) -> String {
+        let datei: String = ausgabe.appendingPathComponent(".vo-\(Int(Date().timeIntervalSince1970 * 10))-\(an ? "an" : "aus")").path
+        FileManager.default.createFile(atPath: datei, contents: Data())
+        _ = warteBis(40) { FileManager.default.fileExists(atPath: datei + ".steht") }
+        if an { for _ in 0..<4 { warte(1); systemDialogeWeg() } }
+        return ((try? String(contentsOfFile: datei + ".steht", encoding: .utf8)) ?? "keine Antwort").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Läuft VoiceOver in der App? Sonst zählt der Teil nicht als geprüft
+    private func voPruefe(_ wo: String, _ dienst: String, _ fehler: inout [String], _ teile: inout [String]) {
+        let da: Bool = warteBis(15) { self.voLaeuft() }
+        systemDialogeWeg()
+        teile.append("\(wo): VoiceOver \(da ? "läuft" : "läuft nicht") (Dienst \(dienst)\(voFokus().isEmpty ? "" : ", Fokus auf \(voFokus())"))")
+        if !da { fehler.append("\(wo): VoiceOver liess sich nicht einschalten, so nicht geprüft") }
+    }
+
+    /// Welche der drei Knöpfe im Blatt das System nicht findet
+    private func voFehlt(_ oben: CGFloat) -> [String] {
+        let knoepfe: [(String, NSPredicate)] = [
+            ("«‹»", label("label BEGINSWITH %@", "Zurück zu ")), ("«×»", label("label == %@", "Schliessen")),
+            ("«In Kalender eintragen»", label("label == %@", "In Kalender eintragen")),
+        ]
+        return knoepfe.filter { treffbar($0.1, abY: oben) == nil }.map { $0.0 }
+    }
+
+    /// 1: «Anpassen», dann «Verwerfen», einmal über «✕» und einmal mit dem Wisch vom Rand; danach sind die Knöpfe des Blatts wieder da
+    private func voAnpassen() throws {
+        defer { voStelle(false) }
+        let dienst: String = voStelle(true)
+        try mitArgumenten(["-RundgangTermine", "-RundgangVoiceOver"]) {
+            var fehler: [String] = [], teile: [String] = ["Mail und gelesener Termin nachgestellt"]
+            for wisch in [false, true] {
+                let wo: String = wisch ? "Wisch" : "«✕»", kurz: String = wisch ? "v1-wisch" : "v1-kreuz"
+                do {
+                    try self.neuStarten()
+                    self.voPruefe(wo, dienst, &fehler, &teile)
+                    try self.rrMailOeffnen("Sandra Meier")
+                    if !self.rrFilmAn(kurz) { teile.append("\(wo): Film lief nicht an") }
+                    defer { self.rrFilmAus(kurz) }
+                    guard let bot = self.warteAufTreffer(8, self.label("label ENDSWITH %@", "zu dieser Mail")) else { throw Abbruch(grund: "Knopf des Bots fehlt") }
+                    bot.tap()
+                    self.warte(1.5)
+                    guard let kalender = self.warteAufTreffer(8, self.label("label BEGINSWITH %@", "In den Kalender")) else { throw Abbruch(grund: "«In den Kalender» fehlt im Blatt des Bots") }
+                    kalender.tap()
+                    guard let anpassen = self.warteAufTreffer(12, self.label("label == %@", "Anpassen")) else { throw Abbruch(grund: "«Anpassen» fehlt an der Karte") }
+                    self.warte(1)
+                    let oben: CGFloat = CGFloat(self.kmLage("fl")?[0] ?? 540)
+                    self.bild("\(kurz)-vorher")
+                    let vorher: [String] = self.voFehlt(oben)
+                    if !vorher.isEmpty { fehler.append("\(wo): schon vor «Anpassen» nicht erreichbar: \(vorher.joined(separator: ", "))") }
+                    anpassen.tap()
+                    guard self.warteBis(10, { self.kmZahl("fo") == 1 }) else { throw Abbruch(grund: "«Anpassen» öffnet das Formular nicht") }
+                    self.warte(1.5)
+                    try self.tippe(self.feld("Titel"), "Feld «Titel»")
+                    try self.warteAufTastatur("Feld «Titel»")
+                    self.app.typeText(" neu")
+                    self.warte(1)
+                    fehler += wisch ? self.kmWischFragt(wo, "\(kurz)-frage", "/mail", &teile) : self.kmVerwerfen("\(kurz)-frage")
+                    let ab: Date = Date()
+                    let da: Bool = self.warteBis(30) { self.voFehlt(oben).isEmpty }
+                    let zeit: Int = Int(Date().timeIntervalSince(ab))
+                    self.bild("\(kurz)-nachher")
+                    if !da {
+                        let knoepfe: String = self.web.descendants(matching: .button).allElementsBoundByIndex.prefix(8).map { $0.label }.joined(separator: ", ")
+                        fehler.append("\(wo): nach «Verwerfen» auch nach \(zeit) s nicht erreichbar: \(self.voFehlt(oben).joined(separator: ", ")) (Knöpfe: \(knoepfe.isEmpty ? "keine" : knoepfe); in der Seite verborgen durch \(self.kmText("av")), offene Dialoge: \(self.kmText("am2")))")
+                        continue
+                    }
+                    teile.append("\(wo): nach «Verwerfen» alle drei Knöpfe nach \(zeit) s erreichbar\(self.voFokus().isEmpty ? "" : ", Fokus auf \(self.voFokus())")")
+                    // Sie tun auch etwas: «‹» führt zur Liste des Bots, «×» schliesst das Blatt. «In Kalender eintragen» wird nicht getippt
+                    self.treffbar(self.label("label BEGINSWITH %@", "Zurück zu "), abY: oben)?.tap()
+                    if self.warteAufTreffer(8, self.label("label BEGINSWITH %@", "In den Kalender")) == nil { fehler.append("\(wo): «‹» führt nicht zurück") }
+                    self.warte(1)
+                    let kreuzAb: CGFloat = CGFloat(self.kmLage("fl")?[0] ?? 300)
+                    self.treffbar(self.label("label == %@", "Schliessen"), abY: kreuzAb)?.tap()
+                    if self.warteAufTreffer(8, self.label("label ENDSWITH %@", "zu dieser Mail")) == nil { fehler.append("\(wo): «×» schliesst das Blatt nicht") }
+                    self.warte(1)
+                    self.bild("\(kurz)-zu")
+                    if self.kmZahl("cr") > 0 { fehler.append("\(wo): ein Termin ging an die Nachstellung") }
+                } catch let a as Abbruch { self.bild("\(kurz)-fehler"); fehler.append("\(wo): \(a.grund)") }
+            }
+            try self.kmUrteil(fehler, teile)
+        }
+    }
+
+    /// 2: zwei Adressen in «An», dann ein einziger Tipp in den leeren Text; ohne und mit VoiceOver. Gesendet wird nichts
+    private func voEinTipp() throws {
+        defer { voStelle(false) }
+        try snStart("senden", ["-RundgangKante", "-RundgangVoiceOver"]) {
+            var fehler: [String] = [], teile: [String] = ["erfundene Adressen, Versand nachgestellt"]
+            for an in [false, true] {
+                let kurz: String = an ? "v2-mit" : "v2-ohne", wo: String = an ? "mit VoiceOver" : "ohne VoiceOver"
+                if an { let dienst: String = self.voStelle(true); self.voPruefe(wo, dienst, &fehler, &teile) }
+                if !self.rrFilmAn(kurz) { teile.append("\(wo): Film lief nicht an") }
+                defer { self.rrFilmAus(kurz) }
+                var f: [String] = [], t: [String] = []
+                do {
+                    try self.snNeu()
+                    try self.daEinTipp(kurz, &f, &t)
+                    try self.snMehr("Verwerfen")
+                    if !self.warteBis(8, { self.snZahl("da") != 1 }) { f.append("«Verwerfen» schliesst das Blatt nicht") }
+                } catch let a as Abbruch { self.bild("\(kurz)-fehler"); f.append(a.grund) }
+                fehler += f.map { "\(wo): \($0)" }
+                teile += t.map { "\(wo): \($0)" }
+                self.warte(1)
+            }
+            if self.snZahl("se") != 0 { fehler.append("eine Mail ging an den (nachgestellten) Versand") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// 3: zwei schnelle Tipps auf «Senden» und auf «Ablehnen»: entschieden ist nur die erste Freigabe, die zweite steht danach da.
+    /// Beide Freigaben und die Antworten des Servers sind erfunden (kGross mit -RundgangEntscheid)
+    private func voFreigaben() throws {
+        defer { voStelle(false) }
+        let gr = { () -> [String: Any] in self.sonde()["gr"] as? [String: Any] ?? [:] }
+        let entschieden = { () -> [String] in gr()["en"] as? [String] ?? [] }
+        try mitArgumenten(["-RundgangGross", "-RundgangEntscheid", "-RundgangVoiceOver"]) {
+            var fehler: [String] = [], teile: [String] = ["zwei erfundene Freigaben, Antworten nachgestellt, nichts ging hinaus"]
+            for (knopf, an, soll) in [("Senden", false, "a1 approve"), ("Ablehnen", true, "a1 reject")] {
+                let kurz: String = "v3-\(knopf.lowercased())", wo: String = "«\(knopf)» \(an ? "mit" : "ohne") VoiceOver"
+                do {
+                    let dienst: String = an ? self.voStelle(true) : ""
+                    try self.neuStarten("/heute")
+                    if an { self.voPruefe(wo, dienst, &fehler, &teile) }
+                    try self.blattFreigabe()
+                    guard (gr()["ej"] as? NSNumber)?.intValue == 1 else { throw Abbruch(grund: "die Nachstellung nimmt keine Entscheide an, nichts getippt") }
+                    guard self.warteBis(10, { (gr()["sa"] as? String ?? "").contains("Anna") }) else { throw Abbruch(grund: "es steht nicht die erste Freigabe da («\(gr()["sa"] as? String ?? "")»)") }
+                    if !self.rrFilmAn(kurz) { teile.append("\(wo): Film lief nicht an") }
+                    defer { self.rrFilmAus(kurz) }
+                    guard let el = self.warteAufTreffer(8, self.label("label == %@", knopf)) else { throw Abbruch(grund: "der Knopf fehlt") }
+                    self.bild("\(kurz)-vorher")
+                    el.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleTap()
+                    _ = self.warteBis(4) { (gr()["sa"] as? String ?? "").contains("Bruno") }
+                    self.bild("\(kurz)-nachher")
+                    // Der Entscheid geht erst nach 5 s Bedenkzeit hinaus (hier an die Nachstellung)
+                    _ = self.warteBis(12) { !entschieden().isEmpty }
+                    self.warte(3)
+                    let sache: String = gr()["sa"] as? String ?? ""
+                    let tipps: [[String: Any]] = Array((gr()["ti"] as? [[String: Any]] ?? []).suffix(2))
+                    let zeiten: [Int] = tipps.compactMap { ($0["t"] as? NSNumber)?.intValue }
+                    let ziele: String = tipps.map { "«\($0["k"] as? String ?? "")» bei «\($0["s"] as? String ?? "")»" }.joined(separator: ", dann ")
+                    self.bild("\(kurz)-entschieden")
+                    teile.append("\(wo): \(zeiten.count) Tipps\(zeiten.count == 2 ? " im Abstand von \(zeiten[1] - zeiten[0]) ms" : ""), \(ziele); entschieden \(entschieden().joined(separator: ", ")); danach steht «\(sache)» da")
+                    if zeiten.count != 2 || tipps.contains(where: { $0["k"] as? String != knopf }) { fehler.append("\(wo): die beiden Tipps kamen nicht auf dem Knopf an, so nicht geprüft") }
+                    if entschieden() != [soll] { fehler.append("\(wo): entschieden wurde \(entschieden().isEmpty ? "nichts" : entschieden().joined(separator: ", ")) statt nur \(soll)") }
+                    if !sache.contains("Bruno") { fehler.append("\(wo): danach steht nicht die zweite Freigabe da") }
+                } catch let a as Abbruch { self.bild("\(kurz)-fehler"); fehler.append("\(wo): \(a.grund)") }
             }
             try self.ruUrteil(fehler, teile)
         }

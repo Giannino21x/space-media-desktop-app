@@ -113,7 +113,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "var WH=window.__rgWhats;if(WH)r.wh=WH.lies();var RO=window.__rgRoll;if(RO)r.ro=RO.lies();var FM=window.__rgFirma;if(FM)r.fm=FM.lies();var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SK=window.__rgSprach;if(SK)try{r.sk=SK.lies()}catch(x){r.sk={x:String(x).slice(0,80)}}if(!window.__rgBf){window.__rgBf=performance.now();requestAnimationFrame(function(){window.__rgBf=0})}r.bf=Math.round(performance.now()-window.__rgBf);if(window.__rgSteno)r.sg=window.__rgSteno.g;if(window.__rgTast)r.ta=window.__rgTast.lies();var NK=window.__rgKopf;if(NK)try{r.nk=NK.lies()}catch(x){r.nk={x:String(x).slice(0,80)}}var KT=window.__rgKante;if(KT)try{r.kt=KT.lies()}catch(x){r.kt={x:String(x).slice(0,80)}}var TB=window.__rgTabelle;if(TB)try{r.tb=TB.lies()}catch(x){r.tb={x:String(x).slice(0,80)}}var OZ=window.__rgOffen;if(OZ)try{r.oz=OZ.lies()}catch(x){}var KM=window.__rgTermin;if(KM)try{r.km=KM.lies()}catch(x){r.km={x:String(x).slice(0,80)}}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
+    "if(window.__rgVO)r.vo=window.__rgVO;var WH=window.__rgWhats;if(WH)r.wh=WH.lies();var RO=window.__rgRoll;if(RO)r.ro=RO.lies();var FM=window.__rgFirma;if(FM)r.fm=FM.lies();var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SK=window.__rgSprach;if(SK)try{r.sk=SK.lies()}catch(x){r.sk={x:String(x).slice(0,80)}}if(!window.__rgBf){window.__rgBf=performance.now();requestAnimationFrame(function(){window.__rgBf=0})}r.bf=Math.round(performance.now()-window.__rgBf);if(window.__rgSteno)r.sg=window.__rgSteno.g;if(window.__rgTast)r.ta=window.__rgTast.lies();var NK=window.__rgKopf;if(NK)try{r.nk=NK.lies()}catch(x){r.nk={x:String(x).slice(0,80)}}var KT=window.__rgKante;if(KT)try{r.kt=KT.lies()}catch(x){r.kt={x:String(x).slice(0,80)}}var TB=window.__rgTabelle;if(TB)try{r.tb=TB.lies()}catch(x){r.tb={x:String(x).slice(0,80)}}var OZ=window.__rgOffen;if(OZ)try{r.oz=OZ.lies()}catch(x){}var KM=window.__rgTermin;if(KM)try{r.km=KM.lies()}catch(x){r.km={x:String(x).slice(0,80)}}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -1175,20 +1175,23 @@ static NSString *const kAuto =
     "var ue=0;(f||document).querySelectorAll('.auh h2,.auh h3,.auh p,.auh button,.auh-zeile span,.auh-blatt h2,.auh-blatt h3,.auh-blatt p,.auh-blatt button').forEach(function(k){if(k.closest('.auh-tat')||k.closest('.sr-only'))return;var b=k.getBoundingClientRect();if(b.width>2&&b.height>2&&(b.right>innerWidth+1||b.left<-1))ue++});r.ue=ue;return r}})()\n";
 
 // Grosse Schrift (29.12.2026, -RundgangGross): Freigabe und Dokument erfunden, Schreiben gesperrt (zu zählt); misst Zuschlag,
-// seitlich Herausragendes und zu enge Knöpfe im obersten Blatt
+// seitlich Herausragendes und zu enge Knöpfe im obersten Blatt. Mit -RundgangEntscheid nimmt die Nachstellung ein Ja oder Nein an
+// (en), statt es zu sperren; ti: die letzten Fingertipps mit Zeit, Knopf und der Sache, die gerade dasteht (sa)
 static NSString *const kGross =
-    @"(function(){if(window.__rgGross)return;var Q=window.__rgGross={zu:0,bot:''};var DOK='00000000-0000-4000-8000-00000000d0c1';\n"
+    @"(function(){if(window.__rgGross)return;var Q=window.__rgGross={zu:0,bot:''},E=window.__rgEntscheid,en=[],ti=[];var DOK='00000000-0000-4000-8000-00000000d0c1';\n"
     "function vor(m){return new Date(Date.now()-m*60000).toISOString()}\n"
     "function j(o,s){return Promise.resolve(new Response(JSON.stringify(o),{status:s||200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}}))}\n"
     "var T='# Offerte Messestand (erfunden)\\n\\nDieser Text ist erfunden und dient nur der Pr\\u00fcfung der Textgr\\u00f6sse.\\n\\n## Leistungen\\n\\n- Aufbau und Abbau des Standes\\n- Beleuchtung und Beschriftung\\n- Betreuung w\\u00e4hrend drei Tagen\\n\\n## Kosten\\n\\n| Position | Betrag |\\n| --- | --- |\\n| Standbau | CHF 4800 |\\n| Beleuchtung | CHF 950 |\\n| Betreuung | CHF 2100 |\\n\\nDie Offerte gilt dreissig Tage. \\u00c4nderungen am Umfang werden vorher besprochen.';\n"
     "function brief(id,name,m){return {id:id,kind:'mail_reply',title:'Antwort an '+name+' (erfunden)',summary:null,created_at:vor(m),expires_at:null,bot_id:'postino',run_id:null,action_name:'GMAIL_SEND_EMAIL',payload:{to:name.toLowerCase()+'@example.com',subject:'Re: Anfrage zum Messestand in Bern',body:'Guten Tag '+name+'\\n\\nGerne best\\u00e4tige ich den Termin am Donnerstag um 14 Uhr. Die Unterlagen bringe ich mit.\\n\\nFreundliche Gr\\u00fcsse'}}}\n"
+    "function sache(){var h=[].slice.call(document.querySelectorAll('[role=dialog] h2')).pop();return h?h.textContent.trim().slice(0,60):''}\n"
+    "if(E)document.addEventListener('pointerdown',function(e){var k=e.target.closest&&e.target.closest('button');ti.push({t:Math.round(e.timeStamp),k:k?(k.getAttribute('aria-label')||k.textContent).trim().slice(0,24):'',s:sache()});if(ti.length>6)ti.shift()},true);\n"
     "Q.lies=function(){var b=[].slice.call(document.querySelectorAll('.m2-blatt__flaeche')).filter(function(e){return e.getBoundingClientRect().height>40}),w=b[b.length-1]||document.body,ue=0,ab=0,wo=[];[].slice.call(w.querySelectorAll('h1,h2,h3,p,button,a,span,dt,dd,label,input,textarea')).forEach(function(e){if(e.closest('[inert],.sr-only'))return;var r=e.getBoundingClientRect();if(r.width<2||r.height<2||r.bottom<0||r.top>innerHeight)return;if(r.right>innerWidth+1||r.left<-1){ue++;wo.push('breit '+(e.getAttribute('aria-label')||e.textContent).trim().slice(0,24))}if(e.tagName==='BUTTON'&&e.scrollWidth>e.clientWidth+1){ab++;wo.push('eng '+(e.getAttribute('aria-label')||e.textContent).trim().slice(0,24)+' '+e.scrollWidth+'/'+e.clientWidth)}});\n"
-    "return {dt:Math.round(parseFloat(document.documentElement.style.getPropertyValue('--m2-dt'))||0),ue:ue,ab:ab,wo:wo.slice(0,8).join(', '),bl:b.length,bot:Q.bot,zu:Q.zu}};\n"
+    "return {dt:Math.round(parseFloat(document.documentElement.style.getPropertyValue('--m2-dt'))||0),ue:ue,ab:ab,wo:wo.slice(0,8).join(', '),bl:b.length,bot:Q.bot,zu:Q.zu,ej:E?1:0,en:en,ti:ti,sa:E?sache():''}};\n"
     "var echt=window.fetch.bind(window);\n"
     "if(window.__rgGrossBot)setTimeout(function(){echt('/api/team',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(o){var l=Array.isArray(o)?o:o.bots||o.team||[];Q.bot=(l[0]&&l[0].id)||''}).catch(function(){})},1500);\n"
     "window.fetch=function(e,i){try{var u=typeof e==='string'?e:(e&&e.url)||String(e),q=new URL(u,location.href),p=q.pathname,m=String((i&&i.method)||(e&&typeof e==='object'&&e.method)||'GET').toUpperCase();if(q.origin!==location.origin)return echt(e,i);\n"
-    "if(p.indexOf('/api/approvals')===0||p.indexOf('/api/artifacts/'+DOK)===0){if(m!=='GET'){Q.zu++;return j({error:'Im Rundgang gesperrt.'},400)}\n"
-    "if(p==='/api/approvals')return j({approvals:[brief('a1','Anna',20),brief('a2','Bruno',40)],ergebnisse:[],stapel:[],faellig:[],runs:[],bots:{postino:{name:'Postino',figur:'postfach'}}});\n"
+    "if(p.indexOf('/api/approvals')===0||p.indexOf('/api/artifacts/'+DOK)===0){if(E&&m==='POST'&&/^\\/api\\/approvals\\/a[12]$/.test(p)){var w={};try{w=JSON.parse((i&&i.body)||'{}')}catch(x){}en.push(p.slice(-2)+' '+w.decision);return j({ok:true,status:w.decision==='reject'?'rejected':'approved',message:'Nachgestellt.'})}if(m!=='GET'){Q.zu++;return j({error:'Im Rundgang gesperrt.'},400)}\n"
+    "if(p==='/api/approvals')return j({approvals:[brief('a1','Anna',20),brief('a2','Bruno',40)].filter(function(x){return !en.some(function(e){return e.indexOf(x.id)===0})}),ergebnisse:[],stapel:[],faellig:[],runs:[],bots:{postino:{name:'Postino',figur:'postfach'}}});\n"
     "if(p==='/api/artifacts/'+DOK)return j({artifact:{id:DOK,type:'markdown',title:'Offerte Messestand (erfunden)',content:T,language:null,updated_at:vor(5),created_at:vor(9),meta:{},conversation_id:null,schreibbar:false}})}\n"
     "}catch(x){}return echt(e,i)}})()\n";
 
@@ -1289,6 +1292,7 @@ static BOOL mitRunde = NO;
 static BOOL mitAuto = NO;
 static BOOL mitTermin = NO;
 static BOOL mitGross = NO;
+static BOOL mitEntscheid = NO;
 static BOOL mitZug = NO;
 static BOOL mitOffen = NO;
 static BOOL mitKante = NO;
@@ -1391,6 +1395,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (mitAuto) skriptAnhaengen(konfiguration, kAuto);
         if (mitTermin) skriptAnhaengen(konfiguration, kTermin);
         if (grossBot) skriptAnhaengen(konfiguration, @"window.__rgGrossBot=1");
+        if (mitEntscheid) skriptAnhaengen(konfiguration, @"window.__rgEntscheid=1");
         if (mitGross) skriptAnhaengen(konfiguration, kGross);
         if (zugChats) skriptAnhaengen(konfiguration, @"window.__rgZugChats=1");
         if (zugMail) skriptAnhaengen(konfiguration, @"window.__rgZugGeste='mail'");
@@ -1463,6 +1468,8 @@ static CADisplayLink *bildLink = nil;
 static NSMutableArray<NSNumber *> *bildZeiten = nil, *bildOrte = nil;
 static UIScrollView *bildRoller = nil;
 static BOOL messPause = NO;
+// Wege v1 bis v3: läuft VoiceOver, und welche Art Element hat sein Fokus (nur der Klassenname, nie ein Inhalt)
+static BOOL mitVoice = NO;
 static WKWebView *seiteJetzt(void) {
     for (UIScene *szene in UIApplication.sharedApplication.connectedScenes) {
         if (![szene isKindOfClass:[UIWindowScene class]]) continue;
@@ -1534,6 +1541,8 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitFirma = [argumente containsObject:@"-RundgangFirma"];
     mitRoll = [argumente containsObject:@"-RundgangRoll"];
     mitWhats = [argumente containsObject:@"-RundgangWhats"];
+    mitVoice = [argumente containsObject:@"-RundgangVoiceOver"];
+    mitEntscheid = [argumente containsObject:@"-RundgangEntscheid"];
     whatsTabelle = [argumente containsObject:@"-RundgangWhatsTabelle"];
     whatsFoto = [argumente containsObject:@"-RundgangWhatsFoto"];
     mitDateien = [argumente containsObject:@"-RundgangDateien"];
@@ -1805,6 +1814,10 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     else if (fenster.subviews.firstObject != sondenAnsicht) [fenster sendSubviewToBack:sondenAnsicht];
     if (kiPruefen) [web evaluateJavaScript:kKi completionHandler:nil];
     if (jetztOhneGlas) [web evaluateJavaScript:@"window.__rgQuer&&window.__rgQuer.spaeter()" completionHandler:nil];
+    if (mitVoice) {
+        id fokus = UIAccessibilityFocusedElement(UIAccessibilityNotificationVoiceOverIdentifier);
+        [web evaluateJavaScript:[NSString stringWithFormat:@"window.__rgVO={an:%d,fo:'%@'}", UIAccessibilityIsVoiceOverRunning(), fokus ? NSStringFromClass([fokus class]) : @""] completionHandler:nil];
+    }
     if (mitQuer) {
         // Rahmen der WebView und des Fensters: folgt die Hülle der Drehung?
         CGSize a = web.bounds.size, b = fenster.bounds.size;
