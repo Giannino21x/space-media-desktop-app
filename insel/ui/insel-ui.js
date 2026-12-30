@@ -17,7 +17,9 @@
   const OFFEN_B = 640;
   const reduziert = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const HOEHE = { uebersicht: 160, freigabe: 160, fragen: 160, ablage: 176, datei: 176, mail: 240, einstellungen: 228, hinweis: 160, begruessung: 150 };
+  // At least so high; every view grows with what stands in it (hoeheFuer), up to the panel
+  const HOEHE = { uebersicht: 160, freigabe: 160, fragen: 160, ablage: 176, datei: 176, mail: 240, einstellungen: 160, hinweis: 160, begruessung: 150 };
+  const PANEL_H = 400;
   const TITEL = { uebersicht: '', freigabe: 'Freigabe', fragen: 'SPACE Bot fragen', ablage: 'Datei ablegen', datei: '', mail: 'Per Mail senden', einstellungen: 'Anpassen', hinweis: '', begruessung: '' };
   const KOMPAKT_ZU_MS = 60_000;
   const OFFEN_ZU_MS = 15_000;
@@ -204,29 +206,80 @@
 
   const FACE = {
     uebersicht: () => [68, karteMitte(hoeheFuer('uebersicht')), 58],
-    freigabe: () => [62, karteMitte(160), 56],
-    fragen: () => [46, karteMitte(160) - 2, 46],
+    freigabe: () => [62, karteMitte(hoeheFuer('freigabe')), 56],
+    fragen: () => [46, karteMitte(hoeheFuer('fragen')) - 2, 46],
     ablage: () => [140, 104, 62],
-    datei: () => [60, karteMitte(176), 56],
-    hinweis: () => [62, karteMitte(160), 56],
+    datei: () => [60, karteMitte(hoeheFuer('datei')), 56],
+    hinweis: () => [62, karteMitte(hoeheFuer('hinweis')), 56],
     begruessung: () => [320, 50, 50],
     mail: null,
     einstellungen: null,
   };
   function karteMitte(h) { return 42 + (h - 52) / 2 + 2; }
 
-  /** Height of a view; the overview grows with the team (two tiles per row, up to four rows of 28 px). */
+  /** What the children of a column need, whatever height it has right now */
+  function bedarf(el) {
+    const s = getComputedStyle(el);
+    const kinder = [...el.children].filter((k) => k.offsetHeight > 0);
+    return kinder.reduce((h, k) => {
+      const m = getComputedStyle(k);
+      return h + k.offsetHeight + parseFloat(m.marginBottom) + (k.classList.contains('fuss') ? 0 : parseFloat(m.marginTop)); // the footer's is «auto»
+    }, parseFloat(s.paddingTop) + parseFloat(s.paddingBottom) + Math.max(0, kinder.length - 1) * (parseFloat(s.rowGap) || 0));
+  }
+  /** Height of a view: nothing in it is ever cut off, the island grows instead (30.12.2026). 52 = head and lower edge, 2 = the card's border */
   function hoeheFuer(name) {
-    // the sheet grows with its rows (the last dictation, the model on this PC come and go)
-    if (name === 'einstellungen') {
-      // group switch 38 + rows + footer (S7: one group at a time)
-      return Math.max(160, Math.round(52 + 14 + 38 + blattZeilen() * 42 + 34));
-    }
-    if (name !== 'uebersicht') return HOEHE[name] || 160;
-    const l = st.lage;
-    const kacheln = l && l.angemeldet && l.team.length > 1 ? Math.min(8, l.team.length) : 4;
-    const reihen = Math.ceil(kacheln / 2);
-    return Math.max(160, reihen * 28 + (reihen - 1) * 4 + 20 + 52);
+    const ansicht = document.querySelector(`.ansicht[data-name="${name}"]`);
+    const stapel = ansicht && ansicht.querySelector('.stapel');
+    let h = 0;
+    if (name === 'uebersicht') h = Math.max(bedarf(stapel), rasterHoehe());
+    else if (stapel) h = bedarf(stapel);
+    else if (name === 'fragen') h = $('q-hinweis').offsetTop + $('q-hinweis').offsetHeight + 10 + 36 + 8;
+    else if (name === 'datei') h = $('d-wahl').offsetTop + bedarf($('d-wahl')) + 14;
+    else if (name === 'mail') h = bedarf($('m-form')) + 24;
+    else if (name === 'einstellungen') h = bedarf($('e-liste')) + 14;
+    else if (name === 'begruessung') h = bedarf($('b-text')) + 50;
+    return Math.min(PANEL_H, Math.max(HOEHE[name] || 160, Math.ceil(h) + 54));
+  }
+  /** The team's tiles: rows of one height, so the list always ends on a whole one; what is below says `u-mehr` */
+  function rasterHoehe() {
+    const r = $('u-raster');
+    const kacheln = [...r.children];
+    if (!kacheln.length) return 0;
+    r.style.gridAutoRows = 'max-content'; // «auto» would squeeze two lines into the tile's minimum
+    r.dataset.spalten = '2';
+    // A name that needs three lines or breaks inside a word gets the whole width
+    if (kacheln.some((k) => { const n = k.querySelector('span'); return n.offsetHeight > 36 || n.scrollWidth > n.clientWidth; })) r.dataset.spalten = '1';
+    const spalten = Number(r.dataset.spalten);
+    const reihe = Math.max(28, ...kacheln.map((k) => k.offsetHeight));
+    r.style.gridAutoRows = `${reihe}px`;
+    const reihen = Math.ceil(kacheln.length / spalten);
+    const platz = Math.floor((PANEL_H - 54 - 20 - 24 + 4) / (reihe + 4));
+    const zeigt = Math.min(reihen, spalten === 1 ? 5 : 4, platz);
+    const h = zeigt * (reihe + 4) - 4;
+    r.style.height = `${h}px`;
+    $('u-mehr').hidden = reihen <= zeigt;
+    mehrSagen();
+    return h + 20 + (reihen > zeigt ? 24 : 0);
+  }
+  function mehrSagen() {
+    const r = $('u-raster');
+    const unten = r.getBoundingClientRect().bottom;
+    const n = [...r.children].filter((k) => k.getBoundingClientRect().top > unten - 2).length;
+    const b = $('u-mehr');
+    const text = n ? `${n} weitere${n === 1 ? 'r' : ''}` : 'Nach oben';
+    if (b.textContent !== text) b.innerHTML = `<span>${text}</span>${S.zuklappen}`;
+    b.toggleAttribute('data-hoch', !n);
+  }
+  /** Something in the open view changed: the island takes the height it needs now */
+  const wache = new MutationObserver(nachziehen);
+  function nachziehen() {
+    if (st.modus !== 'offen') return;
+    const h = hoeheFuer(st.ansicht);
+    wache.takeRecords(); // measuring wrote the line under the team: no reason to measure again
+    if (h === geo.ziel.h) return;
+    geoZiel(OFFEN_B, h, 22);
+    const f = FACE[st.ansicht] && !$('d-balken').classList.contains('an') && st.ansicht !== 'ablage' ? FACE[st.ansicht]() : null;
+    if (f) gesichtZiel(f[0], f[1], f[2]);
   }
 
   /** The bot the person talks to in the app (reported by the app window), else the team's default bot. */
@@ -262,11 +315,10 @@
     api.ansicht(neu);
     gemeldetRect = null;
     if (neu === 'kompakt') {
-      geoZiel(288, 32, 14);
+      kompaktZeichnen();
       gesichtKlein.starten();
       gesichtGross.stoppen();
       fokusAus();
-      kompaktZeichnen();
     } else if (neu === 'zug') {
       gesichtKlein.starten();
       gesichtGross.stoppen();
@@ -329,6 +381,10 @@
     for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-pressed', String(b.dataset.tab === name || (name === 'datei' && b.dataset.tab === 'ablage') || (name === 'mail' && b.dataset.tab === 'ablage')));
     $('kopf-titel').textContent = TITEL[name] || '';
     $('kopf').style.visibility = name === 'begruessung' ? 'hidden' : '';
+    // Drawn first: its height comes from what stands in it
+    if (name === 'uebersicht') uebersichtZeichnen();
+    if (name === 'einstellungen') { einstellungenZeichnen(); woerterLaden(); }
+    if (name === 'fragen') fragenZeichnen();
     if (st.modus === 'offen') geoZiel(OFFEN_B, hoeheFuer(name), 22);
     const f = FACE[name] && FACE[name]();
     if (f) {
@@ -343,9 +399,6 @@
     // keyboard only where the person types
     if (name === 'fragen' || name === 'mail') fokusAn(name === 'fragen' ? $('q-eingabe') : $('m-an'));
     else if (vorher === 'fragen' || vorher === 'mail') fokusAus();
-    if (name === 'uebersicht') uebersichtZeichnen();
-    if (name === 'einstellungen') { einstellungenZeichnen(); woerterLaden(); }
-    if (name === 'fragen') fragenZeichnen();
     flaechenMelden();
   }
 
@@ -523,6 +576,19 @@
     $('k-text').textContent = text;
     $('k-zeit').textContent = zeit;
     teamKompakt();
+    kompaktBreite();
+  }
+  /** The compact island takes the width its sentence needs, then further lines */
+  function kompaktBreite() {
+    const k = document.querySelector('.kompakt');
+    k.style.setProperty('--mehr', '0px');
+    k.toggleAttribute('data-mehrzeilig', false);
+    const mitte = $('k-mitte');
+    const mehr = Math.min(320, Math.max(0, Math.ceil(mitte.scrollWidth - mitte.clientWidth)));
+    k.style.setProperty('--mehr', `${mehr}px`);
+    k.toggleAttribute('data-mehrzeilig', mehr === 320);
+    const h = Math.min(PANEL_H, Math.max(32, $('k-text').offsetHeight + 14));
+    if (st.modus === 'kompakt' && (geo.ziel.w !== 288 + mehr || geo.ziel.h !== h)) geoZiel(288 + mehr, h, 14);
   }
 
   function dauer(ms) {
@@ -592,14 +658,12 @@
     b.addEventListener('click', fn);
     return b;
   }
-  // «Notiz an mich» next to the main button: short label so both fit on one row (the card has room for one row of
-  // buttons — a second row squeezes the title away); the full name stays in title and aria-label
+  // «Notiz an mich» next to the main button: short label so both fit on one row; the full name stays in title and aria-label
   function notizKnopf() {
-    const b = knopf('Notiz', 'leise', () => api.notiz());
-    b.title = 'Notiz an mich';
-    b.setAttribute('aria-label', 'Notiz an mich');
-    return b;
+    return benannt(knopf('Notiz', 'leise', () => api.notiz()), 'Notiz an mich');
   }
+  /** A short word on the button, the whole name in its tooltip and for the screen reader */
+  function benannt(b, name) { b.title = name; b.setAttribute('aria-label', name); return b; }
   function escape(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
   function uebersichtZeichnen() {
@@ -641,7 +705,7 @@
       titel.textContent = h.titel;
       if (h.chat) knoepfe.append(knopf('Zum Chat', '', () => api.oeffnen('/chat'), 'chat'));
       else knoepfe.append(knopf('Ansehen', '', () => api.oeffnen('/aktivitaet'), 'oeffnen'));
-      if (l.laufend.length > 1) knoepfe.append(knopf(`+${l.laufend.length - 1} weitere`, 'leise', () => api.oeffnen('/aktivitaet')));
+      if (l.laufend.length > 1) knoepfe.append(benannt(knopf(`+${l.laufend.length - 1}`, 'leise', () => api.oeffnen('/aktivitaet')), l.laufend.length === 2 ? '1 weitere Arbeit ansehen' : `${l.laufend.length - 1} weitere Arbeiten ansehen`));
       karte.dataset.wash = 'blau';
     } else if (l.fertigSitzung) {
       // Plan «Treffen vor Ort», Teil 3: die zuletzt fertige Sitzung mit «Entschieden» und «Als Nächstes»
@@ -662,11 +726,11 @@
       zeit.textContent = '';
       titel.className = 'titel';
       titel.innerHTML = st.einstellungen.zeigen !== false && st.einstellungen.zeigenGesehen === false
-        ? 'Neu: Halte <span class="taste">Umschalt</span> und <span class="taste">Strg</span> rechts, zeig auf etwas und frag.'
+        ? 'Neu: Zeig mir etwas mit <span class="tasten"><span class="taste">Strg</span> <span class="taste">Alt</span> <span class="taste">Z</span></span>'
         : st.einstellungen.diktat
         ? 'Halte <span class="taste">Strg</span> rechts, sprich, lass los.'
         : 'Frag mich etwas oder leg eine Datei ab.';
-      knoepfe.append(knopf(l.steno ? 'Steno öffnen' : 'SPACE Engine öffnen', '', () => api.oeffnen(l.steno ? '/sitzungen' : '/chat'), 'oeffnen'));
+      knoepfe.append(benannt(knopf('Öffnen', '', () => api.oeffnen(l.steno ? '/sitzungen' : '/chat'), 'oeffnen'), l.steno ? 'Steno öffnen' : 'SPACE Engine öffnen'));
       if (api.notiz) knoepfe.append(notizKnopf());
       karte.dataset.wash = '';
     }
@@ -681,7 +745,7 @@
     minisWeg('raster');
     raster.innerHTML = '';
     if (bots.length > 1) {
-      for (const b of bots.slice(0, 8)) {
+      for (const b of bots) {
         const k = document.createElement('button');
         k.type = 'button';
         k.className = 'kachel';
@@ -706,7 +770,7 @@
         ? [['App öffnen', '/', 'oeffnen']]
         : l.steno
           ? [['Aufnehmen', '/sitzungen/new', 'aufnahme'], ['Diktat', '/sitzungen/diktat', 'mikrofon'], ['Chat', '/chat', 'chat'], ['Dokumente', '/sitzungen/dokumente', 'datei']]
-          : [['Chat', '/chat', 'chat'], ['Sitzung aufnehmen', '/sitzungen/new', 'aufnahme'], ['Mail', '/mail', 'mail'], ['Aktivität', '/aktivitaet', 'glocke']];
+          : [['Chat', '/chat', 'chat'], ['Aufnehmen', '/sitzungen/new', 'aufnahme'], ['Mail', '/mail', 'mail'], ['Aktivität', '/aktivitaet', 'glocke']];
       for (const [label, pfad, symbol] of aktionen) {
         const k = document.createElement('button');
         k.type = 'button';
@@ -774,7 +838,7 @@
     if (bots.length > 1) {
       const reihe = document.createElement('div');
       reihe.className = 'frage-bots';
-      for (const b of bots.slice(0, 6)) {
+      for (const b of bots) {
         const k = document.createElement('button');
         k.type = 'button';
         k.style.setProperty('--bot-rgb', BOT_FARBEN[b.farbe] || BOT_FARBEN.sky);
@@ -884,15 +948,8 @@
     z.append(segment('Gruppe', [
       { wert: 'diktat', inhalt: 'Diktat', label: 'Diktat' },
       { wert: 'insel', inhalt: 'Insel', label: 'Insel' },
-    ], blattSt.gruppe, (w) => { blattSt.gruppe = w; blattSt.mikrofonOffen = false; einstellungenZeichnen(); geoZiel(OFFEN_B, hoeheFuer('einstellungen'), 22); }));
+    ], blattSt.gruppe, (w) => { blattSt.gruppe = w; blattSt.mikrofonOffen = false; einstellungenZeichnen();  }));
     return z;
-  }
-  /** Rows of the current group (for the panel's height). */
-  function blattZeilen() {
-    const e = st.einstellungen;
-    if (blattSt.gruppe === 'insel') return 4 + (e.inselVerschoben ? 1 : 0) + (st.lage && st.lage.zeigenCloud === true ? 0.6 : 0);
-    if (blattSt.mikrofonOffen) return 1 + Math.min(5, (blattSt.mikrofone || []).length + 1) * 0.68;
-    return 3 + (e.letztesDiktat ? 1 : 0) + (e.lokalBereit ? 1 : 0);
   }
   // ---- microphone (S7): the system's default or a chosen device; the list never opens the microphone
   async function mikrofoneLaden() {
@@ -905,7 +962,7 @@
     } catch {
       blattSt.mikrofone = [];
     }
-    if (st.ansicht === 'einstellungen' && st.modus === 'offen') { einstellungenZeichnen(); geoZiel(OFFEN_B, hoeheFuer('einstellungen'), 22); }
+    if (st.ansicht === 'einstellungen' && st.modus === 'offen') { einstellungenZeichnen();  }
   }
   if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => { if (blattSt.mikrofone) mikrofoneLaden(); });
   function mikrofonZeilen(liste) {
@@ -922,7 +979,6 @@
       blattSt.mikrofonOffen = !blattSt.mikrofonOffen;
       if (blattSt.mikrofonOffen) mikrofoneLaden();
       einstellungenZeichnen();
-      geoZiel(OFFEN_B, hoeheFuer('einstellungen'), 22);
     });
     liste.append(zeile('Mikrofon', da ? 'Womit du diktierst' : 'Nicht da — es hört das Standard-Mikrofon', b, m ? () => setzen('mikrofon', null) : null));
     if (!blattSt.mikrofonOffen) return;
@@ -938,7 +994,7 @@
       const an = g.id === null ? !m : !!m && (m.id === g.id || m.name === g.name);
       r.setAttribute('aria-checked', String(an));
       r.textContent = g.name;
-      r.addEventListener('click', () => { blattSt.mikrofonOffen = false; setzen('mikrofon', g.id === null ? null : { id: g.id, name: g.name }); geoZiel(OFFEN_B, hoeheFuer('einstellungen'), 22); });
+      r.addEventListener('click', () => { blattSt.mikrofonOffen = false; setzen('mikrofon', g.id === null ? null : { id: g.id, name: g.name });  });
       wahl.append(r);
     }
     liste.append(wahl);
@@ -1184,9 +1240,6 @@
     if (st.modus === 'kompakt') kompaktZeichnen();
     if (st.modus === 'offen' && st.ansicht === 'uebersicht') {
       uebersichtZeichnen();
-      geoZiel(OFFEN_B, hoeheFuer('uebersicht'), 22);
-      const f = FACE.uebersicht();
-      gesichtZiel(f[0], f[1], f[2]);
     }
     if (!st.einstellungen.begruesst && erste) begruessen(true);
     zuPlanen();
@@ -1381,10 +1434,10 @@
     if (weg()) return;
     $('d-balken').classList.remove('an');
     $('d-btext').classList.remove('an');
-    gesichtZiel(60, karteMitte(176), 56);
+    $('d-titel').textContent = `${datei.name} ist bereit.`;
+    gesichtZiel(...FACE.datei());
     await warten(150);
     if (weg()) return;
-    $('d-titel').textContent = `${datei.name} ist bereit.`;
     $('d-wahl').classList.add('an');
     $('ansage').textContent = `${datei.name} ist bereit. Was soll ich damit tun?`;
   }
@@ -1622,6 +1675,10 @@
   window.addEventListener('mousemove', () => { if (st.modus === 'versteckt') wecken(); });
 
   // ---------------------------------------------------------------- wiring
+  // Whoever changes something in the open view, the island follows
+  wache.observe($('koerper'), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+  $('u-raster').addEventListener('scroll', mehrSagen);
+  $('u-mehr').addEventListener('click', () => { const r = $('u-raster'); r.scrollTo({ top: $('u-mehr').hasAttribute('data-hoch') ? 0 : r.scrollTop + r.clientHeight, behavior: reduziert ? 'auto' : 'smooth' }); });
   api.onLage(lageNeu);
   const einstellungenNeu = (e) => {
     st.einstellungen = { ...st.einstellungen, ...e };
@@ -1630,7 +1687,7 @@
     flaechenMelden();
     K.an = st.einstellungen.toene;
     tonSymbol();
-    if (st.ansicht === 'einstellungen' && st.modus === 'offen') { einstellungenZeichnen(); geoZiel(OFFEN_B, hoeheFuer('einstellungen'), 22); }
+    if (st.ansicht === 'einstellungen' && st.modus === 'offen') { einstellungenZeichnen();  }
     if (st.ansicht === 'uebersicht' && st.modus === 'offen') uebersichtZeichnen();
   };
   api.onEinstellungen(einstellungenNeu);
@@ -1686,6 +1743,7 @@
       ansicht: (n) => { if (st.modus !== 'offen') { st.ansicht = n; modusSetzen('offen'); } else ansichtZeigen(n); },
       zeiger: zeigerNeu,
       begruessen,
+      hinweis,
       datei: (name, groesse) => dateiNehmen(new File([new Uint8Array(groesse || 2000)], name || 'Offerte Huber.pdf', { type: 'application/pdf' }), { x: 500, y: 90 }),
       diktat: diktatNeu,
       zug: zugNeu,

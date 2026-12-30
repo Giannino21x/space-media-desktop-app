@@ -229,6 +229,15 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
   Diktat-Text ungepackt mit `SPACE_INSEL_TEST_TEXT`. Nie einen Einfüge-Test laufen lassen, ohne vorher zu prüfen, welches Fenster
   vorne ist (Strg+V landet sonst in der App der Person). Eine zweite Test-Instanz hört die rechte Strg der Person mit — im
   Test-Profil vorher `"diktat": false` in `insel.json` setzen.
+- **Nichts an der Insel ist abgeschnitten (seit 30.12.2026):** jede Ansicht misst ihren Inhalt und wird so hoch, wie er braucht
+  (`bedarf`, `hoeheFuer` in `ui/insel-ui.js`); was höher ist als das Fenster, rollt, und die Knöpfe bleiben im Bild. Kein
+  `text-overflow: ellipsis` und kein `line-clamp` in `insel.css`. Die Bot-Liste zeigt ganze Zeilen und sagt darunter «8 weitere».
+  Nach jeder Änderung an Text oder Stil: `node steuern/probe/nebenan.cjs steuern/probe/insel-ganz.cjs <Ordner> <100|125|150>`
+  (misst jeden Text bei drei Insel-Grössen). Deckt nur `insel.html` ab, nicht Pille und Pet.
+- **Ein Zug endet nie still (seit 30.12.2026):** `insel/grund.js` macht aus dem Fehler der Seite einen Satz mit dem, was hilft
+  (Limit mit Zeit, nicht angemeldet, Computer nicht verbunden, kein Netz, sonst der Satz selbst). Ein Zug ohne Wort, Schritt oder
+  Verweis auf den Chat ist ein Fehler, nie «Fertig». Der Satz bleibt stehen, bis die Person ihn schliesst; «KI wählen» öffnet
+  `/settings?tab=datenschutz`.
 - **«Eigenes Claude-Abo» (connector.js):** nur die unveränderte `claude`-Binary, die Person meldet sich selbst in
   Claude Code an, die Hülle liest von `claude auth status` nur `loggedIn` und sieht nie ein Claude-Token. Die IPC
   `connector:*` nimmt die Adresse aus dem anfragenden Frame (nur `APP_URL`/`LEGACY_APP_URL`, localhost nur mit

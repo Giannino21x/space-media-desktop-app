@@ -182,7 +182,7 @@ function terminFuerInsel(termin, jetztMs) {
   const beginn = Date.parse(termin.beginn);
   const ende = Date.parse(termin.ende);
   if (!Number.isFinite(beginn) || !Number.isFinite(ende) || ende <= jetztMs) return null;
-  const titel = String(termin.titel || 'Termin').slice(0, 120);
+  const titel = String(termin.titel || 'Termin').slice(0, 300);
   if (beginn <= jetztMs) {
     const bis = new Date(ende);
     return { id: termin.id, titel, kicker: `läuft · bis ${String(bis.getHours()).padStart(2, '0')}:${String(bis.getMinutes()).padStart(2, '0')}` };
@@ -195,8 +195,8 @@ function terminFuerInsel(termin, jetztMs) {
 /** Die zuletzt fertige Sitzung aus GET /api/m2/steno/jetzt, für die Insel (Titel und die zwei Zeilen). Rein. */
 function fertigFuerInsel(f) {
   if (!f || typeof f.id !== 'string' || !f.id) return null;
-  const zeile = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 120) : null);
-  return { id: f.id, titel: String(f.titel || 'Sitzung').slice(0, 120), art: String(f.art || 'Protokoll'), entschieden: zeile(f.entschieden), alsNaechstes: zeile(f.alsNaechstes) };
+  const zeile = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 300) : null);
+  return { id: f.id, titel: String(f.titel || 'Sitzung').slice(0, 300), art: String(f.art || 'Protokoll'), entschieden: zeile(f.entschieden), alsNaechstes: zeile(f.alsNaechstes) };
 }
 
 function inselLage({ laufend, freigaben, team, profil, sprache, jetzt, jetztMs = Date.now() } = {}) {
@@ -230,7 +230,7 @@ function inselLage({ laufend, freigaben, team, profil, sprache, jetzt, jetztMs =
       art: String(a.kind || ''),
       bot: a.bot_id || null,
     })),
-    team: bots.slice(0, 8).map((b) => ({ id: String(b.id), name: String(b.name || 'Bot'), farbe: String(b.color || 'sky'), standard: !!b.isDefault })),
+    team: bots.slice(0, 40).map((b) => ({ id: String(b.id), name: String(b.name || 'Bot'), farbe: String(b.color || 'sky'), standard: !!b.isDefault })),
     // Plan «Treffen vor Ort»: der Termin zum Aufnehmen und die zuletzt fertige Sitzung (GET /api/m2/steno/jetzt)
     termin: terminFuerInsel(jetzt && jetzt.termin, jetztMs),
     fertigSitzung: fertigFuerInsel(jetzt && jetzt.letzteFertig),
