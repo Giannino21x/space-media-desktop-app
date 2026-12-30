@@ -391,7 +391,7 @@ function petTooltip(zaehler, name) {
   return n ? `${n} · ${text}` : text;
 }
 
-// The throw: a bubble with the first words flies in an arc from the pet to the pointer; on impact the text is pasted.
+// The throw: a bubble with the first words flies in an arc from the pet to where the text is pasted (marke.js).
 const WURF_MS = 400;
 /** Point on the arc at progress p (0..1): straight line plus a parabola, higher for longer throws (36–160 px). */
 function wurfBogen(von, nach, p) {
@@ -400,6 +400,14 @@ function wurfBogen(von, nach, p) {
   const dy = nach.y - von.y;
   const hoehe = Math.min(160, Math.max(36, Math.hypot(dx, dy) * 0.28));
   return { x: von.x + dx * q, y: von.y + dy * q - hoehe * 4 * q * (1 - q) };
+}
+/**
+ * The throw on the display of its target (DIP, both on the whole desktop; the overlay covers one display): it starts at the
+ * pet, or where the edge of that display is nearest to it. Pure.
+ */
+function wurfWeg(von, ziel, schirm) {
+  const auf = (p) => ({ x: Math.min(schirm.width, Math.max(0, p.x - schirm.x)), y: Math.min(schirm.height, Math.max(0, p.y - schirm.y)) });
+  return { von: auf(von), nach: auf(ziel) };
 }
 /** The first words for the bubble (at most ~24 characters, then …). */
 function wurfText(text) {
@@ -711,6 +719,6 @@ return {
   // the pet
   DOESEN_MS, SCHLAFEN_MS, REAKTION_PAUSE_MS, WURF_MS, LEVEL_STUFEN, ECKE_RAND, TASKLEISTE_DIP,
   petRahmen, petLage, petAnRand, petGleiten, RAND_GLEIT_MS, petArbeitsbereich, inEcke, petVersteckBis, petVersteckt, petWachheit, petReaktion,
-  lokalerTag, naechsterTag, petZaehlen, petLevel, petTooltip, wurfBogen, wurfText, petFarbe,
+  lokalerTag, naechsterTag, petZaehlen, petLevel, petTooltip, wurfBogen, wurfWeg, wurfText, petFarbe,
 };
 });

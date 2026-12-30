@@ -41,6 +41,7 @@ static class Win {
   public delegate bool EnumProc(IntPtr h, IntPtr l);
   [StructLayout(LayoutKind.Sequential)] public struct Rect { public int L, T, R, B; }
   [StructLayout(LayoutKind.Sequential)] public struct Punkt { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] public struct Faden { public int cb, flags; public IntPtr aktiv, fokus, fang, menue, zug, marke; public Rect rMarke; }
   [StructLayout(LayoutKind.Sequential)] public struct Maus { public int dx, dy; public uint data, flags, time; public IntPtr extra; }
   [StructLayout(LayoutKind.Sequential)] public struct Taste { public ushort vk, scan; public uint flags, time; public IntPtr extra; }
   [StructLayout(LayoutKind.Explicit)] public struct Teil { [FieldOffset(0)] public Maus m; [FieldOffset(0)] public Taste t; }
@@ -56,10 +57,17 @@ static class Win {
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] public static extern int GetWindowLongW(IntPtr h, int i);
   [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder b, int n);
   [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint was);
   [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Punkt p);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern uint RealGetWindowClassW(IntPtr h, StringBuilder name, uint zeichen);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
+  [DllImport("user32.dll")] public static extern bool GetGUIThreadInfo(uint thread, ref Faden f);
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref Punkt p);
+  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
+  [DllImport("shcore.dll")] public static extern int GetDpiForMonitor(IntPtr m, int art, out uint x, out uint y);
+  [DllImport("oleacc.dll")] public static extern int AccessibleObjectFromWindow(IntPtr h, uint id, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out Accessibility.IAccessible a);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
   [DllImport("user32.dll")] public static extern uint SendInput(uint n, Eingabe[] e, int size);
   [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
@@ -195,6 +203,7 @@ static class Programm {
       case "baum": return Baum(Ziel(a));
       case "umgebung": return Umgebung(Ziel(a), a);
       case "bild": return Bild(Ziel(a));
+      case "schreibmarke": return Schreibmarke(a);
       case "unter": return Unter(a);
       case "gezeigtes": return Gezeigtes(Ziel(a), a);
       case "druecken": return Druecken(Ziel(a), a);
@@ -287,6 +296,139 @@ static class Programm {
   static object Vorne() {
     var f = Fenster.Von(Win.GetForegroundWindow());
     return Erlaubt(f) ? Beschreiben(f) : null;
+  }
+
+  // ---- where the next letter goes ----
+
+  /// The place the dictated words will land: the caret of the field with the keyboard, else the edge of that field, else
+  /// the middle of the window in front. A place only: no text, no name, nothing of the control. It presses, activates and
+  /// changes nothing, so it also answers for the app's own window (she dictates into the app too). null = nothing usable.
+  static object Schreibmarke(Dictionary<string, object> a) {
+    var uhr = Stopwatch.StartNew();
+    if (Eigene.Count == 0) throw new Nein("angaben");
+    IntPtr h = Win.GetForegroundWindow();
+    // A named window only for probes on a desktop where none can be in front (`begrenzen` with `hinten`)
+    bool vorne = !a.ContainsKey("fenster");
+    if (!vorne) { if (!hinten) throw new Nein("nicht-erlaubt"); h = Ziel(a).H; }
+    var f = Fenster.Von(h);
+    if (f == null || (nur != null && !nur.Contains(h.ToInt64()))) return null;
+    // What Windows knows itself, without asking the program
+    var rahmen = f.Rahmen();
+    int pid;
+    var g = new Win.Faden { cb = Marshal.SizeOf(typeof(Win.Faden)) };
+    if (!Win.GetGUIThreadInfo(Win.GetWindowThreadProcessId(h, out pid), ref g)) g.fokus = g.marke = IntPtr.Zero;
+    var klasse = new StringBuilder(64);
+    Win.GetClassName(h, klasse, 64);
+    bool browser = klasse.ToString().StartsWith("Chrome_WidgetWin_");
+    Rectangle? feld = null;
+    // In a browser the window with the focus is the whole page, not a field
+    if (!browser && g.fokus != IntPtr.Zero && g.fokus != h) { Win.Rect r; if (Win.GetWindowRect(g.fokus, out r)) feld = Rectangle.FromLTRB(r.L, r.T, r.R, r.B); }
+    var m = SystemMarke(g);
+    if (Passt(m, feld, rahmen)) return Ort("marke", "system", m.Value);
+
+    // The rest asks the program, which may not answer: aside, and only until the time is up. A question that still hangs
+    // from before blocks UI Automation for the next one too, then nobody is asked again
+    var s = new Stand { Feld = feld };
+    if (fragt == null || !fragt.IsAlive) {
+      fragt = new Thread(() => { try { ProgrammFragen(s, vorne, browser, g.fokus != IntPtr.Zero ? g.fokus : h, rahmen); } catch (Exception) { /* what is known so far */ } }) { IsBackground = true };
+      fragt.SetApartmentState(ApartmentState.MTA);
+      fragt.Start();
+      fragt.Join((int)Math.Max(1, MaxMarkeMs - uhr.ElapsedMilliseconds));
+    }
+    lock (s) {
+      if (s.Marke != null) return Ort("marke", s.Quelle, s.Marke.Value);
+      feld = s.Feld;
+    }
+    if (feld != null) {
+      var k = Rectangle.Intersect(feld.Value, rahmen);
+      // Its edge where the first line begins, not the middle of a whole page
+      if (k.Width > 0 && k.Height > 0) return Ort("feld", "", new Rectangle(k.X, k.Y, 0, Math.Min(k.Height, 28 * Dpi(h) / 96)));
+    }
+    return Ort("fenster", "", new Rectangle(rahmen.X + rahmen.Width / 2, rahmen.Y + rahmen.Height / 2, 0, 0));
+  }
+
+  const int MaxMarkeMs = 130; // the whole command stays under 150 ms
+  static Thread fragt;
+  sealed class Stand { public Rectangle? Feld, Marke; public string Quelle; }
+
+  static void ProgrammFragen(Stand s, bool vorne, bool browser, IntPtr h, Rectangle rahmen) {
+    var m = GemeldeteMarke(h);
+    if (Passt(m, s.Feld, rahmen)) { lock (s) { s.Marke = m; s.Quelle = "gemeldet"; } return; }
+    // Chrome, Edge and their kin report a caret whenever a text field has one. UI Automation would tell nothing more, but it
+    // makes them describe the whole page from then on: pages then draw about a third slower (measured, marke-lauf.cjs)
+    if (browser) return;
+    var e = vorne ? AutomationElement.FocusedElement : FokusIn(h);
+    if (e == null) return;
+    var b = e.Current.BoundingRectangle;
+    object muster;
+    bool text = e.TryGetCurrentPattern(TextPattern.Pattern, out muster);
+    if (!b.IsEmpty && b.Width > 0 && b.Height > 0 && Ganz(b).IntersectsWith(rahmen) && (text || Rolle(e.Current.ControlType) == "feld")) lock (s) s.Feld = Ganz(b);
+    // Windows' own edit fields have a system caret; asked for a range here some would activate their window (`Klassisch`)
+    if (!text || Klassisch(e)) return;
+    m = TextMarke((TextPattern)muster);
+    if (Passt(m, s.Feld, rahmen)) lock (s) { s.Marke = m; s.Quelle = "text"; }
+  }
+
+  static object Ort(string art, string quelle, Rectangle r) { return new { art = art, quelle = quelle, x = r.X, y = r.Y + r.Height / 2, hoehe = r.Height }; }
+
+  static int Dpi(IntPtr h) {
+    uint x, y;
+    return Win.GetDpiForMonitor(Win.MonitorFromWindow(h, 2), 0, out x, out y) == 0 && x > 0 ? (int)x : 96;
+  }
+
+  /// A caret scrolled out of its field, or left over from another one, is none
+  static bool Passt(Rectangle? m, Rectangle? feld, Rectangle rahmen) {
+    if (m == null || m.Value.Height < 2) return false;
+    var p = new Point(m.Value.X, m.Value.Y + m.Value.Height / 2);
+    var r = feld == null ? rahmen : Rectangle.Intersect(feld.Value, rahmen);
+    r.Inflate(4, 4);
+    return r.Contains(p);
+  }
+
+  /// The caret Windows itself draws. Its place comes in the pixels of its window: a window that Windows enlarges has others
+  static Rectangle? SystemMarke(Win.Faden g) {
+    if (g.marke == IntPtr.Zero || g.rMarke.B <= g.rMarke.T) return null;
+    var o = new Win.Punkt();
+    if (!Win.ClientToScreen(g.marke, ref o)) return null;
+    double k = Dpi(g.marke) / (double)Math.Max(96u, Win.GetDpiForWindow(g.marke));
+    return new Rectangle(o.X + (int)Math.Round(g.rMarke.L * k), o.Y + (int)Math.Round(g.rMarke.T * k), 0, (int)Math.Round((g.rMarke.B - g.rMarke.T) * k));
+  }
+
+  /// The caret a program draws itself and reports to screen readers (browsers, Word)
+  static Rectangle? GemeldeteMarke(IntPtr h) {
+    try {
+      var iid = new Guid("618736E0-3C3D-11CF-810C-00AA00389B71");
+      Accessibility.IAccessible a;
+      if (Win.AccessibleObjectFromWindow(h, 0xFFFFFFF8, ref iid, out a) != 0 || a == null) return null; // OBJID_CARET
+      // A program that has put its caret away may still know the last place
+      if ((Convert.ToInt32(a.get_accState(0)) & 0x8000) != 0) return null; // STATE_SYSTEM_INVISIBLE
+      int x, y, b, hoehe;
+      a.accLocation(out x, out y, out b, out hoehe, 0);
+      return hoehe > 0 ? new Rectangle(x, y, 0, hoehe) : (Rectangle?)null;
+    } catch (Exception) { return null; }
+  }
+
+  /// The start of the selection (the pasted words replace it). A range without a letter has no place of its own: then the
+  /// left edge of the next letter, or the right edge of the one before. Never ExpandToEnclosingUnit.
+  static Rectangle? TextMarke(TextPattern t) {
+    var wahl = t.GetSelection();
+    if (wahl.Length == 0) return null;
+    var r = wahl[0].Clone();
+    foreach (var z in r.GetBoundingRectangles()) if (z.Height >= 2) return new Rectangle((int)Math.Round(z.X), (int)Math.Round(z.Y), 0, (int)Math.Round(z.Height));
+    var nach = r.Clone();
+    if (nach.MoveEndpointByUnit(TextPatternRangeEndpoint.End, TextUnit.Character, 1) != 0)
+      foreach (var z in nach.GetBoundingRectangles()) if (z.Height >= 2) return new Rectangle((int)Math.Round(z.X), (int)Math.Round(z.Y), 0, (int)Math.Round(z.Height));
+    if (r.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, -1) != 0) {
+      var alle = r.GetBoundingRectangles();
+      for (int i = alle.Length - 1; i >= 0; i--) if (alle[i].Height >= 2) return new Rectangle((int)Math.Round(alle[i].Right), (int)Math.Round(alle[i].Y), 0, (int)Math.Round(alle[i].Height));
+    }
+    return null;
+  }
+
+  /// Only for probes: the control with the keyboard inside a window that is not in front
+  static AutomationElement FokusIn(IntPtr h) {
+    var e = AutomationElement.FromHandle(h);
+    return e.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.HasKeyboardFocusProperty, true)) ?? e;
   }
 
   static object Holen(Fenster f) {

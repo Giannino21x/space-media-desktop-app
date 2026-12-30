@@ -201,8 +201,8 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
   gemeldet) und `wurf` = ganzer Bildschirm, immer durchklickbar, nur für den Wurf sichtbar (≈ 0,65 s). Diktat: die Pille unten
   Mitte nimmt weiter auf (derselbe Code), zeigt aber nichts (`petAktiv` in den Fenster-Einstellungen, `body.pet`), sendet die
   neun Bänder (`pille:pegel`) und ihre Meldungen (`pille:meldung`) ans Pet. Nach der Transkription `pet.werfen(text)`: Blase mit
-  den ersten Worten (`wurfText`) fliegt im Bogen (`wurfBogen`, `WURF_MS` = 400 ≤ 450) von der Figur zum Mauszeiger
-  (`screen.getCursorScreenPoint`, das Caret ist unter Windows nicht sicher lesbar); seit 1.0.17 gleichzeitig `einfuegen()` (der Wurf hält nichts auf) — bestehender Weg
+  den ersten Worten (`wurfText`) fliegt im Bogen (`wurfBogen`, `WURF_MS` = 400 ≤ 450) von der Figur zur
+  Schreibmarke des Felds, in das der Text geht (`insel/marke.js`, siehe unten); seit 1.0.17 gleichzeitig `einfuegen()` (der Wurf hält nichts auf) — bestehender Weg
   Zwischenablage → Strg+V. Fehler: rote LEDs mit genervtem Blick und ×, Pille rot. Leben (rein in regeln.js, getestet): `petReaktion`
   (danke/merci → Herzen, «?» → grosse Augen und «?», fertig/erledigt → Hüpfer, ≥ 80 Wörter → Augenrolle und Funken, höchstens alle
   30 s), `petWachheit` (2 Min dösen = Augen halb zu, 10 Min schlafen = zZz, Diktat weckt), Klick = Squash und genervter Blick, dreimal
@@ -241,6 +241,11 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
   in bis zu drei Zeilen, danach rollt es. Der Text wird immer von Anfang an gesetzt und hängt unten: das Ende ist nie abgeschnitten, volle
   Zeilen brechen nie neu um. Was seit dem letzten Stück gleich blieb, ist fest, der Rest leiser (nur Farbe). Probe:
   `steuern/probe/diktat-zeile.cjs <Ordner> <100|125|150>`, sie prüft auch die übrigen Texte von Pet und Pille.
+- **Der Wurf endet an der Schreibmarke (seit 30.12.2026, `insel/marke.js`, Helfer-Befehl `schreibmarke`):** Reihenfolge: Marke von
+  Windows, vom Programm gemeldete Marke, UI Automation, sonst Rand des Felds, sonst Mitte des Fensters; ist gar nichts bekannt, gibt es
+  keinen Wurf. Höchstens 150 ms, das Einfügen wartet nie darauf. Chrome, Edge und Electron werden dafür nie über UI Automation gefragt:
+  das schaltet dort die Bedienungshilfen ein, und Seiten zeichnen rund ein Drittel langsamer. Im Protokoll nur Art und Quelle, nie ein
+  Ort. Probe: `node steuern/probe/nebenan.cjs --sekunden 60 steuern/probe/marke-lauf.cjs <100|125|150>` (höchstens eine Zeilenhöhe daneben).
 - **Kein Buchstabe geht verloren (seit 30.12.2026):** ein Feld der Insel nimmt die Tastatur in dem Moment, in dem es aufgeht (`fokusAn`,
   bei «Zeigen» gibt sie schon der Hauptprozess, `tippen` in zug.js), nie nach einer Animation. Probe: `steuern/probe/tippen-lauf.cjs`.
 - **Ein Zug endet nie still (seit 30.12.2026):** `insel/grund.js` macht aus dem Fehler der Seite einen Satz mit dem, was hilft

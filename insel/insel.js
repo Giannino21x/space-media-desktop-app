@@ -32,6 +32,7 @@ const { createPet } = require('./pet');
 const { absageImText, grundFuer } = require('./grund');
 const { createZug } = require('./zug');
 const { createZeigen } = require('./zeigen');
+const { createMarke } = require('./marke');
 const { createAbgeben } = require('./abgeben');
 const { createSchritte } = require('./schritte');
 const { huelleVon, neuerWert } = require('./huelle');
@@ -669,6 +670,7 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
       case 'gehalten':
         // a real dictation now (held ≥ 0.28 s, or hands-free): only now the token — a shortcut tap never costs
         if (aufnahme && aufnahme.live) aufnahme.live.verbinden();
+        if (aufnahme && aufnahme.zweck === 'diktat' && pet.sichtbar()) marke.bereit();
         break;
       case 'senden':
         // the commit comes when the pill has sent its last sound (pille:pcm-ende), at the latest in pille:audio
@@ -1001,6 +1003,7 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
     bot: () => (fahrt && fahrt.bot ? fahrt.bot.name || null : null),
     log,
   });
+  const marke = createMarke({ helferBauen, log });
   const zeige = createZeigen({
     fensterOptionen,
     fensterSichern,
@@ -1335,7 +1338,7 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
       const woerter = text.split(/\s+/).filter(Boolean).length;
       // The text goes in at once; the pet's throw (0.4 s) runs alongside and never holds the paste (Entscheid Chief
       // 25.11.2026: «Diktieren ist zu langsam»).
-      try { pet.werfen(text).catch(() => {}); } catch { /* the throw is decoration: never in the way of the paste */ }
+      if (pet.sichtbar()) marke.wo().then((ziel) => pet.werfen(text, ziel)).catch(() => { /* the throw is decoration: never in the way of the paste */ });
       const eingefuegt = await einfuegen(text);
       senden(insel, 'insel:diktat', { zustand: 'fertig', woerter });
       pet.diktat(eingefuegt ? 'fertig' : 'meldung', eingefuegt ? { woerter } : { text: 'Kopiert · Strg+V zum Einfügen', art: 'info' });
@@ -1551,6 +1554,7 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
       stoppen();
       zug.aus();
       pet.shutdown();
+      marke.beenden();
       for (const k of kanaele) ipcMain.removeHandler(k);
       ipcMain.removeListener('pille:pcm', pcmKanal);
       ipcMain.removeListener('pille:pcm-ende', pcmEndeKanal);

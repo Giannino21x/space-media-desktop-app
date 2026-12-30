@@ -1,5 +1,5 @@
-// The throw: a small bubble with the first words flies in an arc from the pet to the pointer (regeln.js wurfBogen),
-// pops on impact — that is the moment main pastes the text. The overlay covers the display and is shown by pet.js
+// The throw: a small bubble with the first words flies in an arc from the pet to the caret of the field the
+// text goes into (regeln.js wurfBogen, marke.js) and pops there. The overlay covers the display and is shown by pet.js
 // only for the throw; it draws nothing else.
 
 (function () {

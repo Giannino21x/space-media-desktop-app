@@ -16,7 +16,7 @@ const path = require('path');
 const { BrowserWindow, screen, systemPreferences } = require('electron');
 const {
   imRechteck, petLage, petArbeitsbereich, inEcke, petVersteckBis, petVersteckt, petWachheit, petReaktion,
-  petAnRand, petGleiten, RAND_GLEIT_MS, lokalerTag, petZaehlen, petTooltip, wurfText, petFarbe, WURF_MS,
+  petAnRand, petGleiten, RAND_GLEIT_MS, lokalerTag, petZaehlen, petTooltip, wurfText, wurfWeg, petFarbe, WURF_MS,
 } = require('./regeln');
 
 const FENSTER = { breite: 400, hoehe: 300 }; // room for the menu next to the head
@@ -366,17 +366,19 @@ function createPet(d) {
   }
 
   /**
-   * The throw: the bubble flies from the figure to the pointer; resolves at the impact (WURF_MS), when the caller
-   * pastes. Without a visible pet it resolves at once — the paste is never later than today + 450 ms.
+   * The throw: the bubble flies from the figure to `ziel` (screen pixels, marke.js: the caret of the field the words go
+   * into); resolves at the impact (WURF_MS). Without a visible pet or a known place it resolves at once: never to a spot
+   * that has nothing to do with the text. The paste does not wait for it.
    */
-  function werfen(text) {
-    if (!sichtbar() || !wurf || wurf.isDestroyed() || !figur) return Promise.resolve();
+  function werfen(text, ziel) {
+    if (!sichtbar() || !wurf || wurf.isDestroyed() || !figur || !ziel) return Promise.resolve();
     const b = fenster.getBounds();
-    const anzeige = d.anzeige().bounds;
-    if (wurf.getBounds().width !== anzeige.width || wurf.getBounds().height !== anzeige.height) wurf.setBounds(anzeige);
-    const von = { x: b.x + figur.x + figur.width / 2 - anzeige.x, y: b.y + figur.y + figur.height * 0.35 - anzeige.y };
-    const ziel = screen.getCursorScreenPoint();
-    const nach = { x: ziel.x - anzeige.x, y: ziel.y - anzeige.y };
+    const punkt = screen.screenToDipPoint({ x: ziel.x, y: ziel.y });
+    const schirm = screen.getDisplayNearestPoint(punkt).bounds;
+    const { von, nach } = wurfWeg({ x: b.x + figur.x + figur.width / 2, y: b.y + figur.y + figur.height * 0.35 }, punkt, schirm);
+    const w = wurf.getBounds();
+    // Twice: on the way to a display with another scale Windows changes the size once more
+    if (['x', 'y', 'width', 'height'].some((k) => w[k] !== schirm[k])) { wurf.setBounds(schirm); wurf.setBounds(schirm); }
     try { wurf.showInactive(); } catch { return Promise.resolve(); }
     d.senden(wurf, 'wurf:start', { von, nach, text: wurfText(text), farbe: petFarbe(lage), dauer: WURF_MS, aussehen: d.aussehen ? d.aussehen() : 'dunkel' });
     d.senden(fenster, 'pet:wurf', { dauer: WURF_MS });

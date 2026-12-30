@@ -1,0 +1,150 @@
+// Where does the dictated text go? The real helper («schreibmarke») against windows of our own on the invisible desktop, at
+// one scale: Windows' edit field, a rich text field, the same in a window that Windows enlarges, and text fields of a web
+// page (Electron). Each window knows itself where its caret stands; printed is the distance in pixels. Then: a program that
+// does not answer (under 150 ms), nothing gets activated, and what the question costs a large web page.
+// node steuern/probe/nebenan.cjs --sekunden 60 steuern/probe/marke-lauf.cjs <100|125|150>
+const { bauen, nurNebenan } = require('./nebenan.cjs');
+nurNebenan();
+const { starten } = require('./starten.cjs');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const readline = require('node:readline');
+const { app, BrowserWindow, ipcMain, screen } = require('electron');
+const { createHelfer, helferPfad } = require('../helfer');
+const { createPet } = require('../../insel/pet');
+
+const prozent = Number(process.argv[2] || 125);
+app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'space-marke-')));
+app.commandLine.appendSwitch('force-device-scale-factor', String(prozent / 100));
+app.on('window-all-closed', () => {});
+const warten = (ms) => new Promise((r) => setTimeout(r, ms));
+let fehler = 0;
+const pruefen = (satz, ok) => { console.log(`${ok ? 'ok  ' : 'FEHLT'} ${prozent} % ${satz}`); if (!ok) fehler++; };
+const enden = [];
+
+function nativ(art) {
+  const kind = starten(bauen('markenfenster.exe', ['Markenfenster.cs']), [String(prozent), art], { stdio: ['pipe', 'pipe', 'inherit'] });
+  enden.push(() => kind.stdin.end());
+  const offen = [];
+  readline.createInterface({ input: kind.stdout }).on('line', (z) => { const w = offen.shift(); if (w) w(z.split(' ')); });
+  const zeile = () => new Promise((r) => offen.push(r));
+  return { bereit: zeile(), sagen(z) { const a = zeile(); kind.stdin.write(`${z}\n`); return a; } };
+}
+
+/** The helper bound to one window. `eigene` is a process of no window here: the test page belongs to this very process */
+async function helferFuer(griff) {
+  const h = createHelfer({ pfad: helferPfad(), eigene: [process.ppid], nurFenster: [griff], nurMuster: true, hinten: true });
+  enden.push(() => h.beenden());
+  const id = (await h.ruf('fenster')).find((f) => f.id.startsWith(`${griff}:`)).id;
+  return async () => { const t = performance.now(); const o = await h.ruf('schreibmarke', { fenster: id }); return { ...o, ms: performance.now() - t }; };
+}
+const abstand = (o, x, y, hoehe) => ({ dx: Math.round(o.x - x), dy: Math.round(o.y - (y + hoehe / 2)), hoehe: Math.round(hoehe) });
+function messen(satz, o, w) {
+  const a = abstand(o, ...w);
+  pruefen(`${satz}: ${a.dx} / ${a.dy} px daneben, Zeile ${a.hoehe} px, ${o.art} ${o.quelle}, ${Math.round(o.ms)} ms`, o.art === 'marke' && Math.hypot(a.dx, a.dy) <= a.hoehe);
+}
+
+const SEITE = `<!doctype html><meta charset="utf-8"><style>body{margin:20px;font:15px/22px Consolas} textarea,input,#frei{display:block;width:420px;margin:0 0 14px;padding:6px 8px;border:1px solid #999;font:15px/22px Consolas;box-sizing:border-box} textarea{height:110px} #frei{min-height:80px}</style>
+<textarea id="lang">Guten Tag Frau Brunner\nDie Offerte liegt bei.\n\nGruss</textarea><input id="kurz" value="Offerte Huber"><div id="frei" contenteditable>Guten Tag<br>Die Offerte liegt bei.</div><div id="viel"></div>`;
+/** In the page: puts the caret there and says where it is, in CSS px of the page */
+const setzen = (id, stelle) => `(() => {
+  const e = document.getElementById('${id}'); e.focus();
+  if ('${id}' === 'frei') { const k = e.lastChild; getSelection().collapse(k, ${stelle}); const r = document.createRange(); r.setStart(k, ${stelle} - 1); r.setEnd(k, ${stelle}); const q = r.getClientRects()[0]; return [q.right, q.top, q.height]; }
+  e.setSelectionRange(${stelle}, ${stelle});
+  const vor = e.value.slice(0, ${stelle}).split('\\n'); const c = document.createElement('canvas').getContext('2d'); c.font = '15px Consolas';
+  const b = e.getBoundingClientRect();
+  return [b.left + 9 + c.measureText(vor.at(-1)).width, b.top + 7 + 22 * (vor.length - 1), 22];
+})()`;
+
+app.whenReady().then(async () => {
+  // ---- Windows' own fields ----
+  for (const art of ['aware', 'unaware']) {
+    const w = nativ(art);
+    const [, griff] = await w.bereit;
+    const frage = await helferFuer(griff);
+    for (const [feld, name] of [[0, 'Textfeld'], [1, 'Rich-Text-Feld']]) for (const stelle of [0, 9, 30, 47]) {
+      const [, x, y, hoehe] = (await w.sagen(`setzen ${feld} ${stelle}`)).map(Number);
+      messen(`Windows ${name}${art === 'unaware' ? ', von Windows vergrössert' : ''}, Stelle ${stelle}`, await frage(), [x, y, hoehe]);
+    }
+    pruefen('nichts wurde dabei aktiviert', (await w.sagen('aktiviert'))[1] === '0');
+    if (art === 'aware') {
+      const [, kx, ky, kh] = (await w.sagen('setzen 2 0')).map(Number);
+      const amKnopf = await frage();
+      pruefen(`keine Marke, aber ein Element mit Fokus: ${amKnopf.art}, ${amKnopf.x - kx} / ${amKnopf.y - (ky + kh / 2)} px neben seinem Rand`, amKnopf.art === 'feld' && Math.hypot(amKnopf.x - kx, amKnopf.y - (ky + kh / 2)) <= kh);
+      await w.sagen('haengen 1500');
+      const zeiten = [];
+      for (let n = 0; n < 4; n++) zeiten.push(await frage());
+      pruefen(`das Programm hängt: ${zeiten.map((z) => `${z.art} in ${Math.round(z.ms)} ms`).join(', ')}`, zeiten.every((z) => z.ms < 150 && z.art === 'feld'));
+      await warten(1400);
+      const [, mx, my] = (await w.sagen('setzen 3 0')).map(Number);
+      const mitte = await frage();
+      pruefen(`kein Feld: ${mitte.art}, ${mitte.x - mx} / ${mitte.y - my} px neben der Mitte des Fensters`, mitte.art === 'fenster' && Math.hypot(mitte.x - mx, mitte.y - my) <= 28);
+      const [, x, y, hoehe] = (await w.sagen('setzen 0 9')).map(Number);
+      messen('danach wieder', await frage(), [x, y, hoehe]);
+    }
+  }
+
+  // ---- text fields of a web page ----
+  const w = new BrowserWindow({ x: 40, y: 40, width: 520, height: 420, show: false, webPreferences: { sandbox: true, backgroundThrottling: false } });
+  await w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(SEITE)}`);
+  w.showInactive();
+  w.webContents.debugger.attach();
+  await w.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+  w.webContents.focus();
+  const js = (c) => w.webContents.executeJavaScript(c);
+  const griff = String(w.getNativeWindowHandle().readBigUInt64LE());
+  // Frames while the page is busy with a long list: what does being asked cost it?
+  const bremse = () => js(`(async () => { const v = document.getElementById('viel'); const z = []; for (let n = 0; n < 30; n++) { const t = performance.now(); v.innerHTML = Array.from({ length: 3000 }, (_, i) => '<p>Zeile ' + (i + n) + ' <a href=#>mehr</a></p>').join(''); v.offsetHeight; await new Promise((r) => requestAnimationFrame(r)); z.push(performance.now() - t); } v.innerHTML = ''; return z.sort((a, b) => a - b)[15]; })()`);
+  await bremse();
+  const vorher = await bremse();
+  const frage = await helferFuer(griff);
+  const zeiten = [];
+  const stellen = [['lang', 0], ['lang', 9], ['lang', 30], ['lang', 47], ['kurz', 7], ['kurz', 13], ['frei', 5], ['frei', 22]];
+  for (const [id, stelle] of stellen) {
+    const [x, y, hoehe] = await js(setzen(id, stelle));
+    await warten(60);
+    const o = await frage();
+    zeiten.push(o.ms);
+    const b = w.getContentBounds();
+    const p = screen.dipToScreenPoint({ x: b.x, y: b.y });
+    const k = prozent / 100;
+    messen(`Webseite ${{ lang: 'Textfeld', kurz: 'Zeile', frei: 'freier Text' }[id]}, Stelle ${stelle}`, o, [p.x + x * k, p.y + y * k, hoehe * k]);
+  }
+  // The throw itself: where does the bubble end, in screen pixels?
+  let start = null;
+  const pet = createPet({
+    fensterOptionen: (o) => ({ ...o, show: false, frame: false, transparent: true, focusable: false, webPreferences: { preload: path.join(__dirname, '../../insel/preload.js'), sandbox: true } }),
+    fensterSichern() {}, anzeige: () => screen.getPrimaryDisplay(), einstellungen: () => ({ pet: true, petVersteckt: 0, petZaehler: {} }), aendern() {},
+    senden: (f, name, d) => { if (name === 'wurf:start') start = { d, b: f.getBounds() }; if (f && !f.isDestroyed()) f.webContents.send(name, d); },
+    kanal: (name, _wer, f) => ipcMain.handle(name, f), taste() {}, oeffnen() {}, blatt() {}, letztes: () => null, aussehen: () => 'dunkel', nochmals() {}, log() {},
+  });
+  pet.abgleichen();
+  for (let n = 0; n < 100 && !pet.sichtbar(); n++) await warten(30);
+  await warten(700); // the page measures its head
+  const [wx, wy, wh] = await js(setzen('lang', 30));
+  await warten(60);
+  await pet.werfen('Die Offerte liegt bei', await frage());
+  if (start) {
+    const b = w.getContentBounds();
+    const da = screen.dipToScreenPoint({ x: Math.round(start.b.x + start.d.nach.x), y: Math.round(start.b.y + start.d.nach.y) });
+    const soll = screen.dipToScreenPoint({ x: Math.round(b.x + wx), y: Math.round(b.y + wy + wh / 2) });
+    pruefen(`der Wurf endet ${da.x - soll.x} / ${da.y - soll.y} px neben der Marke`, Math.hypot(da.x - soll.x, da.y - soll.y) <= wh * prozent / 100);
+  } else pruefen('der Wurf', false);
+  pet.shutdown();
+  while (zeiten.length < 10) zeiten.push((await frage()).ms);
+  await warten(300);
+  const nachher = await bremse();
+  // No caret on the page: the browser must not start to describe the whole page because of the question
+  await js("document.activeElement.blur(); document.getElementById('viel').innerHTML = Array.from({ length: 3000 }, (_, i) => '<p>Zeile ' + i + ' <a href=#>mehr</a></p>').join('')");
+  await warten(100);
+  const ohne = [];
+  for (let n = 0; n < 10; n++) ohne.push(await frage());
+  await warten(1500);
+  const danach = await bremse();
+  pruefen(`Webseite ohne Marke: ${[...new Set(ohne.map((o) => o.art))].join('/')}, 1. Aufruf ${Math.round(ohne[0].ms)} ms, 10. ${Math.round(ohne[9].ms)} ms; ein Bild danach ${danach.toFixed(1)} ms`, ohne.every((o) => o.ms < 150 && o.art === 'fenster') && !app.accessibilitySupportEnabled);
+  console.log(`     ${prozent} % Webseite: 1. Aufruf ${Math.round(zeiten[0])} ms, 10. ${Math.round(zeiten[9])} ms; ein Bild mit 3000 neuen Zeilen ${vorher.toFixed(1)} ms vorher, ${nachher.toFixed(1)} ms nachher; Bedienungshilfen im Browser ${app.accessibilitySupportEnabled ? 'an' : 'aus'}`);
+  for (const f of enden) f();
+  console.log(fehler ? `${fehler} Fehler` : 'Schreibmarke in Ordnung.');
+  app.exit(fehler ? 1 : 0);
+}).catch((err) => { console.error(err); for (const f of enden) f(); app.exit(1); });
