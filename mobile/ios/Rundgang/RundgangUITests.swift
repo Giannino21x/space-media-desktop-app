@@ -3555,6 +3555,10 @@ extension RundgangUITests {
             ("u5", "tastatur-ohne-feld", { try self.tsOhneFeld() }), ("u6", "suche-ring", { try self.tsSuchring() }),
             ("u7", "leiste-wartet", { try self.tsLeiste() }),
             ("h1", "halten-tastatur", { try self.haHalten(true) }), ("h2", "halten-ohne", { try self.haHalten(false) }),
+            ("h3", "halten-liste", { try self.haHalten(false, suche: false) }),
+            ("m3", "daneben-gruppe", { try self.daGruppe() }), ("m3", "daneben-postfaecher", { try self.daPostfaecher() }),
+            ("m4", "schreiben-ganz", { try self.daGanz("normal") }), ("m4", "schreiben-ganz-gross", { try self.daGanz("gross") }),
+            ("m5", "von-mehrere", { try self.snVon() }), ("m6", "mail-mehr-menue", { try self.daMailMenue() }),
             ("d1", "datum-mail-hoch", { try self.dpMail(false) }), ("d2", "datum-mail-tief", { try self.dpMail(true) }),
             ("d3", "datum-steno", { try self.dpSteno() }),
             ("t1", "kante-chat", { try self.ktChat() }), ("t2", "kante-mail", { try self.ktMail() }),
@@ -4665,10 +4669,20 @@ extension RundgangUITests {
             warte(2)
             rrTastaturZu()
             let bewegt = sbZahl("n")
+            bild(bildName.replacingOccurrences(of: "nach", with: "vor"))
             rrVomRand(0.75, tempo: 300, halten: 0.3)
             warte(1.5)
             let bleibt = sbZahl("v") == 1, blatt = blattDa()
             bild(bildName)
+            // Genau eine Ebene: der zweite Wisch schliesst die Mail und bleibt in der Liste
+            if bleibt && !blatt {
+                rrVomRand(0.75, tempo: 300, halten: 0.3)
+                let zu = sbSteht(false, 8)
+                bild(bildName + "-zweiter")
+                teile.append("«\(knopfName)»: zweiter Wisch, Mail \(zu ? "ist zu" : "bleibt"), Seite \(pfad())")
+                if !zu { fehler.append("«\(knopfName)»: der zweite Wisch schliesst die Mail nicht") }
+                if pfad() != "/mail" { fehler.append("«\(knopfName)»: der zweite Wisch führt auf \(pfad())") }
+            } else if blatt { fehler.append("«\(knopfName)»: das Blatt bleibt offen") }
             teile.append("«\(knopfName)»: Mail \(bleibt ? "bleibt" : "ist zu"), Blatt \(blatt ? "bleibt" : "ist zu"), Mail bewegt \(sbZahl("n") - bewegt)x")
             if !bleibt { fehler.append("«\(knopfName)»: die Mail ging mit zu") }
             for _ in 0..<3 {
@@ -5060,6 +5074,7 @@ extension RundgangUITests {
                 let m = (self.br()["m"] as? [NSNumber])?.map { $0.intValue } ?? []
                 return m.count == 2 ? "Blatt \(m[0]) px, Mail \(m[1]) px" : "nichts bewegt"
             }
+            self.bild("48-wisch-vorher")
             self.brZiehen(von: rand, um: CGVector(dx: f.width * 0.35, dy: 0), tempo: 220, halten: 0.4)
             let steht = self.sbSteht(true, 6)
             self.bild("48-wisch-abgebrochen")
@@ -7078,6 +7093,9 @@ extension RundgangUITests {
         return el
     }
 
+    /// Vorschlag für eine Adresse, die niemandem gehört; ab Runde 1040 heisst er «Hinzufügen: …»
+    private static let neueAdresse = NSPredicate(format: "label CONTAINS %@ OR label BEGINSWITH %@", "E-Mail hinzufügen", "Hinzufügen: ")
+
     /// Adresse tippen und den Vorschlag darunter antippen; wie viele danach im Feld stehen, sagt die Sonde
     private func snAdresse(_ adresse: String, _ name: String, _ kurz: String, _ stelle: Int) throws {
         let vorher: Int = snPersonen().count > stelle ? snPersonen()[stelle] : 0
@@ -7086,7 +7104,7 @@ extension RundgangUITests {
         // Immer über den Vorschlag, nie mit der Eingabetaste: sie liess «bruno.test@…» im Feld stehen (Lauf 52571909730)
         let dazu = { () -> Bool in self.snPersonen().count > stelle && self.snPersonen()[stelle] == vorher + 1 }
         for _ in 0..<4 where !dazu() {
-            let vorschlag: XCUIElement = app.descendants(matching: .any).matching(label("label CONTAINS %@", "E-Mail hinzufügen")).firstMatch
+            let vorschlag: XCUIElement = app.descendants(matching: .any).matching(Self.neueAdresse).firstMatch
             guard vorschlag.waitForExistence(timeout: 8) else { break }
             warte(0.4)
             if vorschlag.exists { vorschlag.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
@@ -7146,6 +7164,12 @@ extension RundgangUITests {
     }
 
     private func snMehr(_ eintrag: String) throws {
+        // Seit den Karten stehen Uhr und Papierkorb gleich im Fuss, ohne «…»
+        if let direkt = treffbar(NSPredicate(format: "label IN %@", [eintrag, "Entwurf " + eintrag.lowercased()] as NSArray)) {
+            direkt.tap()
+            warte(1)
+            return
+        }
         try snKnopf("Mehr zu dieser Mail").tap()
         warte(1)
         try snKnopf(eintrag).tap()
@@ -9632,14 +9656,25 @@ extension RundgangUITests {
         return alle.filter { $0.count == 2 && $0[0] >= oben && $0[1] <= unten }.sorted { $0[0] < $1[0] }
     }
 
-    private func haHalten(_ mitTastatur: Bool) throws {
-        let kurz: String = mitTastatur ? "h1" : "h2"
+    /// Eine andere Mail, frei neben Karte und Menü (Mitte der Zeile)
+    private func haAndere(_ karte: [Int], _ menue: [Int], bis: Int) -> [Int]? {
+        let oben: Int = min(karte[0], menue[0]) - 8, unten: Int = max(karte[1], menue[1]) + 8
+        return haZeilen(110, bis).last { (z: [Int]) -> Bool in
+            let mitte: Int = (z[0] + z[1]) / 2
+            return mitte > 130 && (mitte < oben || mitte > unten)
+        }
+    }
+
+    private func haHalten(_ mitTastatur: Bool, suche: Bool = true) throws {
+        let kurz: String = !suche ? "h3" : (mitTastatur ? "h1" : "h2")
         try snStart("menue", ["-RundgangKante"]) {
             var fehler: [String] = [], teile: [String] = []
-            try self.ktMailSuche()
-            guard self.app.keyboards.firstMatch.waitForExistence(timeout: 10) else { throw Abbruch(grund: "keine Tastatur im Suchfeld") }
-            self.app.typeText("erfunden")
-            guard self.warteBis(12, { self.haZeilen(110, 800).count > 3 }) else { throw Abbruch(grund: "zu wenig Treffer in der Suche") }
+            if suche {
+                try self.ktMailSuche()
+                guard self.app.keyboards.firstMatch.waitForExistence(timeout: 10) else { throw Abbruch(grund: "keine Tastatur im Suchfeld") }
+                self.app.typeText("erfunden")
+            }
+            guard self.warteBis(12, { self.haZeilen(110, 800).count > (suche ? 3 : 1) }) else { throw Abbruch(grund: suche ? "zu wenig Treffer in der Suche" : "zu wenig Mails in der Liste") }
             self.warte(1.5)
             let film = self.rrFilmAn(kurz + "-halten")
             defer { self.rrFilmAus(kurz + "-halten") }
@@ -9688,8 +9723,13 @@ extension RundgangUITests {
                 let fokus: String = self.ha()["fr"] as? String ?? ""
                 teile.append("\(ort): Fokus \(fokus.isEmpty ? "nicht im Menü" : "auf «\(fokus)»")")
                 if self.haZahl("ri") == 1 { fehler.append("\(ort): Fokusring im Menü (\(fokus))") }
-                // Neben Karte und Menü tippen: rechts vom Menü auf seiner Höhe
-                let frei = CGVector(dx: self.app.windows.firstMatch.frame.width - 24, dy: CGFloat(menue[0] + menue[1]) / 2)
+                // Neben Karte und Menü auf eine andere Mail tippen; liegt keine frei: rechts vom Menü auf seiner Höhe
+                var frei = CGVector(dx: self.app.windows.firstMatch.frame.width - 24, dy: CGFloat(menue[0] + menue[1]) / 2)
+                let bis: Int = nochOffen ? self.ktTastatur() : Int(self.app.windows.firstMatch.frame.height) - 100
+                if let andere = self.haAndere(karte, menue, bis: bis) {
+                    frei = CGVector(dx: 200, dy: CGFloat(andere[0] + andere[1]) / 2)
+                    teile.append("\(ort): Tipp auf die Mail bei \(andere[0]) bis \(andere[1])")
+                } else { teile.append("\(ort): keine andere Mail frei, Tipp rechts vom Menü") }
                 self.app.coordinate(withNormalizedOffset: .zero).withOffset(frei).tap()
                 if !self.warteBis(6, { self.haLage("me") == nil }) { fehler.append("\(ort): ein Tipp daneben schliesst das Menü nicht") }
                 self.warte(1.5)
@@ -9698,10 +9738,163 @@ extension RundgangUITests {
                     fehler.append("\(ort): der Tipp daneben öffnet zugleich die Mail darunter")
                     self.bild("\(kurz)-\(ort)-mail-offen")
                     if let zurueck = self.warteAufTreffer(8, self.label("label == %@", "Zurück zur Liste")) { zurueck.tap() }
-                    if !self.warteBis(8, { self.haZahl("of") == 0 && self.haZeilen(110, 800).count > 2 }) { fehler.append("\(ort): von der Mail führt «‹» nicht in die Suche zurück"); break }
+                    if !self.warteBis(8, { self.haZahl("of") == 0 && self.haZeilen(110, 800).count > 1 }) { fehler.append("\(ort): von der Mail führt «‹» nicht in die Suche zurück"); break }
                     self.warte(1.2)
                 } else { teile.append("\(ort): nach dem Tipp daneben ist keine Mail offen") }
             }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+}
+
+// MARK: - Mail-Paket auf dev, Runde 1040: ein Tipp neben ein Menü schliesst nur das Menü; Adresse und Zeit stehen ganz da
+
+/// Wege m3 (Gruppe, Postfächer), m4 (lange Adresse, «Senden am», auch bei grösster Schrift) und m6 («…» der offenen Mail), nur auf
+/// Wunsch. Alles nachgestellt; im Menü der Gruppe und der Mail wird kein Eintrag getippt. Das Menü eines Projekts fehlt: das
+/// Testkonto hat keines, und die Seite kommt fertig vom Server.
+extension RundgangUITests {
+
+    /// Tipp neben das offene Menü, nie näher als 12 pt
+    private func daTipp(_ wo: String, _ x: CGFloat, _ y: CGFloat) -> String? {
+        guard let m = haLage("me") else { return "\(wo): das Menü ist nicht mehr offen" }
+        let verboten: CGRect = CGRect(x: m[2] - 12, y: m[0] - 12, width: m[3] - m[2] + 24, height: m[1] - m[0] + 24)
+        if verboten.contains(CGPoint(x: x, y: y)) { return "\(wo): die Stelle liegt im Menü, nicht getippt" }
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
+        let zu: Bool = warteBis(6) { self.haLage("me") == nil }
+        warte(1.2)
+        return zu ? nil : "\(wo): ein Tipp daneben schliesst das Menü nicht"
+    }
+
+    private func daGruppe() throws {
+        try mitArgumenten(["-RundgangKopf", "-RundgangKante"]) {
+            try self.neuStarten()
+            var fehler: [String] = [], teile: [String] = ["Gruppe nachgestellt, «Gruppe verlassen» nicht getippt"]
+            try self.nkOeffnen("Baustelle Seeblick")
+            try self.nfKopfTipp("Gruppeneinstellungen")
+            let knopf: [Double] = self.nfZahlen(self.nfTaste("Mitglieder hinzufügen")?["l"])
+            let blatt: [Double] = self.nfZahlen(self.nf()["l"])
+            guard knopf.count == 4, blatt.count == 4 else { throw Abbruch(grund: "Knopf oder Blatt nicht gemessen") }
+            let vorher: Int = self.nkZahl("ge")
+            let stellen: [(name: String, x: Double, y: Double)] = [
+                ("knopf", (knopf[2] + knopf[3]) / 2, (knopf[0] + knopf[1]) / 2),
+                ("schleier", 100, blatt[1] + 14),
+            ]
+            for s in stellen {
+                try self.nfTipp("Mehr zur Gruppe")
+                guard self.warteBis(6, { self.haLage("me") != nil }) else { fehler.append("\(s.name): das Menü öffnet nicht"); continue }
+                self.warte(0.8)
+                self.bild("m3-gruppe-\(s.name)-vorher")
+                if let f = self.daTipp(s.name, CGFloat(s.x), CGFloat(s.y)) { fehler.append(f) }
+                self.bild("m3-gruppe-\(s.name)-nachher")
+                let titel: String = self.nfTitel()
+                teile.append("\(s.name) bei \(Int(s.x)), \(Int(s.y)): danach «\(titel)»")
+                if titel != "Gruppeneinstellungen" { fehler.append("\(s.name): der Tipp daneben wirkt auch auf das, was darunter liegt (danach «\(titel)»)"); break }
+            }
+            if self.nkZahl("ge") != vorher { fehler.append("es ging eine Anfrage ab (zurückgehalten)") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    private func daPostfaecher() throws {
+        try snStart("menue", ["-RundgangZweiKonten", "-RundgangKante"]) {
+            var fehler: [String] = [], teile: [String] = ["zweites Postfach nachgestellt"]
+            try self.pfAuf("Posteingang")
+            self.bild("m3-postfaecher-vorher")
+            guard let kopf = self.snLage("ko2") else { throw Abbruch(grund: "das Blatt «Postfächer» ist nicht messbar") }
+            let mails: [[Int]] = self.haZeilen(60, 860).filter { (z: [Int]) -> Bool in
+                let mitte: Int = (z[0] + z[1]) / 2
+                return mitte > 100 && mitte < kopf[0] - 16
+            }
+            var y: Int = max(90, kopf[0] - 40)
+            if let mail = mails.last { y = (mail[0] + mail[1]) / 2; teile.append("Schleier über der Mail bei \(mail[0]) bis \(mail[1])") } else { teile.append("über dem Blatt (ab \(kopf[0])) liegt keine Mail frei, Tipp bei \(y)") }
+            self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: CGFloat(y))).tap()
+            if !self.warteBis(6, { !self.pfOffen }) { fehler.append("ein Tipp auf den Schleier schliesst das Blatt nicht") }
+            self.warte(1.5)
+            self.bild("m3-postfaecher-nachher")
+            if self.haZahl("of") != 0 { fehler.append("der Tipp auf den Schleier öffnet zugleich die Mail darunter") }
+            if self.pfad() != "/mail" { fehler.append("Seite danach \(self.pfad())") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// Ein Text der Sonde steht ganz da: nicht abgeschnitten, nicht über den Rand
+    private func daText(_ wo: String, _ k: String, _ teile: inout [String]) -> (stand: [String: Any], fehler: [String]) {
+        guard let g = sn()[k] as? [String: Any], let l = (g["l"] as? [NSNumber])?.map({ $0.intValue }), l.count == 4 else { return ([:], ["\(wo): nicht zu finden"]) }
+        let zahl = { (n: String) -> Int in (g[n] as? NSNumber)?.intValue ?? -1 }
+        teile.append("\(wo): «\(g["t"] as? String ?? "")» auf \(zahl("z")) Zeilen, \(l[2]) bis \(l[3]) pt")
+        var fehler: [String] = []
+        if zahl("ab") == 1 { fehler.append("\(wo): der Text ist abgeschnitten") }
+        if l[2] < 0 || l[3] > Int(app.windows.firstMatch.frame.width) { fehler.append("\(wo): ragt aus dem Bild") }
+        return (g, fehler)
+    }
+
+    private func daGanz(_ stufe: String) throws {
+        let gross: Bool = stufe == "gross"
+        defer { if gross { _ = grStelle("large") } }
+        if gross { guard grStelle("accessibility-extra-extra-extra-large") else { throw Abbruch(grund: "Textgrösse liess sich nicht stellen") } }
+        try snStart("senden", ["-RundgangKante"]) {
+            var fehler: [String] = [], teile: [String] = []
+            try self.snNeu()
+            if gross {
+                teile.append("Zuschlag \(self.snZahl("dt")) px")
+                if self.snZahl("dt") < 6 { fehler.append("die grösste Schrift kommt in der Seite nicht an") }
+            }
+            _ = try self.snInsFeld("An", "an")
+            let adresse: String = "annemarie.mustermann-beispielhuber@bauleitung.gemeindeverwaltung.example.com"
+            self.app.typeText(adresse)
+            _ = self.app.descendants(matching: .any).matching(Self.neueAdresse).firstMatch.waitForExistence(timeout: 8)
+            self.warte(1)
+            self.bild("m4-\(stufe)-adresse")
+            let vorschlag = self.daText("Vorschlag", "az", &teile)
+            fehler += vorschlag.fehler
+            if !vorschlag.stand.isEmpty, (vorschlag.stand["t"] as? String ?? "") != adresse { fehler.append("im Vorschlag steht nicht die ganze Adresse") }
+            if let l = (vorschlag.stand["l"] as? [NSNumber])?.map({ $0.intValue }), l.count == 4, self.app.keyboards.firstMatch.exists, l[1] > self.ktTastatur() { fehler.append("der Vorschlag liegt \(l[1] - self.ktTastatur()) pt unter der Tastatur") }
+            let dazu = { () -> Bool in self.snPersonen().first == 1 }
+            for _ in 0..<3 where !dazu() {
+                let el: XCUIElement = self.app.descendants(matching: .any).matching(Self.neueAdresse).firstMatch
+                if el.exists { el.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+                _ = self.warteBis(3) { dazu() }
+            }
+            if !dazu() { fehler.append("ein Tipp auf den Vorschlag bringt die Adresse nicht ins Feld") }
+            self.warte(1)
+            self.bild("m4-\(stufe)-adresse-im-feld")
+            // Der Chip kürzt mit Absicht («…» im Chip, mail-compose-empfaenger-handy.css): nur festhalten
+            let chip = self.daText("Chip im Feld", "ch", &teile)
+            if !chip.fehler.isEmpty { teile.append(chip.fehler.joined(separator: ", ")) }
+
+            if let uhr = self.treffbar(self.label("label == %@", "Später senden")) { uhr.tap() } else { try self.snMehr("Später senden") }
+            guard self.warteBis(8, { !self.snText("zz").isEmpty }) else { throw Abbruch(grund: "nach «Später senden» fehlt «Senden am» (\((fehler + teile).joined(separator: "; ")))") }
+            self.warte(1)
+            self.dpZu()
+            self.bild("m4-\(stufe)-senden-am")
+            let zeit = self.daText("Senden am", "zg", &teile)
+            fehler += zeit.fehler
+            let zeilen = { (n: String) -> Int in (zeit.stand[n] as? NSNumber)?.intValue ?? 0 }
+            teile.append("Tag auf \(zeilen("tg")), Uhrzeit auf \(zeilen("uh")) Zeilen")
+            if !zeit.stand.isEmpty && (zeilen("tg") != 1 || zeilen("uh") != 1) { fehler.append("Tag oder Uhrzeit bricht mittendrin um") }
+            _ = self.snTastaturZu()
+            self.warte(1)
+            self.bild("m4-\(stufe)-senden-am-ohne-tastatur")
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// Menü «…» der offenen Mail über deren Text; ein Tipp in die Mail schliesst nur das Menü
+    private func daMailMenue() throws {
+        try snStart("menue", ["-RundgangKante"]) {
+            var fehler: [String] = [], teile: [String] = ["kein Eintrag getippt"]
+            try self.rrMailOeffnen("Messestand Bern")
+            self.warte(1.5)
+            try self.snKnopf("Weitere Aktionen").tap()
+            guard self.warteBis(6, { self.haLage("me") != nil }), let m = self.haLage("me") else { self.bild("m6-menue"); throw Abbruch(grund: "«…» öffnet kein Menü") }
+            self.warte(1.5)
+            self.bild("m6-menue")
+            let hoehe: CGFloat = self.app.windows.firstMatch.frame.height
+            teile.append("Menü \(m[0]) bis \(m[1]) pt, \(m[2]) bis \(m[3]) breit")
+            if m[0] < 54 || m[1] > Int(hoehe) || m[2] < 0 || m[3] > Int(self.app.windows.firstMatch.frame.width) { fehler.append("das Menü ragt aus dem Bild") }
+            if let f = self.daTipp("Mail", 24, min(CGFloat(m[1] + 40), hoehe - 140)) { fehler.append(f) }
+            self.bild("m6-menue-zu")
+            if self.haZahl("of") != 1 { fehler.append("nach dem Tipp daneben ist die Mail zu") }
             try self.ruUrteil(fehler, teile)
         }
     }

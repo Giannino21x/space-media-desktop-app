@@ -31,7 +31,7 @@
   { "nr": "32", "weg": "schub-ziehen", "bilder": ["32-schub-unter-haelfte", "32-schub-ueber-haelfte", "32-schub-wisch"], "film": "32-schub-ziehen", "aufWunsch": true },
   { "nr": "33", "weg": "schub-newsletter", "bilder": ["33-news-offen", "33-news-rand-gerollt", "33-news-unter-haelfte", "33-news-ueber-haelfte", "33-news-wisch"], "film": "33-schub-newsletter", "aufWunsch": true },
   { "nr": "34", "weg": "schub-ein-schritt", "bilder": ["34-schub-liste", "34-schub-heute"], "aufWunsch": true },
-  { "nr": "35", "weg": "schub-blatt", "bilder": ["35-antwort-nach-wisch", "35-blatt-nach-wisch"], "aufWunsch": true },
+  { "nr": "35", "weg": "schub-blatt", "bilder": ["35-antwort-vor-wisch", "35-antwort-nach-wisch", "35-blatt-vor-wisch", "35-blatt-nach-wisch"], "aufWunsch": true },
   { "nr": "36", "weg": "schub-ohne-netz", "bilder": ["36-schub-fehler", "36-schub-fehler-zu"], "aufWunsch": true },
   { "nr": "37", "weg": "schub-ruhig", "bilder": ["37-schub-ruhig-offen", "37-schub-ruhig-zu"], "film": "37-schub-ruhig", "aufWunsch": true },
   { "nr": "41", "weg": "mail-archivieren", "bilder": ["41-archiviert-zurueck"], "film": "41-mail-archivieren", "aufWunsch": true },
@@ -41,7 +41,7 @@
   { "nr": "45", "weg": "mail-auswahl", "bilder": ["45-auswahl-vorher", "45-auswahl-an", "45-auswahl-fertig"], "film": "45-mail-auswahl", "aufWunsch": true },
   { "nr": "46", "weg": "mail-auswahl-filter", "bilder": ["46-filter-blatt", "46-filter-auswahl", "46-filter-nach-wisch"], "aufWunsch": true },
   { "nr": "47", "weg": "antwort-halb", "bilder": ["47-antwort-halb", "47-antwort-halb-gerollt", "47-antwort-voll", "47-hinweis", "47-hinweis-halb"], "aufWunsch": true },
-  { "nr": "48", "weg": "antwort-halb-wisch", "bilder": ["48-wisch-abgebrochen", "48-wisch-ganz"], "film": "48-antwort-halb-wisch", "aufWunsch": true },
+  { "nr": "48", "weg": "antwort-halb-wisch", "bilder": ["48-wisch-vorher", "48-wisch-abgebrochen", "48-wisch-ganz"], "film": "48-antwort-halb-wisch", "aufWunsch": true },
   { "nr": "49", "weg": "heute-antwort-halb", "bilder": ["49-heute-vorher", "49-heute-halb", "49-heute-nach-tipp"], "aufWunsch": true },
   { "nr": "56", "weg": "mail-dreimal-1", "bilder": ["56-mail-1-2s", "56-mail-1-7s"], "aufWunsch": true },
   { "nr": "56", "weg": "mail-dreimal-2", "bilder": ["56-mail-2-2s", "56-mail-2-7s"], "aufWunsch": true },
@@ -176,5 +176,12 @@
   { "nr": "u4", "weg": "tastatur-steno", "bilder": ["u4-korrektur", "u4-verteiler", "u4-pendenz", "u4-einladen", "u4-schreiben"], "aufWunsch": true },
   { "nr": "u5", "weg": "tastatur-ohne-feld", "bilder": ["u5-konto", "u5-mitteilungen"], "aufWunsch": true },
   { "nr": "u6", "weg": "suche-ring", "bilder": ["u6-suche"], "aufWunsch": true },
-  { "nr": "u7", "weg": "leiste-wartet", "bilder": ["u7-karte-ganz", "u7-rest-100", "u7-rest-50", "u7-rest-25", "u7-weg", "u7-zurueck"], "film": "u7-leiste", "aufWunsch": true }
+  { "nr": "u7", "weg": "leiste-wartet", "bilder": ["u7-karte-ganz", "u7-rest-100", "u7-rest-50", "u7-rest-25", "u7-weg", "u7-zurueck"], "film": "u7-leiste", "aufWunsch": true },
+  { "nr": "h3", "weg": "halten-liste", "bilder": ["h3-oben", "h3-mitte", "h3-unten"], "film": "h3-halten", "aufWunsch": true },
+  { "nr": "m3", "weg": "daneben-gruppe", "bilder": ["m3-gruppe-knopf-vorher", "m3-gruppe-knopf-nachher", "m3-gruppe-schleier-vorher", "m3-gruppe-schleier-nachher"], "aufWunsch": true },
+  { "nr": "m3", "weg": "daneben-postfaecher", "bilder": ["m3-postfaecher-vorher", "m3-postfaecher-nachher"], "aufWunsch": true },
+  { "nr": "m4", "weg": "schreiben-ganz", "bilder": ["m4-normal-adresse", "m4-normal-adresse-im-feld", "m4-normal-senden-am", "m4-normal-senden-am-ohne-tastatur"], "aufWunsch": true },
+  { "nr": "m4", "weg": "schreiben-ganz-gross", "bilder": ["m4-gross-adresse", "m4-gross-adresse-im-feld", "m4-gross-senden-am", "m4-gross-senden-am-ohne-tastatur"], "aufWunsch": true },
+  { "nr": "m5", "weg": "von-mehrere", "bilder": ["69-von-zu", "69-von-felder", "69-von-liste", "69-von-gewaehlt"], "aufWunsch": true },
+  { "nr": "m6", "weg": "mail-mehr-menue", "bilder": ["m6-menue", "m6-menue-zu"], "aufWunsch": true }
 ]

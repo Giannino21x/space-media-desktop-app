@@ -764,6 +764,11 @@ static NSString *const kSchreiben =
     "if(Date.now()-N.b<1200){requestAnimationFrame(feldspur);return}W.bt=[N.k,tast(),Math.round(N.y*100),Math.round(N.x*100),Math.round(N.w*100)];N=null}\n"
     "function tast(){return document.documentElement.dataset.kbOpen==='true'?1:0}\n"
     "document.addEventListener('pointerdown',function(e){var f=e.target&&e.target.closest&&e.target.closest('.mc-bot input,.mc-bot textarea');if(!f||N)return;W.bt=null;N={f:f,r:f.getBoundingClientRect(),b:Date.now(),k:tast(),y:0,x:0,w:0};requestAnimationFrame(feldspur)},true);\n"
+    // Steht ein Text ganz da? z: Zeilen, tg und uh: Zeilen vor und nach dem letzten Komma, ab: abgeschnitten
+    "function ganz(e){if(!e||!re(e))return null;var g=document.createRange(),t=e.textContent,k=t.lastIndexOf(', '),ab=0,p=e;\n"
+    "function z(a,b){var w=document.createTreeWalker(e,4),n,o=0,y=[];while((n=w.nextNode())){var s=Math.max(a-o,0),q=Math.min(b-o,n.length);if(q>s){g.setStart(n,s);g.setEnd(n,q);[].forEach.call(g.getClientRects(),function(r){var m=r.top+r.height/2;if(r.width>1&&!y.some(function(v){return Math.abs(v-m)<6}))y.push(m)})}o+=n.length}return y.length}\n"
+    "for(var i=0;p&&i<4;i++,p=p.parentElement){if(getComputedStyle(p).overflowX!=='visible'&&p.scrollWidth>p.clientWidth+1)ab=1}\n"
+    "return {t:t.slice(0,90),l:re(e),ab:ab,z:z(0,t.length),tg:k>0?z(0,k+1):0,uh:k>0?z(k+2,t.length):0}}\n"
     "W.lies=function(){var r={f:F};['se','hi','zu','ko','ge','nf','le','ti','sp','st','bt'].forEach(function(k){r[k]=W[k]});\n"
     "r.kb=document.documentElement.dataset.kbOpen==='true'?1:0;r.vh=innerHeight;r.dt=Math.round(parseFloat(document.documentElement.style.getPropertyValue('--m2-dt'))||0);\n"
     "var a=document.activeElement,af=a&&a.id||'';r.fo=!a||a===document.body?'':a.classList.contains('mc-textarea')?'text':/-an$/.test(af)?'an':/-cc$/.test(af)?'cc':/-bcc$/.test(af)?'bcc':/-betreff$/.test(af)?'betreff':a.closest('.mc-bot')?'bot':a.tagName.toLowerCase();r.fw=a&&typeof a.value==='string'?a.value.slice(-40):'';\n"
@@ -774,6 +779,7 @@ static NSString *const kSchreiben =
     "r.pe=['-an','-cc','-bcc'].map(function(k){var n=eins('input[id$=\"'+k+'\"]',f);return n?n.closest('.pp-container').querySelectorAll('.person-chip').length:-1});r.fa=re(eins('.mc-field-to',f)||eins('.mc-an',f));r.be=(eins('input[id$=\"-betreff\"]',f)||{}).value||'';\n"
     "r.fu=re(eins('.mc-blatt-fuss',f));r.zk=[].map.call(f.querySelectorAll('.mc-blatt-zeichen button'),re);var s=eins('[data-test=mail-senden]',f);r.s=re(s);r.sw=s?s.textContent.trim():'';r.sa=s&&(s.disabled||s.getAttribute('aria-disabled')==='true')?1:0;\n"
     "var h=eins('.mc-blatt-fehler',f);r.fh=re(h);r.ft=h?h.textContent:'';r.an=(eins('.mc-blatt-zahl',f)||{}).textContent||'';r.gs=(eins('.mc-blatt-gesichert',f)||{}).textContent||'';r.zz=(eins('.mc-zeit-text',f)||{}).textContent||'';r.vo=(eins('.mc-von-auswahl',f)||{}).textContent||'';\n"
+    "r.az=ganz(eins('.pp-item-free .pp-item-name'));r.ch=ganz([].slice.call(f.querySelectorAll('.person-chip-name')).pop());r.zg=ganz(eins('.mc-zeit-text',f));\n"
     "r.og=[].some.call(f.querySelectorAll('.mc-original,.mc-orig,[class*=mc-original]'),re)?1:0;\n"
     "var ue=0;f.querySelectorAll('button,input,textarea,h2,p,span').forEach(function(k){if(k.closest('.mc-bot__reihe')||k.closest('.sr-only'))return;var b=k.getBoundingClientRect();if(b.width>2&&b.height>2&&(b.right>innerWidth+1||b.left<-1))ue++});r.ue=ue;return r}})()\n";
 
