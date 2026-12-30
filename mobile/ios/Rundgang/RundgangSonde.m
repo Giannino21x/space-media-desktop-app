@@ -1068,7 +1068,8 @@ static NSString *const kWhats =
     "['Was noch offen ist','Offen sind die Schlüssel für das Lager, der Vertrag für die Parkplätze und die Frage, wer am Samstag die Spedition empfängt. Diese drei Punkte sollten bis zur nächsten Sitzung geklärt sein. Alles andere kann warten, bis die Regale stehen und jeder seinen Platz gefunden hat.',['Schlüssel: beim Verwalter anfragen','Parkplätze: zwei genügen für den Anfang','Empfang am Samstag: jemand aus der Montage']]];\n"
     "function text(l){return l.map(function(n){var t=T[n];return '**'+t[0]+'**\\n\\n'+t[1]+'\\n\\n'+t[2].map(function(z){return '- '+z}).join('\\n')}).join('\\n\\n')}\n"
     "function tabelle(){var o='| Kiste | Inhalt | Raum | Wer |\\n|---|---|---|---|',i=['Ordner','Bildschirme','Lampen','Werkzeug','Muster','Bücher'],w=['Empfang','Gestaltung','Montage'],p=['Anna','Ben','Carla','David'];for(var n=1;n<=20;n++)o+='\\n| '+n+' | '+i[n%6]+' | '+w[n%3]+' | '+p[n%4]+' |';return o}\n"
-    "function faden(){var tag=new Date(Date.now()-864e5).toISOString().slice(0,10);return [['user','Wie bereiten wir den Umzug ins neue Büro vor?'],['assistant','Hier ist ein Überblick für den Anfang.\\n\\n'+text([0,2,4])],['user','Schreib mir bitte alles im Einzelnen auf.'],['assistant',MARKE+'\\n\\n'+(window.__rgWhatsFoto?text([0,1])+'\\n\\n'+[1,2,3,4,5].map(function(n){return '![Helle Fläche '+n+' (erfunden)](/rundgang-hell-'+n+'.jpg)'}).join('\\n\\n')+'\\n\\n':'')+(window.__rgWhatsTab?text([0,1])+'\\n\\n'+tabelle()+'\\n\\n':'')+text([0,1,2,3,4,5])+'\\n\\n'+text([3,1])],['user','Und was machen wir danach?'],['assistant','Nach dem Umzug bleiben ein paar Dinge zu tun.\\n\\n'+text([5,2,3,1,0,4])]].map(function(z,n){return {id:'00000000-0000-4000-8000-0000000b0b0'+n,role:z[0],content:z[1],created_at:tag+'T08:0'+n+':00.000Z'}})}\n"
+    "function kasten(){var o='```bash';for(var n=1;n<=60;n++)o+='\\nkopiere raum-'+n+' nach neues-buero/stock-'+(n%3+1)+' --pruefen';return o+'\\n```'}\n"
+    "function faden(){var tag=new Date(Date.now()-864e5).toISOString().slice(0,10);return [['user','Wie bereiten wir den Umzug ins neue Büro vor?'],['assistant','Hier ist ein Überblick für den Anfang.\\n\\n'+text([0,2,4])],['user','Schreib mir bitte alles im Einzelnen auf.'],['assistant',MARKE+'\\n\\n'+(window.__rgWhatsFoto?text([0,1])+'\\n\\n'+[1,2,3,4,5].map(function(n){return '![Helle Fläche '+n+' (erfunden)](/rundgang-hell-'+n+'.jpg)\\n\\nFläche '+n+' im neuen Büro.'}).join('\\n\\n')+'\\n\\n':'')+(window.__rgWhatsCode?text([0,1])+'\\n\\n'+kasten()+'\\n\\n':'')+(window.__rgWhatsTab?text([0,1])+'\\n\\n'+tabelle()+'\\n\\n':'')+text([0,1,2,3,4,5])+'\\n\\n'+text([3,1])],['user','Und was machen wir danach?'],['assistant','Nach dem Umzug bleiben ein paar Dinge zu tun.\\n\\n'+text([5,2,3,1,0,4])]].map(function(z,n){return {id:'00000000-0000-4000-8000-0000000b0b0'+n,role:z[0],content:z[1],created_at:tag+'T08:0'+n+':00.000Z'}})}\n"
     "var echt=window.fetch.bind(window);\n"
     "window.fetch=function(x,i){try{var u=new URL(typeof x==='string'||x instanceof URL?x:x.url,location.href),m=((i&&i.method)||(x&&x.method)||'GET').toUpperCase();if(u.origin===location.origin&&m==='GET'&&/^\\/api\\/conversations\\/[^\\/]+\\/messages$/.test(u.pathname))return Promise.resolve(new Response(JSON.stringify({messages:u.searchParams.get('before')?[]:faden(),hasMore:false,vor:null}),{status:200,headers:{'Content-Type':'application/json'}}))}catch(z){}return echt(x,i)};\n"
     "function roller(){return document.querySelector('.chat-main > .chat-messages')||document.querySelector('.chat-messages')}\n"
@@ -1083,7 +1084,9 @@ static NSString *const kWhats =
     "for(d=-2400;d<=2400;d+=10){var p=[deckt(50,130,d),deckt(735,874,d)],w=p[0]+p[1];if(!g||w>g.w+0.005||(w>g.w-0.005&&Math.abs(d)<Math.abs(g.d)))g={w:w,d:d,p:p}}\n"
     "if(Math.abs(g.d)>5&&n<11){m.scrollTop+=g.d;setTimeout(s,600);return}\n"
     "W.o=['Foto hinter der Pille '+Math.round(g.p[0]*100)+' %',0];W.u=['Foto hinter dem Feld '+Math.round(g.p[1]*100)+' %',0];W.s=Math.round(m.scrollTop);W.ok=g.w>1.8?1:-4})()}\n"
-    "W.stelle=function(art){W.ok=0;if(art==='foto'){fotoStelle();return}W.zug=0;var n=0;UNTEN=743;if(art==='tast'){var fe=document.querySelector('.chat-input-container'),vo=window.visualViewport?visualViewport.offsetTop:0;if(fe)UNTEN=Math.round(fe.getBoundingClientRect().top-vo)}\n"
+    "function kastenStelle(){var n=0;(function s(){var m=roller(),l=m?[].filter.call(m.querySelectorAll('pre'),function(e){return e.getBoundingClientRect().height>300}):[],b,d;n++;if(!l.length){if(n>12){W.ok=-3;return}if(m)m.scrollTop+=(n<7?-1:1)*m.clientHeight*0.5;setTimeout(s,500);return}\n"
+    "b=l[0].getBoundingClientRect();d=(b.top+b.bottom)/2-780;if(Math.abs(d)>5&&n<11){m.scrollTop+=d;setTimeout(s,600);return}W.o=['Kasten oben',Math.round(b.top)];W.u=['Kasten unten',Math.round(b.bottom)];W.s=Math.round(m.scrollTop);W.ok=b.top<700&&b.bottom>874?1:-4})()}\n"
+    "W.stelle=function(art){W.ok=0;if(art==='code'){kastenStelle();return}if(art==='foto'){fotoStelle();return}W.zug=0;var n=0;UNTEN=743;if(art==='tast'){var fe=document.querySelector('.chat-input-container'),vo=window.visualViewport?visualViewport.offsetTop:0;if(fe)UNTEN=Math.round(fe.getBoundingClientRect().top-vo)}\n"
     "if(art==='ende'||art==='anfang'){(function rand(){var m=roller();if(m)m.scrollTop=art==='ende'?m.scrollHeight:0;if(++n<8)setTimeout(rand,300);else{W.s=m?Math.round(m.scrollTop):-1;W.o=W.u=null;W.ok=m?1:-1}})();return}\n"
     "(function schritt(){var m=roller(),e=m&&antwort(m);n++;if(n>25){W.ok=-1;return}if(!m){setTimeout(schritt,300);return}\n"
     "if(!e){m.scrollTop=Math.max(0,m.scrollTop-m.clientHeight*0.7);setTimeout(schritt,300);return}\n"
@@ -1298,6 +1301,7 @@ static BOOL mitRoll = NO;
 static BOOL mitWhats = NO;
 static BOOL whatsTabelle = NO;
 static BOOL whatsFoto = NO;
+static BOOL whatsCode = NO;
 static BOOL mitDateien = NO;
 static BOOL mitSteno = NO;
 static BOOL mitTast = NO;
@@ -1423,6 +1427,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         }
         if (mitRoll) skriptAnhaengen(konfiguration, kRoll);
         if (whatsFoto) skriptAnhaengen(konfiguration, @"window.__rgWhatsFoto=1");
+        if (whatsCode) skriptAnhaengen(konfiguration, @"window.__rgWhatsCode=1");
         if (whatsTabelle) skriptAnhaengen(konfiguration, @"window.__rgWhatsTab=1");
         if (mitWhats) skriptAnhaengen(konfiguration, kWhats);
         if (pilleAlt) skriptAnhaengen(konfiguration, kPilleAlt);
@@ -1536,6 +1541,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitWhats = [argumente containsObject:@"-RundgangWhats"];
     whatsTabelle = [argumente containsObject:@"-RundgangWhatsTabelle"];
     whatsFoto = [argumente containsObject:@"-RundgangWhatsFoto"];
+    whatsCode = [argumente containsObject:@"-RundgangWhatsCode"];
     mitDateien = [argumente containsObject:@"-RundgangDateien"];
     mitSteno = [argumente containsObject:@"-RundgangSteno"];
     mitTast = [argumente containsObject:@"-RundgangTast"];
@@ -1579,7 +1585,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, cacheLeeren, CFSTR("rundgang.cacheleeren"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, neuLaden, CFSTR("rundgang.neuladen"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     if (mitWhats) {
-        for (NSString *befehl in @[@"rundgang.whats.stelle", @"rundgang.whats.tab", @"rundgang.whats.foto", @"rundgang.whats.tast", @"rundgang.whats.ende", @"rundgang.whats.anfang", @"rundgang.whats.an", @"rundgang.whats.aus"]) {
+        for (NSString *befehl in @[@"rundgang.whats.stelle", @"rundgang.whats.tab", @"rundgang.whats.foto", @"rundgang.whats.code", @"rundgang.whats.tast", @"rundgang.whats.ende", @"rundgang.whats.anfang", @"rundgang.whats.an", @"rundgang.whats.aus"]) {
             CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, whatsBefehl, (__bridge CFStringRef)befehl, NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         }
     }

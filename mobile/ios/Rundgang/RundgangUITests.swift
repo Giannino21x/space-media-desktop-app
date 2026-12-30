@@ -10895,6 +10895,17 @@ extension RundgangUITests {
                 if let fehlt { throw Abbruch(grund: fehlt) }
             }
         }
+        // Dunkler Code-Kasten hinter dem Feld: bleibt der Platzhalter lesbar?
+        roTeil("w4-code", &fehler) { (_: inout [String]) in
+            try self.mitArgumenten(["-RundgangWhats", "-RundgangWhatsCode"]) {
+                try self.whOeffnen()
+                _ = try self.whStelle()
+                var grund: String?
+                do { teile.append("Code: \(try self.whStelle("code"))") } catch { grund = (error as? Abbruch)?.grund ?? "?" }
+                self.bild("w4-code")
+                if let grund { throw Abbruch(grund: grund) }
+            }
+        }
         try ruUrteil(fehler, teile)
     }
 
