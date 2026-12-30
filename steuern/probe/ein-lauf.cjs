@@ -262,7 +262,7 @@ async function lauf(merken) {
   const griffe = await new Promise((ja, nein) => {
     const alle = [];
     setTimeout(() => nein(new Error('Die Testfenster kamen nicht.')), 10_000).unref();
-    readline.createInterface({ input: kind.stdout }).on('line', (z) => { if (z.startsWith('fenster ') && alle.push(z.slice(8)) === 2) ja(alle); });
+    readline.createInterface({ input: kind.stdout }).on('line', (z) => { if (z.startsWith('name ')) merken.name = Number(z.slice(5)); else if (z.startsWith('fenster ') && alle.push(z.slice(8)) === 2) ja(alle); });
   });
   await hand.ruf('darf', ...griffe);
   const test = griffe[0];
@@ -440,16 +440,21 @@ async function lauf(merken) {
   beleg(`die Insel weicht der Maus des Bots aus (${weiteste} px), der Klick kommt an`, k.ok && weiteste > 20);
   await warten(400);
 
+  // The old calculator moves its focus while keys arrive, and the text stops by itself (`feld-anders`): a plain field instead
+  const alt = !trocken && !(await hand.ruf('suchen', 'CalculatorApp')).split(' ').includes(String(rechner));
+  if (alt) { await zu(ort(100, 62), 300); await klick(); await warten(300); }
+  const tippziel = alt ? test : rechner;
+  const stand = alt ? async () => merken.name : anzeige;
   const tippen = host.aufruf('zug', { schritte: [{ art: 'tippen', text: LANG }] }).then((x) => ({ x, um: Date.now() }));
   await warten(900);
-  if (!trocken) muss('der Rechner ist vorne', (await hand.ruf('vorne')) === rechner);
+  if (!trocken) muss('das Ziel des Tippens ist vorne', (await hand.ruf('vorne')) === tippziel);
   const ab = Date.now();
   await taste('esc');
   const { x, um } = await tippen;
   if (um < ab) console.log(`         das Tippen endete vor der Taste: ok ${x.ok}, ${String(x.text).split('\n')[0].slice(0, 160)}`);
-  const nachher = await anzeige();
+  const nachher = await stand();
   await warten(700);
-  beleg(`Esc mitten im Tippen: nach ${um - ab} ms Schluss, keine Taste mehr`, !x.ok && /gestoppt/.test(x.text) && (await anzeige()) === nachher);
+  beleg(`Esc mitten im Tippen: nach ${um - ab} ms Schluss, keine Taste mehr`, !x.ok && /gestoppt/.test(x.text) && (await stand()) === nachher);
   beleg('ein weiterer Aufruf läuft nicht', !(await host.aufruf('zug', {})).ok);
   beleg('die Insel sagt «Gestoppt»', await satzIst('Gestoppt', 1500));
   beleg('und geht von selbst an ihren Platz zurück', await bis(async () => (await inselJs("document.getElementById('insel').dataset.modus")) !== 'zug' && Math.abs(seite('SPACE Insel').getBounds().x - weg.x) <= 1, 6000));

@@ -80,7 +80,9 @@ sealed class Testfenster : Form {
     f.FormBorderStyle = FormBorderStyle.FixedSingle;
     f.ClientSize = new Size(620, 420);
     f.Controls.Add(new Label { Text = "Die Offerte ist bis Freitag gültig.", Left = 16, Top = 16, Width = 400 });
-    f.Controls.Add(new TextBox { AccessibleName = "Betreff", Text = "Offerte Muster", Left = 16, Top = 50, Width = 300 });
+    var betreffFeld = new TextBox { AccessibleName = "Betreff", Text = "Offerte Muster", Left = 16, Top = 50, Width = 300 };
+    betreffFeld.TextChanged += (s, e) => Console.WriteLine("name " + betreffFeld.Text.Length);
+    f.Controls.Add(betreffFeld);
     f.Controls.Add(new TextBox { AccessibleName = "Zugang", Text = "GEHEIM-1", UseSystemPasswordChar = true, Left = 16, Top = 90, Width = 300 });
     f.Controls.Add(new TextBox { AccessibleName = "IBAN", Text = "GEHEIM-2", Left = 16, Top = 130, Width = 300 });
     // Test numbers, no real ones: a field nobody named, one only its id tells, one with its value as its name, and a protected one of that kind
