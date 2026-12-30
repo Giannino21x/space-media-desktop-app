@@ -52,7 +52,7 @@ function aufbau(o = {}) {
   // The island: its states are the real ones, its window is `w.da`
   const buehne = createBuehne({ zeichnen() {}, wirkung: (e) => { if (e.art === 'stoppen') w.host.stopp(e); if (['weiter', 'halten', 'loslassen'].includes(e.art)) w.host[e.art](); } });
   const anzeige = { melden: buehne.ereignis, auftreten: async () => {}, sichtbar: () => w.da, ueber: () => w.zeiger, frei: () => !zugLaeuft(buehne.stand) && !haeltGezeigtes(buehne.stand), ausweichen: async (p) => { w.rufe.push('ausweichen'); w.weg = p; } };
-  w.host = createSteuernHost({ anzeige, gezeigtes: (k) => (w.gezeigt && w.gezeigt[k]) || null, an: (wolke) => w.an && (!wolke || w.wolke === true), einschalten: (wolke) => { w.an = true; if (wolke) w.wolke = true; }, helferBauen: (a) => { w.helferAngaben = a; return helfer; }, log: (z) => w.log.push(z) });
+  w.host = createSteuernHost({ frei: () => w.frei !== false, anzeige, gezeigtes: (k) => (w.gezeigt && w.gezeigt[k]) || null, an: (wolke) => w.an && (!wolke || w.wolke === true), einschalten: (wolke) => { w.an = true; if (wolke) w.wolke = true; }, helferBauen: (a) => { w.helferAngaben = a; return helfer; }, log: (z) => w.log.push(z) });
   w.hook = hook;
   w.power = power;
   w.lage = () => buehne.stand;

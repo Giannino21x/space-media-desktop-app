@@ -24,6 +24,7 @@ const eigenePids = () => [...new Set([process.pid, ...app.getAppMetrics().map((p
 
 /**
  * @param {object} o
+ * @param {() => boolean} o.frei                   this account has «Computer steuern» at all (insel/frei.js); without it every call is refused
  * @param {(wolke: boolean) => boolean} o.an       the person's switch; `wolke`: for a turn in the cloud she was told where the screen goes
  * @param {(wolke: boolean) => void} o.einschalten
  * @param {object} o.anzeige                       the island: melden(ereignis of zustand.js), auftreten(), sichtbar(), ueber(), frei(), ausweichen(punkt)
@@ -31,7 +32,7 @@ const eigenePids = () => [...new Set([process.pid, ...app.getAppMetrics().map((p
  * @param {(zeile: string) => void} [o.log]        kinds and codes only, never anything from the screen
  * @param {object} [o.helfer]                      for tests
  */
-function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, log = () => {}, helfer = null, helferBauen = createHelfer }) {
+function createSteuernHost({ frei = () => false, an, einschalten, anzeige, gezeigtes = () => null, log = () => {}, helfer = null, helferBauen = createHelfer }) {
   const h = helfer || helferBauen({ pfad: helferPfad({ verpackt: app.isPackaged, ressourcen: process.resourcesPath }), eigene: eigenePids });
   const eigene = createEigene();
   let marken = null;
@@ -198,7 +199,7 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
    * `vonSeite`: the app's page brought it up. A foreign script there must not make it pop up again and again.
    */
   function einschaltenFragen({ wolke = false, vonSeite = false } = {}) {
-    if (vonSeite && seiteWartetMs()) return null;
+    if (!frei() || (vonSeite && seiteWartetMs())) return null;
     if (zu || gesperrt || zug !== null || frage || !anzeige.frei()) return null;
     const uhr = new AbortController();
     const timer = setTimeout(() => uhr.abort(), EINSCHALTEN_MS);
@@ -224,14 +225,16 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
   return {
     /** One call of the bot's tool in the turn `id`: { schritte? } → { ok, text, bild? }. */
     async aufruf(id, angaben, { wolke = false, fremd = false } = {}) {
+      // Before anything else: no window, no question, no helper
+      if (zu || !frei()) return { ok: false, text: SATZ.fehlt };
       const z = String(id);
       if (wolke) wolken.add(z);
-      if (zu) return { ok: false, text: SATZ.fehlt };
       if (gestoppteZuege.has(z)) return ablauf.aufruf(z, angaben, { fremd });
       if (zug !== z) { if (zug === null && frage) frage.antworten(false); zug = z; anzeige.melden({ art: 'handelt', satz: 'Schaut' }); }
       stille(0);
       hookStarten();
       await anzeige.auftreten();
+      if (!frei()) return { ok: false, text: SATZ.fehlt };
       return ablauf.aufruf(z, angaben, { fremd });
     },
     /**
@@ -258,7 +261,7 @@ function createSteuernHost({ an, einschalten, anzeige, gezeigtes = () => null, l
     antwort(id, ja) { if (frage && id === frage.id && Date.now() >= frage.ab) frage.antworten(ja === true); },
     get arbeitet() { return zug !== null; },
     /** A setting changed: did the switch go off while the bot works? It is off, too, while she is asked to switch it on. */
-    schalterGeaendert() { if (zug !== null && !(frage && frage.art === 'einschalten') && !an(wolken.has(zug))) stopp(); },
+    schalterGeaendert() { if (!frei()) stopp(); else if (zug !== null && !(frage && frage.art === 'einschalten') && !an(wolken.has(zug))) stopp(); },
     shutdown() {
       if (zu) return;
       zu = true;
