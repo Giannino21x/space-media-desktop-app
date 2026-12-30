@@ -185,7 +185,7 @@
   { "nr": "m5", "weg": "von-mehrere", "bilder": ["69-von-zu", "69-von-felder", "69-von-liste", "69-von-gewaehlt"], "film": "m5-von", "aufWunsch": true },
   { "nr": "m6", "weg": "mail-mehr-menue", "bilder": ["m6-menue", "m6-menue-zu", "m6-betreff-vorher", "m6-betreff-nachher", "m6-link-vorher", "m6-link-nachher"], "aufWunsch": true },
   { "nr": "n13", "weg": "rote-zahlen", "bilder": ["n13-heute", "n13-team", "n13-nachrichten"], "aufWunsch": true },
-  { "nr": "m7", "weg": "schreiben-rest", "bilder": ["m7-rest-getippt", "m7-rest-gesendet", "m7-rest-geschlossen", "m7-rest-wieder-da"], "aufWunsch": true },
+  { "nr": "m7", "weg": "schreiben-rest", "bilder": ["m7-text-vorher", "m7-text-nach-tipp", "m7-rest-getippt", "m7-rest-gesendet", "m7-rest-geschlossen", "m7-rest-wieder-da"], "aufWunsch": true },
   { "nr": "m8", "weg": "schreiben-quer", "bilder": ["m8-quer-an", "m8-quer-vorschlag", "m8-quer-betreff", "m8-quer-text", "m8-quer-bot"], "aufWunsch": true },
   { "nr": "b1", "weg": "antwort-knoepfe", "bilder": ["b1-knoepfe", "b1-nach-tipp", "b1-nach-tipp-2s"], "aufWunsch": true },
   { "nr": "b2", "weg": "antwort-tabelle", "bilder": ["b2-karten", "b2-blatt", "b2-seitwaerts", "b2-gerollt", "b2-nach-rollen", "b2-nach-zug"], "film": "b2-tabelle", "aufWunsch": true },

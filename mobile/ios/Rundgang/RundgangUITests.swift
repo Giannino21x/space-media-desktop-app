@@ -10244,6 +10244,29 @@ extension RundgangUITests {
         try snStart("senden", ["-RundgangKante"]) {
             var fehler: [String] = [], teile: [String] = ["Versand nachgestellt"]
             try self.snNeu()
+            // Zwei Adressen, dann ein einziger Tipp in den leeren Text: er setzt die Schreibmarke (in Lauf 52679425049 schloss er nur die Tastatur)
+            try self.snAdresse("anna.muster@example.com", "An", "an", 0)
+            try self.snAdresse("bruno.test@example.com", "An", "an", 0)
+            self.bild("m7-text-vorher")
+            guard let te = self.snLage("te") else { throw Abbruch(grund: "Textfeld «Nachricht» fehlt") }
+            let tippY: Int = min(te[0] + 22, self.snTastatur() - 120)
+            self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: CGFloat(te[2]) + 60, dy: CGFloat(tippY))).tap()
+            let imText: Bool = self.warteBis(5) { self.snText("fo") == "text" && self.app.keyboards.firstMatch.exists }
+            self.warte(0.8)
+            self.bild("m7-text-nach-tipp")
+            let tipp: String = "Tipp bei \(tippY) in den leeren Text (\(te[0]) bis \(te[1]))"
+            if imText {
+                self.app.typeText("Hallo")
+                let da: Bool = self.warteBis(5) { self.snText("ta") == "Hallo" }
+                teile.append("\(tipp) setzt die Schreibmarke, danach steht dort «\(self.snText("ta"))»")
+                if !da { fehler.append("nach dem Tipp in den Text kommt das Getippte dort nicht an") }
+            } else {
+                fehler.append("\(tipp) setzt keine Schreibmarke, sie steht in «\(self.snText("fo"))», Tastatur \(self.app.keyboards.firstMatch.exists ? "offen" : "zu")")
+            }
+            try self.snMehr("Verwerfen")
+            guard self.warteBis(8, { self.snZahl("da") != 1 }) else { throw Abbruch(grund: "«Verwerfen» schliesst das Blatt nicht (\((fehler + teile).joined(separator: "; ")))") }
+            self.warte(1)
+            try self.snNeu()
             _ = try self.snInsFeld("An", "an")
             self.app.typeText("Bruno Unfer")
             self.warte(1)
