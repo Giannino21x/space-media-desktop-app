@@ -109,7 +109,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SK=window.__rgSprach;if(SK)try{r.sk=SK.lies()}catch(x){r.sk={x:String(x).slice(0,80)}}if(!window.__rgBf){window.__rgBf=performance.now();requestAnimationFrame(function(){window.__rgBf=0})}r.bf=Math.round(performance.now()-window.__rgBf);if(window.__rgSteno)r.sg=window.__rgSteno.g;if(window.__rgTast)r.ta=window.__rgTast.lies();var NK=window.__rgKopf;if(NK)try{r.nk=NK.lies()}catch(x){r.nk={x:String(x).slice(0,80)}}var KT=window.__rgKante;if(KT)try{r.kt=KT.lies()}catch(x){r.kt={x:String(x).slice(0,80)}}var OZ=window.__rgOffen;if(OZ)try{r.oz=OZ.lies()}catch(x){}var KM=window.__rgTermin;if(KM)try{r.km=KM.lies()}catch(x){r.km={x:String(x).slice(0,80)}}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
+    "var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SK=window.__rgSprach;if(SK)try{r.sk=SK.lies()}catch(x){r.sk={x:String(x).slice(0,80)}}if(!window.__rgBf){window.__rgBf=performance.now();requestAnimationFrame(function(){window.__rgBf=0})}r.bf=Math.round(performance.now()-window.__rgBf);if(window.__rgSteno)r.sg=window.__rgSteno.g;if(window.__rgTast)r.ta=window.__rgTast.lies();var NK=window.__rgKopf;if(NK)try{r.nk=NK.lies()}catch(x){r.nk={x:String(x).slice(0,80)}}var KT=window.__rgKante;if(KT)try{r.kt=KT.lies()}catch(x){r.kt={x:String(x).slice(0,80)}}var TB=window.__rgTabelle;if(TB)try{r.tb=TB.lies()}catch(x){r.tb={x:String(x).slice(0,80)}}var OZ=window.__rgOffen;if(OZ)try{r.oz=OZ.lies()}catch(x){}var KM=window.__rgTermin;if(KM)try{r.km=KM.lies()}catch(x){r.km={x:String(x).slice(0,80)}}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -142,6 +142,9 @@ static NSString *const kAntwort =
     ".concat(teile(1000,2,2000),[[150,{denkspur:{schritte:[s1,s2],dauer:3}}]])}"
     "if(f==='lang')return [[500,{tool_status:'Arbeitet \\u2026'}],[1000,{tool_status:null}]].concat(absaetze(0,5,1100));"
     "if(f==='riesig')return teile(1200,14,10000);"
+    // Knöpfe in den Zeilen und Tabelle am Handy (30.12.2026, ab dev ef4dd0d3e); Format wie tests/e2e/fixtures/chat-tabelle-ui.tsx
+    "if(f==='taten')return [[900,{content:'Drei Sachen brauchen dich:\\n\\n```openui-lang\\nroot = List([a, b, c])\\na = ListItem(\"Muster AG: Antwort heute f\\u00e4llig (erfunden)\", \"Ich lese die Mail und entwerfe die Antwort\", null, @ToAssistant(\"Entwurf\"), \"Antwort entwerfen\")\\nb = ListItem(\"Anna Beispiel fragt: Passt Donnerstag 10 Uhr?\", \"Ich pr\\u00fcfe deinen Kalender\", null, @ToAssistant(\"Termin\"), \"Termin pr\\u00fcfen\")\\nc = ListItem(\"Zwei To-dos sehen nach Versehen aus\", \"Beide ohne Datum\", null, @ToAssistant(\"Weg\"), \"Beide l\\u00f6schen\")\\n```\\n\\nZwei Anfragen warten:\\n\\n```openui-lang\\nroot = Card([k1, b1, b2], \"Anfragen\")\\nk1 = KeyValue([{label: \"Wer\", value: \"Anna Beispiel\"}, {label: \"Wann\", value: \"Donnerstag 10 Uhr\"}])\\nb1 = Button(\"Zusagen\", @ToAssistant(\"Ja\"))\\nb2 = Button(\"Andere Zeit\", @ToAssistant(\"Nein\"))\\n```'}]];"
+    "if(f==='tabelle'){var z=['Die Projekte (erfunden):','','| Nr. | Projekt | Kunde | Leitung | Stand |','| --- | --- | --- | --- | --- |'];for(var n=1;n<=18;n++)z.push('| '+(100+n)+' | '+['Seerose Sanierung','Website Relaunch','B\\u00fcroumzug'][n%3]+' '+n+' | '+['Seerose AG','Muster Treuhand','Rossi Bau GmbH'][n%3]+' | '+['Anna Muster','Beat Keller','Carla Rossi'][n%3]+' | '+['l\\u00e4uft','offen','\\u00fcberf\\u00e4llig'][n%3]+' |');return [[900,{content:z.join('\\n')}]]}"
     "if(f==='langsam')return teile(1200,10,14000);"
     "if(f==='karte')return teile(1000,2,2000).concat([[300,{email_draft:{to:'anna.muster@beispiel.ch',subject:'Rundgang (erfunden)',"
     "body:'Hallo Anna\\n\\nDas ist ein erfundener Entwurf f\\u00fcr den Rundgang.\\n\\nGruss'}}]]);"
@@ -1000,6 +1003,20 @@ static NSString *const kKopf =
     "r.rz=[].filter.call(document.querySelectorAll('.m2-glocke__zahl,.m2-leiste__badge,.m-tabbar__badge,.m2-botring__zahl,.m2-mehr__zahl,.dm-unread-badge'),sicht).map(function(z){return [z.className.toString().split(' ')[0],z.textContent.trim(),getComputedStyle(z).backgroundColor]}).slice(0,8)}\n"
     "r.fn=fenster();var dl=[].filter.call(document.querySelectorAll('[role=dialog]'),sicht).pop(),hk=dl&&[].filter.call(dl.querySelectorAll('button'),function(b){return sicht(b)&&/^Hinzufügen$/.test((b.textContent||'').trim())})[0];r.hk=hk?taste(hk):null;return r}})()\n";
 
+// Tabelle und Knöpfe in den Zeilen einer Antwort, dazu Titel und «‹» oben (30.12.2026, -RundgangTabelle)
+static NSString *const kTabelle =
+    @"(function(){if(window.__rgTabelle)return;var Q=window.__rgTabelle={};\n"
+    "function re(e){if(!e)return null;var b=e.getBoundingClientRect();return b.width>0&&b.height>0?[b.top,b.bottom,b.left,b.right].map(Math.round):null}\n"
+    "function alle(s,w){return [].filter.call((w||document).querySelectorAll(s),re)}\n"
+    "function ring(e){var a=document.activeElement;if(!a||!e||!(a===e||a.contains(e)))return 0;var c=getComputedStyle(a);return a.matches(':focus-visible')&&c.outlineStyle!=='none'&&parseFloat(c.outlineWidth)>0?1:0}\n"
+    "function wort(e){var r=document.createRange();r.selectNodeContents(e);var b=r.getBoundingClientRect();return b.width>0&&b.height>0?[b.top,b.bottom,b.left,b.right].map(Math.round):null}\n"
+    "Q.lies=function(){var r={};\n"
+    "r.kn=alle('.genui-item__knopf,.genui-kompakt__knoepfe .genui-btn,.genui-card .genui-btn').map(function(k){var c=getComputedStyle(k),l=re(k);return {t:k.textContent.trim().slice(0,30),l:l,s:parseFloat(c.fontSize),h:c.backgroundColor,f:c.color,g:c.boxShadow!=='none'?1:0,r:ring(k)}}).slice(0,8);\n"
+    "var T=alle('.tabelle-mass').pop();if(T){r.ka=T.hasAttribute('data-karten')?1:0;r.ze=T.querySelectorAll('tbody tr').length;r.br=alle('td',T).filter(function(z){var b=z.getBoundingClientRect();return b.right>innerWidth+1||b.left<-1||z.scrollWidth>z.clientWidth+1}).length;var g=T.querySelector('[aria-label=\"Tabelle vergr\\u00f6ssern\"]');r.gr=re(g)}\n"
+    "var B=alle('.chat-table-blatt .m2-blatt__flaeche').pop()||alle('.m2-blatt__flaeche').filter(function(b){return b.querySelector('.chat-table-scroll')}).pop();r.bo=B?1:0;if(B){var s=B.querySelector('.chat-table-scroll');r.bl=re(B);r.sc=re(s);if(s){r.st=Math.round(s.scrollTop);r.sl=Math.round(s.scrollLeft);r.sh=s.scrollHeight-s.clientHeight;r.sw=s.scrollWidth-s.clientWidth;var z=s.querySelectorAll('tr')[1];r.z1=z&&re(z.cells[0]);r.z2=z&&re(z.cells[1])}r.ri=[].some.call(B.querySelectorAll('button'),ring)?1:0}\n"
+    "r.ti=alle('h1,h2,.m2-blatt__titel,.m2-kopf__titel,.m2-kopf__titelmenue,.gck-name,.sdk-kapsel').filter(function(e){if(e.closest('.sr-only,[inert]'))return false;var b=e.getBoundingClientRect(),d=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);return b.top<220&&d&&(e.contains(d)||d.contains(e))}).map(function(e){return {t:e.textContent.trim().slice(0,30),l:wort(e)}}).filter(function(e){return e.t&&e.l}).slice(0,6);\n"
+    "r.zu=alle('[aria-label^=\"Zur\\u00fcck\"]').filter(function(e){var b=e.getBoundingClientRect(),d=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);return b.top<220&&d&&e.contains(d)}).map(re).slice(0,3);return r}})()";
+
 // Kante neben der Tastatur (29.12.2026, -RundgangKante): letzte Zeile je Ort (Zahl, Unterkante, Rest bis zum Ende), Feld, Tastatur
 static NSString *const kKante =
     @"(function(){if(window.__rgKante)return;var Q=window.__rgKante={};\n"
@@ -1181,6 +1198,7 @@ static BOOL mitGross = NO;
 static BOOL mitZug = NO;
 static BOOL mitOffen = NO;
 static BOOL mitKante = NO;
+static BOOL mitTabelle = NO;
 static BOOL mitDateien = NO;
 static BOOL mitSteno = NO;
 static BOOL mitTast = NO;
@@ -1282,6 +1300,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (offenSitzungen) skriptAnhaengen(konfiguration, @"window.__rgOffenSitzungen=1;");
         if (mitOffen) skriptAnhaengen(konfiguration, kOffen);
         if (mitKante) skriptAnhaengen(konfiguration, kKante);
+        if (mitTabelle) skriptAnhaengen(konfiguration, kTabelle);
         if (mitDateien) skriptAnhaengen(konfiguration, kDateien);
         if (mitSteno) skriptAnhaengen(konfiguration, kSteno);
         if (kopfFall) {
@@ -1359,6 +1378,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitZug = [argumente containsObject:@"-RundgangZug"];
     mitOffen = [argumente containsObject:@"-RundgangOffen"];
     mitKante = [argumente containsObject:@"-RundgangKante"];
+    mitTabelle = [argumente containsObject:@"-RundgangTabelle"];
     mitDateien = [argumente containsObject:@"-RundgangDateien"];
     mitSteno = [argumente containsObject:@"-RundgangSteno"];
     mitTast = [argumente containsObject:@"-RundgangTast"];

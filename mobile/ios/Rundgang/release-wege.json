@@ -185,5 +185,8 @@
   { "nr": "m5", "weg": "von-mehrere", "bilder": ["69-von-zu", "69-von-felder", "69-von-liste", "69-von-gewaehlt"], "film": "m5-von", "aufWunsch": true },
   { "nr": "m6", "weg": "mail-mehr-menue", "bilder": ["m6-menue", "m6-menue-zu", "m6-betreff-vorher", "m6-betreff-nachher"], "aufWunsch": true },
   { "nr": "n13", "weg": "rote-zahlen", "bilder": ["n13-heute", "n13-team", "n13-nachrichten"], "aufWunsch": true },
-  { "nr": "m7", "weg": "schreiben-rest", "bilder": ["m7-rest-getippt", "m7-rest-gesendet"], "aufWunsch": true }
+  { "nr": "m7", "weg": "schreiben-rest", "bilder": ["m7-rest-getippt", "m7-rest-gesendet"], "aufWunsch": true },
+  { "nr": "b1", "weg": "antwort-knoepfe", "bilder": ["b1-knoepfe", "b1-nach-tipp", "b1-nach-tipp-2s"], "aufWunsch": true },
+  { "nr": "b2", "weg": "antwort-tabelle", "bilder": ["b2-karten", "b2-blatt", "b2-seitwaerts", "b2-gerollt", "b2-nach-rollen", "b2-nach-zug"], "film": "b2-tabelle", "aufWunsch": true },
+  { "nr": "b3", "weg": "zurueck-und-titel", "bilder": ["b3-chat", "b3-projekte", "b3-papierkorb", "b3-kalender", "b3-mail", "b3-todos", "b3-nachrichten"], "aufWunsch": true }
 ]

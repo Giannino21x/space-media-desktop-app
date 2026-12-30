@@ -3560,6 +3560,8 @@ extension RundgangUITests {
             ("m4", "schreiben-ganz", { try self.daGanz("normal") }), ("m4", "schreiben-ganz-gross", { try self.daGanz("gross") }),
             ("m5", "von-mehrere", { try self.snVon() }), ("m6", "mail-mehr-menue", { try self.daMailMenue() }),
             ("m7", "schreiben-rest", { try self.daRest() }),
+            ("b1", "antwort-knoepfe", { try self.tbKnoepfe() }), ("b2", "antwort-tabelle", { try self.tbTabelle() }),
+            ("b3", "zurueck-und-titel", { try self.tbTitel() }),
             ("d1", "datum-mail-hoch", { try self.dpMail(false) }), ("d2", "datum-mail-tief", { try self.dpMail(true) }),
             ("d3", "datum-steno", { try self.dpSteno() }),
             ("t1", "kante-chat", { try self.ktChat() }), ("t2", "kante-mail", { try self.ktMail() }),
@@ -9363,6 +9365,166 @@ extension RundgangUITests {
             frueher.tap()
             let taste = { () -> Bool in self.warteBis(8) { self.oz("zn") == 13 } }
             try self.ozListe("r5", nachRechts: false, taste: taste, geoeffnet: { self.oz("zn") == 0 })
+        }
+    }
+}
+
+// MARK: - Knöpfe und Tabelle in einer Antwort, «‹» und Titel (Auftrag 30.12.2026, ab dev ef4dd0d3e)
+
+/// Wege b1 bis b3, nur auf Wunsch. Die Antworten gibt die Sonde fest («Fall taten», «Fall tabelle»), kein Modell läuft.
+extension RundgangUITests {
+
+    private func tb() -> [String: Any] { sonde()["tb"] as? [String: Any] ?? [:] }
+    private func tbZahl(_ k: String) -> Int { (tb()[k] as? NSNumber)?.intValue ?? -1 }
+    private func tbLage(_ k: String) -> [Int]? {
+        let l: [Int] = (tb()[k] as? [NSNumber])?.map { $0.intValue } ?? []
+        return l.count == 4 ? l : nil
+    }
+
+    /// Im Chat die feste Antwort holen
+    private func tbAntwort(_ fall: String) throws {
+        try neuStarten("/chat")
+        warte(2)
+        p73Wegraeumen()
+        let vorher: Int = zahl("an") ?? 0
+        let eingabe = feld(Name.eingabe)
+        try tippe(eingabe, "Eingabefeld im Chat", sekunden: 20)
+        try warteAufTastatur("Eingabefeld im Chat")
+        eingabe.typeText("Rundgang Fall \(fall)")
+        try tippe(element(Name.senden, typ: .button, in: web), "Knopf Senden")
+        guard warteBis(8, { (self.zahl("an") ?? 0) > vorher }) else { throw Abbruch(grund: "die feste Antwort kam nicht") }
+        _ = warteBis(20) { self.zahl("al") == 0 }
+        // Am linken Rand tippen: weiter innen träfe es vielleicht einen Knopf der Antwort
+        if app.keyboards.firstMatch.exists { kmPunkt(4, 190); _ = warteBis(3) { !self.app.keyboards.firstMatch.exists } }
+        warte(1.5)
+    }
+
+    private func tbKnoepfe() throws {
+        try mitArgumenten(["-RundgangTabelle"]) {
+            try self.tbAntwort("taten")
+            var fehler: [String] = [], teile: [String] = ["Antwort nachgestellt"]
+            let knoepfe = { () -> [[String: Any]] in self.tb()["kn"] as? [[String: Any]] ?? [] }
+            guard self.warteBis(10, { knoepfe().count >= 5 }) else { self.bild("b1-knoepfe"); throw Abbruch(grund: "\(knoepfe().count) statt fünf Knöpfe in der Antwort") }
+            self.warte(1)
+            self.bild("b1-knoepfe")
+            for k in knoepfe() {
+                let name: String = k["t"] as? String ?? "?"
+                let l: [Int] = (k["l"] as? [NSNumber])?.map { $0.intValue } ?? []
+                guard l.count == 4 else { continue }
+                let schrift: Double = (k["s"] as? NSNumber)?.doubleValue ?? 0
+                teile.append("«\(name)» \(l[3] - l[2]) mal \(l[1] - l[0]), Schrift \(schrift), Text \(k["f"] as? String ?? "?") auf \(k["h"] as? String ?? "?")")
+                if l[1] - l[0] < 44 { fehler.append("«\(name)» ist nur \(l[1] - l[0]) hoch") }
+                if l[2] < 0 || l[3] > Int(self.app.windows.firstMatch.frame.width) { fehler.append("«\(name)» ragt aus dem Bild") }
+                if (k["g"] as? NSNumber)?.intValue != 1 { fehler.append("«\(name)» hat keine Kante und keinen Schatten") }
+            }
+            // Ein Tipp: die Sonde beantwortet ihn leer, kein Modell läuft. Danach darf kein Ring stehen
+            let sichtbar: [Int]? = knoepfe().compactMap { (k: [String: Any]) -> [Int]? in
+                let l: [Int] = (k["l"] as? [NSNumber])?.map { $0.intValue } ?? []
+                return l.count == 4 && l[0] > 130 && l[1] < 700 && (k["t"] as? String) == "Termin prüfen" ? l : nil
+            }.first
+            if let l = sichtbar {
+                self.kmTippe(l)
+                self.warte(0.3)
+                self.bild("b1-nach-tipp")
+                self.warte(1.5)
+                self.bild("b1-nach-tipp-2s")
+                let ringe: [String] = knoepfe().filter { ($0["r"] as? NSNumber)?.intValue == 1 }.map { $0["t"] as? String ?? "?" }
+                if !ringe.isEmpty { fehler.append("nach dem Tippen steht ein Ring um «\(ringe.joined(separator: "», «"))»") }
+            } else { fehler.append("«Termin prüfen» steht nicht frei im Bild, nicht getippt"); self.bild("b1-nach-tipp"); self.bild("b1-nach-tipp-2s") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    private func tbTabelle() throws {
+        try mitArgumenten(["-RundgangTabelle"]) {
+            try self.tbAntwort("tabelle")
+            var fehler: [String] = [], teile: [String] = ["Antwort nachgestellt"]
+            guard self.warteBis(10, { self.tbZahl("ze") >= 18 }) else { self.bild("b2-karten"); throw Abbruch(grund: "die Tabelle steht nicht in der Antwort (\(self.tbZahl("ze")) Zeilen)") }
+            if self.tbZahl("ka") != 1 { fehler.append("keine Karte je Zeile") }
+            if self.tbZahl("br") != 0 { fehler.append("\(self.tbZahl("br")) Felder sind abgeschnitten oder ragen aus dem Bild") }
+            // Zum Anfang der Tabelle: dort steht «Tabelle vergrössern»
+            let frei = { () -> Bool in (self.tbLage("gr").map { $0[0] > 130 && $0[1] < 640 }) ?? false }
+            for _ in 0..<20 where !frei() { self.ruZug(x: 200, y: 260, dx: 0, dy: 330, tempo: 1200, halten: 0) }
+            self.warte(1)
+            self.bild("b2-karten")
+            guard frei(), let g = self.tbLage("gr") else { throw Abbruch(grund: "«Tabelle vergrössern» kommt nicht ins Bild") }
+            let film: Bool = self.rrFilmAn("b2-tabelle")
+            defer { self.rrFilmAus("b2-tabelle") }
+            if !film { teile.append("Film lief nicht an") }
+            self.kmTippe(g)
+            let offen = { () -> Bool in self.tbZahl("bo") == 1 }
+            guard self.warteBis(8, offen) else { self.bild("b2-blatt"); throw Abbruch(grund: "ein Tipp öffnet kein Blatt") }
+            self.warte(1.5)
+            self.bild("b2-blatt")
+            guard let blatt = self.tbLage("bl"), let feld = self.tbLage("sc") else { throw Abbruch(grund: "das Blatt ist nicht messbar") }
+            teile.append("Blatt \(blatt[0]) bis \(blatt[1]), Inhalt rollt \(self.tbZahl("sh")) nach unten und \(self.tbZahl("sw")) zur Seite")
+            if blatt[0] < 54 { fehler.append("das Blatt ragt unter die Statusleiste (\(blatt[0]))") }
+            if self.tbZahl("ri") == 1 { fehler.append("im Blatt steht ein Ring um einen Knopf") }
+            let mitte: CGFloat = CGFloat(feld[0] + feld[1]) / 2
+            // Seitwärts: die erste Spalte steht
+            if self.tbZahl("sw") > 20, let erste = self.tbLage("z1") {
+                self.ruZug(x: 300, y: mitte, dx: -200, tempo: 500)
+                self.bild("b2-seitwaerts")
+                teile.append("seitwärts gerollt \(self.tbZahl("sl"))")
+                if self.tbZahl("sl") < 20 { fehler.append("die Tabelle rollt nicht seitwärts") }
+                if let jetzt = self.tbLage("z1"), abs(jetzt[2] - erste[2]) > 2 { fehler.append("die erste Spalte rollt mit") }
+            } else { teile.append("nichts zum seitwärts Rollen"); self.bild("b2-seitwaerts") }
+            // Hinunter, ein Stück zurück, dann mit einem Schwung bis zum Anfang: das Blatt bleibt offen
+            if self.tbZahl("sh") > 60 {
+                let zuege: [(name: String, dy: CGFloat, tempo: CGFloat)] = [("hinunter", -260, 500), ("zurück", 60, 300), ("Schwung zum Anfang", 280, 1800)]
+                for (name, dy, tempo) in zuege where offen() {
+                    self.ruZug(x: 200, y: dy < 0 ? mitte + 130 : mitte - 130, dx: 0, dy: dy, tempo: tempo, halten: 0)
+                    teile.append("\(name): Stand \(self.tbZahl("st"))")
+                    if name == "hinunter" {
+                        self.bild("b2-gerollt")
+                        if self.tbZahl("st") < 40 { fehler.append("die Tabelle rollt nicht nach unten") }
+                    }
+                    if !offen() { fehler.append("«\(name)» schliesst das Blatt") }
+                }
+            } else { fehler.append("die Tabelle ist im Blatt nicht höher als ihr Platz, Rollen nicht geprüft"); self.bild("b2-gerollt") }
+            self.bild("b2-nach-rollen")
+            // Am Anfang nach unten ziehen darf es schliessen: nur festhalten
+            if offen() {
+                for _ in 0..<4 where self.tbZahl("st") > 0 { self.ruZug(x: 200, y: mitte - 60, dx: 0, dy: 90, tempo: 300) }
+                if offen(), self.tbZahl("st") <= 0 {
+                    self.ruZug(x: 200, y: CGFloat(feld[0]) + 60, dx: 0, dy: 400, tempo: 900, halten: 0)
+                    let zu: Bool = self.warteBis(4) { !offen() }
+                    teile.append("am Anfang nach unten gezogen: Blatt \(zu ? "zu" : "bleibt offen")")
+                } else { teile.append("Anfang nicht erreicht oder Blatt schon zu (Stand \(self.tbZahl("st")))") }
+            }
+            self.warte(1)
+            self.bild("b2-nach-zug")
+            if offen(), let zu = self.treffbar(self.label("label == %@", "Schliessen")) {
+                zu.tap()
+                if !self.warteBis(6, { !offen() }) { fehler.append("«✕» schliesst das Blatt nicht") }
+            }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// «‹» oben links, ob von iOS oder der Seite, über keinem Titel
+    private func tbTitel() throws {
+        try mitArgumenten(["-RundgangTabelle"]) {
+            try self.neuStarten()
+            var fehler: [String] = [], teile: [String] = []
+            for (pfad, name) in [("/chat", "chat"), ("/projekte", "projekte"), ("/papierkorb", "papierkorb"), ("/calendar", "kalender"), ("/mail", "mail"), ("/aufgaben", "todos"), ("/dashboard/chat", "nachrichten")] {
+                try self.rrGehe(pfad)
+                self.warte(3)
+                self.bild("b3-\(name)")
+                let system: [[Int]] = self.app.buttons.matching(self.label("label BEGINSWITH %@", "Zurück")).allElementsBoundByIndex
+                    .filter { $0.exists && $0.isHittable && $0.frame.minY < 220 }
+                    .map { [Int($0.frame.minY), Int($0.frame.maxY), Int($0.frame.minX), Int($0.frame.maxX)] }
+                let seite: [[Int]] = ((self.tb()["zu"] as? [[NSNumber]]) ?? []).map { $0.map { $0.intValue } }
+                let pfeile: [[Int]] = (system + seite).filter { $0.count == 4 }
+                let titel: [[String: Any]] = self.tb()["ti"] as? [[String: Any]] ?? []
+                teile.append("\(name): \(pfeile.isEmpty ? "kein «‹»" : "«‹»"), Titel \(titel.compactMap { $0["t"] as? String }.joined(separator: ", "))")
+                for t in titel {
+                    let l: [Int] = (t["l"] as? [NSNumber])?.map { $0.intValue } ?? []
+                    guard l.count == 4 else { continue }
+                    if pfeile.contains(where: { $0[2] < l[3] - 1 && $0[3] > l[2] + 1 && $0[0] < l[1] - 1 && $0[1] > l[0] + 1 }) { fehler.append("\(name): «‹» liegt auf «\(t["t"] as? String ?? "?")»") }
+                }
+            }
+            try self.ruUrteil(fehler, teile)
         }
     }
 }
