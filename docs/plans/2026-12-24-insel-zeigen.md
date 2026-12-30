@@ -114,7 +114,7 @@ Z3 Insel: Handeln, Pause, Rückfrage, Antwort, Tippen. Die Steuer-Leiste fällt 
 Z4 Rahmen, Ziehen und Schild, mit Z1 und Z2 verbunden. Bis hier geht der Satz noch ohne Gezeigtes.
    Gebaut (24.12.2026): `insel/zeigen.js`, `insel/ui/maske.*`. Von Anfang bis Ende gelaufen auf dem unsichtbaren Desktop mit echtem
    Helfer und eigenem Testfenster, Maus, Tasten und Stimme vorgetäuscht (`zeigen-insel-lauf.cjs`). Der erste Rahmen braucht rund
-   0,8 s, weil der Helfer startet; danach bleibt er eine Minute bereit. Esc gehört beim Klick-Weg uns, beim Halten nicht:
+   0,8 s, weil der Helfer startet; danach bleibt er zehn Minuten bereit. Esc gehört beim Klick-Weg uns, beim Halten nicht:
    Umschalt+Strg+Esc ist der Task-Manager und lässt sich nicht belegen. Dort bricht der Rechtsklick ab, die Insel schreibt es an.
 Z5 Web und Connector: Kennung, Abruf, Marke, Antwort in der Insel. Diff an Chief vor dem Push.
    Gebaut (24.12.2026): im Web-Repo `lib/insel/zug.ts` (der Zug läuft in der Seite des App-Fensters, ohne dass sie wechselt, im
@@ -485,6 +485,97 @@ Bedingungen: Schalter ab Werk aus, live schaltet Chief. Migration nur ergänzend
 Zeigen in der Cloud sagt ein Satz am Ort des bestehenden Hinweises, dass das Gezeigte für diesen Zug an unseren Server und
 das Modell geht. Der Zähl-Test der Wege kommt zuerst. Diff an Chief vor jedem Push, der modell-proxy.ts, europa/proxy.ts,
 schweiz-agent.ts, deckel.ts oder die neue Route berührt.
+
+SICHTBARE BRÜCHE (24.12.2026; 1 bis 9 sind gebaut, 10 nicht; Bilder in `docs/abnahme/insel-nahtlos/`)
+Beurteilt nach dem Code und den Bildern vom unsichtbaren Desktop, nicht nach echtem Gebrauch. Nach Gewicht geordnet.
+1. Während der Bot arbeitet, kann man ihn nicht korrigieren. Wer zeigt, spricht oder tippt, sieht das Gesicht nur kurz hüpfen, ohne
+   Wort. Vorschlag: «Nein, das andere» hält den laufenden Zug an und geht im selben Gespräch als nächster Satz weiter.
+2. Man sieht nicht, was verstanden wurde. Nach dem Sprechen steht «Einen Moment» da, ein Hörfehler fällt erst an der Antwort auf, und
+   beim Steuern ist dann schon etwas geschehen. Vorschlag: der eigene Satz steht klein über dem Zug, bis die Antwort fertig ist.
+   Gebaut: grau in derselben Zeile über dem Stand, höchstens zwei Zeilen, bis die Antwort zuklappt. Stopp und Gesicht bleiben am Ort.
+   Die Wörter schon beim Sprechen zeigen (wie beim Diktat) wäre ein zweiter Schritt: er hängt am Server-Schalter für Live-Text.
+3. Die fertige Antwort klappt nach 20 Sekunden zu und ist an der Insel nicht mehr zu holen, nur im Chat. Vorschlag: «Letzte Antwort» in
+   der Übersicht, 10 Minuten, nur im Speicher, wie «Letztes Diktat».
+   Gebaut: eigene Karte mit «Ansehen», neben laufender Arbeit ein Knopf «Antwort». Solange ein Termin die Karte hat, ist dort kein Platz.
+   Beim Abmelden geht sie weg. Eine abgebrochene oder misslungene Antwort wird nicht gemerkt.
+4. Die Einstellungen liegen an zwei Orten: «Computer steuern» nur in der App, «Auf etwas zeigen» nur im Blatt «Anpassen». Dazu sieht das
+   erste Einschalten zweimal verschieden aus: Fenster der Hülle von der App her, Zeile an der Insel im Zug. Vorschlag: an beiden Orten
+   dieselbe Gruppe «Bot am Computer» mit beiden Schaltern und der Geste; das erste Ja immer an der Insel. Die Frage bleibt in
+   der Hülle, keine Seite kann sie beantworten.
+   Gebaut: dritte Gruppe im Blatt und eigene Gruppe in der App (Brücke v11: `zeigen`, `steuernFragt`). Das Windows-Fenster für das erste
+   Einschalten ist weg, die Insel fragt (55 s, Esc oder «Nicht jetzt» ist ein Nein). Läuft gerade ein Zug, kommt die Frage nicht.
+   Nach einem Nein oder ohne Antwort bringt eine Seite der App sie frühestens nach 60 s wieder, das Blatt der Insel sofort.
+5. Falscher Satz im Reiter «Fragen»: «die Antwort kommt im Chat». Nimmt die Seite Züge an, kommt sie an der Insel. Vorschlag: der Satz
+   richtet sich danach. Klein, ohne Risiko.
+6. Ist die App-Seite nicht geladen, springt das Chat-Fenster nach vorn; lädt sie mitten im Zug neu, heisst es «Die Antwort steht im
+   Chat». Vorschlag: die Insel wartet einige Sekunden auf die Seite und schickt dann, erst danach öffnet sie den Chat.
+   Gebaut: höchstens 8 s, nur wenn die Seite lädt, eben geladen hat oder in dieser Sitzung schon Züge nahm. Lädt sie mitten im Zug neu,
+   steht «Die Antwort steht im Chat» mit dem Knopf «Im Chat öffnen» da. Die Antwort selbst kommt dann nicht mehr an die Insel.
+7. Braucht die Antwort eine Karte, einen Entwurf oder ein Dokument, geht es im Chat weiter, und Listen und Fettes werden an der Insel zu
+   blankem Text. Vorschlag: einfache Gliederung an der Insel zeigen; Karten bleiben im Chat, der Knopf öffnet genau diese Stelle.
+   Gebaut (`ui/gliederung.js`): Absätze, Titel, Listen, Fettes, Code; Tabellen als Zeilen; immer als Text gesetzt, nie als HTML. Der Knopf
+   nennt die Nachricht (`&nachricht=`, gibt es im Web schon für Mitteilungen).
+8. Der erste Rahmen beim Zeigen brauchte spürbar lang, wenn der Helfer schlief. Mein Vorschlag war falsch: er startet schon beim
+   Drücken. Gemessen ab der Taste: kalt 0,5 bis 0,6 s, warm 0,28 bis 0,30 s, und das ist die Haltezeit selbst (Kurzbefehl: kalt 0,5 s, warm
+   0,15 s). Kalt gehen rund 0,16 s an den Start des Prozesses und 0,17 s an das erste Lesen. Gebaut: er bleibt nach dem Zeigen zehn
+   Minuten statt einer (rund 30 MB, keine Rechenzeit beim Warten). Das erste Zeigen nach einer Pause bleibt kalt; ganz weg ginge das nur
+   mit einem Helfer, der immer läuft.
+9. Auf dem zweiten Bildschirm stehen Rahmen und Marken am richtigen Ort, die Insel mit Schritt, Rückfrage und Antwort bleibt aber auf dem
+   Hauptbildschirm. Vorschlag: für die Dauer des Zugs kommt sie auf den Bildschirm, auf dem gezeigt wurde.
+   Gebaut, geprüft nur mit einem erfundenen zweiten Bildschirm: zwei echte mit verschiedener Skalierung stehen noch aus. Pet und Pille
+   bleiben auf dem Hauptbildschirm.
+10. Wer fragt, bekommt die Antwort nur als Text. Vorschlag: vorlesen als Schalter, ab Werk aus. Neue Fähigkeit, kein Fehler; zuletzt.
+Bleibt, wie es ist: beim Halten der Tasten bricht nur der Rechtsklick ab (Umschalt + Strg + Esc gehört Windows), sonst Rechtsklick oder
+Esc. Die Insel schreibt jeweils an, was gilt.
+OpenSky: an der Insel ist davon nichts Fremdes zu sehen, das Steuern ist unser eigener Teil und zeigt sich nur über die Insel und die
+Marken. In der Cloud steuert das Chat-Fenster weiter nicht (Entscheid Chief, offener Punkt oben).
+Reihenfolge (Chief 24.12.2026): 5, 8, 2, 3, dann 1 (Hülle und Web), dann 4, 6, 7, 9; 10 nur nach seinem Wort. Was sich davon
+im Gebrauch wirklich als Bruch anfühlt, zeigt erst der echte Lauf.
+
+KORREKTUR «NEIN, DAS ANDERE» (Punkt 1, Plan vom 24.12.2026, Ja von Chief am selben Tag; gebaut in drei Schnitten)
+Was die Person erlebt: Der Bot antwortet oder arbeitet. Sie hält Umschalt + Strg rechts (oder drückt Strg+Alt+Z), zeigt und sagt «Nein, das
+andere». Der alte Zug hört auf, der neue Satz steht über dem Zug, und es geht im selben Gespräch weiter. Kein neuer Knopf.
+Ablauf
+- Taste drücken, solange ein Zug läuft: Rahmen und «Ich höre zu» kommen wie sonst. Steuert der Bot gerade, hält er sofort an und macht
+  keinen weiteren Schritt. Schreibt er nur, schreibt er im Hintergrund weiter.
+- Kommt ein Satz: der alte Zug wird gestoppt, der neue geht an denselben Bot im selben Gespräch.
+- Kommt nichts (losgelassen ohne Wort, leeres Feld geschlossen): der alte Zug läuft weiter, als wäre nichts gewesen. Das Steuern wartet
+  auf «Weiter», wie heute nach einem Eingriff.
+- Esc, Rechtsklick und Stopp behalten eine Bedeutung: alles hört auf, auch der alte Zug.
+- Steht eine Rückfrage da («Soll ich das senden?»), gilt die Korrektur als Nein. Nichts wird gesendet.
+- Endet der alte Zug, während sie spricht, ist ihr Satz eine gewöhnliche Nachfrage.
+Hülle
+- `zustand.js`: «zeigt» und «tippt» tragen den laufenden Zug mit (`daneben`). Was von ihm noch kommt, wird dort nachgeführt; beim Satz
+  kommen die Wirkungen «stoppen» (alter Zug) und «senden» (neuer), ohne Satz kehrt er zurück. Die Absage mit dem Hüpfen fällt weg.
+- `zeigen.js`: der Stopp des alten Zugs darf das neu Gezeigte nicht wegwerfen, heute leert er die Ablage.
+- `steuern.js`: ein Halt ohne Ende (`halten`), den der Zeige-Beginn auslöst. `regeln.js` und der Helfer bleiben, wie sie sind.
+Web
+- `lib/insel/zug.ts`: ein neuer Zug wartet, bis der Stopp des vorigen beim Server angekommen und dessen Zeile gespeichert ist, höchstens 4 s
+  (die Frist gibt es schon). Sonst stünde der neue Satz im Gespräch vor der alten Antwort. Keine neue Methode an der Brücke, keine
+  Änderung am Server: er schreibt den Stopp heute schon so in den Verlauf, dass das Modell die abgebrochene Frage nicht mitbeantwortet.
+- Eine Seite ohne diese Änderung geht auch, dann kann nur die Reihenfolge im Gespräch vertauscht sein.
+Entschieden (Chief, 24.12.2026)
+a) Das zuvor Gezeigte darf noch einmal mitgehen, aber nur, wenn die Korrektur den laufenden Zug unterbricht oder direkt auf dessen offene
+   Antwort folgt, nur aus dem Speicher der Hülle und nur für diesen einen neuen Zug. Kein zweites Mal ohne neues Zeigen. Der neue Zug gilt
+   wie der alte als einer zum Vergessen. Gebaut (`nochmal` in `zeigen.js`): weg nach einmal, bei Stopp, und sobald die Antwort zu ist.
+b) Getanes bleibt getan, der neue Zug schaut zuerst neu hin.
+Gebaut, und was dabei genauer wurde
+- Ihr Satz stoppt den alten Zug und geht als neuer hinaus. Kein Satz: der alte steht wieder da, mit allem, was inzwischen kam. Esc: beide aus.
+- Solange sie zeigt, läuft am Computer nichts (`halten`, `loslassen`). War der Bot mitten in einem Schritt, endet der Schritt; sagt sie dann
+  nichts, steht «Pausiert, du bist dran» mit «Weiter» da. Zwischen zwei Schritten läuft er von selbst weiter.
+- Eine Rückfrage wartet, während sie zeigt (höchstens die 24 s, die sie immer hat). Sagt sie etwas, ist es ein Nein. Sagt sie nichts, kann
+  sie noch antworten; hat sie beim Zeigen geklickt, schaut der Bot nach dem Ja zuerst neu hin und fragt nochmals.
+- Ein Zug, der im App-Fenster begann, lässt sich so nicht korrigieren: dort bleibt die Absage.
+OFFEN: Stopp beim eigenen Abo. Die Hülle merkt sich einen gestoppten Zug erst, wenn er schon einmal am Computer war. Hat der alte Zug bis
+zum Stopp nur geschrieben und beginnt er in der Sekunde danach doch noch zu steuern, bevor sein Prozess beendet ist, hält ihn die Hülle
+für einen neuen: die Insel zeigt ihn, Rückfragen und Esc gelten, aber der Stopp galt ihm. Das gibt es heute schon beim Knopf «Stopp».
+Mögliche Lösung: der Connector meldet der Hülle den Beginn jedes Zugs mit seiner Kennung, dann kennt sie ihn vor dem ersten Schritt. Das
+ändert den Kanal des Connectors, darum zuerst als Diff an Chief. In der Cloud gibt es die Lücke nicht (die Nummer des Zugs reist mit).
+Prüfen: Zustände und Ablage als Test; auf dem unsichtbaren Desktop mit nachgestellter Seite: Korrektur beim Schreiben, beim Steuern, bei
+der Rückfrage, ohne Satz, mit Esc, und dass nach dem Beginn des Zeigens kein Schritt mehr läuft. Reihenfolge im Gespräch als Web-Test. Ob
+ein echtes Modell die Korrektur richtig versteht, kann erst Betrieb auf Staging zeigen.
+Schnitte: 1. Web (klein, allein nützlich, weil auch «Stopp» und gleich neu fragen davon profitiert), eigener Zweig auf 84cd878b9. 2. Hülle
+beim Schreiben. 3. Hülle beim Steuern. Je ein Bereich zum Lesen.
 
 PRÜFEN
 - Rein: jede Zeile der Tabelle, Esc aus jedem Zustand, Vorrang, Mindestzeit.

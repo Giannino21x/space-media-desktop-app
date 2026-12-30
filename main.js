@@ -227,7 +227,7 @@ function createWindow() {
     }));
   }
   // Signed in or out (a full navigation): the island asks the app again.
-  mainWindow.webContents.on('did-navigate', () => { zugSeiteWeg(); if (insel) insel.neuLaden(); });
+  mainWindow.webContents.on('did-navigate', () => { seiteGeladen = Date.now(); zugSeiteWeg(); if (insel) insel.neuLaden(); });
   mainWindow.webContents.on('render-process-gone', zugSeiteWeg);
 
   // The window (taskbar, Alt+Tab) is always «SPACE Engine» — without
@@ -517,9 +517,17 @@ function appNavigieren(pfad, opts) {
 
 // Turns of the island run in the app window's page while it says it takes them; only that window, never one it opened.
 let zugSeite = false;
+let zugSeiteWar = false; // it took them once: after a reload it will again
+const SEITE_FRISCH_MS = 8_000;
+/** The page does not take turns, but is about to: it loads, has just loaded, or did before it reloaded */
+function zugSeiteKommt() {
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isCrashed()) return false;
+  return zugSeiteWar || mainWindow.webContents.isLoadingMainFrame() || Date.now() - seiteGeladen < SEITE_FRISCH_MS;
+}
+let seiteGeladen = 0;
 const vonAppFenster = (event) => !!insel && !!mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents && !!appSenderOrigin(event);
 const anZugSeite = (kanal, daten) => { if (zugSeite && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(kanal, daten); };
-ipcMain.on('insel:zuege', (event, an) => { if (vonAppFenster(event)) zugSeite = an === true; });
+ipcMain.on('insel:zuege', (event, an) => { if (!vonAppFenster(event)) return; zugSeite = an === true; zugSeiteWar = zugSeiteWar || zugSeite; insel.seiteDa(); });
 ipcMain.on('insel:zug-meldung', (event, m) => { if (vonAppFenster(event)) insel.zugVonSeite(m); });
 function zugSeiteWeg() {
   zugSeite = false;
@@ -540,14 +548,6 @@ ipcMain.handle('insel:app-einstellungen', (event) => {
 ipcMain.handle('insel:app-einstellung', (event, input) => {
   if (!insel || !appSenderOrigin(event) || !input || typeof input.schluessel !== 'string') return null;
   const { schluessel, wert } = input;
-  // «Computer steuern» for the first time on this computer: the page comes from the network and may only ask. The person
-  // says yes in a window of the shell; from then on the page switches freely. Off always works at once. The page does not
-  // wait for the window (it gives up after a few seconds): it hears «still off» now, and a yes as every other change.
-  if (schluessel === 'steuern' && wert === true && !insel.steuernBestaetigt) {
-    const wolke = insel.steuernCloud;
-    aufDiesemPcBestaetigen({ art: 'steuern', wolke }).then((ja) => { if (ja && insel) insel.steuernSchalten(true, { wolke }); }, () => {});
-    return insel.einstellungenFuerApp();
-  }
   // petName is text, taste one of a few words (checked in insel.js); every other setting is a switch
   return insel.einstellungSetzen(schluessel, schluessel === 'petName' || schluessel === 'taste' ? String(wert == null ? '' : wert) : !!wert);
 });
@@ -820,7 +820,7 @@ app.on('ready', () => {
     lokalBereitZuletzt = lokal.bereit();
     insel = createInselHost({
       steuern: () => steuern,
-      seite: { da: () => zugSeite, zug: (auftrag) => anZugSeite('insel:zug-auftrag', auftrag), stopp: (nummer) => anZugSeite('insel:zug-stopp', nummer) },
+      seite: { da: () => zugSeite, kommt: zugSeiteKommt, zug: (auftrag) => anZugSeite('insel:zug-auftrag', auftrag), stopp: (nummer) => anZugSeite('insel:zug-stopp', nummer) },
       helferBauen: () => createHelfer({ pfad: helferPfad({ verpackt: app.isPackaged, ressourcen: process.resourcesPath }), eigene: eigenePids }),
       lokalKi: lokal,
       appUrl: isDev ? (process.env.SPACE_DEV_URL || 'http://localhost:3000') : APP_URL,

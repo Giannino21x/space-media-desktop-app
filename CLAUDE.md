@@ -34,7 +34,10 @@ insel/             → Die Insel (Desktop, Windows): SPACE oben am Bildschirmran
                      zeigen.js + geste.js = «Zeigen» (Standard an, Schalter `zeigen`): Umschalt + Strg rechts halten oder Strg+Alt+Z,
                      auf etwas zeigen, sprechen oder tippen; ui/maske.* = Rahmen-Fenster (nimmt die Maus, nie den Fokus). Das
                      Gezeigte bleibt im Speicher, einmal abholbar für den Connector und einmal für die Cloud (`createAblage`), nie in Log, Satz oder Zustand;
-                     der Zug läuft in der Seite des App-Fensters, ohne dass sie wechselt (Brücke `spaceInselApp` v10: `zuege`,
+                     der eigene Satz (`gefragt`) steht über dem Zug, die letzte Antwort 10 Min. in der Übersicht (`antwortMerken`), beides nur im Speicher;
+                     zeigen während eines Zugs = Korrektur: der alte wartet in `daneben`, ihr Satz ersetzt ihn, ohne Satz läuft er weiter;
+                     solange sie zeigt, steht die Steuerung still (`halten`/`loslassen`), eine Nachfrage nimmt das Gezeigte einmal mit;
+                     der Zug läuft in der Seite des App-Fensters, ohne dass sie wechselt (Brücke `spaceInselApp` v11: `zuege`,
                      `zugMelden`; Web `lib/insel/zug.ts`), das Gezeigte holt der Connector über seinen IPC-Kanal (`gezeigt`), in der
                      Cloud gibt es abgeben.js auf Anfrage des Servers selbst ab (`POST /api/gesehen`, nur nach dem Satz dazu an der Insel);
                      huelle.js = Wert je Zug: bleibt im Hauptprozess, die Seite bekommt nur den sha256, der Server gibt und nimmt nur mit dem Wert;
@@ -51,7 +54,7 @@ steuern/           → «Computer steuern» (nur Windows, Standard aus): der Bot
                      Windows-Helfer in C# (jeder Windows-Bau baut ihn mit und bricht ohne ihn ab, `helfer/paket.cjs`; lokal `node steuern/helfer/bauen.cjs`).
                      Weg: Claude Code → Relais des Connectors → IPC (`SME_COMPUTER=1`) → Host. Nie über stdout, nichts vom
                      Bildschirm in Log, Platte oder Fehler. Die Rückfrage hängt nie allein an der Angabe des Modells.
-                     Das erste Einschalten bestätigt die Person im Fenster der Hülle.
+                     Das erste Einschalten bestätigt die Person an der Insel (`einschaltenFragen`), nie eine Seite.
                      Hülle gegen Staging: nur über `node steuern/probe/staging-tuer.cjs <Adresse>` (localhost, die Hülle nimmt sonst nichts an).
                      Echte Eingabe nur mit `--echte-eingabe` und dem Ja der Person. Plan `docs/plans/2026-12-24-computer-steuern.md`
 connector.js       → SPACE Connector im Hintergrund: Bundle von <App>/connector/space-connector.mjs laden, mit
@@ -59,7 +62,7 @@ connector.js       → SPACE Connector im Hintergrund: Bundle von <App>/connecto
                      reine Teile in connector.test.js (`npm test`)
 dateien.js         → PC-Ordner für «Dateien» (nur Lesen): Freigaben in <userData>/dateien.json (Dev: dateien-dev.json),
                      Pfadprüfung, liste/alle/lesen, fs.watch; dateien.test.js (`npm test`)
-pc-frage.js        → Das Ja der Person in einem Fenster der Hülle (Computer steuern, Arbeiten in einem Ordner, Öffnen): keine Seite kann es geben,
+pc-frage.js        → Das Ja der Person in einem Fenster der Hülle (Arbeiten in einem Ordner, Öffnen): keine Seite kann es geben,
                      ohne Antwort in 55 s ist es ein Nein
 fenster.js         → Was im App-Fenster laden darf (window.open + will-navigate), exakte Herkunft wie bei den
                      Brücken; fenster.test.js (`npm test`)
@@ -234,6 +237,8 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
   `text-overflow: ellipsis` und kein `line-clamp` in `insel.css`. Die Bot-Liste zeigt ganze Zeilen und sagt darunter «8 weitere».
   Nach jeder Änderung an Text oder Stil: `node steuern/probe/nebenan.cjs steuern/probe/insel-ganz.cjs <Ordner> <100|125|150>`
   (misst jeden Text bei drei Insel-Grössen). Deckt nur `insel.html` ab, nicht Pille und Pet.
+- **Kein Buchstabe geht verloren (seit 30.12.2026):** ein Feld der Insel nimmt die Tastatur in dem Moment, in dem es aufgeht (`fokusAn`,
+  bei «Zeigen» gibt sie schon der Hauptprozess, `tippen` in zug.js), nie nach einer Animation. Probe: `steuern/probe/tippen-lauf.cjs`.
 - **Ein Zug endet nie still (seit 30.12.2026):** `insel/grund.js` macht aus dem Fehler der Seite einen Satz mit dem, was hilft
   (Limit mit Zeit, nicht angemeldet, Computer nicht verbunden, kein Netz, sonst der Satz selbst). Ein Zug ohne Wort, Schritt oder
   Verweis auf den Chat ist ein Fehler, nie «Fertig». Der Satz bleibt stehen, bis die Person ihn schliesst; «KI wählen» öffnet

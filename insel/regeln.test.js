@@ -323,13 +323,13 @@ test('switches stay switches; the page of 1.0.15 still may send diktat and hover
 });
 
 // ---- S2: the last dictation, 10 minutes, in memory only ----
-const { LETZTES_MS, letztesDiktatGueltig } = require('./regeln');
+const { LETZTES_MS, nochDa } = require('./regeln');
 
 test('the last dictation can be pasted again for 10 minutes', () => {
-  assert.equal(letztesDiktatGueltig({ text: 'Hallo', zeit: 0 }, LETZTES_MS - 1), true);
-  assert.equal(letztesDiktatGueltig({ text: 'Hallo', zeit: 0 }, LETZTES_MS), false);
-  assert.equal(letztesDiktatGueltig({ text: '', zeit: 0 }, 1), false);
-  assert.equal(letztesDiktatGueltig(null, 1), false);
+  assert.equal(nochDa({ text: 'Hallo', zeit: 0 }, LETZTES_MS - 1), true);
+  assert.equal(nochDa({ text: 'Hallo', zeit: 0 }, LETZTES_MS), false);
+  assert.equal(nochDa({ text: '', zeit: 0 }, 1), false);
+  assert.equal(nochDa(null, 1), false);
 });
 
 // ---- S5: drag the island along the top edge ----

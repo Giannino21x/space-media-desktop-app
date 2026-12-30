@@ -14,6 +14,7 @@
   --dim-3: #4b5059;
   --karte: #141518;
   --karte-flach: #0d0e10;
+  --feld: #1b1d21;          /* where she types, on a card */
   --tab-an: #1d1f23;
   --haar: rgb(var(--ueber) / 0.035);
   --akzent: #a6daff;
@@ -40,6 +41,7 @@ html[data-aussehen="hell"] {
   --dim-3: #b9bec6;
   --karte: #ffffff;
   --karte-flach: #eef0f3;
+  --feld: #eef0f3;
   --tab-an: #ffffff;
   --haar: rgb(0 0 0 / 0.06);
   --rot-text: #c8293a;
@@ -179,9 +181,13 @@ html[data-streifen] .griff { opacity: 1; }
 #insel[data-modus="zug"] :is(.kompakt-mitte, .kompakt-team) { opacity: 0; }
 /* A long sentence goes on below; face and buttons stay where they are, in the first 40 px */
 .z-zeile { min-height: 40px; padding: 0 6px 0 46px; display: flex; align-items: flex-start; gap: 8px; }
-.z-zeile > :is(button, .z-art) { margin-top: 6px; }
+.z-zeile > .z-klein { margin-top: 5px; }
+.z-zeile > .z-rund { margin-top: 6px; }
 .z-zeile > .z-art { margin-top: 12px; }
-.z-satz { flex: 1 1 90px; min-width: 84px; min-height: 40px; padding: 4px 0; display: flex; align-items: center; font-size: 13px; line-height: 16px; color: var(--ink); overflow-wrap: anywhere; }
+.z-wort { flex: 1 1 90px; min-width: 84px; min-height: 40px; padding: 4px 0; display: flex; flex-direction: column; justify-content: center; gap: 1px; }
+.z-wort:has(.z-gefragt:not([hidden])) { padding: 2px 0 5px; }
+.z-gefragt { flex: none; max-height: 60px; font-size: 11.5px; line-height: 15px; color: var(--dim); overflow-wrap: anywhere; overflow-y: auto; }
+.z-satz { font-size: 13px; line-height: 16px; color: var(--ink); overflow-wrap: anywhere; }
 .z-schild { flex: 0 1 auto; max-width: 190px; min-height: 22px; margin: 9px 0; padding: 3px 9px; border-radius: 11px; font-size: 12px; line-height: 16px; color: var(--akzent); background: rgb(var(--ueber) / 0.07); overflow-wrap: anywhere; }
 .z-art { flex: none; display: inline-flex; width: 16px; height: 16px; border-radius: 8px; align-items: center; justify-content: center; color: #05070b; }
 .z-art svg { width: 11px; height: 11px; }
@@ -200,11 +206,23 @@ html[data-streifen] .griff { opacity: 1; }
 .z-fragt .knoepfe { justify-content: flex-end; margin-top: 4px; }
 #z-text { max-height: 110px; overflow-y: auto; padding: 7px 10px; border-radius: 10px; background: rgb(var(--ueber) / 0.07); font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .z-antwort { max-height: 240px; overflow-y: auto; padding: 0 6px 4px 36px; font-size: 13.5px; line-height: 1.5; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+/* The answer's simple structure (gliederung.js) */
+.z-antwort > * { margin: 0; font: inherit; }
+.z-antwort > * + * { margin-top: 8px; }
+.z-antwort strong, .z-antwort > .g-titel { font-weight: 600; }
+.z-antwort > .g-punkt, .z-antwort > .g-zahl { position: relative; padding-left: 20px; }
+.z-antwort > :is(.g-punkt, .g-zahl) + :is(.g-punkt, .g-zahl) { margin-top: 3px; }
+.z-antwort > [data-tiefe="1"] { margin-left: 18px; }
+.z-antwort > [data-tiefe="2"] { margin-left: 36px; }
+.z-antwort > .g-punkt::before { content: '•'; position: absolute; left: 5px; color: var(--dim); }
+.z-antwort > .g-zahl::before { content: attr(data-nr); position: absolute; left: 0; color: var(--dim); font-variant-numeric: tabular-nums; }
+.z-antwort > .g-zahl { padding-left: 24px; }
+.z-antwort > .g-code { padding: 7px 10px; border-radius: 10px; background: rgb(var(--ueber) / 0.07); font: 12.5px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
 .zug .z-feld-zeile { position: static; background: rgb(var(--ueber) / 0.07); }
 .z-antwort:not([hidden]) ~ .z-feld-zeile { margin-top: 6px; }
 .z-hilft { padding: 6px 6px 8px 36px; }
 .z-hinweis { padding: 0 6px 6px 36px; font-size: 12.5px; line-height: 1.4; color: var(--dim); }
-:is(#z-text, .z-antwort) { scrollbar-width: thin; scrollbar-color: rgb(var(--ueber) / 0.25) transparent; }
+:is(#z-text, .z-antwort, .z-gefragt) { scrollbar-width: thin; scrollbar-color: rgb(var(--ueber) / 0.25) transparent; }
 .z-teil[hidden], .zug [hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .kompakt-gesicht { transition: none; }
@@ -330,6 +348,8 @@ html[data-streifen] .griff { opacity: 1; }
 .wer { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 7px; font-size: 12px; min-width: 0; }
 .wer .punkt { width: 7px; height: 7px; border-radius: 4px; background: var(--wer-farbe, var(--akzent)); flex: none; }
 .wer .name { font-weight: 600; color: var(--ink); max-width: calc(100% - 14px); overflow-wrap: anywhere; }
+/* A look at the last answer: the whole one is behind «Ansehen» and in the title */
+.stapel > .titel.vorschau { max-height: none; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; font-weight: 500; }
 .wer .rolle { color: var(--dim-2); overflow-wrap: anywhere; }
 .ansicht[data-name="freigabe"] .wer { padding-right: 22px; } /* beside «Später» */
 .wer .rechts { margin-left: auto; color: var(--dim-2); font-variant-numeric: tabular-nums; }
@@ -337,7 +357,7 @@ html[data-streifen] .griff { opacity: 1; }
 .text { font-size: 12.5px; color: var(--dim); line-height: 1.4; overflow-wrap: anywhere; }
 .zeile {
   font-size: 12px;
-  color: #e8e9ec;
+  color: var(--ink);
   background: rgb(var(--ueber) / 0.07);
   border: 1px solid rgb(var(--ueber) / 0.06);
   border-radius: 10px;
@@ -354,7 +374,7 @@ html[data-streifen] .griff { opacity: 1; }
 
 /* shimmer on what a bot is doing right now */
 .schimmer {
-  background: linear-gradient(90deg, #7c818a 0%, #f2f3f5 40%, #7c818a 70%);
+  background: linear-gradient(90deg, var(--dim-2) 0%, var(--ink) 40%, var(--dim-2) 70%);
   background-size: 260% 100%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -382,12 +402,11 @@ html[data-streifen] .griff { opacity: 1; }
 .knopf:active { scale: 0.94; }
 .knopf.haupt { background: var(--cta); color: #fff; font-weight: 600; box-shadow: var(--cta-schein); }
 .knopf.haupt:hover { filter: brightness(1.08); }
-.knopf.leise { background: none; color: var(--dim); padding: 0 6px; }
-.knopf.leise:hover { color: var(--ink); background: none; }
-/* Beside the main button of the overview's card: a button too, only quieter */
-.uebersicht-links .knopf { padding: 0 13px; }
-.uebersicht-links .knopf.leise { padding: 0 11px; background: rgb(var(--ueber) / 0.05); }
-.uebersicht-links .knopf.leise:hover { background: rgb(var(--ueber) / 0.1); }
+/* A button too, only quieter: whatever can be clicked looks like it */
+.knopf.leise { background: rgb(var(--ueber) / 0.05); color: var(--dim); padding: 0 11px; }
+.knopf.leise:hover { color: var(--ink); background: rgb(var(--ueber) / 0.1); }
+.uebersicht-links .knopf { padding: 0 13px; } /* two fit into its one row */
+.uebersicht-links .knopf.leise { padding: 0 11px; }
 .knopf svg { width: 13px; height: 13px; }
 .knopf:disabled { opacity: 0.45; }
 
@@ -465,7 +484,7 @@ html[data-streifen] .griff { opacity: 1; }
   bottom: 8px;
   height: 36px;
   border-radius: 13px;
-  background: #1b1d21;
+  background: var(--feld);
   border: 1px solid rgb(var(--ueber) / 0.06);
   display: flex;
   align-items: center;
@@ -493,7 +512,7 @@ html[data-streifen] .griff { opacity: 1; }
   flex: none;
   color: var(--dim);
 }
-.rund.senden { background: #f5f6f8; color: #0b0c0e; }
+.rund.senden { background: var(--ink); color: var(--karte-flach); }
 .rund.senden:disabled { background: rgb(var(--ueber) / 0.12); color: var(--dim-2); }
 .rund svg { width: 14px; height: 14px; }
 .frage-hinweis {
@@ -552,7 +571,7 @@ html[data-streifen] .griff { opacity: 1; }
   transition: opacity 0.25s;
 }
 .zone[data-heiss]::after { opacity: 1; }
-.zone-text { position: absolute; left: 196px; top: 34px; display: flex; flex-direction: column; gap: 10px; }
+.zone-text { position: absolute; left: 196px; top: 50%; translate: 0 -50%; display: flex; flex-direction: column; gap: 10px; }
 .zone-text .titel { font-size: 14px; }
 .chips { display: flex; gap: 6px; }
 .chips span {
@@ -565,7 +584,6 @@ html[data-streifen] .griff { opacity: 1; }
   display: inline-flex;
   align-items: center;
 }
-.zone .waehlen { margin-top: 2px; }
 
 /* reading the file: the bar the face rides */
 .balken {
@@ -620,7 +638,7 @@ html[data-streifen] .griff { opacity: 1; }
 
 /* mail */
 .formular { position: absolute; inset: 12px 14px 12px 14px; display: flex; flex-direction: column; gap: 6px; }
-.formular label { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 10px; background: #1b1d21; border: 1px solid rgb(var(--ueber) / 0.06); font-size: 12px; color: var(--dim-2); }
+.formular label { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 10px; background: var(--feld); border: 1px solid rgb(var(--ueber) / 0.06); font-size: 12px; color: var(--dim-2); }
 .formular label span { width: 52px; flex: none; }
 .formular input, .formular textarea { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--ink); font: 13px var(--font); }
 .formular textarea { resize: none; height: 100%; padding: 8px 0; line-height: 1.4; }
@@ -684,7 +702,7 @@ html[data-streifen] .griff { opacity: 1; }
 .schalter-knopf[aria-checked="true"] { background: #2b8ef0; }
 .schalter-knopf[aria-checked="true"]::after { translate: 14px 0; }
 @media (prefers-reduced-motion: reduce) { .schalter-knopf, .schalter-knopf::after { transition: none; } }
-.einstellungen .fuss .knopf { height: 26px; font-size: 12.5px; padding: 0 8px; }
+.einstellungen .fuss .knopf { height: 26px; font-size: 12.5px; padding: 0 10px; flex: none; }
 .einstellungen .fuss { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 10px 0; margin-top: auto; font-size: 11.5px; color: var(--dim-2); }
 
 /* greeting: stars over the island */

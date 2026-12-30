@@ -6,7 +6,7 @@
 const { screen } = require('electron');
 const { createBuehne } = require('./buehne');
 const { inselAusweichen } = require('./regeln');
-const { gesichtFuer } = require('./zustand');
+const { gesichtFuer, haeltGezeigtes, zugLaeuft } = require('./zustand');
 
 const AUFTRITT_MS = 4_000;   // a new window has to load first
 const GLEITEN_MS = 180;
@@ -25,29 +25,36 @@ const ESC_HIER = new Set(['zeigt', 'tippt', 'denkt', 'antwortet']);
  * @param {(kanal: string, daten: object) => void} o.senden
  * @param {(zug: { an: boolean, gesicht: string }) => void} o.pet
  * @param {() => object|null} o.steuern        the steering host
+ * @param {() => void} [o.tippen]          her keyboard goes to the island: its field has just opened
  * @param {(wirkung: object) => void} [o.wirkung]  the effects outside the steering; a stop goes to both
- * @param {(faden: string) => void} [o.imChat]     show the conversation in the app window
- * @param {() => void} [o.kiWahl]          show the choice of the AI in the app window
+ * @param {(faden: string, nachricht?: string) => void} [o.imChat]  show the conversation in the app window, at that message
+ * @param {() => void} [o.kiWahl]                  show the choice of the AI in the app window
+ * @param {() => void} [o.ruht]                    no turn and no answer on the island any more
  * @param {() => string|null} [o.bot]       the name of the bot the island's turn went to
  */
-function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden, pet, steuern, wirkung = () => {}, imChat = () => {}, kiWahl = () => {}, bot = () => null, log = () => {} }) {
+function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden, pet, steuern, tippen = () => {}, wirkung = () => {}, imChat = () => {}, kiWahl = () => {}, ruht = () => {}, bot = () => null, log = () => {} }) {
   let gleitet = 0;   // the newest glide wins
   let drin = null;
+  let vorher = 'ruhe';
 
   const lebt = () => { const f = fenster(); return !!f && !f.isDestroyed(); };
   const warten = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  const ansichtVon = (s) => ({ ...s, gesicht: gesichtFuer(s), bot: s.gesendet || s.zustand === 'antwortet' ? bot() : null });
+  const ansichtVon = ({ daneben, ...s }) => ({ ...s, gesicht: gesichtFuer(s), bot: s.gesendet || s.zustand === 'antwortet' ? bot() : null });
   const buehne = createBuehne({
     zeichnen: (s) => {
       log(`zug: ${s.zustand}${s.fehler ? ' (nicht geklappt)' : ''}`);
       senden('insel:zug', ansichtVon(s));
+      // Not first when the page asks for it: until then her keys would go to the window she pointed at
+      if (s.zustand === 'tippt' && vorher !== 'tippt') tippen();
+      vorher = s.zustand;
       pet({ an: s.zustand !== 'ruhe', gesicht: gesichtFuer(s) });
+      if (s.zustand === 'ruhe' || s.zustand === 'meldung') ruht();
     },
     wirkung: (w) => {
       const host = steuern();
-      if (w.art === 'stoppen') { if (host) host.stopp(); wirkung(w); }
-      else if (w.art === 'weiter') { if (host) host.weiter(); }
+      if (w.art === 'stoppen') { if (host) host.stopp({ ersetzt: w.ersetzt === true }); wirkung(w); }
+      else if (['weiter', 'halten', 'loslassen'].includes(w.art)) { if (host) host[w.art](); }
       else wirkung(w);
     },
   });
@@ -77,6 +84,8 @@ function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden,
       melden: (e) => buehne.ereignis(e),
       sichtbar,
       ueber,
+      /** Nothing of hers or of a turn is on the island: a question from outside a turn may come */
+      frei: () => !zugLaeuft(buehne.stand) && !haeltGezeigtes(buehne.stand),
       /** The island shows the turn, or after a while it does not (then nothing runs: `sichtbar`) */
       async auftreten() {
         if (!lebt()) anlegen();
@@ -95,7 +104,7 @@ function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden,
       const host = steuern();
       if (was === 'ja' || was === 'nein') { if (host) host.antwort(angaben.id, was === 'ja'); }
       else if (was === 'stopp' || was === 'weiter' || was === 'zu') buehne.ereignis({ art: was });
-      else if (was === 'chat') { const { faden } = buehne.stand; if (faden) { imChat(faden); buehne.ereignis({ art: 'zu' }); } }
+      else if (was === 'chat') { const { faden, nachricht } = buehne.stand; if (faden) { imChat(faden, nachricht); buehne.ereignis({ art: 'zu' }); } }
       else if (was === 'ki') { if (buehne.stand.ki) { kiWahl(); buehne.ereignis({ art: 'zu' }); } }
       else if (was === 'eingabe') buehne.ereignis({ art: 'eingabe', text: String(angaben.text || '').slice(0, 2000) });
     },
@@ -108,6 +117,8 @@ function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden,
     aussenKlick() { buehne.ereignis({ art: 'zu' }); },
     /** The turn is off the screen: the island goes back to its place */
     heim() { if (lebt() && fenster().getBounds().x !== rahmen().x) void gleiten(rahmen().x); },
+    /** To another display, at once: a window does not glide across the edge (twice: the scale may change on the way) */
+    umziehen(r) { gleitet++; if (lebt()) { fenster().setBounds(r); fenster().setBounds(r); } },
     /** The island's window is gone while a turn was on: nothing goes on unseen */
     fensterWeg() { gleitet++; if (an()) buehne.ereignis({ art: 'stopp' }); },
     aus() { gleitet++; buehne.aus(); },

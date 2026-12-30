@@ -4,6 +4,7 @@ const { SATZ, createAblauf } = require('./ablauf');
 const { HelferFehler } = require('./helfer');
 
 const el = (id, name, o) => ({ id, rolle: 'knopf', name, x: 0, y: 0, breite: 40, hoehe: 20, drueckbar: true, setzbar: false, geschuetzt: false, zustand: null, ...o });
+const LANGE = 60_000; // a wait that does not end by itself
 const GEHEIM = 'Streng geheimer Text 4711';
 
 /** A computer with one window: buttons 1–3, a field 4, a password field 5 */
@@ -37,7 +38,7 @@ function aufbau(o = {}) {
     helfer, an: () => w.an, sichtbar: () => w.sichtbar,
     fragen: (f, s) => { w.fragen.push(f); return w.antwort(f, s); },
     starten: async (app) => { w.gestartet = app; if (w.beimStart) w.beimStart(); },
-    melden: (s) => { w.stand.push(s.zustand); w.satz.push(s.satz); }, log: (z) => w.log.push(z), warten: () => new Promise((r) => setImmediate(r)),
+    melden: (s) => { w.stand.push(s.zustand); w.satz.push(s.satz); }, log: (z) => w.log.push(z), warten: (ms) => new Promise((r) => { if (ms < LANGE) setImmediate(r); }),
     fristen: { frage: 30, app: 60, ...o.fristen },
   });
   w.getan = () => w.rufe.map((r) => r[0]).filter((b) => ['druecken', 'setzen', 'klicken', 'tippen', 'taste', 'scrollen', 'holen'].includes(b));
@@ -254,6 +255,49 @@ test('die Person greift ein: Rest läuft nicht, weiter erst nach «Weiter»', as
   assert.match((await w.schauen()).text, new RegExp(SATZ.pause));
   w.ablauf.weiter();
   assert.equal((await w.schauen()).ok, true);
+});
+
+test('sie zeigt auf etwas: ein Aufruf wartet und läuft weiter, sobald sie loslässt; mitten im Schritt braucht es «Weiter»', async () => {
+  const w = aufbau({ fristen: { pause: LANGE } });
+  w.ablauf.halten();
+  w.ablauf.eingriff();
+  let fertig = false;
+  const wartet = w.schauen().then((r) => { fertig = true; return r; });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual([fertig, w.rufe.length, w.stand.includes('pause')], [false, 0, false]);
+  w.ablauf.loslassen();
+  assert.equal((await wartet).ok, true);
+
+  const v = aufbau({ fristen: { pause: LANGE } });
+  v.vor = async (b) => { if (b === 'tippen') { v.vor = null; v.ablauf.halten(); } };
+  assert.match((await v.tun({ art: 'tippen', text: 'a' }, { art: 'taste', taste: 'tab' })).text, new RegExp(SATZ.eingriff));
+  const danach = v.schauen();
+  v.ablauf.loslassen();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual([v.getan(), v.stand.at(-1)], [['tippen'], 'pause']);
+  v.ablauf.weiter();
+  assert.equal((await danach).ok, true);
+});
+
+test('sie zeigt, und ihr Satz ersetzt den Zug: der wartende Aufruf läuft nie, der neue Zug sofort', async () => {
+  const w = aufbau({ fristen: { pause: LANGE } });
+  w.ablauf.halten();
+  const alt = w.tun({ art: 'taste', taste: 'tab' });
+  await new Promise((r) => setTimeout(r, 0));
+  w.ablauf.stopp('z');
+  w.ablauf.loslassen();
+  assert.match((await alt).text, new RegExp(SATZ.gestoppt));
+  assert.equal((await w.ablauf.aufruf('neu', {})).ok, true);
+  assert.deepEqual(w.getan(), []);
+  // the offer to switch it on does not appear while she points
+  const v = aufbau({ fristen: { pause: LANGE } });
+  v.an = false;
+  v.ablauf.halten();
+  const r = v.schauen();
+  await new Promise((x) => setTimeout(x, 0));
+  assert.deepEqual([v.stand, v.fragen], [[], []]);
+  v.ablauf.zugEnde('z');
+  assert.match((await Promise.race([r, new Promise((x) => setTimeout(() => x({ text: 'hängt' }), 200))])).text, /gestoppt/);
 });
 
 test('Klick der Person zwischen zwei Aufrufen: alte Nummern gelten nicht mehr', async () => {

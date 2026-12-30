@@ -47,7 +47,7 @@ const GEFRAGT = [{ art: 'frage', text: 'Öffne den Rechner' }];
 test('ein abgelehnter Zug steht da, bis die Person ihn wegnimmt', () => {
   const limit = grundFuer({ fehler: 'Claude AI weekly limit reached' }, JETZT);
   const s = lauf([...GEFRAGT, { art: 'zugEnde', zug: 1, fehler: limit.satz, ki: true, faden: 'f' }]);
-  assert.deepEqual({ ...s }, { zustand: 'antwortet', laeuft: false, zug: 1, antwort: limit.satz, bis: null, fehler: true, ki: true, faden: 'f', imChat: false });
+  assert.deepEqual({ ...s }, { zustand: 'antwortet', laeuft: false, zug: 1, antwort: limit.satz, gefragt: s.gefragt, bis: null, fehler: true, ki: true, faden: 'f', imChat: false });
   // Time and the pointer do not fold it, «Schliessen» does
   assert.equal(lauf([{ art: 'takt', zeit: JETZT + 3_600_000 }, { art: 'drin', an: true }, { art: 'drin', an: false }, { art: 'takt', zeit: JETZT + 7_200_000 }], s).antwort, limit.satz);
   assert.equal(lauf([{ art: 'zu' }], s).zustand, 'ruhe');

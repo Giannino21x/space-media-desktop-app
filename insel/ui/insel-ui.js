@@ -406,8 +406,12 @@
   function fokusAn(feld) {
     if (!fokus) { fokus = true; api.fokus(true); }
     st.gepinnt = true;
-    // the sheet may have been redrawn meanwhile: the Wörter field is found again, not the old element
+    // Before any animation: what she types from here on belongs into the field (steuern/probe/tippen-lauf.cjs)
+    if (feld) feld.focus({ preventScroll: true });
+    // the sheet may be redrawn meanwhile: the Wörter field is found again, not the old element
     setTimeout(() => {
+      const wo = document.activeElement;
+      if (!fokus || (wo && wo !== document.body)) return;
       const ziel = feld && feld.isConnected ? feld : feld && feld.classList.contains('z-feld') ? document.querySelector('.z-feld') : null;
       if (ziel) ziel.focus({ preventScroll: true });
     }, 120);
@@ -664,6 +668,9 @@
   }
   /** A short word on the button, the whole name in its tooltip and for the screen reader */
   function benannt(b, name) { b.title = name; b.setAttribute('aria-label', name); return b; }
+  // The last answer of the bot for ten minutes: a card of its own, or a button beside a job that is running
+  const antwortHolen = () => api.zug('nochmals');
+  const antwortKnopf = () => benannt(knopf('Antwort', 'leise', antwortHolen), 'Letzte Antwort');
   function escape(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
   function uebersichtZeichnen() {
@@ -675,6 +682,8 @@
     const knoepfe = $('u-knoepfe');
     const karte = $('u-karte');
     knoepfe.innerHTML = '';
+    delete titel.dataset.gekuerzt;
+    titel.removeAttribute('title');
     const standard = aktiverBotInfo();
     $('u-punkt').style.setProperty('--wer-farbe', `rgb(${(standard && BOT_FARBEN[standard.farbe]) || BOT_FARBEN.sky})`);
     if (!l || !l.angemeldet) {
@@ -705,8 +714,22 @@
       titel.textContent = h.titel;
       if (h.chat) knoepfe.append(knopf('Zum Chat', '', () => api.oeffnen('/chat'), 'chat'));
       else knoepfe.append(knopf('Ansehen', '', () => api.oeffnen('/aktivitaet'), 'oeffnen'));
-      if (l.laufend.length > 1) knoepfe.append(benannt(knopf(`+${l.laufend.length - 1}`, 'leise', () => api.oeffnen('/aktivitaet')), l.laufend.length === 2 ? '1 weitere Arbeit ansehen' : `${l.laufend.length - 1} weitere Arbeiten ansehen`));
+      if (st.letzteAntwort) knoepfe.append(antwortKnopf());
+      else if (l.laufend.length > 1) knoepfe.append(benannt(knopf(`+${l.laufend.length - 1}`, 'leise', () => api.oeffnen('/aktivitaet')), l.laufend.length === 2 ? '1 weitere Arbeit ansehen' : `${l.laufend.length - 1} weitere Arbeiten ansehen`));
       karte.dataset.wash = 'blau';
+    } else if (st.letzteAntwort) {
+      const a = st.letzteAntwort;
+      const min = Math.floor((Date.now() - a.zeit) / 60_000);
+      name.textContent = a.bot || (standard && standard.name) || 'SPACE Bot';
+      rolle.textContent = 'letzte Antwort';
+      zeit.textContent = min < 1 ? 'eben' : `vor ${min} Min.`;
+      titel.className = 'titel vorschau';
+      titel.dataset.gekuerzt = '';
+      titel.title = a.text;
+      titel.textContent = a.text;
+      knoepfe.append(knopf('Ansehen', '', antwortHolen));
+      if (api.notiz) knoepfe.append(notizKnopf());
+      karte.dataset.wash = '';
     } else if (l.fertigSitzung) {
       // Plan «Treffen vor Ort», Teil 3: die zuletzt fertige Sitzung mit «Entschieden» und «Als Nächstes»
       const f = l.fertigSitzung;
@@ -833,7 +856,7 @@
     const ak = aktiverBotInfo();
     const gewaehlt = bots.find((b) => b.id === st.botWahl) || (ak && bots.find((b) => b.id === ak.id)) || bots.find((b) => b.standard) || null;
     const hinweisEl = $('q-hinweis');
-    hinweisEl.innerHTML = `Frag <b>${escape(gewaehlt ? gewaehlt.name : 'SPACE Bot')}</b> — die Antwort kommt im Chat.`;
+    hinweisEl.innerHTML = `Frag <b>${escape(gewaehlt ? gewaehlt.name : 'SPACE Bot')}</b>${st.einstellungen.antwortHier ? '. Die Antwort kommt hier.' : '. Die Antwort kommt im Chat.'}`;
     hinweisEl.classList.toggle('allein', bots.length <= 1);
     if (bots.length > 1) {
       const reihe = document.createElement('div');
@@ -940,7 +963,7 @@
     b.addEventListener('click', () => fn(!an));
     return b;
   }
-  // Two groups, one at a time (the panel is 400 px high): «Diktat» and «Insel» (S7); the open microphone list shows alone
+  // Three groups, one at a time (the panel is 400 px high): «Diktat», «Insel» (S7) and «Bot am Computer», the same as in the app; the open microphone list shows alone
   const blattSt = { gruppe: 'diktat', mikrofone: null, mikrofonOffen: false };
   function gruppenZeile() {
     const z = document.createElement('div');
@@ -948,7 +971,8 @@
     z.append(segment('Gruppe', [
       { wert: 'diktat', inhalt: 'Diktat', label: 'Diktat' },
       { wert: 'insel', inhalt: 'Insel', label: 'Insel' },
-    ], blattSt.gruppe, (w) => { blattSt.gruppe = w; blattSt.mikrofonOffen = false; einstellungenZeichnen();  }));
+      { wert: 'bot', inhalt: 'Bot am Computer', label: 'Bot am Computer' },
+    ], blattSt.gruppe, (w) => { blattSt.gruppe = w; blattSt.mikrofonOffen = false; einstellungenZeichnen(); }));
     return z;
   }
   // ---- microphone (S7): the system's default or a chosen device; the list never opens the microphone
@@ -1020,18 +1044,6 @@
         { wert: 'hell', inhalt: 'Hell', label: 'Hell' },
         { wert: 'dunkel', inhalt: 'Dunkel', label: 'Dunkel' },
       ], aussehen, (w) => setzen('inselAussehen', w)), aussehen !== 'app' ? () => setzen('inselAussehen', 'app') : null));
-      const zeigen = schalter('Auf etwas zeigen', e.zeigen !== false, (an) => setzen('zeigen', an));
-      liste.append(zeile('Auf etwas zeigen', 'Umschalt und Strg rechts halten, zeigen, sprechen. Oder Strg+Alt+Z',
-        zeigen, e.zeigen === false ? () => setzen('zeigen', true) : null));
-      // What the first hint says once (insel.html #z-cloud) stands here for good, wherever a turn in the cloud may get it
-      if (st.lage && st.lage.zeigenCloud === true) {
-        const satz = document.createElement('p');
-        satz.className = 'e-satz';
-        satz.id = 'e-zeigen-cloud';
-        satz.textContent = 'Arbeitet der Bot in der Cloud, geht das Gezeigte für diese eine Antwort an unseren Server und an das KI-Modell.';
-        zeigen.setAttribute('aria-describedby', satz.id);
-        liste.append(satz);
-      }
       // where it sits: dragged along the top edge (this screen set-up) or the middle
       if (e.inselVerschoben) {
         const mitte = knopf('Zurück in die Mitte', '', () => setzen('inselLage', null));
@@ -1053,6 +1065,21 @@
       const alleAn = petAn && e.zeigtLaeufe !== false && e.zeigtFreigaben !== false;
       liste.append(zeile('Zeigt', petAn ? 'Das Pet unten rechts wirft dein Diktat ins Textfeld' : e.zeigtFreigaben === false ? 'Freigaben siehst du im Symbol unten rechts' : 'Was die Insel dir zeigt', zeigt,
         alleAn ? null : () => { setzen('pet', true); setzen('zeigtLaeufe', true); setzen('zeigtFreigaben', true); }));
+    } else if (blattSt.gruppe === 'bot') {
+      const zeigen = schalter('Auf etwas zeigen', e.zeigen !== false, (an) => setzen('zeigen', an));
+      liste.append(zeile('Auf etwas zeigen', 'Umschalt und Strg rechts halten, zeigen, sprechen. Oder Strg+Alt+Z',
+        zeigen, e.zeigen === false ? () => setzen('zeigen', true) : null));
+      // What the first hint says once (insel.html #z-cloud) stands here for good, wherever a turn in the cloud may get it
+      if (st.lage && st.lage.zeigenCloud === true) {
+        const satz = document.createElement('p');
+        satz.className = 'e-satz';
+        satz.id = 'e-zeigen-cloud';
+        satz.textContent = 'Arbeitet der Bot in der Cloud, geht das Gezeigte für diese eine Antwort an unseren Server und an das KI-Modell.';
+        zeigen.setAttribute('aria-describedby', satz.id);
+        liste.append(satz);
+      }
+      liste.append(zeile('Computer steuern', 'Dein Bot klickt und tippt hier, du siehst zu. Esc stoppt',
+        schalter('Computer steuern', e.steuern === true, (an) => setzen('steuern', an)), null));
     } else if (blattSt.mikrofonOffen) {
       mikrofonZeilen(liste);
     } else {
@@ -1689,10 +1716,16 @@
     tonSymbol();
     if (st.ansicht === 'einstellungen' && st.modus === 'offen') { einstellungenZeichnen();  }
     if (st.ansicht === 'uebersicht' && st.modus === 'offen') uebersichtZeichnen();
+    if (st.ansicht === 'fragen' && st.modus === 'offen') fragenZeichnen();
   };
+  const letzteAntwortNeu = (a) => {
+    st.letzteAntwort = a;
+    if (st.ansicht === 'uebersicht' && st.modus === 'offen') uebersichtZeichnen();
+  };
+  if (api.onLetzteAntwort) api.onLetzteAntwort(letzteAntwortNeu);
   api.onEinstellungen(einstellungenNeu);
   // ask once we listen: what main sent at load may have come before (insel:hallo)
-  if (api.hallo) api.hallo().then((d) => { if (d && d.einstellungen) einstellungenNeu(d.einstellungen); if (d && d.lage) lageNeu(d.lage); if (d && d.zug) zugNeu(d.zug); }).catch(() => {});
+  if (api.hallo) api.hallo().then((d) => { if (d && d.einstellungen) einstellungenNeu(d.einstellungen); if (d && d.lage) lageNeu(d.lage); if (d && d.letzteAntwort) letzteAntwortNeu(d.letzteAntwort); if (d && d.zug) zugNeu(d.zug); }).catch(() => {});
   api.onZeiger(zeigerNeu);
   api.onAussenKlick(() => {
     if (st.modus !== 'offen') return;
@@ -1747,6 +1780,7 @@
       datei: (name, groesse) => dateiNehmen(new File([new Uint8Array(groesse || 2000)], name || 'Offerte Huber.pdf', { type: 'application/pdf' }), { x: 500, y: 90 }),
       diktat: diktatNeu,
       zug: zugNeu,
+      letzteAntwort: letzteAntwortNeu,
       st,
     };
   }

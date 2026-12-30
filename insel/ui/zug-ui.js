@@ -2,6 +2,7 @@
 // the answer or the field to type into. insel.js sends the state, this draws it and decides nothing.
 (function () {
   const F = window.SpaceSteuernFragen;
+  const G = window.SpaceGliederung;
   const S = window.SpaceSymbole;
   const $ = (id) => document.getElementById(id);
   const MIT_STOPP = new Set(['zeigt', 'tippt', 'denkt', 'handelt', 'fragt', 'pause']);
@@ -48,6 +49,9 @@
       const satz = satzFuer(s, bot);
       $('z-satz').textContent = satz;
       $('z-satz').title = satz;
+      $('z-gefragt').textContent = s.gefragt || '';
+      $('z-gefragt').title = s.gefragt || '';
+      $('z-gefragt').hidden = !s.gefragt;
       $('z-schild').textContent = s.schild || '';
       $('z-schild').hidden = !s.schild;
       const art = s.zustand === 'meldung' ? s.art : s.fehler ? 'fehler' : '';
@@ -78,12 +82,12 @@
         $('z-ja').textContent = w.ja;
         $('z-nein').textContent = w.nein;
         $('ansage').textContent = `${w.frage} ${w.ort}`;
-      } else if (satz !== $('ansage').textContent) $('ansage').textContent = s.zustand === 'antwortet' && !s.laeuft ? `${s.antwort} ${s.hinweis || ''}` : satz;
+      } else if (satz !== $('ansage').textContent) $('ansage').textContent = s.zustand === 'antwortet' && !s.laeuft ? `${G.blank(s.antwort)} ${s.hinweis || ''}` : satz;
 
       if (s.zustand === 'antwortet') {
         const a = $('z-antwort');
         const unten = a.scrollHeight - a.scrollTop - a.clientHeight < 8;
-        if (a.textContent !== s.antwort) a.textContent = s.antwort;
+        G.zeichnen(a, s.antwort);
         // While it writes, the newest line stays in sight, unless she scrolled up
         if (s.laeuft && unten) a.scrollTop = a.scrollHeight;
       }

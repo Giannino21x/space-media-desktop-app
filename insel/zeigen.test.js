@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { GESTE, createGeste, createRahmenwahl } = require('./geste');
-const { ANTWORT_MS, MELDUNG_MS, MINDESTENS_MS, RUHE, gesichtFuer, schritt, wannZeigen, zugLaeuft } = require('./zustand');
+const { ANTWORT_MS, MELDUNG_MS, MINDESTENS_MS, RUHE, gesichtFuer, laeuftNoch, schritt, wannZeigen, zugLaeuft } = require('./zustand');
 
 const P = { x: 100, y: 100 };
 const arten = (l) => l.map((a) => a.art);
@@ -104,7 +104,35 @@ test('halten und sprechen: der Satz geht mit dem Gezeigten los, die Antwort wäc
   const f = lauf([{ art: 'zugEnde', zug: 1, zeit: 5 }], a).stand;
   assert.deepEqual([f.zustand, f.laeuft, f.bis], ['antwortet', false, 5 + ANTWORT_MS]);
   // the next question goes on in the same chat, without what was pointed at before
-  assert.deepEqual(lauf([{ art: 'eingabe', text: 'Und auf Englisch?' }], f).wirkungen, [{ art: 'senden', zug: 2, text: 'Und auf Englisch?', mitGezeigtem: false, weiter: true }]);
+  assert.deepEqual(lauf([{ art: 'eingabe', text: 'Und auf Englisch?' }], f).wirkungen, [{ art: 'senden', zug: 2, text: 'Und auf Englisch?', mitGezeigtem: false, weiter: true, nochmal: true }]);
+});
+
+test('der eigene Satz steht über dem ganzen Zug, auch bei der Rückfrage und der Antwort, und geht mit einem Stopp', () => {
+  let s = lauf(GESPROCHEN).stand;
+  for (const e of [{ art: 'schritt', zug: 1, satz: 'Liest' }, { art: 'teil', zug: 1, text: 'Ich' }, { art: 'handelt', satz: 'Klickt' }, { art: 'fragt', frage: { id: 1 } }, { art: 'frageWeg' }, { art: 'pause' }, { art: 'weiter' }, { art: 'zugEnde', zug: 1 }]) {
+    s = lauf([e], s).stand;
+    assert.equal(s.gefragt, 'Was heisst das?', e.art);
+  }
+  assert.equal(lauf([{ art: 'eingabe', text: 'Und jetzt?' }], s).stand.gefragt, 'Und jetzt?');
+  assert.equal(lauf([...GESPROCHEN, { art: 'stopp' }]).stand.gefragt, undefined);
+  // steering that began in the chat window has no sentence of the island
+  assert.equal(lauf([{ art: 'handelt' }, { art: 'fragt', frage: { id: 1 } }]).stand.gefragt, undefined);
+});
+
+test('die letzte Antwort: nur was der Bot sagte wird gemerkt, und sie kommt nur in die Ruhe zurück', () => {
+  const ende = (...e) => lauf([...GESPROCHEN, ...e]);
+  const r = ende({ art: 'teil', zug: 1, text: 'Drei Monate.' }, { art: 'zugEnde', zug: 1, faden: 'f', hinweis: 'H' });
+  const [, gemerkt] = r.wirkungen;
+  assert.deepEqual(gemerkt, { art: 'merken', antwort: 'Drei Monate.', gefragt: 'Was heisst das?', faden: 'f', imChat: false });
+  for (const e of [[{ art: 'teil', zug: 1, text: 'Halb' }, { art: 'zugEnde', zug: 1, fehler: 'Weg.' }], [{ art: 'zugEnde', zug: 1, faden: 'f', imChat: true }], [{ art: 'teil', zug: 1, text: 'Halb' }, { art: 'stopp' }]]) {
+    assert.ok(!ende(...e).wirkungen.some((w) => w.art === 'merken'));
+  }
+  const zu = lauf([{ art: 'zu' }], r.stand).stand;
+  const wieder = lauf([{ ...gemerkt, art: 'nochmals', zeit: 7 }], zu).stand;
+  assert.deepEqual([wieder.zustand, wieder.laeuft, wieder.antwort, wieder.gefragt, wieder.faden, wieder.bis], ['antwortet', false, 'Drei Monate.', 'Was heisst das?', 'f', 7 + ANTWORT_MS]);
+  assert.equal(lauf([{ art: 'eingabe', text: 'Und dann?' }], wieder).wirkungen[0].weiter, true);
+  const laeuft = lauf(GESPROCHEN).stand;
+  assert.equal(lauf([{ ...gemerkt, art: 'nochmals' }], laeuft).stand, laeuft);
 });
 
 test('nichts gesagt oder per Klick gewählt: das Feld geht auf, Tippen und Sprechen gehen beide', () => {
@@ -171,12 +199,98 @@ test('Esc und «Stopp» wirken aus jedem Zustand, danach kommt vom alten Zug nic
   assert.deepEqual(lauf([{ art: 'stopp' }]), { stand: RUHE, wirkungen: [] });
 });
 
-test('nach einem Stopp zählt nur der neue Zug, und neben einem laufenden beginnt keiner', () => {
+test('nach einem Stopp zählt nur der neue Zug; neben einem, der nicht von der Insel kommt, beginnt keiner', () => {
   const neu = lauf([...GESPROCHEN, { art: 'stopp' }, ...GESPROCHEN]);
   assert.equal(neu.stand.zug, 2);
   assert.equal(lauf([{ art: 'teil', zug: 1, text: 'alt' }], neu.stand).stand.zustand, 'denkt');
-  const daneben = lauf([{ art: 'zeigen', hoert: true }], neu.stand);
-  assert.deepEqual([daneben.stand, daneben.wirkungen], [neu.stand, [{ art: 'absage' }]]);
+  // steering from the chat window, and her own words that are still being written down
+  for (const reihe of [[{ art: 'handelt' }], GESPROCHEN.slice(0, 3)]) {
+    const s = lauf(reihe).stand;
+    const daneben = lauf([{ art: 'zeigen', hoert: true }], s);
+    assert.deepEqual([daneben.stand, daneben.wirkungen], [s, [{ art: 'absage' }]]);
+  }
+});
+
+// ---- «Nein, das andere» ----
+
+const ohneHost = (l) => l.filter((w) => !['halten', 'loslassen'].includes(w.art));
+const NEIN = [{ art: 'zeigen', hoert: true }, { art: 'gewaehlt', ziel: true }];
+const LAUFEND = {
+  denkt: GESPROCHEN,
+  schreibt: [...GESPROCHEN, { art: 'teil', zug: 1, text: 'Das' }],
+  handelt: [...GESPROCHEN, { art: 'handelt', satz: 'Klickt' }],
+  fragt: [...GESPROCHEN, { art: 'handelt' }, { art: 'fragt', frage: { id: 1 } }],
+  pause: [...GESPROCHEN, { art: 'handelt' }, { art: 'pause' }],
+};
+
+test('Korrektur: aus jedem Zustand stoppt der alte Zug, und der neue geht im selben Gespräch weiter', () => {
+  for (const [name, reihe] of Object.entries(LAUFEND)) {
+    const r = lauf([...NEIN, { art: 'satz', text: 'Nein, das andere' }], lauf(reihe).stand);
+    assert.deepEqual(ohneHost(r.wirkungen), [{ art: 'stoppen', zug: 1, ersetzt: true }, { art: 'senden', zug: 2, text: 'Nein, das andere', mitGezeigtem: true, weiter: true }], name);
+    assert.deepEqual([r.stand.zustand, r.stand.zug, r.stand.gefragt, r.stand.daneben], ['denkt', 2, 'Nein, das andere', undefined], name);
+    assert.deepEqual(lauf([{ art: 'teil', zug: 1, text: 'alt' }, { art: 'zugEnde', zug: 1 }], r.stand), { stand: r.stand, wirkungen: [] }, name);
+  }
+});
+
+test('Korrektur ohne ein Wort: der alte Zug läuft weiter, mit allem, was inzwischen kam', () => {
+  for (const [name, reihe] of Object.entries(LAUFEND)) {
+    const alt = lauf(reihe).stand;
+    const r = lauf([...NEIN, { art: 'satz', text: '' }], alt);
+    assert.deepEqual([r.stand, ohneHost(r.wirkungen)], [alt, [{ art: 'wegwerfen', nurNeues: true }]], name);
+  }
+  const alt = lauf(LAUFEND.schreibt).stand;
+  const mitten = lauf([NEIN[0], { art: 'teil', zug: 1, text: 'Das heisst' }], alt).stand;
+  assert.deepEqual([mitten.zustand, laeuftNoch(mitten, 1), laeuftNoch(mitten, 2)], ['zeigt', true, false]);
+  assert.equal(lauf([NEIN[1], { art: 'satz', text: '' }], mitten).stand.antwort, 'Das heisst');
+  // the shortcut opens a field: a click beside it goes back too, in an ordinary field it does nothing
+  const feld = lauf([{ art: 'zeigen' }, NEIN[1]], alt).stand;
+  assert.deepEqual([feld.zustand, lauf([{ art: 'zu' }], feld).stand], ['tippt', alt]);
+  const frei = lauf([{ art: 'zeigen' }, NEIN[1]]).stand;
+  assert.equal(lauf([{ art: 'zu' }], frei).stand, frei);
+});
+
+test('endet der alte Zug, während sie spricht, ist ihr Satz eine Nachfrage und stoppt nichts', () => {
+  const mitten = lauf([...NEIN, { art: 'zugEnde', zug: 1, faden: 'f' }], lauf(LAUFEND.schreibt).stand);
+  assert.equal(ohneHost(mitten.wirkungen)[0].art, 'merken');
+  assert.equal(laeuftNoch(mitten.stand, 1), false);
+  assert.deepEqual(ohneHost(lauf([{ art: 'satz', text: 'Und jetzt?' }], mitten.stand).wirkungen).map((w) => [w.art, w.weiter]), [['senden', true]]);
+  const still = lauf([{ art: 'satz', text: '', zeit: 9 }], mitten.stand).stand;
+  assert.deepEqual([still.zustand, still.antwort, still.bis], ['antwortet', 'Das', 9 + ANTWORT_MS]);
+  assert.deepEqual(ohneHost(lauf([{ art: 'abbruch' }], mitten.stand).wirkungen), [{ art: 'wegwerfen' }]);
+});
+
+test('solange sie zeigt, hält die Steuerung still; losgelassen wird immer, und erst nach dem Stopp', () => {
+  const arten = (l) => l.map((w) => w.art);
+  for (const reihe of Object.values(LAUFEND)) {
+    const alt = lauf(reihe).stand;
+    const zeigt = lauf([NEIN[0]], alt);
+    assert.deepEqual(arten(zeigt.wirkungen), ['halten']);
+    for (const [weg, was] of [
+      [[NEIN[1], { art: 'satz', text: 'Nein' }], ['stoppen', 'senden', 'loslassen']], [[NEIN[1], { art: 'satz', text: '' }], ['wegwerfen', 'loslassen']],
+      [[{ art: 'abbruch' }], ['wegwerfen', 'stoppen', 'loslassen']], [[{ art: 'zugEnde', zug: 1, hinweis: 'x' }], ['loslassen']],
+    ]) assert.deepEqual(arten(lauf(weg, zeigt.stand).wirkungen).filter((a) => a !== 'merken'), was);
+  }
+  assert.deepEqual(arten(lauf([NEIN[0]]).wirkungen), []);
+});
+
+test('die Seite ist weg: mit Gespräch bleibt der Weg dorthin stehen, das Angefangene gilt nicht als Antwort', () => {
+  const an = lauf([{ art: 'abgegeben', zug: 1, satz: 'Die Antwort steht im Chat', faden: 'f' }], lauf(LAUFEND.schreibt).stand);
+  assert.deepEqual([an.stand.zustand, an.stand.antwort, an.stand.faden, an.stand.imChat, an.wirkungen], ['antwortet', 'Die Antwort steht im Chat', 'f', true, []]);
+  assert.equal(lauf([{ art: 'abgegeben', zug: 1, satz: 'x' }], lauf(LAUFEND.schreibt).stand).stand.zustand, 'meldung');
+});
+
+test('der Weg in den Chat nennt die Antwort, auch wenn sie nochmals geholt wird', () => {
+  const r = lauf([{ art: 'teil', zug: 1, text: 'x' }, { art: 'zugEnde', zug: 1, faden: 'f', nachricht: 'n' }], lauf(GESPROCHEN).stand);
+  assert.deepEqual([r.stand.nachricht, r.wirkungen[0].nachricht], ['n', 'n']);
+  assert.equal(lauf([{ art: 'nochmals', antwort: 'x', faden: 'f', nachricht: 'n' }]).stand.nachricht, 'n');
+});
+
+test('Esc und Stopp während der Korrektur beenden beides', () => {
+  for (const reihe of Object.values(LAUFEND)) for (const n of [1, 2]) for (const art of ['abbruch', 'stopp']) {
+    const r = lauf([...NEIN.slice(0, n), { art }], lauf(reihe).stand);
+    assert.deepEqual([r.stand.satz, ohneHost(r.wirkungen)], ['Gestoppt', [{ art: 'wegwerfen' }, { art: 'stoppen', zug: 1 }]]);
+    assert.deepEqual(lauf([{ art }], r.stand), { stand: r.stand, wirkungen: [] });
+  }
 });
 
 test('Meldungen und fertige Antworten gehen von selbst, eine Antwort unter dem Zeiger bleibt', () => {
@@ -216,7 +330,7 @@ const Module = require('node:module');
 const schlafen = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function aufbau(o = {}) {
-  const w = { rahmen: [], fenster: [], stimme: [], auftraege: [], log: [], rufe: [], kurz: new Map(), absagen: 0, an: { zeigen: true, sprechen: false }, maus: { x: 100, y: 100 } };
+  const w = { rahmen: [], fenster: [], stimme: [], auftraege: [], schirme: [], log: [], rufe: [], kurz: new Map(), absagen: 0, an: { zeigen: true, sprechen: false }, maus: { x: 100, y: 100 } };
   class Fenster {
     constructor(opt) { this.o = opt; this.da = false; this.weg = false; this.durch = true; w.fenster.push(this); this.webContents = { on() {}, send: (_k, d) => w.rahmen.push(d) }; }
     loadFile() {} setBounds() {} setIgnoreMouseEvents(an) { this.durch = an; } showInactive() { this.da = true; } hide() { this.da = false; }
@@ -226,7 +340,7 @@ function aufbau(o = {}) {
   const electron = {
     BrowserWindow: Fenster,
     globalShortcut: { register: (k, f) => { w.kurz.set(k, f); return true; }, unregister: (k) => w.kurz.delete(k), isRegistered: (k) => w.kurz.has(k) },
-    screen: { getPrimaryDisplay: () => bild, getDisplayNearestPoint: () => bild, getCursorScreenPoint: () => ({ ...w.maus }), dipToScreenPoint: (p) => p, dipToScreenRect: (_f, r) => r, screenToDipRect: (_f, r) => r },
+    screen: { getPrimaryDisplay: () => bild, getDisplayNearestPoint: (p) => (p.x < 1920 ? bild : { id: 2, bounds: { x: 1920, y: 0, width: 1920, height: 1080 } }), getCursorScreenPoint: () => ({ ...w.maus }), dipToScreenPoint: (p) => p, dipToScreenRect: (_f, r) => r, screenToDipRect: (_f, r) => r },
   };
   const alt = Module._load;
   Module._load = function laden(name, ...rest) { return name === 'electron' ? electron : alt.call(this, name, ...rest); };
@@ -250,7 +364,7 @@ function aufbau(o = {}) {
   w.zeigen = createZeigen({
     fensterOptionen: (x) => x, fensterSichern() {}, helferBauen: () => helfer, fenster: () => [], melden: w.melden, stand: w.stand,
     stimme: { frei: () => true, start: () => w.stimme.push('start'), senden: () => w.stimme.push('senden'), weg: () => w.stimme.push('weg') },
-    an: () => w.an, farbe: () => '1,2,3', vor() {}, absage: () => { w.absagen++; }, abschicken: (a) => w.auftraege.push(a), log: (z) => w.log.push(z),
+    an: () => w.an, farbe: () => '1,2,3', vor() {}, schirm: (id) => w.schirme.push(id), absage: () => { w.absagen++; }, abschicken: (a) => w.auftraege.push(a), log: (z) => w.log.push(z),
   });
   w.zeigen.schalten();
   w.maske = () => w.fenster[0];
@@ -392,12 +506,92 @@ test('Esc, Stopp auf der Insel und ein laufender Zug: nichts wird behalten, nich
     w.zeigen.kurzbefehl();
     w.zeigen.eingabe('mausRunter'); w.zeigen.eingabe('mausHoch');
     w.melden({ art: 'eingabe', text: 'Was ist das?' });
-    assert.equal(w.zeigen.runter(), true); // a turn is on: no second one
-    assert.equal(w.absagen, 1);
     w.melden({ art: 'stopp' });
     fertig();
     await schlafen(20);
     assert.deepEqual(w.auftraege, []);
+  } finally { w.zeigen.aus(); }
+});
+
+const klick = (w) => { w.zeigen.kurzbefehl(); w.zeigen.eingabe('mausRunter'); w.zeigen.eingabe('mausHoch'); };
+const text = async (w, t) => { w.melden({ art: 'eingabe', text: t }); await schlafen(20); return w.auftraege.at(-1); };
+
+test('Korrektur: das alte Gezeigte bleibt abholbar, bis ihr Satz da ist, dann gilt nur das neue', async () => {
+  const w = aufbau();
+  try {
+    klick(w);
+    const a = await text(w, 'Was ist das?');
+    klick(w);
+    assert.equal(w.absagen, 0);
+    w.melden({ art: 'zu' });
+    assert.equal(w.stand().zug, a.zug);
+    assert.ok(w.zeigen.holen(a.gezeigt)); // the turn went on and fetches it now
+    klick(w);
+    const b = await text(w, 'Nein, das andere');
+    assert.deepEqual([b.zug, b.weiter, w.auftraege.length], [a.zug + 1, true, 2]);
+    assert.equal(w.zeigen.holen(a.gezeigt), null);
+    assert.ok(w.zeigen.nehmen(b.zug, b.gezeigt));
+  } finally { w.zeigen.aus(); }
+});
+
+test('Korrektur, während das alte noch gelesen wird: der alte Zug geht trotzdem hinaus', async () => {
+  let fertig;
+  const w = aufbau({ nehmen: new Promise((r) => { fertig = r; }) });
+  try {
+    klick(w);
+    w.melden({ art: 'eingabe', text: 'Was ist das?' });
+    w.zeigen.kurzbefehl();
+    fertig();
+    await schlafen(20);
+    assert.deepEqual(w.auftraege.map((x) => x.text), ['Was ist das?']);
+  } finally { w.zeigen.aus(); }
+});
+
+test('eine Nachfrage zur offenen Antwort nimmt das Gezeigte genau einmal mit; ist die Antwort weg, nie mehr', async () => {
+  const w = aufbau();
+  const ende = (a) => { w.melden({ art: 'teil', zug: a.zug, text: 'Das.' }); w.zeigen.ungesehen(a.zug); w.melden({ art: 'zugEnde', zug: a.zug }); };
+  try {
+    klick(w);
+    const a = await text(w, 'Was ist das?');
+    w.zeigen.holen(a.gezeigt);
+    ende(a);
+    const b = await text(w, 'Kürzer bitte');
+    assert.ok(b.gezeigt && b.gezeigt !== a.gezeigt);
+    const g = w.zeigen.holen(b.gezeigt);
+    assert.equal(g.ergebnis.gezeigt.text, 'GEHEIM');
+    assert.ok(g.ort);
+    ende(b);
+    assert.equal((await text(w, 'Noch kürzer')).gezeigt, null);
+    // closed in between (zug.js calls `vergessen`), stopped, or another question from the open island
+    for (const weg of [() => w.zeigen.vergessen(), () => w.zeigen.wirkung({ art: 'stoppen', zug: 1 })]) {
+      w.melden({ art: 'stopp' });
+      klick(w);
+      const c = await text(w, 'Was ist das?');
+      ende(c);
+      weg();
+      assert.equal((await text(w, 'Kürzer bitte')).gezeigt, null);
+    }
+    w.melden({ art: 'stopp' });
+    klick(w);
+    ende(await text(w, 'Was ist das?'));
+    w.melden({ art: 'frage', text: 'Was steht an?', bot: 'b2' });
+    await schlafen(20);
+    assert.equal(w.auftraege.at(-1).gezeigt, null);
+    assert.doesNotMatch(JSON.stringify([w.auftraege, w.log, w.stand()]), /GEHEIM/);
+  } finally { w.zeigen.aus(); }
+});
+
+test('zeigt sie auf dem zweiten Bildschirm, erfährt es die Insel, auch wenn der Zeiger erst dorthin wandert', async () => {
+  const w = aufbau();
+  try {
+    w.zeigen.kurzbefehl();
+    assert.deepEqual(w.schirme, [1]);
+    w.maus = { x: 2500, y: 300 };
+    await schlafen(60);
+    assert.deepEqual(w.schirme, [1, 2]);
+    w.zeigen.eingabe('mausRunter'); w.zeigen.eingabe('mausHoch');
+    await text(w, 'Was ist das?');
+    assert.deepEqual(w.schirme, [1, 2]);
   } finally { w.zeigen.aus(); }
 });
 

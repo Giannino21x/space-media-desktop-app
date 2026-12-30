@@ -107,12 +107,10 @@ test('nur ein Zug, dem die Hülle es anbot, und die Seite sieht die Schritte nie
   const quelle = fs.readFileSync(path.join(__dirname, 'insel.js'), 'utf8');
   assert.match(quelle, /const steuert = !!lage && lage\.steuernCloud === true && !!steuern\(\);/);
   assert.match(quelle, /else if \(m\.art === 'schritte'\) \{ if \(fahrt\.steuern\) void schritte\(m\.zug, m, fahrt\.wert\); \}/);
-  // The sentence where the screen goes: before the first call in the cloud, in the question and in the shell's window
+  // The sentence where the screen goes: before the first call in the cloud, in the question
   assert.match(quelle, /get steuernInCloud\(\) \{ return einstellungen\.steuern === true && einstellungen\.steuernCloudGesehen === true; \}/);
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
   assert.match(main, /an: \(wolke\) => \(wolke \? insel\.steuernInCloud : insel\.steuern\)/);
-  assert.match(main, /createPcFrage\(\{ dialog, name: APP_NAME \}\)/);
-  assert.match(fs.readFileSync(path.join(__dirname, '..', 'pc-frage.js'), 'utf8'), /frage\.wolke \? \['', WOLKE\] : \[\]/);
   const { WOLKE, worte } = require('./ui/fragen');
   assert.match(WOLKE, /Cloud.*unseren Server.*KI-Modell/);
   assert.ok(worte({ art: 'einschalten', wolke: true }).ort.endsWith(WOLKE));

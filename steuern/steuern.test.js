@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const Module = require('node:module');
 const { EventEmitter } = require('node:events');
 const { createBuehne } = require('../insel/buehne');
+const { haeltGezeigtes, zugLaeuft } = require('../insel/zustand');
 
 function aufbau(o = {}) {
   const w = { da: true, zeiger: false, fenster: [], rufe: [], an: true, hakenAn: 0, log: [] };
@@ -49,8 +50,8 @@ function aufbau(o = {}) {
     beenden() {},
   };
   // The island: its states are the real ones, its window is `w.da`
-  const buehne = createBuehne({ zeichnen() {}, wirkung: (e) => { if (e.art === 'stoppen') w.host.stopp(); if (e.art === 'weiter') w.host.weiter(); } });
-  const anzeige = { melden: buehne.ereignis, auftreten: async () => {}, sichtbar: () => w.da, ueber: () => w.zeiger, ausweichen: async (p) => { w.rufe.push('ausweichen'); w.weg = p; } };
+  const buehne = createBuehne({ zeichnen() {}, wirkung: (e) => { if (e.art === 'stoppen') w.host.stopp(e); if (['weiter', 'halten', 'loslassen'].includes(e.art)) w.host[e.art](); } });
+  const anzeige = { melden: buehne.ereignis, auftreten: async () => {}, sichtbar: () => w.da, ueber: () => w.zeiger, frei: () => !zugLaeuft(buehne.stand) && !haeltGezeigtes(buehne.stand), ausweichen: async (p) => { w.rufe.push('ausweichen'); w.weg = p; } };
   w.host = createSteuernHost({ anzeige, gezeigtes: (k) => (w.gezeigt && w.gezeigt[k]) || null, an: (wolke) => w.an && (!wolke || w.wolke === true), einschalten: (wolke) => { w.an = true; if (wolke) w.wolke = true; }, helferBauen: (a) => { w.helferAngaben = a; return helfer; }, log: (z) => w.log.push(z) });
   w.hook = hook;
   w.power = power;
@@ -62,6 +63,128 @@ function aufbau(o = {}) {
 }
 const klick = [{ art: 'klicken', nummer: 1 }];
 const nachSchonfrist = () => new Promise((r) => setTimeout(r, 420));
+
+test('her next sentence takes the turn\'s place: the old one is stopped, the new one stays on the island', async () => {
+  const w = aufbau();
+  try {
+    w.buehne.ereignis({ art: 'frage', text: 'Schreib Anna' });
+    await w.host.aufruf('a', {});
+    const lauf = w.host.aufruf('a', { schritte: klick });
+    await w.warteAuf('fragt');
+    for (const e of [{ art: 'zeigen', hoert: true }, { art: 'gewaehlt', ziel: true }, { art: 'satz', text: 'Nein, das andere' }]) w.buehne.ereignis(e);
+    assert.match((await lauf).text, /gestoppt|Nein gesagt/);
+    assert.equal(w.rufe.includes('druecken'), false);
+    assert.deepEqual([w.lage().zustand, w.lage().zug, w.lage().gefragt], ['denkt', 2, 'Nein, das andere']);
+    assert.match((await w.host.aufruf('a', {})).text, /gestoppt/);
+    assert.equal(w.lage().zustand, 'denkt');
+    assert.equal((await w.host.aufruf('b', {})).ok, true);
+    assert.deepEqual([w.lage().zustand, w.lage().zug], ['handelt', 2]);
+  } finally { w.zu(); }
+});
+
+test('she points while a question stands: it waits for her, her click to point answers nothing, and without a sentence she can still say yes', async () => {
+  const w = aufbau();
+  try {
+    w.buehne.ereignis({ art: 'frage', text: 'Schreib Anna' });
+    await w.host.aufruf('a', {});
+    const lauf = w.host.aufruf('a', { schritte: klick });
+    await w.warteAuf('fragt');
+    const { id } = w.lage().frage;
+    w.buehne.ereignis({ art: 'zeigen', hoert: true });
+    w.hook.emit('mousedown', { button: 1 });
+    w.hook.emit('mouseup', { button: 1 });
+    w.buehne.ereignis({ art: 'gewaehlt', ziel: true });
+    await nachSchonfrist();
+    assert.equal(w.lage().daneben.zustand, 'fragt');
+    w.buehne.ereignis({ art: 'satz', text: '' });
+    assert.deepEqual([w.lage().zustand, w.lage().frage.id], ['fragt', id]);
+    w.host.antwort(id, true);
+    // her click may have changed something: it looks again before it presses
+    assert.match((await lauf).text, /Schau neu/);
+    assert.equal(w.rufe.includes('druecken'), false);
+    assert.equal((await w.host.aufruf('a', {})).ok, true);
+  } finally { w.zu(); }
+});
+
+test('she points in the middle of a step: it ends there, the next call waits, Esc stops both', async () => {
+  const w = aufbau();
+  try {
+    w.buehne.ereignis({ art: 'frage', text: 'Räum auf' });
+    w.vor = async (b) => { if (b === 'baum') { w.vor = null; w.buehne.ereignis({ art: 'zeigen', hoert: true }); } };
+    assert.match((await w.host.aufruf('a', {})).text, /selbst geklickt/);
+    const vorher = w.rufe.length;
+    const naechster = w.host.aufruf('a', { schritte: klick });
+    await nachSchonfrist();
+    assert.deepEqual([w.rufe.length, w.lage().zustand, w.lage().daneben.zustand], [vorher, 'zeigt', 'pause']);
+    w.hook.emit('keydown', { keycode: 1 });
+    assert.match((await naechster).text, /gestoppt/);
+    assert.deepEqual([w.rufe.length, w.lage().satz], [vorher, 'Gestoppt']);
+  } finally { w.zu(); }
+});
+
+test('switched on for the first time outside a turn: the island asks, only a click there is a yes', async () => {
+  const w = aufbau(); w.an = false;
+  try {
+    let p = w.host.einschaltenFragen({ wolke: true });
+    w.host.schalterGeaendert(); // some setting was reported (that the question stands there is one): the switch is still off, the question stays
+    assert.deepEqual([w.lage().zustand, w.lage().frage.art, w.lage().frage.wolke], ['fragt', 'einschalten', true]);
+    assert.equal(w.host.einschaltenFragen({}), null); // one question at a time
+    w.host.antwort(w.lage().frage.id, true); // in its first moment nothing counts
+    assert.equal(w.lage().zustand, 'fragt');
+    await nachSchonfrist();
+    w.host.antwort(w.lage().frage.id, true);
+    assert.equal(await p, true);
+    assert.deepEqual([w.lage().satz, w.hakenAn], ['Eingeschaltet', 0]);
+    w.an = true; // the island switches it on after that yes
+    p = w.host.einschaltenFragen({});
+    w.hook.emit('mousedown', { button: 1 }); // somewhere else: no answer
+    assert.equal(w.lage().zustand, 'fragt');
+    w.hook.emit('keydown', { keycode: 1 });
+    assert.deepEqual([await p, w.lage().zustand], [false, 'ruhe']);
+    p = w.host.einschaltenFragen({});
+    w.buehne.ereignis({ art: 'stopp' });
+    assert.deepEqual([await p, w.lage().satz], [false, 'Gestoppt']);
+    // a turn that begins takes its place; while one is on there is none; unseen it is a no
+    p = w.host.einschaltenFragen({});
+    const erster = w.host.aufruf('z', {});
+    assert.equal(await p, false);
+    assert.equal((await erster).ok, true);
+    assert.equal(w.lage().zustand, 'handelt');
+    assert.equal(w.host.einschaltenFragen({}), null);
+    w.host.zugEnde('z');
+    w.da = false;
+    assert.equal(await w.host.einschaltenFragen({}), false);
+    assert.deepEqual([w.lage().zustand, w.hakenAn], ['ruhe', 0]);
+  } finally { w.zu(); }
+});
+
+test('after a no a page may bring the question up again only after a minute, the sheet at the island at once', async (t) => {
+  const w = aufbau(); w.an = false;
+  const echt = Date.now;
+  let vor = 0;
+  t.mock.method(Date, 'now', () => echt() + vor);
+  const nein = async (p) => { assert.notEqual(p, null); w.hook.emit('keydown', { keycode: 1 }); assert.equal(await p, false); };
+  try {
+    await nein(w.host.einschaltenFragen({ vonSeite: true }));
+    for (let i = 0; i < 50; i++) assert.equal(w.host.einschaltenFragen({ vonSeite: true }), null);
+    assert.deepEqual([w.lage().zustand, w.hakenAn], ['ruhe', 0]);
+    vor = 59_000;
+    assert.equal(w.host.einschaltenFragen({ vonSeite: true }), null);
+    assert.ok(w.host.seiteWartetMs() > 0 && w.host.seiteWartetMs() <= 1000);
+    await nein(w.host.einschaltenFragen({})); // she clicks the sheet: at once, and her no there holds the page back too
+    vor = 118_000;
+    assert.equal(w.host.einschaltenFragen({ vonSeite: true }), null);
+    vor = 120_000;
+    // unanswered counts as a no: here the island never shows it, at the 55 s the same way out
+    w.da = false;
+    assert.equal(await w.host.einschaltenFragen({ vonSeite: true }), false);
+    w.da = true;
+    assert.equal(w.host.einschaltenFragen({ vonSeite: true }), null);
+    vor = 181_000;
+    assert.equal(w.host.seiteWartetMs(), 0);
+    await nein(w.host.einschaltenFragen({ vonSeite: true }));
+  } finally { w.zu(); }
+});
 
 test('the question: a click counts not in the first moment, and only the question that stands there', async () => {
   const w = aufbau();

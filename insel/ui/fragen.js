@@ -19,7 +19,6 @@
     fremd: ['Darf ich jetzt an deinem Computer arbeiten?', 'Ja, weiter'],
   };
 
-  // The same words stand in the shell's own window (main.js)
   const WOLKE = 'Der Bot läuft in der Cloud: Was er im Fenster sieht, geht dafür jedes Mal an unseren Server und an das KI-Modell.';
 
   const FREMD = 'Für diese Antwort habe ich auch Fremdes gelesen, etwa eine Mail oder eine Webseite. Sag nur Ja, wenn der Auftrag von dir kommt.';

@@ -47,7 +47,9 @@ const FAELLE = {
   'uebersicht-arbeit': [lage({ laufend: [{ id: 'l1', titel: SATZ, bot: LANG[1].name, start: start() }, { id: 'l2', titel: 'b' }, { id: 'l3', titel: 'c' }], team: LANG }), offen('uebersicht')],
   'uebersicht-chat': [lage({ laufend: [{ id: 'l1', titel: 'Schreibt die Antwort', bot: 'Postino', chat: true, start: start() }, { id: 'l2', titel: 'b' }] }), offen('uebersicht')],
   'uebersicht-fertig': [lage({ fertigSitzung: { id: 's', titel: SATZ, art: 'Verhandlungsprotokoll', entschieden: SATZ, alsNaechstes: SATZ } }), offen('uebersicht')],
-  freigabe: [lage({ freigaben: [freigabe({ text: 'Offerte für den Umbau, wie besprochen.' })] }), 'inselDemo.st.gesehenFreigaben.clear()', lage({ freigaben: [] }), lage({ freigaben: [freigabe({ id: 'f0', text: 'Offerte für den Umbau, wie besprochen.' })] })],
+  'uebersicht-antwort': [`inselDemo.letzteAntwort(${JSON.stringify({ text: `${SATZ}. ${SATZ}. ${SATZ}.`, zeit: Date.now() - 180_000, bot: LANG[4].name })})`, lage({ team: LANG }), offen('uebersicht')],
+  'uebersicht-antwort-arbeit': [lage({ laufend: [{ id: 'l1', titel: SATZ, bot: LANG[1].name, start: start() }, { id: 'l2', titel: 'b' }], team: LANG }), offen('uebersicht')],
+  freigabe: ['inselDemo.letzteAntwort(null)', lage({ freigaben: [freigabe({ text: 'Offerte für den Umbau, wie besprochen.' })] }), 'inselDemo.st.gesehenFreigaben.clear()', lage({ freigaben: [] }), lage({ freigaben: [freigabe({ id: 'f0', text: 'Offerte für den Umbau, wie besprochen.' })] })],
   'freigabe-lang': [lage({ team: LANG, freigaben: [] }), lage({ team: LANG, freigaben: [freigabe({ id: 'f2' }), freigabe({ id: 'f3' })] })],
   fragen: [lage({}), offen('fragen')],
   'fragen-lange-namen': [lage({ team: LANG }), offen('fragen')],
@@ -58,6 +60,7 @@ const FAELLE = {
   hinweis: [klick('#m-zurueck'), klick('#d-weg'), `inselDemo.hinweis ? inselDemo.hinweis('Liegt im Chat', ${JSON.stringify(`${DATEI} ist im Chat bereit — frag, was du wissen willst.`)}) : (document.getElementById('h-titel').textContent = 'Liegt im Chat', document.getElementById('h-text').textContent = ${JSON.stringify(`${DATEI} ist im Chat bereit — frag, was du wissen willst.`)}, inselDemo.ansicht('hinweis'))`],
   'anpassen-diktat': [ein({ letztesDiktat: true, lokalBereit: true, lokalDiktat: false, taste: 'aus', mikrofon: { id: 'x', name: 'Mikrofonarray (Intel Smart Sound Technologie für digitale Mikrofone)' } }), lage({}), offen('uebersicht'), offen('einstellungen')],
   'anpassen-insel': [ein({ inselVerschoben: true, inselGroesse: 'gross', groesse: 1, inselAussehen: 'hell', zeigen: false, zeigtFreigaben: false }), lage({ zeigenCloud: true }), offen('uebersicht'), offen('einstellungen'), klick('.einstellungen [aria-label="Insel"]')],
+  'anpassen-bot': [lage({ zeigenCloud: true }), offen('uebersicht'), offen('einstellungen'), klick('.einstellungen [aria-label="Bot am Computer"]')],
   begruessung: [lage({ name: 'Maximiliane-Alexandra' }), 'inselDemo.begruessen(true)', 1600],
   'klein-meldung': [lage({}), `inselDemo.modus('kompakt')`, lage({ laufend: [{ id: 'm1', titel: SATZ }] }), lage({ fertig: [{ id: 'm1', titel: SATZ, bot: 'Postino', ok: true }] })],
   'klein-arbeit': [ein({}), 5300, lage({ team: LANG, laufend: [{ id: 'k1', titel: 'x', bot: LANG[4].name, start: start() }] }), `inselDemo.modus('kompakt')`],
@@ -70,9 +73,11 @@ const FAELLE = {
   'zug-antwort': [zug({ zustand: 'antwortet', laeuft: false, antwort: 'Der Entwurf ist bereit.', faden: 'f', imChat: true })],
   'zug-fehler': [zug({ zustand: 'meldung', satz: 'Keine Verbindung zu SPACE Engine. Prüfe dein Netz und versuch es in einer Minute nochmals.', art: 'fehler' })],
   'zug-limit': [zug({ zustand: 'antwortet', laeuft: false, fehler: true, ki: true, antwort: grundFuer({ fehler: 'Claude AI weekly limit reached', wiederAb: Date.now() + 22 * 3_600_000 }).satz, faden: 'f', imChat: false })],
+  'zug-gefragt': [zug({ zustand: 'denkt', gefragt: `${SATZ}. ${SATZ}.`, satz: 'Denkt nach', zug: 1 })],
+  'zug-antwort-gefragt': [zug({ zustand: 'antwortet', laeuft: false, gefragt: `${SATZ}?`, antwort: `Drei Punkte:\n\n- **Frist:** ${SATZ}\n- Parkplatz 12\n- Parkplatz 14\n\n1. ${SATZ}\n2. Senden`, faden: 'f', imChat: true })],
   'zug-antwort-lange-namen': [lage({ team: LANG, aktiverBot: { id: 'b4' } }), zug({ zustand: 'antwortet', laeuft: false, antwort: 'Der Entwurf ist bereit.', faden: 'f', imChat: true })],
 };
-const BILDER = new Set(['uebersicht-neu', 'uebersicht', 'uebersicht-lange-namen', 'uebersicht-termin', 'uebersicht-arbeit', 'uebersicht-fertig', 'freigabe-lang', 'fragen-lange-namen', 'mail', 'anpassen-insel', 'anpassen-diktat', 'klein-meldung', 'zug-handelt', 'zug-zeigt', 'zug-limit', 'datei', 'hinweis', 'fragen', 'begruessung']);
+const BILDER = new Set(['uebersicht-neu', 'uebersicht', 'uebersicht-lange-namen', 'uebersicht-termin', 'uebersicht-arbeit', 'uebersicht-fertig', 'freigabe-lang', 'fragen-lange-namen', 'mail', 'anpassen-insel', 'anpassen-diktat', 'klein-meldung', 'zug-handelt', 'zug-zeigt', 'zug-limit', 'datei', 'hinweis', 'fragen', 'begruessung', 'anpassen-bot', 'zug-gefragt', 'zug-antwort-gefragt', 'uebersicht-antwort', 'uebersicht-antwort-arbeit']);
 
 /** In the page: everything that is cut off, lies on something else or scrolls without saying so. Runs as text. */
 function pruefen() {
@@ -140,7 +145,7 @@ function pruefen() {
     }
   }
   // Nothing on something else: every text against every other text's own lines and against foreign buttons
-  const sichtbar = (q, el) => { const r = rollend(el) || (el.closest('.roll')); if (!r) return true; const b = r.getBoundingClientRect(); return q.top >= b.top - 1 && q.bottom <= b.bottom + 1; };
+  const sichtbar = (q, el) => { const r = gewollt(el) || /auto|scroll/.test(getComputedStyle(el).overflowY) ? el : rollend(el); if (!r) return true; const b = r.getBoundingClientRect(); return q.top >= b.top - 1 && q.bottom <= b.bottom + 1; };
   const trifft = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 3;
   const flach = stuecke.flatMap((s) => s.rects.filter((q) => sichtbar(q, s.el)).map((q) => ({ el: s.el, q })));
   for (let a = 0; a < flach.length; a++) {
