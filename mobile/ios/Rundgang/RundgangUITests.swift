@@ -3588,6 +3588,8 @@ extension RundgangUITests {
             ("m4", "schreiben-ganz", { try self.daGanz("normal") }), ("m4", "schreiben-ganz-gross", { try self.daGanz("gross") }),
             ("m5", "von-mehrere", { try self.snVon() }), ("m6", "mail-mehr-menue", { try self.daMailMenue() }),
             ("m7", "schreiben-rest", { try self.daRest() }), ("m8", "schreiben-quer", { try self.daQuer() }),
+            ("w1", "chat-unschaerfe", { try self.whBild() }), ("w2", "chat-unschaerfe-film", { try self.whFilm() }),
+            ("w3", "chat-unschaerfe-zeiten", { try self.whZeiten() }),
             ("f1", "firma-team", { try self.fmFirma() }),
             ("q1", "rollen-seiten", { try self.roSeiten() }), ("q2", "rollen-einstellungen", { try self.roEinstellungen() }),
             ("q2", "rollen-blaetter", { try self.roBlaetter() }), ("q3", "rollen-mail", { try self.roMail() }),
@@ -3689,7 +3691,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n", "u", "q"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n", "u", "q", "w"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -10740,6 +10742,97 @@ extension RundgangUITests {
             self.rrTastaturZu()
             try self.weQuer(false)
             try self.roUrteil(fehler, hinweise, teile)
+        }
+    }
+}
+
+// MARK: - Unschärfe oben und unten im Chat (Auftrag 30.12.2026, vorher und nachher)
+
+/// Wege w1 bis w3, nur auf Wunsch. Der Faden ist erfunden und immer derselbe (Sonde, -RundgangWhats), gesendet wird nichts. Angehalten wird
+/// auf festen Massen, damit vorher und nachher dieselbe Zeile unter Kopf und Feld steht. Bildzeiten: Simulator auf einem GitHub-Mac, kein
+/// iPhone; sie zählen nur im Vergleich zweier Läufe
+extension RundgangUITests {
+
+    private func wh() -> [String: Any] { sonde()["wh"] as? [String: Any] ?? [:] }
+    private func whZahl(_ k: String) -> Double { (wh()[k] as? NSNumber)?.doubleValue ?? -99 }
+
+    private func whBefehl(_ art: String) {
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("rundgang.whats.\(art)" as CFString), nil, nil, true)
+    }
+
+    private func whOeffnen() throws {
+        try neuStarten()
+        try rrGehe("/chat")
+        guard warteBis(30, { self.whZahl("da") == 1 && self.whZahl("m") > 3000 }) else { throw Abbruch(grund: "der nachgestellte Faden erscheint nicht (\(Int(whZahl("m"))) px zu rollen)") }
+        warte(2)
+        // Ein Zug von Hand löst den Verlauf vom Ende
+        roSchwung(330, 520, tempo: 700)
+        warte(2)
+    }
+
+    private func whStelle() throws -> String {
+        whBefehl("stelle")
+        warte(0.6)
+        guard warteBis(20, { self.whZahl("ok") != 0 && self.whZahl("ok") != 9 }), whZahl("ok") == 1 else { throw Abbruch(grund: "die Stelle im Faden ist nicht erreicht (\(Int(whZahl("ok"))))") }
+        warte(1.2)
+        let w: [String: Any] = wh()
+        let o: [Any] = w["o"] as? [Any] ?? [], u: [Any] = w["u"] as? [Any] ?? []
+        guard o.count == 2, u.count == 2 else { throw Abbruch(grund: "die Zeilen unter Kopf und Feld fehlen") }
+        return "oben «\(o[0])» Mitte \(o[1]) (Kopf endet \(whZahl("k"))), unten «\(u[0])» Mitte \(u[1]) (Feld beginnt \(whZahl("f"))), Stand \(Int(whZahl("s"))) von \(Int(whZahl("m")))"
+    }
+
+    /// Erst langsam mit dem Finger, dann mit Schwung
+    private func whRollen() {
+        roSchwung(620, 300, tempo: 240)
+        roSchwung(640, 260, tempo: 2600)
+        warte(2.6)
+    }
+
+    private func whBild() throws {
+        try mitArgumenten(["-RundgangWhats"]) {
+            try self.whOeffnen()
+            let satz: String = try self.whStelle()
+            self.bild("w1-chat")
+            throw Bestanden(grund: satz)
+        }
+    }
+
+    private func whFilm() throws {
+        try mitArgumenten(["-RundgangWhats"]) {
+            try self.whOeffnen()
+            let satz: String = try self.whStelle()
+            guard self.rrFilmAn("w2-rollen") else { self.rrFilmAus("w2-rollen"); throw Abbruch(grund: "der Film lief nicht an") }
+            self.whRollen()
+            let bis: Int = Int(self.whZahl("s"))
+            self.rrFilmAus("w2-rollen")
+            throw Bestanden(grund: "\(satz); gerollt bis \(bis)")
+        }
+    }
+
+    private func whSatz(_ k: String) -> String? {
+        guard let w = wh()[k] as? [String: Any] else { return nil }
+        let z = { (n: String) -> String in "\((w[n] as? NSNumber) ?? -1)" }
+        return "\(z("n")) Bilder, Mittel \(z("mi")), 95 % \(z("p")), längste \(z("mx")), über 25 ms \(z("v"))\((w["ro"] as? NSNumber)?.intValue == 1 ? "" : " (ohne Bewegung)")"
+    }
+
+    /// Ohne Film. Zuerst drei Sekunden in Ruhe als Grundlinie, dann fünfmal dasselbe Rollen
+    private func whZeiten() throws {
+        try mitArgumenten(["-RundgangWhats"]) {
+            try self.whOeffnen()
+            var teile: [String] = ["Zeiten in ms, Simulator"], fehler: [String] = []
+            for runde in 0...5 {
+                _ = try self.whStelle()
+                let vorher: Double = self.whZahl("nr")
+                self.whBefehl("an")
+                self.warte(0.5)
+                if runde == 0 { self.warte(3) } else { self.whRollen() }
+                self.whBefehl("aus")
+                let name: String = runde == 0 ? "Ruhe" : "Runde \(runde)"
+                guard self.warteBis(10, { self.whZahl("nr") > vorher }), let seite = self.whSatz("js"), let app = self.whSatz("na") else { fehler.append("\(name): keine Messung"); continue }
+                if runde > 0, seite.contains("ohne Bewegung") { fehler.append("\(name): der Verlauf rollte nicht") }
+                teile.append("\(name): Seite \(seite) / App \(app)")
+            }
+            try self.ruUrteil(fehler, teile)
         }
     }
 }
