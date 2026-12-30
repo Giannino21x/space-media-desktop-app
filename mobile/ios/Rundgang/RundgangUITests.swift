@@ -3587,6 +3587,7 @@ extension RundgangUITests {
             ("m4", "schreiben-ganz", { try self.daGanz("normal") }), ("m4", "schreiben-ganz-gross", { try self.daGanz("gross") }),
             ("m5", "von-mehrere", { try self.snVon() }), ("m6", "mail-mehr-menue", { try self.daMailMenue() }),
             ("m7", "schreiben-rest", { try self.daRest() }), ("m8", "schreiben-quer", { try self.daQuer() }),
+            ("f1", "firma-team", { try self.fmFirma() }),
             ("b1", "antwort-knoepfe", { try self.tbKnoepfe() }), ("b2", "antwort-tabelle", { try self.tbTabelle(gross: false) }),
             ("b2", "antwort-tabelle-gross", { try self.tbTabelle(gross: true) }),
             ("b3", "zurueck-und-titel", { try self.tbTitel() }),
@@ -10420,6 +10421,64 @@ extension RundgangUITests {
                 self.app.activate()
                 self.warte(2)
             }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+}
+
+// MARK: - «Firma und Team» am Handy (Auftrag 30.12.2026)
+
+/// Weg f1, nur auf Wunsch. Sonde -RundgangFirma: die Firma und alle Personen sind erfunden. Der Test öffnet und rollt nur; ginge doch ein
+/// Schreiben hinaus, hält die Sonde es zurück, zählt es, und der Weg wird rot.
+extension RundgangUITests {
+
+    private func fm() -> [String: Any] { sonde()["fm"] as? [String: Any] ?? [:] }
+    private func fmZahl(_ k: String) -> Int { (fm()[k] as? NSNumber)?.intValue ?? -1 }
+    private func fmText(_ k: String) -> String { fm()[k] as? String ?? "" }
+
+    private func fmFirma() throws {
+        try mitArgumenten(["-RundgangFirma"]) {
+            try self.neuStarten()
+            var fehler: [String] = [], teile: [String] = ["Firma und Personen erfunden"]
+            try self.rrKonto()
+            guard let zeile = self.warteAufTreffer(8, self.label("label BEGINSWITH %@", "Firma und Team"), abY: 140) else { throw Abbruch(grund: "Zeile «Firma und Team» in den Einstellungen fehlt") }
+            zeile.tap()
+            guard self.warteBis(20, { self.fmZahl("zl") >= 10 }) else { self.bild("f1-seite"); throw Abbruch(grund: "die Personen der Firma erscheinen nicht (\(self.fmZahl("zl")) von 10)") }
+            self.warte(1.5)
+            let breite = { (wo: String) -> Void in
+                if self.fmZahl("ue") > 0 { fehler.append("\(wo): \(self.fmZahl("ue")) Teile ragen seitlich hinaus (\(self.fmText("un")))") }
+            }
+            self.bild("f1-seite")
+            breite("Seite")
+            teile.append("Titel «\(self.fmText("ti"))», \(self.fmZahl("sm")) px zu rollen")
+            let h: CGFloat = self.app.windows.firstMatch.frame.height
+            self.ruZug(x: 200, y: h * 0.7, dx: 0, dy: -h * 0.3)
+            self.bild("f1-gerollt")
+            let gerollt: Int = self.fmZahl("st")
+            if self.fmZahl("sm") > 60, gerollt < 40 { fehler.append("die Seite rollt nicht (\(gerollt) px)") }
+            for _ in 0..<6 where self.fmZahl("st") < self.fmZahl("sm") - 2 { self.ruZug(x: 200, y: h * 0.75, dx: 0, dy: -h * 0.45, tempo: 900) }
+            self.bild("f1-ende")
+            breite("am Ende")
+            // Zurück nach oben und eine Person öffnen
+            for _ in 0..<8 where self.fmZahl("st") > 2 { self.ruZug(x: 200, y: h * 0.4, dx: 0, dy: h * 0.4, tempo: 900) }
+            guard let person = self.warteAufTreffer(8, self.label("label CONTAINS %@", "Anna Beispiel"), abY: 140) else { throw Abbruch(grund: "Zeile «Anna Beispiel» ist nicht tippbar (\((fehler + teile).joined(separator: "; ")))") }
+            person.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5)).tap()
+            let da: Bool = self.warteBis(10) { self.rrText("label CONTAINS %@", "Baustellen in Luzern").exists || self.rrText("label CONTAINS %@", "Bauleiterin").exists }
+            self.warte(1.5)
+            self.bild("f1-person")
+            if !da { fehler.append("ein Tipp auf die Person öffnet ihre Seite nicht (Titel «\(self.fmText("ti"))»)") }
+            breite("Person")
+            teile.append("Person: \(self.fmZahl("pn") == 1 ? "eigene Seite" : "Fenster mit Profil"), Titel «\(self.fmText("ti"))», \(self.fmZahl("sm")) px zu rollen")
+            self.ruZug(x: 200, y: h * 0.75, dx: 0, dy: -h * 0.35)
+            self.bild("f1-person-gerollt")
+            let zurueck = NSPredicate(format: "label BEGINSWITH %@", "Zurück")
+            if da, let knopf = self.treffbar(zurueck) {
+                knopf.tap()
+                if !self.warteBis(8, { self.fmZahl("zl") >= 10 }) { fehler.append("«‹» führt nicht zur Firma zurück") }
+                self.warte(1)
+            }
+            self.bild("f1-zurueck")
+            if self.fmZahl("ge") > 0 { fehler.append("\(self.fmZahl("ge")) Schreibaufrufe gingen los (von der Sonde aufgehalten)") }
             try self.ruUrteil(fehler, teile)
         }
     }
