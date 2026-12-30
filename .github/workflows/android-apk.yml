@@ -19,7 +19,7 @@ on:
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -37,6 +37,12 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npx cap sync android
+
+      # llama-cpp-pro verlangt genau dieses NDK; auf dem Runner fehlt es, und Gradle darf es ohne bestätigte Lizenz nicht nachladen
+      - name: NDK
+        run: |
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "ndk;29.0.13113456" > /dev/null || true
+          test -f "$ANDROID_SDK_ROOT/ndk/29.0.13113456/source.properties"
 
       - name: APK bauen
         working-directory: mobile/android
