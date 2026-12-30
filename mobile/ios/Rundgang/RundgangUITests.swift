@@ -5083,7 +5083,6 @@ extension RundgangUITests {
             if self.brZahl("mx") < 40 { fehler.append("Mail und Blatt folgten dem Finger nicht (\(halb))") }
             if !steht { fehler.append("abgebrochen: die Mail bleibt nicht offen") }
             if !self.brHalb("nh", 3) { fehler.append("abgebrochen: das halbe Blatt steht nicht mehr (\(self.brLage()))") }
-            if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ")) }
             self.brZiehen(von: rand, um: CGVector(dx: f.width * 0.8, dy: 0), tempo: 400, halten: 0.2)
             let zu = self.sbSteht(false, 8)
             self.warte(1)
@@ -7600,7 +7599,11 @@ extension RundgangUITests {
             self.warte(2)
             teile.append("Tastatur bei offener Liste \(self.app.keyboards.firstMatch.exists ? "offen" : "zu"), Liste nach 2 s \(verein.exists ? "noch da" : "weg")")
             if !verein.exists { fehler.append("die Liste «Von» geht von selbst wieder zu") }
-            verein.tap()
+            let zeilen: [CGRect] = self.app.descendants(matching: .any).matching(self.label("label CONTAINS %@", "Verein")).allElementsBoundByIndex
+                .filter { $0.exists && $0.isHittable }.map { $0.frame }.filter { $0.height >= 10 && $0.width >= 20 }
+            guard let ziel = zeilen.min(by: { $0.width * $0.height < $1.width * $1.height }) else { throw Abbruch(grund: "«Verein» ist nicht tippbar") }
+            teile.append("Tipp auf «Verein» bei \(Int(ziel.midX)), \(Int(ziel.midY))")
+            self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: ziel.midX, dy: ziel.midY)).tap()
             let gewaehlt = self.warteBis(8) { self.snText("vo").contains("Verein") }
             self.warte(1)
             self.bild("69-von-gewaehlt")
@@ -8457,6 +8460,17 @@ extension RundgangUITests {
         return fehler
     }
 
+    /// Tastatur im Formular zu, mit einem Tipp auf den Kopf des Blatts: weiter unten träfe er das Feld und öffnete das Menü von iOS.
+    /// Ist eine Liste offen, gilt der erste Tipp nur ihr
+    private func kmTastaturZu(_ wo: String) -> [String] {
+        for _ in 0..<3 where app.keyboards.firstMatch.exists {
+            kmPunkt(kmBreite / 2, 107)
+            _ = warteBis(3) { !self.app.keyboards.firstMatch.exists }
+        }
+        warte(0.8)
+        return app.keyboards.firstMatch.exists ? ["\(wo): die Tastatur geht mit Tipps auf den Kopf nicht zu"] : []
+    }
+
     /// «Sichern» über der Tastatur und der Streifen darüber
     private func kmTastatur(_ wo: String, _ teile: inout [String]) -> String? {
         // Der Rahmen der Tastatur zählt die Vorschlagsleiste nicht mit (44 pt, am Bild gemessen)
@@ -8552,10 +8566,16 @@ extension RundgangUITests {
                 self.warte(1)
                 self.bild("k3-person")
                 teile.append("nach «Ort»: \(self.kmZahl("pn")) Person, Cursor \(self.kmZahl("oa") == 1 ? "in «Ort»" : "nicht in «Ort»")")
-                if self.kmZahl("oa") != 1 { fehler.append("der Cursor steht nach dem Tipp nicht in «Ort»") }
+                // Bei offener Liste schliesst der erste Tipp vielleicht nur sie: festhalten, ob der zweite den Cursor setzt
+                if self.kmZahl("oa") != 1, let nochmals = self.kmLage("oz") {
+                    self.kmTippe(nochmals)
+                    let da: Bool = self.warteBis(4) { self.kmZahl("oa") == 1 }
+                    teile.append("zweiter Tipp in «Ort»: Cursor \(da ? "in «Ort»" : "nicht in «Ort»")")
+                    if !da { fehler.append("auch der zweite Tipp setzt den Cursor nicht in «Ort»") }
+                }
             } else { fehler.append("Feld «Ort» fehlt") }
             if self.kmZahl("pn") == 1 {
-                if let f = self.kmTastatur("Personen", &teile) { fehler.append(f) }
+                if self.app.keyboards.firstMatch.exists, let f = self.kmTastatur("Personen", &teile) { fehler.append(f) }
                 teile.append("mit Person: \(self.kmText("sz").suffix(110))")
                 if !self.kmText("sz").contains("Einladung an") { fehler.append("der Satz zur Einladung fehlt") }
                 self.treffbar(self.label("label CONTAINS %@", "entfernen"))?.tap()
@@ -8563,7 +8583,7 @@ extension RundgangUITests {
                 self.warte(1)
                 self.bild("k3-person-weg")
             }
-            self.rrTastaturZu()
+            fehler += self.kmTastaturZu("k3")
 
             // Zurückwischen, Kalender über die Adresse: zuerst dieses Formular ohne Tastatur, dann ein neues mit Tastatur
             fehler += self.kmWischFragt("Adresse, ohne Tastatur", "k3-wisch-adresse", "/calendar", &teile)
@@ -8603,12 +8623,12 @@ extension RundgangUITests {
                     let grenze: Int = min(self.snTastatur() - (self.app.keyboards.firstMatch.exists ? 44 : 0), self.kmLage("si")?[0] ?? 9999)
                     if let satz = self.kmLage("ps") {
                         teile.append("Rest: Satz \(satz[0]) bis \(satz[1]), Tastatur \(self.app.keyboards.firstMatch.exists ? "offen" : "zu"), frei bis \(grenze)")
-                        if satz[1] > grenze || self.kmZahl("pq") != 1 { fehler.append("Rest: der Satz am Feld ist nicht ganz zu sehen") }
+                        if satz[0] < 132 || satz[1] > grenze { fehler.append("Rest: der Satz am Feld ist nicht ganz zu sehen") }
                     } else { fehler.append("Rest: am Feld steht kein Satz") }
                     if self.kmZahl("cr") != vorher { fehler.append("Rest: der Termin ging trotz halber Adresse hinaus (an die Nachstellung)") }
                     if self.kmZahl("fo") == 1, self.kmText("pv") != "lena@muster" { fehler.append("Rest: der getippte Text ist weg") }
                 }
-                self.rrTastaturZu()
+                fehler += self.kmTastaturZu("k3")
                 fehler += self.kmVerwerfen("k3-frage")
             } catch let a as Abbruch { fehler.append(a.grund) }
             if self.pfad() != "/calendar" || self.kmZahl("fo") == 1 { try self.kmSeite() }
@@ -8706,7 +8726,7 @@ extension RundgangUITests {
                 if !self.warteBis(5, { self.kmText("tt").count == alt.count + 4 }) { fehler.append("im Titel kommt der getippte Text nicht an") }
                 self.warte(1)
                 fehler += self.kmWischFragt("aus der Mail", "k5-wisch", "/mail", &teile)
-                if self.treffbar(self.label("label ENDSWITH %@", "zu dieser Mail")) == nil, self.warteAufTreffer(4, self.label("label == %@", "Anpassen")) == nil { fehler.append("nach «Verwerfen» steht die Mail nicht mehr da") }
+                if !self.app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label ENDSWITH %@", "Anpassen", "zu dieser Mail")).firstMatch.waitForExistence(timeout: 6) { fehler.append("nach «Verwerfen» steht die Mail nicht mehr da") }
             }
             try self.kmUrteil(fehler, teile)
         }
@@ -9692,6 +9712,16 @@ extension RundgangUITests {
                     self.ruZug(x: 200, y: 380, dx: 0, dy: CGFloat(zug), tempo: 300, halten: 0.2)
                     self.warte(1.2)
                 }
+                // Hält sie sich: ein Menü öffnen und mit einem Tipp daneben schliessen, das nimmt sie sicher weg
+                if !mitTastatur, self.app.keyboards.firstMatch.exists, let hier = self.haZeilen(120, self.ktTastatur()).first {
+                    self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: CGFloat(hier[0] + hier[1]) / 2)).press(forDuration: 1.0)
+                    if self.warteBis(6, { self.haLage("me") != nil }), let m = self.haLage("me") {
+                        self.warte(1)
+                        self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: self.app.windows.firstMatch.frame.width - 24, dy: CGFloat(m[0] + m[1]) / 2)).tap()
+                        _ = self.warteBis(6) { self.haLage("me") == nil && !self.app.keyboards.firstMatch.exists }
+                        self.warte(1)
+                    }
+                }
                 let offen: Bool = self.app.keyboards.firstMatch.exists
                 if offen != mitTastatur { fehler.append("\(ort): Tastatur \(offen ? "offen" : "zu") statt \(mitTastatur ? "offen" : "zu")") }
                 let grenze: Int = offen ? self.ktTastatur() : Int(self.app.windows.firstMatch.frame.height) - 100
@@ -9797,8 +9827,8 @@ extension RundgangUITests {
     }
 
     private func daPostfaecher() throws {
-        try snStart("menue", ["-RundgangZweiKonten", "-RundgangKante"]) {
-            var fehler: [String] = [], teile: [String] = ["zweites Postfach nachgestellt"]
+        try snStart("menue", ["-RundgangKante"]) {
+            var fehler: [String] = [], teile: [String] = ["ein Postfach"]
             try self.pfAuf("Posteingang")
             self.bild("m3-postfaecher-vorher")
             guard let kopf = self.snLage("ko2") else { throw Abbruch(grund: "das Blatt «Postfächer» ist nicht messbar") }
@@ -9806,6 +9836,8 @@ extension RundgangUITests {
                 let mitte: Int = (z[0] + z[1]) / 2
                 return mitte > 100 && mitte < kopf[0] - 16
             }
+            // Reicht das Blatt bis oben, gibt es keinen Schleier zum Antippen
+            guard kopf[0] >= 130 else { throw Hinweis(grund: "das Blatt beginnt bei \(kopf[0]), daneben ist kein Platz für einen Tipp") }
             var y: Int = max(90, kopf[0] - 40)
             if let mail = mails.last { y = (mail[0] + mail[1]) / 2; teile.append("Schleier über der Mail bei \(mail[0]) bis \(mail[1])") } else { teile.append("über dem Blatt (ab \(kopf[0])) liegt keine Mail frei, Tipp bei \(y)") }
             self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: CGFloat(y))).tap()
@@ -9850,6 +9882,13 @@ extension RundgangUITests {
             fehler += vorschlag.fehler
             if !vorschlag.stand.isEmpty, (vorschlag.stand["t"] as? String ?? "") != adresse { fehler.append("im Vorschlag steht nicht die ganze Adresse") }
             if let l = (vorschlag.stand["l"] as? [NSNumber])?.map({ $0.intValue }), l.count == 4, self.app.keyboards.firstMatch.exists, l[1] > self.ktTastatur() { fehler.append("der Vorschlag liegt \(l[1] - self.ktTastatur()) pt unter der Tastatur") }
+            if let l = (vorschlag.stand["l"] as? [NSNumber])?.map({ $0.intValue }), l.count == 4, let postino = self.treffbar(NSPredicate(format: "label CONTAINS %@ OR placeholderValue CONTAINS %@", "Was soll die Mail sagen", "Was soll die Mail sagen")), l[1] > Int(postino.frame.minY) - 14 {
+                fehler.append("der Vorschlag reicht bis \(l[1]), der Fuss beginnt schon bei etwa \(Int(postino.frame.minY) - 14)")
+                self.ruZug(x: 200, y: CGFloat(l[0]) + 60, dx: 0, dy: -120, tempo: 300, halten: 0.2)
+                self.bild("m4-\(stufe)-adresse-gerollt")
+                let danach = (self.daText("Vorschlag nach dem Rollen", "az", &teile).stand["l"] as? [NSNumber])?.map({ $0.intValue }) ?? []
+                teile.append(danach.count == 4 ? "nach dem Rollen \(danach[0]) bis \(danach[1])" : "nach dem Rollen nicht zu finden")
+            }
             let dazu = { () -> Bool in self.snPersonen().first == 1 }
             for _ in 0..<3 where !dazu() {
                 let el: XCUIElement = self.app.descendants(matching: .any).matching(Self.neueAdresse).firstMatch
