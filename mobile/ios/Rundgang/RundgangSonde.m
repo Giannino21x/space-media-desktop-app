@@ -1068,14 +1068,22 @@ static NSString *const kWhats =
     "['Was noch offen ist','Offen sind die Schlüssel für das Lager, der Vertrag für die Parkplätze und die Frage, wer am Samstag die Spedition empfängt. Diese drei Punkte sollten bis zur nächsten Sitzung geklärt sein. Alles andere kann warten, bis die Regale stehen und jeder seinen Platz gefunden hat.',['Schlüssel: beim Verwalter anfragen','Parkplätze: zwei genügen für den Anfang','Empfang am Samstag: jemand aus der Montage']]];\n"
     "function text(l){return l.map(function(n){var t=T[n];return '**'+t[0]+'**\\n\\n'+t[1]+'\\n\\n'+t[2].map(function(z){return '- '+z}).join('\\n')}).join('\\n\\n')}\n"
     "function tabelle(){var o='| Kiste | Inhalt | Raum | Wer |\\n|---|---|---|---|',i=['Ordner','Bildschirme','Lampen','Werkzeug','Muster','Bücher'],w=['Empfang','Gestaltung','Montage'],p=['Anna','Ben','Carla','David'];for(var n=1;n<=20;n++)o+='\\n| '+n+' | '+i[n%6]+' | '+w[n%3]+' | '+p[n%4]+' |';return o}\n"
-    "function faden(){var tag=new Date(Date.now()-864e5).toISOString().slice(0,10);return [['user','Wie bereiten wir den Umzug ins neue Büro vor?'],['assistant','Hier ist ein Überblick für den Anfang.\\n\\n'+text([0,2,4])],['user','Schreib mir bitte alles im Einzelnen auf.'],['assistant',MARKE+'\\n\\n'+(window.__rgWhatsTab?text([0,1])+'\\n\\n'+tabelle()+'\\n\\n':'')+text([0,1,2,3,4,5])+'\\n\\n'+text([3,1])],['user','Und was machen wir danach?'],['assistant','Nach dem Umzug bleiben ein paar Dinge zu tun.\\n\\n'+text([5,2,3,1,0,4])]].map(function(z,n){return {id:'00000000-0000-4000-8000-0000000b0b0'+n,role:z[0],content:z[1],created_at:tag+'T08:0'+n+':00.000Z'}})}\n"
+    "function faden(){var tag=new Date(Date.now()-864e5).toISOString().slice(0,10);return [['user','Wie bereiten wir den Umzug ins neue Büro vor?'],['assistant','Hier ist ein Überblick für den Anfang.\\n\\n'+text([0,2,4])],['user','Schreib mir bitte alles im Einzelnen auf.'],['assistant',MARKE+'\\n\\n'+(window.__rgWhatsFoto?text([0,1])+'\\n\\n'+[1,2,3,4,5].map(function(n){return '![Helle Fläche '+n+' (erfunden)](/rundgang-hell-'+n+'.jpg)'}).join('\\n\\n')+'\\n\\n':'')+(window.__rgWhatsTab?text([0,1])+'\\n\\n'+tabelle()+'\\n\\n':'')+text([0,1,2,3,4,5])+'\\n\\n'+text([3,1])],['user','Und was machen wir danach?'],['assistant','Nach dem Umzug bleiben ein paar Dinge zu tun.\\n\\n'+text([5,2,3,1,0,4])]].map(function(z,n){return {id:'00000000-0000-4000-8000-0000000b0b0'+n,role:z[0],content:z[1],created_at:tag+'T08:0'+n+':00.000Z'}})}\n"
     "var echt=window.fetch.bind(window);\n"
     "window.fetch=function(x,i){try{var u=new URL(typeof x==='string'||x instanceof URL?x:x.url,location.href),m=((i&&i.method)||(x&&x.method)||'GET').toUpperCase();if(u.origin===location.origin&&m==='GET'&&/^\\/api\\/conversations\\/[^\\/]+\\/messages$/.test(u.pathname))return Promise.resolve(new Response(JSON.stringify({messages:u.searchParams.get('before')?[]:faden(),hasMore:false,vor:null}),{status:200,headers:{'Content-Type':'application/json'}}))}catch(z){}return echt(x,i)};\n"
     "function roller(){return document.querySelector('.chat-main > .chat-messages')||document.querySelector('.chat-messages')}\n"
     "function antwort(m){return [].filter.call(m.querySelectorAll('.chat-message.bot'),function(e){return e.textContent.indexOf(MARKE)>=0})[0]}\n"
     "function zeilen(e,wo){var l=[],w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT),n;while((n=w.nextNode())){var p=n.parentElement;if(!p||!p.closest(wo||'p,li')||p.closest('button,.sr-only'))continue;var re=/\\S+/g,k;while((k=re.exec(n.data))){var r=document.createRange();r.setStart(n,k.index);r.setEnd(n,k.index+k[0].length);var b=r.getBoundingClientRect();if(b.height<8)continue;var y=(b.top+b.bottom)/2,a=l[l.length-1];if(a&&Math.abs(a.y-y)<5){a.r=b.right;a.t+=' '+k[0]}else l.push({y:y,l:b.left,r:b.right,t:k[0]})}}return l}\n"
     "function paar(e,art){var tab=art==='tab',t=tab&&e.querySelector('table');if(tab&&!t)return null;var z=zeilen(t||e,tab?'td,th':''),b=(t||e).getBoundingClientRect(),g=null,min=tab?0:200;z.forEach(function(o){var h=(o.y-b.top)/b.height;if(h<(tab?0.02:0.12)||h>0.6||o.r-o.l<min)return;z.forEach(function(u){if(u.r-u.l<min)return;var f=Math.abs(u.y-o.y-(UNTEN-OBEN));if(!g||f<g.f-0.2)g={f:f,o:o,u:u}})});return g}\n"
-    "W.stelle=function(art){W.ok=0;W.zug=0;var n=0;UNTEN=743;if(art==='tast'){var fe=document.querySelector('.chat-input-container'),vo=window.visualViewport?visualViewport.offsetTop:0;if(fe)UNTEN=Math.round(fe.getBoundingClientRect().top-vo)}\n"
+    "function hell(){if(W.bild)return W.bild;var c=document.createElement('canvas'),x,n;c.width=900;c.height=1200;x=c.getContext('2d');var g=x.createLinearGradient(0,0,900,1200);g.addColorStop(0,'#fffdf6');g.addColorStop(0.5,'#f3ead9');g.addColorStop(1,'#ffffff');x.fillStyle=g;x.fillRect(0,0,900,1200);for(n=0;n<12;n++){x.fillStyle=n%2?'rgba(214,196,164,.45)':'rgba(255,255,255,.7)';x.fillRect(0,n*100,900,92);x.strokeStyle='rgba(150,128,96,.5)';x.lineWidth=3;x.beginPath();x.moveTo(0,n*100+96);x.lineTo(900,n*100+96);x.stroke()}for(n=0;n<260;n++){x.strokeStyle='rgba(160,140,110,'+(0.08+(n*7%10)/60)+')';x.lineWidth=1+n%3;x.beginPath();x.moveTo(n*173%900,n*97%1200);x.lineTo(n*173%900+60+n%90,n*97%1200+(n%5)-2);x.stroke()}for(n=0;n<5;n++){x.fillStyle='rgba(255,255,255,.55)';x.beginPath();x.moveTo(n*220-80,0);x.lineTo(n*220+40,0);x.lineTo(n*220+340,1200);x.lineTo(n*220+190,1200);x.fill()}return W.bild=c.toDataURL('image/jpeg',0.9)}\n"
+    "if(window.__rgWhatsFoto){var setze=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if(this.tagName==='IMG'&&String(n).toLowerCase()==='src'&&String(v).indexOf('/rundgang-hell-')>=0)v=hell();return setze.call(this,n,v)};var dq=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src');Object.defineProperty(HTMLImageElement.prototype,'src',{configurable:true,enumerable:true,get:dq.get,set:function(v){dq.set.call(this,String(v).indexOf('/rundgang-hell-')>=0?hell():v)}})}\n"
+    "function fotos(m){return [].map.call(m.querySelectorAll('img.markdown-image'),function(i){return i.getBoundingClientRect()}).filter(function(b){return b.height>80})}\n"
+    "function fotoStelle(){var n=0;(function s(){var m=roller(),f=m?fotos(m):[],g=null,d;n++;if(!f.length){if(n>12){W.ok=-3;return}if(m)m.scrollTop+=(n<7?-1:1)*m.clientHeight*0.5;setTimeout(s,500);return}\n"
+    "function deckt(a,b,d){return Math.max.apply(null,[0].concat(f.map(function(q){return Math.min(q.bottom-d,b)-Math.max(q.top-d,a)})))/(b-a)}\n"
+    "for(d=-2400;d<=2400;d+=10){var p=[deckt(50,130,d),deckt(735,874,d)],w=p[0]+p[1];if(!g||w>g.w+0.005||(w>g.w-0.005&&Math.abs(d)<Math.abs(g.d)))g={w:w,d:d,p:p}}\n"
+    "if(Math.abs(g.d)>5&&n<11){m.scrollTop+=g.d;setTimeout(s,600);return}\n"
+    "W.o=['Foto hinter der Pille '+Math.round(g.p[0]*100)+' %',0];W.u=['Foto hinter dem Feld '+Math.round(g.p[1]*100)+' %',0];W.s=Math.round(m.scrollTop);W.ok=g.w>1.8?1:-4})()}\n"
+    "W.stelle=function(art){W.ok=0;if(art==='foto'){fotoStelle();return}W.zug=0;var n=0;UNTEN=743;if(art==='tast'){var fe=document.querySelector('.chat-input-container'),vo=window.visualViewport?visualViewport.offsetTop:0;if(fe)UNTEN=Math.round(fe.getBoundingClientRect().top-vo)}\n"
     "if(art==='ende'||art==='anfang'){(function rand(){var m=roller();if(m)m.scrollTop=art==='ende'?m.scrollHeight:0;if(++n<8)setTimeout(rand,300);else{W.s=m?Math.round(m.scrollTop):-1;W.o=W.u=null;W.ok=m?1:-1}})();return}\n"
     "(function schritt(){var m=roller(),e=m&&antwort(m);n++;if(n>25){W.ok=-1;return}if(!m){setTimeout(schritt,300);return}\n"
     "if(!e){m.scrollTop=Math.max(0,m.scrollTop-m.clientHeight*0.7);setTimeout(schritt,300);return}\n"
@@ -1086,7 +1094,7 @@ static NSString *const kWhats =
     "var lauf=0,z=[],s=[];document.addEventListener('scroll',function(){if(lauf)s.push(performance.now())},{capture:true,passive:true});\n"
     "W.an=function(){z=[];s=[];lauf++;var l=lauf;W.an1=1;(function b(t){if(l!==lauf||!W.an1)return;z.push(t);requestAnimationFrame(b)})(performance.now())};\n"
     "W.aus=function(nativ){W.an1=0;lauf++;var w=werte(z.slice(1),s);W.js=w;W.na=nativ;W.nr++;lauf=0};\n"
-    "W.lies=function(){var m=roller(),r={nr:W.nr,ok:W.ok==null?9:W.ok,o:W.o,u:W.u,js:W.js,na:W.na};if(m){r.da=m.querySelector('.chat-message')?1:0;r.s=Math.round(m.scrollTop);r.m=m.scrollHeight-m.clientHeight}\n"
+    "W.lies=function(){var m=roller(),r={nr:W.nr,tz:Date.now(),zg:W.zug||0,ok:W.ok==null?9:W.ok,o:W.o,u:W.u,js:W.js,na:W.na};if(m){r.da=m.querySelector('.chat-message')?1:0;r.s=Math.round(m.scrollTop);r.m=m.scrollHeight-m.clientHeight}\n"
     "var k=document.querySelector('.gck-kapsel'),f=document.querySelector('.chat-input-container');if(k)r.k=Math.round(k.getBoundingClientRect().bottom*10)/10;if(f)r.f=Math.round(f.getBoundingClientRect().top*10)/10;return r}})()";
 
 // Tabelle und Knöpfe in den Zeilen einer Antwort, dazu Titel und «‹» oben (30.12.2026, -RundgangTabelle)
@@ -1289,6 +1297,7 @@ static BOOL mitFirma = NO;
 static BOOL mitRoll = NO;
 static BOOL mitWhats = NO;
 static BOOL whatsTabelle = NO;
+static BOOL whatsFoto = NO;
 static BOOL mitDateien = NO;
 static BOOL mitSteno = NO;
 static BOOL mitTast = NO;
@@ -1413,6 +1422,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
             skriptAnhaengen(konfiguration, kSprach);
         }
         if (mitRoll) skriptAnhaengen(konfiguration, kRoll);
+        if (whatsFoto) skriptAnhaengen(konfiguration, @"window.__rgWhatsFoto=1");
         if (whatsTabelle) skriptAnhaengen(konfiguration, @"window.__rgWhatsTab=1");
         if (mitWhats) skriptAnhaengen(konfiguration, kWhats);
         if (pilleAlt) skriptAnhaengen(konfiguration, kPilleAlt);
@@ -1525,6 +1535,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitRoll = [argumente containsObject:@"-RundgangRoll"];
     mitWhats = [argumente containsObject:@"-RundgangWhats"];
     whatsTabelle = [argumente containsObject:@"-RundgangWhatsTabelle"];
+    whatsFoto = [argumente containsObject:@"-RundgangWhatsFoto"];
     mitDateien = [argumente containsObject:@"-RundgangDateien"];
     mitSteno = [argumente containsObject:@"-RundgangSteno"];
     mitTast = [argumente containsObject:@"-RundgangTast"];
@@ -1568,7 +1579,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, cacheLeeren, CFSTR("rundgang.cacheleeren"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, neuLaden, CFSTR("rundgang.neuladen"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     if (mitWhats) {
-        for (NSString *befehl in @[@"rundgang.whats.stelle", @"rundgang.whats.tab", @"rundgang.whats.tast", @"rundgang.whats.ende", @"rundgang.whats.anfang", @"rundgang.whats.an", @"rundgang.whats.aus"]) {
+        for (NSString *befehl in @[@"rundgang.whats.stelle", @"rundgang.whats.tab", @"rundgang.whats.foto", @"rundgang.whats.tast", @"rundgang.whats.ende", @"rundgang.whats.anfang", @"rundgang.whats.an", @"rundgang.whats.aus"]) {
             CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, whatsBefehl, (__bridge CFStringRef)befehl, NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         }
     }

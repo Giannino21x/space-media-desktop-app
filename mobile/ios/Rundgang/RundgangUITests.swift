@@ -10771,9 +10771,17 @@ extension RundgangUITests {
     }
 
     private func whStelle(_ art: String = "stelle") throws -> String {
+        // Lauf 52735572340, iOS 26 dunkel: die Werte blieben 20 s stehen. Darum ein zweiter Versuch, und die Zeile sagt, wie alt der letzte Wert ist
+        let da = { () -> Bool in self.whZahl("ok") != 0 && self.whZahl("ok") != 9 }
         whBefehl(art)
         warte(1.1)
-        guard warteBis(20, { self.whZahl("ok") != 0 && self.whZahl("ok") != 9 }), whZahl("ok") == 1 else { throw Abbruch(grund: "die Stelle im Faden ist nicht erreicht (\(Int(whZahl("ok"))))") }
+        if !warteBis(15, da) {
+            beobachtung("stelle-wartet", "nach 16 s kein Stand (\(art)), Wert der Sonde \(Int(Date().timeIntervalSince1970 - whZahl("tz") / 1000)) s alt, \(Int(whZahl("zg"))) Züge; zweiter Versuch")
+            whBefehl(art)
+            warte(1.1)
+            _ = warteBis(40, da)
+        }
+        guard whZahl("ok") == 1 else { throw Abbruch(grund: "die Stelle im Faden ist nicht erreicht (\(Int(whZahl("ok"))), Wert der Sonde \(Int(Date().timeIntervalSince1970 - whZahl("tz") / 1000)) s alt)") }
         warte(1.2)
         let w: [String: Any] = wh()
         let o: [Any] = w["o"] as? [Any] ?? [], u: [Any] = w["u"] as? [Any] ?? []
@@ -10791,6 +10799,7 @@ extension RundgangUITests {
     /// w4: Anfang und Ende des Verlaufs, bei offener Tastatur gerollt, und eine Tabelle, die unter Kopf und Feld durchläuft
     private func whLagen() throws {
         var fehler: [String] = [], teile: [String] = []
+        var fehlt: String?
         try mitArgumenten(["-RundgangWhats"]) {
             try self.whOeffnen()
             for (art, name) in [("ende", "Ende"), ("anfang", "Anfang")] {
@@ -10822,6 +10831,16 @@ extension RundgangUITests {
                 let satz: String = try self.whStelle("tab")
                 self.bild("w4-tabelle")
                 teile.append("Tabelle: \(satz)")
+            }
+        }
+        // Helles Foto (gerechnet, ohne Personen) hinter Pille und Feld: bleibt «SPACE Bot fragen» lesbar?
+        roTeil("w4-foto", &fehler) { (_: inout [String]) in
+            try self.mitArgumenten(["-RundgangWhats", "-RundgangWhatsFoto"]) {
+                try self.whOeffnen()
+                _ = try self.whStelle()
+                do { teile.append("Foto: \(try self.whStelle("foto"))") } catch { fehlt = "\((error as? Abbruch)?.grund ?? "?"), \(self.wh()["o"] ?? "") \(self.wh()["u"] ?? "")" }
+                self.bild("w4-foto")
+                if let fehlt { throw Abbruch(grund: fehlt) }
             }
         }
         try ruUrteil(fehler, teile)

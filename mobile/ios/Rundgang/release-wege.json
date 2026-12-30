@@ -196,7 +196,7 @@
   { "nr": "w1", "weg": "chat-unschaerfe", "bilder": ["w1-chat"], "aufWunsch": true },
   { "nr": "w2", "weg": "chat-unschaerfe-film", "bilder": [], "film": "w2-rollen", "aufWunsch": true },
   { "nr": "w3", "weg": "chat-unschaerfe-zeiten", "bilder": [], "aufWunsch": true },
-  { "nr": "w4", "weg": "chat-unschaerfe-lagen", "bilder": ["w4-ende", "w4-anfang", "w4-tastatur", "w4-tabelle"], "aufWunsch": true },
+  { "nr": "w4", "weg": "chat-unschaerfe-lagen", "bilder": ["w4-ende", "w4-anfang", "w4-tastatur", "w4-tabelle", "w4-foto"], "aufWunsch": true },
   { "nr": "b1", "weg": "antwort-knoepfe", "bilder": ["b1-knoepfe", "b1-nach-tipp", "b1-nach-tipp-2s"], "aufWunsch": true },
   { "nr": "b2", "weg": "antwort-tabelle", "bilder": ["b2-karten", "b2-blatt", "b2-seitwaerts", "b2-gerollt", "b2-nach-rollen", "b2-nach-zug"], "film": "b2-tabelle", "aufWunsch": true },
   { "nr": "b2", "weg": "antwort-tabelle-gross", "bilder": ["b2-gross-karten", "b2-gross-blatt"], "aufWunsch": true },
