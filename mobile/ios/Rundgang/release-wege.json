@@ -197,6 +197,7 @@
   { "nr": "w2", "weg": "chat-unschaerfe-film", "bilder": [], "film": "w2-rollen", "aufWunsch": true },
   { "nr": "w3", "weg": "chat-unschaerfe-zeiten", "bilder": [], "aufWunsch": true },
   { "nr": "w4", "weg": "chat-unschaerfe-lagen", "bilder": ["w4-ende", "w4-anfang", "w4-tastatur", "w4-tabelle", "w4-foto"], "aufWunsch": true },
+  { "nr": "w5", "weg": "langsam-anrollen", "bilder": ["w5-chat-oben", "w5-chat-anfang", "w5-chat-gerollt", "w5-heute-oben", "w5-heute-anfang", "w5-heute-gerollt", "w5-mail-oben", "w5-mail-anfang", "w5-mail-gerollt", "w5-kalender-oben", "w5-kalender-anfang", "w5-kalender-gerollt", "w5-dateien-oben", "w5-dateien-anfang", "w5-dateien-gerollt", "w5-offen-oben", "w5-offen-anfang", "w5-offen-gerollt"], "film": "w5-langsam", "aufWunsch": true },
   { "nr": "b1", "weg": "antwort-knoepfe", "bilder": ["b1-knoepfe", "b1-nach-tipp", "b1-nach-tipp-2s"], "aufWunsch": true },
   { "nr": "b2", "weg": "antwort-tabelle", "bilder": ["b2-karten", "b2-blatt", "b2-seitwaerts", "b2-gerollt", "b2-nach-rollen", "b2-nach-zug"], "film": "b2-tabelle", "aufWunsch": true },
   { "nr": "b2", "weg": "antwort-tabelle-gross", "bilder": ["b2-gross-karten", "b2-gross-blatt"], "aufWunsch": true },

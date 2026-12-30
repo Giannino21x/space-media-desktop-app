@@ -3590,6 +3590,7 @@ extension RundgangUITests {
             ("m7", "schreiben-rest", { try self.daRest() }), ("m8", "schreiben-quer", { try self.daQuer() }),
             ("w1", "chat-unschaerfe", { try self.whBild() }), ("w2", "chat-unschaerfe-film", { try self.whFilm() }),
             ("w3", "chat-unschaerfe-zeiten", { try self.whZeiten() }), ("w4", "chat-unschaerfe-lagen", { try self.whLagen() }),
+            ("w5", "langsam-anrollen", { try self.whLangsam() }),
             ("f1", "firma-team", { try self.fmFirma() }),
             ("q1", "rollen-seiten", { try self.roSeiten() }), ("q2", "rollen-einstellungen", { try self.roEinstellungen() }),
             ("q2", "rollen-blaetter", { try self.roBlaetter() }), ("q3", "rollen-mail", { try self.roMail() }),
@@ -10794,6 +10795,57 @@ extension RundgangUITests {
         roSchwung(620, 300, tempo: 240)
         roSchwung(640, 260, tempo: 2600)
         warte(2.6)
+    }
+
+    /// w5 (30.12.2026): ganz oben muss alles scharf stehen, mit den ersten Punkten wächst die Unschärfe ohne Sprung. Je Ansicht ein
+    /// Bild ganz oben, nach rund 20 Punkten und nach rund 150, dazwischen ein langsamer Zug (Film «w5-langsam»).
+    private func whLangsamAn(_ kurz: String) {
+        let f: CGRect = app.windows.firstMatch.frame
+        bild("w5-\(kurz)-oben")
+        ruZug(x: f.width * 0.5, y: f.height * 0.62, dx: 0, dy: -30, tempo: 20, halten: 0.3)
+        bild("w5-\(kurz)-anfang")
+        ruZug(x: f.width * 0.5, y: f.height * 0.62, dx: 0, dy: -130, tempo: 40, halten: 0.3)
+        bild("w5-\(kurz)-gerollt")
+    }
+
+    private func whLangsam() throws {
+        var fehler: [String] = [], teile: [String] = []
+        defer { self.rrFilmAus("w5-langsam") }
+        roTeil("w5-chat", &fehler) { (_: inout [String]) in
+            try self.mitArgumenten(["-RundgangWhats"]) {
+                try self.whOeffnen()
+                self.whBefehl("anfang")
+                self.warte(1.1)
+                guard self.warteBis(15, { self.whZahl("ok") == 1 }) else { throw Abbruch(grund: "Anfang des Verlaufs nicht erreicht") }
+                self.warte(1.2)
+                if !self.rrFilmAn("w5-langsam") { teile.append("Film lief nicht an") }
+                self.whLangsamAn("chat")
+            }
+        }
+        try mitArgumenten(["-RundgangRoll", "-RundgangViel"]) {
+            try self.neuStarten()
+            let seiten: [(pfad: String, kurz: String, anker: String)] = [
+                ("/heute", "heute", "Dein Tag"), ("/mail", "mail", "Messestand Bern"), ("/calendar", "kalender", "(erfunden)"), ("/dateien", "dateien", ""),
+            ]
+            for s in seiten {
+                self.roTeil("w5-\(s.kurz)", &fehler) { (_: inout [String]) in
+                    try self.rrGehe(s.pfad)
+                    if !s.anker.isEmpty, !self.rrText("label CONTAINS %@", s.anker).waitForExistence(timeout: 30) { throw Abbruch(grund: "der Inhalt erscheint nicht") }
+                    self.warte(2)
+                    self.whLangsamAn(s.kurz)
+                    teile.append(s.kurz)
+                }
+            }
+        }
+        roTeil("w5-offen", &fehler) { (_: inout [String]) in
+            try self.weStart("suche") {
+                try self.rrSchubAuf("zweiter Entwurf")
+                self.warte(1)
+                self.whLangsamAn("offen")
+                teile.append("offene Mail")
+            }
+        }
+        try ruUrteil(fehler, teile)
     }
 
     /// w4: Anfang und Ende des Verlaufs, bei offener Tastatur gerollt, und eine Tabelle, die unter Kopf und Feld durchläuft
