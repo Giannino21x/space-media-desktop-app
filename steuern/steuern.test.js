@@ -91,6 +91,23 @@ test('a turn stopped before it touched the computer does not begin to steer afte
   } finally { w.zu(); }
 });
 
+test('another account signs in while nothing runs: that is no stop, the first turn with the permission works', async () => {
+  const w = aufbau();
+  try {
+    w.frei = false;
+    w.host.schalterGeaendert();
+    assert.equal((await w.host.aufruf('davor', {})).ok, false);
+    assert.deepEqual(w.rufe, []);
+    w.frei = true;
+    w.host.schalterGeaendert();
+    assert.equal((await w.host.aufruf('erster', {})).ok, true);
+    // …and the permission going away ends the turn that runs
+    w.frei = false;
+    w.host.schalterGeaendert();
+    assert.equal(w.host.arbeitet, false);
+  } finally { w.zu(); }
+});
+
 test('her next sentence takes the turn\'s place: the old one is stopped, the new one stays on the island', async () => {
   const w = aufbau();
   try {

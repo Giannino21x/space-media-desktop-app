@@ -191,6 +191,9 @@ const arbeitsordner = (datei) => {
   try { return JSON.parse(fs.readFileSync(datei, 'utf8')).ordner; } catch { return null; }
 };
 
+/** The folder in the home folder where programs keep their data on this system: AppData only exists on Windows. */
+const PROGRAMMDATEN = process.platform === 'win32' ? 'AppData' : 'Library';
+
 /** Directory link that works without admin rights on Windows (junction). */
 const ordnerLink = (ziel, link) => fs.symlinkSync(ziel, link, process.platform === 'win32' ? 'junction' : 'dir');
 
@@ -226,8 +229,8 @@ test('freigabeAnlegen: picked folder → share with a stable id, stored, unique 
   await abweisen(host.freigabeAnlegen(path.dirname(home)), 'benutzerordner');
   await abweisen(host.freigabeAnlegen(path.parse(tmp).root), 'laufwerk');
   await abweisen(host.freigabeAnlegen(path.join(home, '.ssh')), 'versteckt');
-  fs.mkdirSync(path.join(home, 'AppData', 'Local', 'Google'), { recursive: true });
-  await abweisen(host.freigabeAnlegen(path.join(home, 'AppData', 'Local', 'Google')), 'geschuetzt');
+  fs.mkdirSync(path.join(home, PROGRAMMDATEN, 'Local', 'Google'), { recursive: true });
+  await abweisen(host.freigabeAnlegen(path.join(home, PROGRAMMDATEN, 'Local', 'Google')), 'geschuetzt');
   schreiben(path.join(userDataDir, 'connector', 'config.json'), '{}');
   await abweisen(host.freigabeAnlegen(path.join(userDataDir, 'connector')), 'geschuetzt');
   await abweisen(host.freigabeAnlegen(path.join(freigabe, 'Offerte.pdf')), 'keinOrdner');
@@ -238,12 +241,12 @@ test('freigabeAnlegen: picked folder → share with a stable id, stored, unique 
   await abweisen(host.freigabeAnlegen(path.join(tmp, 'zu-home')), 'benutzerordner');
 });
 
-test('freigabeAnlegen: the home folder under another name (same identity) is refused, AppData in it too', async (t) => {
+test('freigabeAnlegen: the home folder under another name (same identity) is refused, the data of programs in it too', async (t) => {
   const { tmp, home, userDataDir } = aufbauen();
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   // «alias» stands for a network path that leads to the home folder: a different path, the same folder
   const alias = path.join(tmp, 'alias');
-  fs.mkdirSync(path.join(alias, 'AppData', 'Local'), { recursive: true });
+  fs.mkdirSync(path.join(alias, PROGRAMMDATEN, 'Local'), { recursive: true });
   fs.mkdirSync(path.join(alias, 'Dokumente'), { recursive: true });
   const id = (ort) => {
     try { const s = fs.statSync(ort, { bigint: true }); return `${s.dev}:${s.ino}`; } catch { return null; }
@@ -253,7 +256,7 @@ test('freigabeAnlegen: the home folder under another name (same identity) is ref
     identitaet: async (ort) => (path.relative(alias, ort) === '' ? id(home) : id(ort)),
   });
   await abweisen(host.freigabeAnlegen(alias), 'benutzerordner');
-  await abweisen(host.freigabeAnlegen(path.join(alias, 'AppData', 'Local')), 'geschuetzt');
+  await abweisen(host.freigabeAnlegen(path.join(alias, PROGRAMMDATEN, 'Local')), 'geschuetzt');
   assert.equal((await host.freigabeAnlegen(path.join(alias, 'Dokumente'))).name, 'Dokumente');
 });
 
