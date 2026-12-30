@@ -275,7 +275,7 @@ function createSteuernHost({ frei = () => false, an, einschalten, anzeige, gezei
     antwort(id, ja) { if (frage && id === frage.id && Date.now() >= frage.ab) frage.antworten(ja === true); },
     get arbeitet() { return zug !== null; },
     /** A setting changed: did the switch go off while the bot works? It is off, too, while she is asked to switch it on. */
-    schalterGeaendert() { if (!frei()) stopp(); else if (zug !== null && !(frage && frage.art === 'einschalten') && !an(wolken.has(zug))) stopp(); },
+    schalterGeaendert() { if (!frei()) { if (zug !== null || frage) stopp(); } else if (zug !== null && !(frage && frage.art === 'einschalten') && !an(wolken.has(zug))) stopp(); },
     shutdown() {
       if (zu) return;
       zu = true;
