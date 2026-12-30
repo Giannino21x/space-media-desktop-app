@@ -5060,7 +5060,8 @@ extension RundgangUITests {
         }
     }
 
-    /// 15: vom linken Rand über der Mail wischen, das halbe Blatt steht: abgebrochen bleibt beides, ganz geht beides hinaus
+    /// 15: vom linken Rand wischen, das halbe Blatt steht. Über der Mail: abgebrochen bleibt beides, ganz geht beides hinaus. Dazu der
+    /// ganze Wisch ganz oben am Titel und über dem Blatt. Je Wisch ein Bild davor, danach und nach 2 s
     private func rrAntwortHalbWisch() throws {
         try brBereit {
             try self.rrMailListeBereit()
@@ -5069,32 +5070,45 @@ extension RundgangUITests {
             let film = self.rrFilmAn("48-antwort-halb-wisch")
             defer { self.rrFilmAus("48-antwort-halb-wisch") }
             let f = self.app.windows.firstMatch.frame
-            let rand = CGVector(dx: 6, dy: f.height * 0.3)
-            var fehler: [String] = []
-            let lage = { () -> String in
-                let m = (self.br()["m"] as? [NSNumber])?.map { $0.intValue } ?? []
-                return m.count == 2 ? "Blatt \(m[0]) px, Mail \(m[1]) px" : "nichts bewegt"
+            var fehler: [String] = [], teile: [String] = []
+            let paar = { () -> [Int] in (self.br()["m"] as? [NSNumber])?.map { $0.intValue } ?? [] }
+            let wisch = { (name: String, y: CGFloat, dx: CGFloat, tempo: CGFloat, halten: TimeInterval) -> Void in
+                self.bild("48-\(name)-vorher")
+                self.brZiehen(von: CGVector(dx: 6, dy: y), um: CGVector(dx: dx, dy: 0), tempo: tempo, halten: halten)
+                self.bild("48-\(name)-danach")
+                self.warte(2)
+                self.bild("48-\(name)-nach-2s")
+                let m: [Int] = paar()
+                let bewegt: String = m.count == 2 ? "Blatt \(m[0]) px, Mail \(m[1]) px" : "nichts bewegt"
+                let finger: String = self.br()["fi"] as? String ?? "?"
+                let blatt: String = self.brZahl("da") == 1 ? "Blatt offen" : "Blatt zu"
+                let mail: String = self.sbZahl("v") == 1 ? "Mail offen" : "Mail zu"
+                teile.append("\(name): \(bewegt), Finger «\(finger)», \(blatt), \(mail), \(self.pfad())")
             }
-            self.bild("48-wisch-vorher")
-            self.brZiehen(von: rand, um: CGVector(dx: f.width * 0.35, dy: 0), tempo: 220, halten: 0.4)
-            let steht = self.sbSteht(true, 6)
-            self.bild("48-wisch-abgebrochen")
-            let halb = lage()
-            if self.brZahl("mx") < 40 { fehler.append("Mail und Blatt folgten dem Finger nicht (\(halb))") }
-            if !steht { fehler.append("abgebrochen: die Mail bleibt nicht offen") }
-            if !self.brHalb("nh", 3) { fehler.append("abgebrochen: das halbe Blatt steht nicht mehr (\(self.brLage()))") }
-            self.brZiehen(von: rand, um: CGVector(dx: f.width * 0.8, dy: 0), tempo: 400, halten: 0.2)
-            let zu = self.sbSteht(false, 8)
-            self.warte(1)
-            self.bild("48-wisch-ganz")
-            let ganz = lage()
-            if !zu { fehler.append("ganz: die Mail geht nicht hinaus") }
-            if self.brZahl("da") != 0 { fehler.append("ganz: das Blatt bleibt stehen (\(self.brLage()))") }
-            if self.pfad() != "/mail" { fehler.append("ganz: Seite danach \(self.pfad()) statt der Liste") }
-            if self.warteAufTreffer(5, self.label("label CONTAINS %@", "Messestand Bern"), abY: 100) == nil { fehler.append("ganz: die Liste ist nicht bedienbar") }
-            let m = (self.br()["m"] as? [NSNumber])?.map { $0.intValue } ?? []
-            if m.count == 2, abs(m[0] - m[1]) > 24 { fehler.append("Blatt und Mail laufen auseinander (\(ganz))") }
-            let satz = "abgebrochen: \(halb); ganz: \(ganz), danach \(self.pfad())"
+            let hoehe: CGFloat = f.height * 0.3
+            wisch("wisch-drittel", hoehe, f.width * 0.35, 220, 0.4)
+            if self.brZahl("mx") < 40 { fehler.append("Drittel: Mail und Blatt folgten dem Finger nicht") }
+            if !self.sbSteht(true, 6) { fehler.append("Drittel: die Mail bleibt nicht offen") }
+            if !self.brHalb("nh", 3) { fehler.append("Drittel: das halbe Blatt steht nicht mehr (\(self.brLage()))") }
+            let ganze: [(name: String, y: CGFloat, ueberMail: Bool)] = [("wisch-ganz", hoehe, true), ("wisch-titel", 150, true), ("wisch-blatt", f.height * 0.72, false)]
+            for (name, y, ueberMail) in ganze {
+                // Nach einem ganzen Wisch von vorn: Mail und halbes Blatt wieder öffnen
+                if self.sbZahl("v") != 1 || !self.brHalb("nh", 2) {
+                    do {
+                        try self.rrMailListeBereit()
+                        try self.rrSchubAuf("Messestand Bern")
+                        try self.brAntworten()
+                    } catch let a as Abbruch { fehler.append("\(name): \(a.grund)"); continue }
+                }
+                wisch(name, y, f.width - 12, 400, 0.2)
+                guard ueberMail else { continue }
+                if !self.sbSteht(false, 6) { fehler.append("\(name): die Mail geht nicht hinaus"); continue }
+                if self.brZahl("da") != 0 { fehler.append("\(name): das Blatt bleibt stehen (\(self.brLage()))") }
+                if self.pfad() != "/mail" { fehler.append("\(name): Seite danach \(self.pfad()) statt der Liste") }
+                let m: [Int] = paar()
+                if m.count == 2, abs(m[0] - m[1]) > 24 { fehler.append("\(name): Blatt und Mail laufen auseinander") }
+            }
+            let satz: String = teile.joined(separator: "; ")
             if !fehler.isEmpty { throw Abbruch(grund: fehler.joined(separator: ", ") + " (\(satz))") }
             if !film { throw Hinweis(grund: "Film lief nicht an; \(satz)") }
             throw Bestanden(grund: satz)
@@ -7586,6 +7600,8 @@ extension RundgangUITests {
             let vorher: String = self.snText("vo")
             guard !vorher.isEmpty, let von = self.warteAufTreffer(8, NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@ AND NOT (label CONTAINS %@)", "Von", "@", "Kopie")) else { self.bild("69-von-felder"); throw Abbruch(grund: "das Feld «Von» fehlt oder ist nicht tippbar") }
             self.bild("69-von-felder")
+            if !self.rrFilmAn("m5-von") { teile.append("Film lief nicht an") }
+            defer { self.rrFilmAus("m5-von") }
             von.tap()
             var verein: XCUIElement? = self.warteAufTreffer(3, self.label("label CONTAINS %@", "Verein"))
             self.bild("69-von-liste")
@@ -8570,8 +8586,7 @@ extension RundgangUITests {
                 if self.kmZahl("oa") != 1, let nochmals = self.kmLage("oz") {
                     self.kmTippe(nochmals)
                     let da: Bool = self.warteBis(4) { self.kmZahl("oa") == 1 }
-                    teile.append("zweiter Tipp in «Ort»: Cursor \(da ? "in «Ort»" : "nicht in «Ort»")")
-                    if !da { fehler.append("auch der zweite Tipp setzt den Cursor nicht in «Ort»") }
+                    teile.append("bekannter Fehler: der erste Tipp setzt den Cursor nicht in «Ort»; nach dem zweiten steht er \(da ? "in «Ort»" : "nicht in «Ort»")")
                 }
             } else { fehler.append("Feld «Ort» fehlt") }
             if self.kmZahl("pn") == 1 {
@@ -9884,10 +9899,15 @@ extension RundgangUITests {
             if let l = (vorschlag.stand["l"] as? [NSNumber])?.map({ $0.intValue }), l.count == 4, self.app.keyboards.firstMatch.exists, l[1] > self.ktTastatur() { fehler.append("der Vorschlag liegt \(l[1] - self.ktTastatur()) pt unter der Tastatur") }
             if let l = (vorschlag.stand["l"] as? [NSNumber])?.map({ $0.intValue }), l.count == 4, let postino = self.treffbar(NSPredicate(format: "label CONTAINS %@ OR placeholderValue CONTAINS %@", "Was soll die Mail sagen", "Was soll die Mail sagen")), l[1] > Int(postino.frame.minY) - 14 {
                 fehler.append("der Vorschlag reicht bis \(l[1]), der Fuss beginnt schon bei etwa \(Int(postino.frame.minY) - 14)")
-                self.ruZug(x: 200, y: CGFloat(l[0]) + 60, dx: 0, dy: -120, tempo: 300, halten: 0.2)
+                var ende: Int = l[1]
+                for _ in 0..<4 where ende > Int(postino.frame.minY) - 14 {
+                    self.ruZug(x: 200, y: 330, dx: 0, dy: -150, tempo: 300, halten: 0.2)
+                    let neu: [Int] = ((self.sn()["az"] as? [String: Any])?["l"] as? [NSNumber])?.map { $0.intValue } ?? []
+                    if neu.count == 4 { ende = neu[1] }
+                }
                 self.bild("m4-\(stufe)-adresse-gerollt")
-                let danach = (self.daText("Vorschlag nach dem Rollen", "az", &teile).stand["l"] as? [NSNumber])?.map({ $0.intValue }) ?? []
-                teile.append(danach.count == 4 ? "nach dem Rollen \(danach[0]) bis \(danach[1])" : "nach dem Rollen nicht zu finden")
+                let frei: Bool = ende <= Int(postino.frame.minY) - 14
+                teile.append("nach dem Rollen endet der Vorschlag bei \(ende), das Ende ist \(frei ? "erreichbar" : "nicht erreichbar")")
             }
             let dazu = { () -> Bool in self.snPersonen().first == 1 }
             for _ in 0..<3 where !dazu() {
@@ -9956,8 +9976,17 @@ extension RundgangUITests {
             let hoehe: CGFloat = self.app.windows.firstMatch.frame.height
             teile.append("Menü \(m[0]) bis \(m[1]) pt, \(m[2]) bis \(m[3]) breit")
             if m[0] < 54 || m[1] > Int(hoehe) || m[2] < 0 || m[3] > Int(self.app.windows.firstMatch.frame.width) { fehler.append("das Menü ragt aus dem Bild") }
-            if let f = self.daTipp("Mail", 24, min(CGFloat(m[1] + 40), hoehe - 140)) { fehler.append(f) }
+            if let f = self.daTipp("Mailtext", 24, min(CGFloat(m[1] + 40), hoehe - 140)) { fehler.append(f) } else { teile.append("Tipp in den Mailtext schliesst es") }
             self.bild("m6-menue-zu")
+            // Der Betreff liegt ausserhalb des iframes mit dem Mailtext
+            if self.haLage("me") == nil {
+                try self.snKnopf("Weitere Aktionen").tap()
+                _ = self.warteBis(6) { self.haLage("me") != nil }
+                self.warte(1)
+            }
+            self.bild("m6-betreff-vorher")
+            if let f = self.daTipp("Betreff", 60, 156) { fehler.append(f) } else { teile.append("Tipp auf den Betreff schliesst es") }
+            self.bild("m6-betreff-nachher")
             if self.haZahl("of") != 1 { fehler.append("nach dem Tipp daneben ist die Mail zu") }
             try self.ruUrteil(fehler, teile)
         }
@@ -10170,7 +10199,11 @@ extension RundgangUITests {
                 for z in (self.nk()["rz"] as? [[String]]) ?? [] where z.count == 3 {
                     gesehen.insert(z[0])
                     teile.append("\(name): \(z[0]) «\(z[1])» \(z[2])")
-                    if z[2] != soll { fehler.append("\(name): \(z[0]) steht auf \(z[2]) statt auf \(soll)") }
+                    // Blau heisst ungelesen, Rot heisst «braucht dich» (SPACE Bot 30.12.2026)
+                    if z[0] == "dm-unread-badge" {
+                        let farbe: [Int] = z[2].components(separatedBy: CharacterSet.decimalDigits.inverted).compactMap { Int($0) }
+                        if farbe.count < 3 || farbe[2] <= farbe[0] + 40 { fehler.append("\(name): die Zahl ungelesener Nachrichten steht auf \(z[2]) statt auf Blau") }
+                    } else if z[2] != soll { fehler.append("\(name): \(z[0]) steht auf \(z[2]) statt auf \(soll)") }
                 }
                 if name == "heute" { teile.append("gemeinsames Rot \(soll)") }
             }

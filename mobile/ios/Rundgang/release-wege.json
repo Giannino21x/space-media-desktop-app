@@ -41,7 +41,7 @@
   { "nr": "45", "weg": "mail-auswahl", "bilder": ["45-auswahl-vorher", "45-auswahl-an", "45-auswahl-fertig"], "film": "45-mail-auswahl", "aufWunsch": true },
   { "nr": "46", "weg": "mail-auswahl-filter", "bilder": ["46-filter-blatt", "46-filter-auswahl", "46-filter-nach-wisch"], "aufWunsch": true },
   { "nr": "47", "weg": "antwort-halb", "bilder": ["47-antwort-halb", "47-antwort-halb-gerollt", "47-antwort-voll", "47-hinweis", "47-hinweis-halb"], "aufWunsch": true },
-  { "nr": "48", "weg": "antwort-halb-wisch", "bilder": ["48-wisch-vorher", "48-wisch-abgebrochen", "48-wisch-ganz"], "film": "48-antwort-halb-wisch", "aufWunsch": true },
+  { "nr": "48", "weg": "antwort-halb-wisch", "bilder": ["48-wisch-drittel-vorher", "48-wisch-drittel-danach", "48-wisch-drittel-nach-2s", "48-wisch-ganz-vorher", "48-wisch-ganz-danach", "48-wisch-ganz-nach-2s", "48-wisch-titel-vorher", "48-wisch-titel-danach", "48-wisch-titel-nach-2s", "48-wisch-blatt-vorher", "48-wisch-blatt-danach", "48-wisch-blatt-nach-2s"], "film": "48-antwort-halb-wisch", "aufWunsch": true },
   { "nr": "49", "weg": "heute-antwort-halb", "bilder": ["49-heute-vorher", "49-heute-halb", "49-heute-nach-tipp"], "aufWunsch": true },
   { "nr": "56", "weg": "mail-dreimal-1", "bilder": ["56-mail-1-2s", "56-mail-1-7s"], "aufWunsch": true },
   { "nr": "56", "weg": "mail-dreimal-2", "bilder": ["56-mail-2-2s", "56-mail-2-7s"], "aufWunsch": true },
@@ -182,8 +182,8 @@
   { "nr": "m3", "weg": "daneben-postfaecher", "bilder": ["m3-postfaecher-vorher", "m3-postfaecher-nachher"], "aufWunsch": true },
   { "nr": "m4", "weg": "schreiben-ganz", "bilder": ["m4-normal-adresse", "m4-normal-adresse-im-feld", "m4-normal-senden-am", "m4-normal-senden-am-ohne-tastatur"], "aufWunsch": true },
   { "nr": "m4", "weg": "schreiben-ganz-gross", "bilder": ["m4-gross-adresse", "m4-gross-adresse-im-feld", "m4-gross-senden-am", "m4-gross-senden-am-ohne-tastatur"], "aufWunsch": true },
-  { "nr": "m5", "weg": "von-mehrere", "bilder": ["69-von-zu", "69-von-felder", "69-von-liste", "69-von-gewaehlt"], "aufWunsch": true },
-  { "nr": "m6", "weg": "mail-mehr-menue", "bilder": ["m6-menue", "m6-menue-zu"], "aufWunsch": true },
+  { "nr": "m5", "weg": "von-mehrere", "bilder": ["69-von-zu", "69-von-felder", "69-von-liste", "69-von-gewaehlt"], "film": "m5-von", "aufWunsch": true },
+  { "nr": "m6", "weg": "mail-mehr-menue", "bilder": ["m6-menue", "m6-menue-zu", "m6-betreff-vorher", "m6-betreff-nachher"], "aufWunsch": true },
   { "nr": "n13", "weg": "rote-zahlen", "bilder": ["n13-heute", "n13-team", "n13-nachrichten"], "aufWunsch": true },
   { "nr": "m7", "weg": "schreiben-rest", "bilder": ["m7-rest-getippt", "m7-rest-gesendet"], "aufWunsch": true }
 ]
