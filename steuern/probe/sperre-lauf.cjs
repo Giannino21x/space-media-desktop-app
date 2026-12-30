@@ -69,8 +69,20 @@ app.whenReady().then(async () => {
       },
       beenden() {},
     };
-    // The helper of its own that pointing takes: here it counts who wakes it
-    const helferBauen = () => { w.linse.push('start'); return { async ruf(b) { w.linse.push(b); return b === 'unter' ? { fenster, geschuetzt: false, element: { id: 'e', rolle: 'feld', x: 0, y: 0, breite: 40, hoehe: 20 } } : { programm: 'testfenster', rolle: 'feld', name: 'x', text: 'GEHEIM', bild: null }; }, beenden() {} }; };
+    // The helper of its own that pointing takes: here it counts who wakes it. Dictation asks one of the same kind where the
+    // caret stands (insel/marke.js, a place, nothing of what stands there): that alone is no pointing.
+    const helferBauen = () => {
+      const start = {};
+      w.linse.push(start);
+      return {
+        async ruf(b) {
+          if (b === 'schreibmarke') { w.linse = w.linse.filter((x) => x !== start); return null; }
+          w.linse.push(b);
+          return b === 'unter' ? { fenster, geschuetzt: false, element: { id: 'e', rolle: 'feld', x: 0, y: 0, breite: 40, hoehe: 20 } } : { programm: 'testfenster', rolle: 'feld', name: 'x', text: 'GEHEIM', bild: null };
+        },
+        beenden() {},
+      };
+    };
     const insel = w.insel = createInselHost({ helferBauen, steuern: () => w.steuern, beiEinstellungen: (e) => { w.app.push(e); if (w.steuern) w.steuern.schalterGeaendert(); }, appUrl, appPartition: `sperre-${name}`, userDataDir: ordner, isDev: true, zeigen() {}, navigieren() {}, dateiZumChat() {}, seite: { da: () => true, zug: (a) => w.zuege.push(a), stopp() {} }, log: (z) => w.log.push(z), appFokussiert: () => false });
     w.steuern = createSteuernHost({ frei: () => insel.steuernFrei, an: (wolke) => (wolke ? insel.steuernInCloud : insel.steuern), einschalten: (wolke) => insel.steuernSchalten(true, { wolke }), anzeige: insel.anzeige, helfer, gezeigtes: insel.gezeigtes, log: (z) => w.log.push(z) });
     insel.starten();
