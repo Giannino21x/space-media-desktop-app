@@ -32,6 +32,7 @@ function aufbau(t, antwort) {
     nativeTheme: new EventEmitter(),
     ipcMain: { handle() {}, removeHandler() {}, on() {}, removeListener() {} },
     clipboard: {},
+    globalShortcut: { register: () => true, unregister() {}, isRegistered: () => false },
     session: { fromPartition: (name) => (name === 'insel' ? inselSession : appSession) },
   };
   electron.screen.getPrimaryDisplay = () => ({ bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 }, scaleFactor: 1 });
