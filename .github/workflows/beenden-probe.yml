@@ -147,6 +147,9 @@ jobs:
       - name: Abgelehnter Zug, Fragen, Schalter
         if: always()
         run: node steuern/probe/nebenan.cjs --sekunden 120 steuern/probe/insel-lauf.cjs
+      - name: Computer steuern nur mit Freigabe des Servers
+        if: always()
+        run: node steuern/probe/nebenan.cjs --sekunden 120 steuern/probe/sperre-lauf.cjs "$env:LOCALAPPDATA\Programs\space-media\resources\app.asar"
       - name: Fenster lesen und füllen
         if: always()
         run: node steuern/probe/nebenan.cjs steuern/probe/faelle-lauf.cjs fenster
