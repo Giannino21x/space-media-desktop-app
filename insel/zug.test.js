@@ -55,6 +55,17 @@ test('die Bühne: die Rückfrage kommt sofort, eine Meldung geht von selbst, Esc
   assert.equal(u.liste.length, 0);
 });
 
+test('die Bühne: kommt der Wecker eine Millisekunde zu früh, bleibt «Fertig» trotzdem nicht stehen', () => {
+  const { u, b } = buehne();
+  b.ereignis({ art: 'handelt', satz: 'Schaut' });
+  b.ereignis({ art: 'steuernEnde' });
+  assert.equal(b.gezeigt.satz, 'Fertig');
+  u.liste[0].ab -= 1;
+  u.vor(5000);
+  assert.equal(b.gezeigt.zustand, 'ruhe');
+  assert.equal(u.liste.length, 0);
+});
+
 test('Ausweichen: zur kürzeren Seite, nur wenn der Ort unter der Insel liegt, nie aus dem Bild', () => {
   const schirm = { x: 0, y: 0, width: 1920, height: 1080 };
   const fenster = { x: 600, y: 0 };

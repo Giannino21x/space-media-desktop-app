@@ -23,13 +23,19 @@ function createBuehne({ zeichnen, wirkung, jetzt = Date.now, warten = setTimeout
     zeichnen(gezeigt);
   }
 
+  /** A timer may fire a millisecond before the clock says so (measured: 3 of 6000): then `takt` changes nothing, and
+   *  without another one the message would stand there for good. */
+  function endeStellen() {
+    if (stand.bis) endUhr = warten(() => { const war = stand; ereignis({ art: 'takt' }); if (stand === war) endeStellen(); }, Math.max(1, stand.bis - jetzt()));
+  }
+
   function ereignis(e) {
     const r = schritt(stand, { zeit: jetzt(), ...e });
     if (r.stand !== stand) {
       stand = r.stand;
       weg(malUhr);
       weg(endUhr);
-      if (stand.bis) endUhr = warten(() => ereignis({ art: 'takt' }), Math.max(0, stand.bis - jetzt()));
+      endeStellen();
       const ms = wannZeigen(gezeigt, stand, seit, jetzt());
       if (ms) malUhr = warten(malen, ms); else malen();
     }
