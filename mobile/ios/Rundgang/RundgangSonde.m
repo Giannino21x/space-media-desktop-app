@@ -22,7 +22,6 @@
 // keine Texte, keine Antworten, keine Felder.
 @import UIKit;
 @import WebKit;
-@import Network;
 #import <AVFoundation/AVFoundation.h>
 #import <objc/runtime.h>
 
@@ -1218,33 +1217,38 @@ static NSString *const kClips =
     "W.lies=function(){var o={st:W.st,i:W.i,p:W.p||0,n:W.n,sek:W.sek,w:W.w||'',x:W.x||'',ta:W.tarn?1:0,gr:W.gr||'',k:W.d.length};if(W.st==='fertig'){o.nr=Math.floor(performance.now()/1500)%W.d.length;o.d=W.d[o.nr]}return o};\n"
     "alles().catch(function(x){W.st='fehlt';W.w=String(x).slice(0,160)})})();\n";
 
-// Chat mit Karten bei langsamem Netz (31.12.2026, -RundgangKarten). Der Verlauf geht wirklich über das Netz, nur sein Inhalt wird danach durch
-// einen erfundenen mit zwei Karten ersetzt (wie tests/e2e/verlauf-ohne-sprung.spec.ts der Web-App). Alle Zeiten in ms seit dem Laden der
-// Seite (to = Uhrzeit davon): vl Anfrage des Verlaufs, tt erstes Bild mit dem Text, tk erstes Bild mit den Karten, lb längste Lücke zwischen zwei
-// Bildern und lh längster Halt des Hauptfadens dazwischen, sc Rollen, ti Tipps (Finger, Ankunft im Hauptfaden), fz Schreibmarke im Feld,
-// js die langsamsten nachgeladenen Dateien (Name, Beginn, Ende)
+// Chat mit Karten, frisch geöffnet (31.12.2026, -RundgangKarten). Die Anfrage des Verlaufs geht wirklich hinaus, nur ihr Inhalt wird durch einen
+// erfundenen mit zwei Karten ersetzt (wie tests/e2e/verlauf-ohne-sprung.spec.ts der Web-App). Alle Zeiten in ms seit dem Laden der
+// Seite: vl Anfrage des Verlaufs, tt erstes Bild mit dem Text, tk erstes Bild mit den Karten. gb/ge Beginn und Ende des Grusses (ein Clip
+// der Figur, der keine Schleife eines Zustands ist), gd seine Datei, go wo (kopf oder faden), gz wie weit er lief; cl alle Clips. lb/lh längste
+// Lücke zwischen zwei Bildern und längster Halt des Hauptfadens, je [vor, während, nach dem Gruss]. sc Rollen, ti Tipps (Finger, Ankunft
+// im Hauptfaden), fz Schreibmarke im Feld. Warum kein Gruss: fs wo die Figur steht, rm «Bewegung reduzieren», ba Abstand der Bilder
 static NSString *const kKarten =
-    @"(function(){if(window.__rgKarten)return;var W=window.__rgKarten={vl:0,tt:0,tk:0,lb:0,lh:0,sc:[],ti:[],fz:0,nb:0};\n"
+    @"(function(){if(window.__rgKarten)return;var W=window.__rgKarten={vl:0,tt:0,tk:0,gb:0,ge:0,gd:'',go:'',gz:0,cl:[],lb:[0,0,0],lh:[0,0,0],sc:[],ti:[],fz:0,nb:0};\n"
     "var A='Am dringendsten: Die Huber AG will bis heute Abend eine Antwort zur Offerte Umbau (erfunden).\\n\\n```openui-lang\\nroot = Stack([huber, meier, liste])\\nhuber = Card([frage, ja, nein], \"Offerte Umbau an die Huber AG\")\\nfrage = Text(\"Sie fragt nach dem Baustart und dem Rabatt.\")\\nja = Button(\"Zusage entwerfen\", @ToAssistant(\"Entwurf\"), \"primary\")\\nnein = Button(\"Mehr Zeit erbitten\", @ToAssistant(\"Entwurf\"))\\nmeier = Card([passt], \"Frau Meier fragt, ob Donnerstag 10 Uhr passt\")\\npasst = Button(\"Passt\", @ToAssistant(\"Entwurf\"))\\nliste = List([abnahme])\\nabnahme = ListItem(\"16:00 Abnahme Lindenweg, neu im Kalender\")\\n```\\n\\nDazu 3 automatische Meldungen.';\n"
     "function zeile(i,r,c){return {id:'44444444-3333-4444-8555-'+('00000000000'+i).slice(-12),role:r,content:c,created_at:new Date(Date.now()-(40-i)*1000).toISOString()}}\n"
     "function faden(){var l=[];for(var i=0;i<20;i++)l.push(zeile(i,i%2?'assistant':'user','Eintrag '+(i+1)+': Der Stand beim Projekt Seeblick (erfunden), nach Datum geordnet.'));l.push(zeile(20,'user','Wie ist der Stand?'),zeile(21,'assistant',A));return l}\n"
     "var echt=window.fetch.bind(window);\n"
     "window.fetch=function(x,i){try{var u=new URL(typeof x==='string'||x instanceof URL?x:x.url,location.href),m=((i&&i.method)||(x&&x.method)||'GET').toUpperCase();if(u.origin===location.origin&&m==='GET'&&/^\\/api\\/conversations\\/[^\\/]+\\/messages$/.test(u.pathname)){if(!W.tt)W.vl=jetzt();return echt(x,i).then(function(){return new Response(JSON.stringify({messages:u.searchParams.get('before')?[]:faden(),hasMore:false,vor:null}),{status:200,headers:{'Content-Type':'application/json'}})})}}catch(e){}return echt(x,i)};\n"
     "function jetzt(){return Math.round(performance.now())}\n"
-    "try{performance.setResourceTimingBufferSize(2000)}catch(e){}\n"
-    "function wartet(){return W.tt&&!W.tk}\n"
-    "var zb=0,zh=0,kanal=new MessageChannel();kanal.port1.onmessage=function(){var t=jetzt();W.nb=t;if(wartet()&&zb&&t-zb>W.lb)W.lb=t-zb;zb=t;if(W.tk)return;\n"
+    "function teil(){return W.ge?2:W.gb?1:0}\n"
+    "var gv=null,ab=[];\n"
+    "function clip(e){var v=e.target;if(!v||v.tagName!=='VIDEO'||!v.closest('.bot-figure'))return;var d=(v.currentSrc||v.src||'').split('?')[0].split('/').pop();\n"
+    "if(e.type==='playing'){if(W.cl.length<8)W.cl.push([jetzt(),d]);if(!W.gb&&!/-clip-(arbeitet|denkt|hoert|fehler)/.test(d)&&!v.loop){W.gb=jetzt();W.gd=d;W.go=v.closest('.kopf-figur')?'kopf':'faden';gv=v}}\n"
+    "else if(v===gv&&!W.ge){W.gz=Math.max(W.gz,Math.round(v.currentTime*1000));W.ge=jetzt()}}\n"
+    "['playing','pause','ended','error'].forEach(function(a){document.addEventListener(a,clip,true)});\n"
+    "var zb=0,zh=0,kanal=new MessageChannel();kanal.port1.onmessage=function(){var t=jetzt();W.nb=t;if(zb){if(W.tt&&t-zb>W.lb[teil()])W.lb[teil()]=t-zb;ab.push(t-zb);if(ab.length>20)ab.shift()}zb=t;if(gv&&!W.ge)W.gz=Math.max(W.gz,Math.round(gv.currentTime*1000));if(W.tk)return;\n"
     "if(!W.tt&&[].some.call(document.querySelectorAll('.chat-messages p'),function(p){return p.textContent.indexOf('Am dringendsten')>=0&&p.getBoundingClientRect().height>0}))W.tt=t;\n"
     "if(W.tt&&document.querySelectorAll('.chat-messages .genui-card').length>=2)W.tk=t};\n"
     "(function bild(){kanal.port2.postMessage(0);requestAnimationFrame(bild)})();\n"
-    "setInterval(function(){var t=jetzt();if(wartet()&&zh&&t-zh>W.lh)W.lh=t-zh;zh=t},50);\n"
+    "setInterval(function(){var t=jetzt();if(W.tt&&zh&&t-zh>W.lh[teil()])W.lh[teil()]=t-zh;zh=t},50);\n"
     "document.addEventListener('scroll',function(e){var k=e.target;if(W.tt&&W.ti.length&&k.closest&&k.closest('.chat-messages')&&W.sc.length<400)W.sc.push([jetzt(),Math.round(k.scrollTop)])},{capture:true,passive:true});\n"
     "document.addEventListener('pointerdown',function(e){if(W.ti.length<12)W.ti.push([Math.round(e.timeStamp),jetzt()])},true);\n"
     "document.addEventListener('focusin',function(e){if(!W.fz&&W.ti.length&&e.target.closest&&e.target.closest('.chat-input-container'))W.fz=jetzt()},true);\n"
-    "W.lies=function(){var s=W.sc,r={tz:Date.now(),to:Math.round(performance.timeOrigin),vl:W.vl,tt:W.tt,tk:W.tk,lb:W.lb,lh:W.lh,fz:W.fz,nb:W.nb,ti:W.ti,sn:s.length};\n"
+    "W.lies=function(){var s=W.sc,r={tz:Date.now(),vl:W.vl,tt:W.tt,tk:W.tk,gb:W.gb,ge:W.ge,gd:W.gd,go:W.go,gz:W.gz,cl:W.cl,lb:W.lb,lh:W.lh,fz:W.fz,nb:W.nb,ti:W.ti,sn:s.length};\n"
     "if(s.length){var y=s.map(function(z){return z[1]});r.sa=s[0][0];r.se=s[s.length-1][0];r.sw=Math.max.apply(null,y)-Math.min.apply(null,y)}\n"
     "var f=document.querySelector('.chat-input-container textarea,.chat-input-container [contenteditable]');if(f){var b=f.getBoundingClientRect();r.fe=[Math.round(b.left+b.width/2),Math.round(b.top+b.height/2)]}\n"
-    "r.js=performance.getEntriesByType('resource').filter(function(e){return /\\/_next\\/static\\/.*\\.js/.test(e.name)}).sort(function(a,b){return b.duration-a.duration}).slice(0,6).map(function(e){return [e.name.split('?')[0].split('/').pop(),Math.round(e.startTime),Math.round(e.responseEnd)]});return r}})()";
+    "var k=document.querySelector('.gck-kapsel .kopf-figur__platz');r.fs=k?k.dataset.figur||'?':'';r.rm=matchMedia('(prefers-reduced-motion: reduce)').matches?1:0;r.ba=ab.length?ab.slice().sort(function(x,y){return x-y})[ab.length>>1]:0;return r}})()";
 
 // Tabelle und Knöpfe in den Zeilen einer Antwort, dazu Titel und «‹» oben (30.12.2026, -RundgangTabelle)
 static NSString *const kTabelle =
@@ -1445,7 +1449,6 @@ static BOOL mitEntscheid = NO;
 static BOOL mitKarten = NO;
 static NSString *clipTeil = nil;
 static BOOL mitDruck = NO;
-static NSString *netzPort = nil;
 static BOOL mitZug = NO;
 static BOOL mitOffen = NO;
 static BOOL mitKante = NO;
@@ -1509,27 +1512,9 @@ static void skriptAnhaengen(WKWebViewConfiguration *konfiguration, NSString *que
     [konfiguration.userContentController addUserScript:skript];
 }
 
-/// Weg l1: die WebView geht durch den Proxy auf dem Mac (rundgang-netz.mjs) und fängt mit leerem Cache an, sonst käme der Code der Karten
-/// von der Platte statt aus dem Netz. Die Anmeldung (Cookies, Speicher der Seite) bleibt
-static void netzStellen(WKWebsiteDataStore *lager) {
-    static BOOL gestellt = NO;
-    if (gestellt) return;
-    gestellt = YES;
-    if (@available(iOS 17.0, *)) {
-        nw_endpoint_t mac = nw_endpoint_create_host("127.0.0.1", netzPort.UTF8String);
-        lager.proxyConfigurations = @[nw_proxy_config_create_http_connect(mac, NULL)];
-    }
-    __block BOOL leer = NO;
-    NSSet *arten = [NSSet setWithObjects:WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeFetchCache, WKWebsiteDataTypeServiceWorkerRegistrations, nil];
-    [lager removeDataOfTypes:arten modifiedSince:[NSDate dateWithTimeIntervalSince1970:0] completionHandler:^{ leer = YES; }];
-    NSDate *ende = [NSDate dateWithTimeIntervalSinceNow:5];
-    while (!leer && ende.timeIntervalSinceNow > 0) [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
-}
-
 /// initWithFrame:configuration: mit den Skripten der Nachstellung, bevor die Seite das erste Mal lädt
 static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguration *konfiguration) {
     if (konfiguration) {
-        if (netzPort) netzStellen(konfiguration.websiteDataStore);
         // Zuerst: alles Spätere (auch die feste Antwort) geht durch die Sperre
         if (mitHinaus) skriptAnhaengen(konfiguration, kHinaus);
         skriptAnhaengen(konfiguration, kStart);
@@ -1723,7 +1708,6 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitKarten = [argumente containsObject:@"-RundgangKarten"];
     mitDruck = [argumente containsObject:@"-RundgangDruck"];
     for (NSString *argument in argumente) if ([argument hasPrefix:@"-RundgangClips:"]) clipTeil = [argument substringFromIndex:15];
-    for (NSString *argument in argumente) if ([argument hasPrefix:@"-RundgangNetz:"]) netzPort = [argument substringFromIndex:14];
     whatsTabelle = [argumente containsObject:@"-RundgangWhatsTabelle"];
     whatsFoto = [argumente containsObject:@"-RundgangWhatsFoto"];
     mitDateien = [argumente containsObject:@"-RundgangDateien"];

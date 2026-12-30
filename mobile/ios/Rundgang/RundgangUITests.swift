@@ -12009,114 +12009,120 @@ extension RundgangUITests {
     }
 }
 
-// MARK: - Chat mit Karten bei langsamem Netz (Auftrag 31.12.2026)
+// MARK: - Chat mit Karten frisch öffnen, bis die Figur grüsst (Auftrag 31.12.2026)
 
-/// Weg l1, nur auf Wunsch. Die WebView geht durch einen Proxy auf dem Mac (1,6 Mbit/s, 150 ms), der den Code der Karten zusätzlich zurückhält.
-/// Der Verlauf ist erfunden (zwei Karten), seine Anfrage geht wirklich übers Netz. Getippt wird nur ins Eingabefeld
+/// Weg l1, nur auf Wunsch. Der Verlauf ist erfunden (zwei Karten), seine Anfrage geht wirklich hinaus; das Netz ist nicht gedrosselt.
+/// Nach dem Gruss: einmal rollen, einmal ins Feld tippen, einmal zurück in die Liste. Geschrieben und gesendet wird nichts
 extension RundgangUITests {
 
     private func ne() -> [String: Any] { sonde()["lk"] as? [String: Any] ?? [:] }
     private func neZahl(_ k: String) -> Int { (ne()[k] as? NSNumber)?.intValue ?? 0 }
-
-    /// Was der Proxy über den Code der Karten aufgeschrieben hat: Name, Anfrage und Ankunft als Uhrzeit in ms
-    private func neDatei(ab: Double) -> (name: String, an: Double, fertig: Double)? {
-        guard let text = try? String(contentsOf: ausgabe.appendingPathComponent(".netz-log"), encoding: .utf8) else { return nil }
-        let zeilen: [[String: Any]] = text.split(separator: "\n").compactMap { (z) -> [String: Any]? in
-            (try? JSONSerialization.jsonObject(with: Data(z.utf8))) as? [String: Any]
-        }
-        for z in zeilen.reversed() where z["karten"] as? Bool == true {
-            guard let name = z["datei"] as? String, let an = (z["an"] as? NSNumber)?.doubleValue, let fertig = (z["fertig"] as? NSNumber)?.doubleValue, an >= ab else { continue }
-            return (name, an, fertig)
-        }
-        return nil
-    }
+    private func neWerte(_ w: Any?) -> [Int] { (w as? [NSNumber] ?? []).map { $0.intValue } }
 
     private func neKarten() throws {
-        guard let log = try? String(contentsOf: ausgabe.appendingPathComponent(".netz-log"), encoding: .utf8), log.contains("bereit") else {
-            throw Abbruch(grund: "der Proxy läuft nicht, nichts geprüft")
-        }
-        var fehler: [String] = [], teile: [String] = ["Verlauf mit zwei Karten erfunden, Netz auf 1,6 Mbit/s und 150 ms gedrosselt"]
-        try mitArgumenten(["-RundgangNetz:18080", "-RundgangKarten"]) {
-            var reagiert: Bool = false
-            // Reichen 5 s nicht für beide Gesten, zeigt ein dritter Start mit 12 s, ob die Seite beim Warten reagiert
-            for ms in [0, 5000, 12000] where ms < 12000 || !reagiert {
-                let r = self.neLauf(ms, &fehler, &teile)
-                if ms > 0 { reagiert = r }
-            }
-            if !reagiert { fehler.append("dass die Seite beim Warten auf Rollen und Tipp reagiert, ist nicht belegt") }
+        var fehler: [String] = [], teile: [String] = ["Verlauf mit zwei Karten erfunden, Netz nicht gedrosselt"]
+        try mitArgumenten(["-RundgangKarten"]) {
+            if !self.rrFilmAn("l1-oeffnen") { teile.append("Film lief nicht an") }
+            defer { self.rrFilmAus("l1-oeffnen") }
+            self.neOeffnen(&fehler, &teile)
         }
         try ruUrteil(fehler, teile)
     }
 
-    /// Ein frischer Start mit leerem Cache; true, wenn Rollen und Tipp vor den Karten ankamen
-    private func neLauf(_ ms: Int, _ fehler: inout [String], _ teile: inout [String]) -> Bool {
-        let wo: String = ms == 0 ? "ohne Verzögerung" : "Karten \(ms / 1000) s später", kurz: String = "l1-\(ms / 1000)s"
-        try? "{\"karten\":\(ms)}".write(to: ausgabe.appendingPathComponent(".netz"), atomically: true, encoding: .utf8)
-        if !rrFilmAn(kurz) { teile.append("\(wo): Film lief nicht an") }
-        defer { rrFilmAus(kurz) }
+    private func neOeffnen(_ fehler: inout [String], _ teile: inout [String]) {
         app.terminate()
-        let start: Double = Date().timeIntervalSince1970 * 1000
         app.launch()
         guard warteBis(150, { self.seiteGeladen() }) else {
-            bild("\(kurz)-start-leer")
-            neStapel("\(kurz)-start")
-            fehler.append("\(wo): die Seite lädt nach dem Start in 150 s nicht, der Chat war nicht dran")
-            return false
+            bild("l1-start-leer")
+            neStapel("l1-start")
+            fehler.append("die Seite lädt nach dem Start in 150 s nicht, der Chat war nicht dran")
+            return
         }
-        if pfad() == "/login" { fehler.append("\(wo): nach dem Start abgemeldet"); return false }
+        if pfad() == "/login" { fehler.append("nach dem Start abgemeldet"); return }
         if neZahl("tt") == 0, pfad() != "/chat", let url = URL(string: "spacemedia://oeffne?pfad=/chat") {
             app.open(url)
             if !warteBis(15, { self.pfad() == "/chat" || self.neZahl("vl") > 0 }) { app.open(url) }
         }
-        guard warteBis(90, { self.neZahl("tt") > 0 }) else {
-            bild("\(kurz)-ohne-text")
-            neStapel("\(kurz)-text")
-            fehler.append("\(wo): der Text des Verlaufs steht nach 90 s nicht (Pfad \(pfad()), Anfrage bei \(neZahl("vl")) ms, Wert der Sonde \(neAlter()) s alt)")
-            return false
+        guard warteBis(90, { self.neZahl("tt") > 0 }) else { neHaengt("text", "der Text des Verlaufs steht nach 90 s nicht (Pfad \(pfad()))", &fehler); return }
+        guard warteBis(45, { self.neZahl("tk") > 0 }) else { neHaengt("karten", "die Karten stehen 45 s nach dem Text nicht", &fehler); return }
+        bild("l1-karten")
+        // Der Gruss kommt in der App 650 ms, nachdem die Figur im Kopf steht; dazu lädt sein Clip
+        let gegruesst: Bool = warteBis(20) { self.neZahl("gb") > 0 }
+        if gegruesst {
+            bild("l1-gruss")
+            if !warteBis(20, { self.neZahl("ge") > 0 }) { fehler.append("der Gruss endet in 20 s nicht (lief bis \(neZahl("gz")) ms)") }
         }
-        // Sofort und ohne weitere Suche: rollen, dann ein Tipp ins Eingabefeld
-        let feld: [Int] = (ne()["fe"] as? [NSNumber])?.map { $0.intValue } ?? []
-        roSchwung(330, 560, tempo: 900)
-        if feld.count == 2 { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: CGFloat(feld[0]), dy: CGFloat(feld[1]))).tap() }
-        if neZahl("tk") == 0 { bild("\(kurz)-wartet") }
-        let da: Bool = warteBis(TimeInterval(ms / 1000 + 45)) { self.neZahl("tk") > 0 }
-        if !da {
-            // Bleibt der Chat stehen: Stand des Hauptfadens jetzt und nach 60 s, der Film läuft weiter
-            bild("\(kurz)-steht")
-            neStapel("\(kurz)-steht")
-            warte(60)
-            bild("\(kurz)-steht-60s")
-            neStapel("\(kurz)-steht-60s")
-            fehler.append("\(wo): die Karten stehen \(ms / 1000 + 45) s nach den Gesten nicht, nach weiteren 60 s \(neZahl("tk") > 0 ? "schon" : "auch nicht"); Wert der Sonde \(neAlter()) s alt, letztes Bild der Seite bei \(neZahl("nb")) ms; Aufrufstapel in den Zeilen «leer-spuren»")
-        } else {
-            warte(1.5)
-            bild("\(kurz)-karten")
-        }
+        warte(2)
+        guard neLebt() else { neHaengt("gruss", "die Seite steht \(gegruesst ? "nach dem Gruss" : "beim Warten auf den Gruss")", &fehler); return }
+        bild("l1-nach-gruss")
         let w: [String: Any] = ne()
         let z = { (k: String) -> Int in (w[k] as? NSNumber)?.intValue ?? 0 }
-        let tt: Int = z("tt"), tk: Int = z("tk"), vl: Int = z("vl")
-        let bis: Int = tk > 0 ? tk : Int.max
-        teile.append("\(wo): Verlauf angefragt \(vl) ms nach dem Laden der Seite, Text \(tt - vl) ms danach\(tk > 0 ? ", Karten \(tk - vl) ms danach (\(tk - tt) ms nach dem Text)" : ", Karten nie")")
-        // Beleg der Verzögerung aus zwei Quellen: Proxy und Seite
-        guard let datei = neDatei(ab: start) else {
-            fehler.append("\(wo): der Proxy sah den Code der Karten nicht, dieser Start gilt nicht")
-            return false
+        let vl: Int = z("vl"), tt: Int = z("tt"), tk: Int = z("tk"), gb: Int = z("gb"), ge: Int = z("ge")
+        teile.append("Verlauf angefragt \(vl) ms nach dem Laden der Seite, Text \(tt - vl) ms danach, Karten \(tk - vl) ms danach")
+        if gegruesst {
+            teile.append("Gruss \((w["go"] as? String) == "kopf" ? "oben im Kopf" : "gross im Verlauf") \(gb - tk) ms nach den Karten, \(w["gd"] as? String ?? "?"), \(ge > 0 ? "lief \(ge - gb) ms" : "ohne Ende") (Clip bis \(z("gz")) ms)")
+        } else {
+            let clips: [String] = (w["cl"] as? [[Any]] ?? []).compactMap { $0.last as? String }
+            fehler.append("die Figur grüsst in 20 s nach den Karten nicht (Figur steht: \(w["fs"] as? String ?? "?"), «Bewegung reduzieren» \(z("rm") == 1 ? "an" : "aus"), \(z("ba")) ms zwischen zwei Bildern, ab 25 ms grüsst sie mit Absicht nicht; gespielte Clips: \(clips.isEmpty ? "keine" : clips.joined(separator: ", ")))")
         }
-        let an: Int = Int(datei.an) - z("to"), kam: Int = Int(datei.fertig) - z("to")
-        let js: [[Any]] = w["js"] as? [[Any]] ?? []
-        let seite: [Any]? = js.first { $0.count == 3 && $0[0] as? String == datei.name }
-        teile.append("\(wo): Code der Karten \(datei.name) angefragt bei \(an - vl) ms, da bei \(kam - vl) ms (Proxy)\(seite.map { ", laut Seite \((($0[1] as? NSNumber)?.intValue ?? 0) - vl) bis \((($0[2] as? NSNumber)?.intValue ?? 0) - vl) ms" } ?? "")")
-        if ms > 0 && (kam - an < ms || kam <= tt) { fehler.append("\(wo): die Verzögerung griff nicht, während der Text dastand; dieser Start gilt nicht") }
-        if ms == 0 && kam - an > 4000 { fehler.append("\(wo): auch ohne Verzögerung brauchte der Code der Karten \(kam - an) ms") }
-        if tk > 0 && tk - kam > 3000 { fehler.append("\(wo): die Karten stehen erst \(tk - kam) ms nach der Ankunft ihres Codes") }
-        // Rollen und Tipp zählen nur, wenn sie vor den Karten im Hauptfaden ankamen
-        let rollte: Bool = z("sn") > 0 && z("sa") < bis && z("sw") > 20
-        let tipps: [[Int]] = (w["ti"] as? [[NSNumber]] ?? []).map { $0.map { $0.intValue } }.filter { $0.count == 2 && $0[0] > tt && $0[0] < bis }
-        let traege: Int = tipps.map { $0[1] - $0[0] }.max() ?? 0
-        let getippt: Bool = tipps.count >= 2
-        teile.append("\(wo), beim Warten: \(rollte ? "rollte um \(z("sw")) px ab \(z("sa") - tt) ms nach dem Text" : "kein Rollen vor den Karten"), \(getippt ? "Tipp ins Feld kam \((tipps.last?[1] ?? 0) - tt) ms nach dem Text an, Schreibmarke \(z("fz") > 0 ? "nach \(z("fz") - tt) ms" : "nicht gemeldet")" : "kein Tipp vor den Karten"), Berührungen spätestens nach \(traege) ms im Hauptfaden, längster Halt \(z("lh")) ms, längste Lücke zwischen zwei Bildern \(z("lb")) ms")
-        if traege > 1000 { fehler.append("\(wo): eine Berührung wartete \(traege) ms auf den Hauptfaden") }
-        return rollte && getippt
+        let halt: [Int] = neWerte(w["lh"]), luecke: [Int] = neWerte(w["lb"])
+        if halt.count == 3, luecke.count == 3 {
+            teile.append("längster Halt des Hauptfadens vor, während und nach dem Gruss \(halt[0]), \(halt[1]) und \(halt[2]) ms, längste Lücke zwischen zwei Bildern \(luecke[0]), \(luecke[1]) und \(luecke[2]) ms")
+            if let laengster = halt.max(), laengster > 3000 { fehler.append("der Hauptfaden stand bis zu \(laengster) ms") }
+        }
+        neBedienen(&fehler, &teile)
+    }
+
+    /// Rollen, Tipp ins Feld, zurück in die Liste
+    private func neBedienen(_ fehler: inout [String], _ teile: inout [String]) {
+        roSchwung(330, 560, tempo: 900)
+        _ = warteBis(6) { self.neZahl("sn") > 0 }
+        warte(1.5)
+        bild("l1-gerollt")
+        let weit: Int = neZahl("sw")
+        if weit > 20 { teile.append("rollte um \(weit) px") } else { fehler.append("nach dem Wisch rollt der Verlauf nicht (\(weit) px)") }
+        let feld: [Int] = neWerte(ne()["fe"])
+        if feld.count == 2 {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: CGFloat(feld[0]), dy: CGFloat(feld[1]))).tap()
+            let marke: Bool = warteBis(8) { self.neZahl("fz") > 0 }
+            let tastatur: Bool = app.keyboards.firstMatch.waitForExistence(timeout: 6)
+            warte(1)
+            bild("l1-getippt")
+            if marke && tastatur { teile.append("Tipp ins Feld: Schreibmarke und Tastatur da") }
+            else { fehler.append("nach dem Tipp ins Feld fehlt \(marke ? "die Tastatur" : tastatur ? "die Schreibmarke" : "die Schreibmarke und die Tastatur")") }
+        } else { fehler.append("das Eingabefeld fehlt") }
+        let traege: Int = (ne()["ti"] as? [[NSNumber]] ?? []).filter { $0.count == 2 }.map { $0[1].intValue - $0[0].intValue }.max() ?? 0
+        teile.append("Berührungen spätestens nach \(traege) ms im Hauptfaden")
+        if traege > 1000 { fehler.append("eine Berührung wartete \(traege) ms auf den Hauptfaden") }
+        guard neLebt() else { neHaengt("bedienen", "die Seite steht nach Rollen und Tipp", &fehler); return }
+        var knopf: XCUIElement?
+        _ = warteBis(8) { knopf = self.nativesZurueck(); return knopf != nil }
+        guard let zurueck = knopf else { bild("l1-ohne-zurueck"); fehler.append("«‹» oben fehlt"); return }
+        let name: String = zurueck.label
+        zurueck.tap()
+        let raus: Bool = warteBis(12) { !self.pfad().isEmpty && self.pfad() != "/chat" }
+        warte(1.5)
+        bild("l1-liste")
+        if !raus { neHaengt("zurueck", "«\(name)» führt nicht aus dem Chat", &fehler) }
+        else if pfad() == "/team" { teile.append("«\(name)» führt in die Liste") }
+        else { fehler.append("«\(name)» führt nach \(pfad()) statt in die Liste") }
+    }
+
+    /// Die Seite zeichnet: der Zähler ihrer Bilder läuft weiter
+    private func neLebt() -> Bool {
+        let vorher: Int = neZahl("nb")
+        return warteBis(8) { self.neZahl("nb") > vorher }
+    }
+
+    /// Bleibt etwas stehen: Bild und Aufrufstapel jetzt und nach 60 s, der Film läuft weiter
+    private func neHaengt(_ name: String, _ was: String, _ fehler: inout [String]) {
+        let alter: Int = neAlter(), nb: Int = neZahl("nb")
+        bild("l1-\(name)-steht")
+        neStapel("l1-\(name)")
+        warte(60)
+        bild("l1-\(name)-steht-60s")
+        neStapel("l1-\(name)-60s")
+        fehler.append("\(was); Wert der Sonde \(alter) s alt, letztes Bild der Seite bei \(nb) ms, nach weiteren 60 s \(neZahl("nb") > nb ? "zeichnet sie wieder" : "unverändert"); Aufrufstapel in den Zeilen «leer-spuren»")
     }
 
     private func neAlter() -> Int { neZahl("tz") == 0 ? -1 : Int(Date().timeIntervalSince1970 - ((ne()["tz"] as? NSNumber)?.doubleValue ?? 0) / 1000) }
