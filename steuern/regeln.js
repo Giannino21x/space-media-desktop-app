@@ -17,9 +17,11 @@ const WORTE = {
     'payer', 'acheter', 'commander', 'paga', 'acquista',
   ],
   loeschen: [
-    'löschen', 'entfernen', 'verwerfen', 'deinstallieren', 'nicht speichern', 'papierkorb leeren', 'in den papierkorb(?: verschieben)?', 'zurücksetzen', 'formatieren', 'vernichten',
-    'delete', 'remove', 'erase', 'discard', 'uninstall', 'wipe', 'don[’\']?t save', 'empty (?:trash|recycle bin)', 'reset', 'format (?:disk|drive|card)',
-    'supprimer', 'effacer', 'elimina',
+    // Better one question too many (Chief 30.12.2026: «Clear» was not asked about on an English Windows)
+    '(?:aus|weg)?lösch(?:en|e|t|ung)', 'entfern(?:en|e)', '(?:ent|aus)?leeren', 'verwerfen', 'wegwerfen', 'deinstallieren', '(?:nicht|ohne(?: zu)?) speichern', 'papierkorb', 'zurücksetzen', 'zurückstellen', 'formatieren', 'vernichten', 'bereinigen', 'aufräumen', 'werkseinstellungen',
+    'delet(?:e|es|ing|ion)', 'remov(?:e|es|ing|al)', 'eras(?:e|es|ing)', 'discard', 'clear', 'uninstall', 'wipe', 'purge', 'destroy', 'shred', 'revert', '(?:don[’\']?t|do not|without) sav(?:e|ing)', 'trash', '(?:to (?:the )?|recycle )bin', '(?:factory )?reset', 'restore defaults', 'start over', 'throw away', 'format (?:disk|drive|card)',
+    'supprim(?:er|ez|e)', 'effac(?:er|ez|e)', 'enlev(?:er|ez)', 'retir(?:er|ez)', 'vid(?:er|ez)', 'jet(?:er|ez)', 'réinitialis(?:er|ez)', 'désinstall(?:er|ez)', 'détrui(?:re|sez)', 'purg(?:er|ez)', 'abandonn(?:er|ez)', 'formater', 'corbeille', 'ne pas (?:enregistrer|sauvegarder)', 'sans enregistrer', 'annuler les modifications',
+    'elimin(?:a|are)', 'cancell(?:a|are)', 'rimuov(?:i|ere)', 'svuot(?:a|are)', 'scart(?:a|are)', 'azzer(?:a|are)', 'reimpost(?:a|are)', 'ripristin(?:a|are)', 'disinstall(?:a|are)', 'distrugg(?:i|ere)', 'togli(?:ere)?', 'getta(?:re)?', 'formatta(?:re)?', 'cestino', 'non salvare', 'senza salvare', 'annulla le modifiche',
   ],
   befehl: ['ausführen', 'run', 'execute', 'exécuter', 'esegui'],
   senden: [
@@ -32,7 +34,10 @@ const WORTE = {
     'install', 'allow', 'authori[sz]e', 'approve', 'grant', 'sign', 'deploy', 'merge', 'i agree', 'accept', 'accepter', 'accetta', 'installer', 'installa',
   ],
 };
-const MUSTER = Object.entries(WORTE).map(([art, worte]) => [art, new RegExp(`(?<![\\p{L}\\p{N}])(?:${worte.join('|')})(?![\\p{L}\\p{N}])`, 'iu')]);
+const muster = (worte) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${worte.join('|')})(?![\\p{L}\\p{N}])`, 'iu');
+const MUSTER = Object.entries(WORTE).map(([art, worte]) => [art, muster(worte)]);
+// On a button they clear something away, in the text of a window they mostly do not
+const NUR_AM_KNOPF = muster(['empty', 'clean(?: ?up)?']);
 // Sound like it, but only open a page, sort a list, fetch mail or divide numbers
 // The yes of a dialog
 const JA = /^(?:ja|yes|bestätigen|confirm|oui|sì)$/i;
@@ -41,7 +46,9 @@ const NEUTRAL = /^(?:ok|okay|weiter|continue|next|fortfahren|übernehmen|apply)[
 // In a sentence the effect also stands as «… werden gelöscht»; what is already done («wurde gesendet») is none
 const SATZ_WIRKUNG = [
   ['zahlen', /(?:wird|werden|will be)(?![\p{L}])(?:[^.!?\n]|[.](?=\S)){0,80}(?:belastet|abgebucht|bezahlt|überwiesen|bestellt|charged|paid)/iu],
-  ['loeschen', /(?:wird|werden|geht|gehen|will be)(?![\p{L}])(?:[^.!?\n]|[.](?=\S)){0,80}(?:gelöscht|entfernt|verworfen|verloren|zurückgesetzt|formatiert|deinstalliert|deleted|removed|discarded|lost|erased)/iu],
+  ['loeschen', /(?:wird|werden|geht|gehen|will be)(?![\p{L}])(?:[^.!?\n]|[.](?=\S)){0,80}(?:gelöscht|entfernt|geleert|verworfen|verloren|zurückgesetzt|formatiert|deinstalliert|deleted|removed|discarded|cleared|emptied|lost|erased|reset)/iu],
+  ['loeschen', /(?:sera|seront|sarà|saranno|verrà|verranno|andrà|andranno)(?![\p{L}])(?:[^.!?\n]|[.](?=\S)){0,80}(?:supprimé|effacé|perdu|retiré|vidé|réinitialisé|eliminat|cancellat|rimoss|pers[oaie](?![\p{L}])|svuotat|reimpostat)/iu],
+  ['loeschen', /nicht (?:mehr )?(?:rückgängig|widerrufen)|(?:cannot|can[’']?t|can not) be undone|irr[eé]versi|(?:ne (?:peut|pourra) pas être|non (?:può|potrà) essere) annul/iu],
   ['befehl', /(?:wird|werden|will be)(?![\p{L}])(?:[^.!?\n]|[.](?=\S)){0,80}(?:ausgeführt|executed)/iu],
   ['senden', /(?:wird|werden|will be)(?![\p{L}])(?:[^.!?\n]|[.](?=\S)){0,80}(?:gesendet|verschickt|veröffentlicht|geteilt|freigegeben|sent|published|shared)/iu],
   ['verschieben', /(?:wird|werden|will be)(?![\p{L}])(?:[^.!?\n]|[.](?=\S)){0,80}(?:überschrieben|ersetzt|verschoben|overwritten|replaced|moved)/iu],
@@ -52,13 +59,14 @@ const HARMLOS = /^(?:senden[ /]+empfangen|senden und empfangen|send[ /]+receive|
 const ROLLEN_MIT_WIRKUNG = new Set(['knopf', 'link', 'menue', 'haken']);
 
 /** What a click on this control costs by its own name, or null. */
-function wirkungAusName(rolle, name) {
+function wirkungAusName(rolle, roh) {
+  const name = typeof roh === 'string' ? roh.normalize('NFC') : ''; // «ö» may come as two characters
   if (!name || !ROLLEN_MIT_WIRKUNG.has(rolle) || HARMLOS.test(name)) return null;
   if (rolle === 'knopf' && JA.test(name.trim())) return 'zustimmen';
   // A long link is a headline: only its first words say what it does
   const text = rolle === 'link' && name.split(/\s+/).length > 5 ? name.split(/\s+/).slice(0, 2).join(' ') : name;
-  for (const [art, muster] of MUSTER) if (muster.test(text)) return art;
-  return null;
+  for (const [art, m] of MUSTER) if (m.test(text)) return art;
+  return NUR_AM_KNOPF.test(text) ? 'loeschen' : null;
 }
 
 /** A button whose name says nothing: before it is pressed the shell reads the text around it. */
@@ -73,8 +81,8 @@ const enterImFeld = (schritt, feld) => schritt.art === 'taste' && schritt.taste.
  */
 function wirkungAusUmgebung(u) {
   if (!u || typeof u !== 'object') return 'unbekannt';
-  const text = `${u.titel || ''}\n${u.text || ''}`;
-  const funde = [...MUSTER, ...SATZ_WIRKUNG].filter(([, muster]) => muster.test(text)).map(([art]) => art);
+  const text = `${u.titel || ''}\n${u.text || ''}`.normalize('NFC');
+  const funde = [...MUSTER, ...SATZ_WIRKUNG].filter(([, m]) => m.test(text)).map(([art]) => art);
   const art = REIHENFOLGE.find((a) => funde.includes(a));
   if (art) return art;
   return u.dialog && (!String(u.text || '').trim() || u.ganz === false) ? 'unbekannt' : null;

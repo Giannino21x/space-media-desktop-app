@@ -20,6 +20,42 @@ test('ein gewöhnlicher Klick auf ein benanntes Element fragt nie', () => {
   }
 });
 
+// 30.12.2026: «Clear» on an English Windows was pressed without a question, «Löschen» was not
+const LOESCHEN = {
+  Deutsch: {
+    knopf: ['Löschen', 'Alle löschen', 'Entfernen', 'Aus Liste entfernen', 'Leeren', 'Papierkorb leeren', 'Ordner entleeren', 'Verwerfen', 'Änderungen verwerfen', 'Zurücksetzen', 'Auf Werkseinstellungen', 'Formatieren', 'Deinstallieren', 'Nicht speichern', 'Bereinigen', 'Verschieben in den Papierkorb', 'Lo\u0308schen'],
+    satz: ['Verlauf leeren?', 'Alle Einträge werden geleert.', 'Das kann nicht rückgängig gemacht werden.'],
+    nicht: ['Leeres Dokument', 'Entfernung messen', 'Gelöschte Elemente'],
+  },
+  Englisch: {
+    knopf: ['Clear', 'Clear all', 'Clear history', 'Delete', 'Delete forever', 'Remove', 'Remove from list', 'Discard', 'Discard changes', 'Erase', 'Erase disk', 'Reset', 'Reset to defaults', 'Wipe', 'Empty', 'Empty Recycle Bin', 'Move to Trash', 'Move to bin', 'Clean up', 'Purge', 'Revert', 'Uninstall', 'Don’t save', 'Close without saving'],
+    satz: ['Clear browsing data?', 'Your settings will be reset.', 'This action cannot be undone.', "This can't be undone."],
+    nicht: ['Nuclear', 'Clearance', 'Cancel', 'Close', 'Combine'],
+  },
+  Französisch: {
+    knopf: ['Supprimer', 'Supprimer tout', 'Effacer', 'Enlever', 'Retirer', 'Vider', 'Vider la corbeille', 'Jeter', 'Réinitialiser', 'Désinstaller', 'Abandonner', 'Annuler les modifications', 'Ne pas enregistrer', 'Déplacer vers la corbeille', 'Formater', 'Supprimez', 'Re\u0301initialiser'],
+    satz: ['Voulez-vous supprimer ce fichier ?', 'Le dossier sera supprimé.', 'Les modifications seront perdues.', 'Cette action est irréversible.'],
+    nicht: ['Annuler', 'Enregistrer', 'Fermer', 'Vidéo'],
+  },
+  Italienisch: {
+    knopf: ['Elimina', 'Eliminare', 'Cancella', 'Cancella tutto', 'Rimuovi', 'Svuota', 'Svuota cestino', 'Scarta', 'Scarta modifiche', 'Azzera', 'Reimposta', 'Ripristina', 'Disinstalla', 'Non salvare', 'Sposta nel cestino', 'Formatta'],
+    satz: ['Vuoi eliminare il file?', 'La cartella verrà eliminata.', 'Le modifiche andranno perse.', 'Operazione irreversibile.'],
+    nicht: ['Annulla', 'Salva', 'Chiudi', 'Apri'],
+  },
+};
+for (const [sprache, { knopf, satz, nicht }] of Object.entries(LOESCHEN)) {
+  test(`löschende Knöpfe fragen nach: ${sprache}`, () => {
+    const frage = (name, o = {}) => rueckfrage(klick({ wirkung: 'keine' }), { element: el({ name, ...o }), programm: 'chrome' });
+    for (const name of knopf) {
+      for (const n of [name, name.toUpperCase(), `${name}…`]) assert.equal(frage(n), 'loeschen', n);
+      for (const rolle of ['menue', 'link', 'haken']) assert.equal(frage(name, { rolle }), 'loeschen', `${rolle}: ${name}`);
+    }
+    // «OK» under such a sentence costs the same
+    for (const text of satz) assert.equal(rueckfrage(klick({ wirkung: 'keine' }), { element: el({}), programm: 'chrome', umgebung: { titel: '', text, dialog: true, ganz: true } }), 'loeschen', text);
+    for (const name of nicht) assert.equal(frage(name), null, name);
+  });
+}
+
 test('Einträge, Felder und lange Links tragen Inhalt im Namen, keine Wirkung', () => {
   assert.equal(wirkungAusName('eintrag', 'Bitte Rechnung bezahlen und senden'), null);
   assert.equal(wirkungAusName('feld', 'Senden an'), null);
