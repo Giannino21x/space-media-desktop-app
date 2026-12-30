@@ -56,6 +56,8 @@ const gruende = []
 // Weg mit seinen Bildern; ohne Zeile kam der Lauf nie so weit
 const reihe = (nr, weg, bilder, film) => {
   const zellen = laeufe.map(l => {
+    // Weg 30 (leere Seite) fährt nur iOS neu und dort allein, siehe rundgang-release.sh
+    if (nur.includes('30') && /^[^01]|^1[0-68-9]|^0[1-9]/.test(nr) && (nr === '30') !== (l.k === 'neu')) return '–'
     if (l.ohneMac) {
       l.soll += bilder.length
       return '⏳ kein Mac frei'

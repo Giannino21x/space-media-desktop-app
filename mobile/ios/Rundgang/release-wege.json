@@ -104,7 +104,7 @@
   { "nr": "s2", "weg": "sprach-ersatz", "bilder": ["s2-hoert", "s2-versteht", "s2-arbeitet", "s2-fertig"], "film": "s2-ersatz", "aufWunsch": true },
   { "nr": "s3", "weg": "sprach-gesperrt", "bilder": ["s3-gesperrt", "s3-einstellungen", "s3-zurueck"], "aufWunsch": true },
   { "nr": "s4", "weg": "sprach-schliessen", "bilder": ["s4-hoert", "s4-hoert-zu", "s4-hoert-neu", "s4-antwortet", "s4-antwortet-neu", "s4-fertig"], "film": "s4-schliessen", "aufWunsch": true },
-  { "nr": "30", "weg": "start-cache", "bilder": ["30-start"], "aufWunsch": true },
+  { "nr": "30", "weg": "leere-seite", "bilder": ["30-start"], "aufWunsch": true },
   { "nr": "70", "weg": "zurueck-mail", "bilder": ["70-mail-zu-heute", "70-offen-zu-liste", "70-liste-zu-heute"], "film": "70-zurueck-mail", "aufWunsch": true },
   { "nr": "71", "weg": "zurueck-blatt", "bilder": ["71-entwurf-nach-wisch", "71-posti-nach-wisch"], "aufWunsch": true },
   { "nr": "72", "weg": "mail-mitte", "bilder": ["72-mitte-rechts", "72-mitte-links"], "aufWunsch": true },

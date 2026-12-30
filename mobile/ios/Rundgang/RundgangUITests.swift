@@ -219,6 +219,8 @@ final class RundgangUITests: XCTestCase {
             if nurWege.contains(where: { $0.hasPrefix("3") || $0.hasPrefix("4") || ["51", "52", "53"].contains($0) }) { app.launchArguments.append("-RundgangSchub") }
             if umgebung["RUNDGANG_GEGENPROBE"] != nil { app.launchArguments.append("-RundgangMailtext") }
         }
+        // Leere Seite auf iOS 27 (rundgang-release.sh, leer_versuch): dieser Start ist schon der gemessene
+        if release, let name = umgebung["RUNDGANG_LEER"], !name.isEmpty { leerStart(name); return }
         app.launch()
         if release {
             guard !chatSenden else { weg("00", "release") { throw Abbruch(grund: "chat_senden ist im Rundgang vor dem Release aus") }; return }
@@ -3434,8 +3436,33 @@ extension RundgangUITests {
         uhr.dateFormat = "dd.MM. HH:mm:ss"
         let beginn: String = uhr.string(from: Date())
         app.launch()
-        let geladen = warteBis(frist) { self.seiteGeladen() }
+        let ab = Date()
+        var gemeldet = false
+        let geladen = warteBis(frist) {
+            if self.seiteGeladen() { return true }
+            // Der Mac hält fest, was hängt (Stapel, Protokoll von WebKit), solange die Seite noch leer ist
+            if !gemeldet, self.kennung == "neu", Date().timeIntervalSince(ab) > 25 {
+                gemeldet = true
+                FileManager.default.createFile(atPath: self.ausgabe.appendingPathComponent(".leer-" + name).path, contents: Data())
+            }
+            return false
+        }
         return startBericht(name, beginn, geladen, frist)
+    }
+
+    /// Ein Start wie im Rundgang gleich nach dem Hochfahren. Bleibt er 60 s leer, lädt dieselbe WebView einmal neu
+    private func leerStart(_ name: String) {
+        neustartMessen(name, 60)
+        if !seiteGeladen() {
+            let marke = ausgabe.appendingPathComponent(".leer-" + name + ".steht").path
+            _ = warteBis(90) { FileManager.default.fileExists(atPath: marke) }
+            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("rundgang.neuladen" as CFString), nil, nil, true)
+            let ab = Date()
+            let da = warteBis(60) { self.seiteGeladen() }
+            beobachtung(name + "-neu-geladen", da ? "Seite steht \(String(format: "%.1f", Date().timeIntervalSince(ab))) s nach dem Neuladen derselben WebView" : "auch 60 s nach dem Neuladen derselben WebView leer")
+        }
+        bild("30-" + name)
+        app.terminate()
     }
 
     /// Zeile zu einem Start aus der Messung der App; ist die Seite leer, auch die zweite WebView daneben
@@ -3480,24 +3507,11 @@ extension RundgangUITests {
         return geladen ? sek(zahl(w, "jc")) + " s" : "leer nach \(Int(frist)) s"
     }
 
-    /// Weg 30, Versuch «leere Seite auf iOS 27»: sechs Neustarts im Wechsel, wie bisher und mit geleertem Platten- und Speicher-Cache der
-    /// WebView. Geleert wird am Ende der Sitzung davor, damit beide Starts gleich kalt beginnen. Anmeldung und Local Storage bleiben
-    private func stCache() throws {
-        try mitArgumenten(["-RundgangCacheStand"]) {
-            var bisher: [String] = [], geleert: [String] = []
-            for mal in 1...3 {
-                bisher.append(self.neustartMessen("start-\(mal)-wie-bisher", 240))
-                self.warte(15)
-                CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("rundgang.cacheleeren" as CFString), nil, nil, true)
-                let el = self.app.descendants(matching: .other).matching(identifier: "rundgang.start").firstMatch
-                let leer: Bool = self.warteBis(30) { (el.value as? String ?? "").contains("\"gl\":1") }
-                let zeit: String = self.neustartMessen("start-\(mal)-cache-leer", 240)
-                geleert.append(leer ? zeit : zeit + " (Leeren nicht bestätigt)")
-                self.warte(15)
-            }
-            self.bild("30-start")
-            throw Bestanden(grund: "wie bisher: \(bisher.joined(separator: ", ")); Cache geleert: \(geleert.joined(separator: ", "))")
-        }
+    /// Weg 30: der Versuch läuft auf dem Mac (rundgang-release.sh, leer_versuch), hier nur das Bild der angemeldeten App
+    private func stLeer() throws {
+        try self.neuStarten("/heute")
+        self.bild("30-start")
+        throw Bestanden(grund: "angemeldet, der Versuch folgt auf dem Mac")
     }
 
     private func releaseLauf(email: String, passwort: String) {
@@ -3574,7 +3588,7 @@ extension RundgangUITests {
             ("r5", "offen-chats", { try self.ozChats() }),
             ("m1", "kopf-linie", { try self.m1KopfLinie() }),
             ("m2", "senden-mehrmals", { try self.m2SendenMehrmals() }),
-            ("30", "start-cache", { try self.stCache() }),
+            ("30", "leere-seite", { try self.stLeer() }),
             ("70", "zurueck-mail", { try self.ruZurueckMail() }),
             ("71", "zurueck-blatt", { try self.ruZurueckBlatt() }),
             ("72", "mail-mitte", { try self.ruMailMitte() }),

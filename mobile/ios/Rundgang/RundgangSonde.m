@@ -1343,6 +1343,16 @@ static void cacheLeeren(CFNotificationCenterRef z, void *b, CFNotificationName n
         if (daten && startAnsicht) startAnsicht.accessibilityValue = [[NSString alloc] initWithData:daten encoding:NSUTF8StringEncoding];
     }];
 }
+// Leere Seite (Weg 30): dieselbe WebView einmal neu laden
+static void neuLaden(CFNotificationCenterRef z, void *b, CFNotificationName n, const void *o, CFDictionaryRef i) {
+    for (UIScene *szene in UIApplication.sharedApplication.connectedScenes) {
+        if (![szene isKindOfClass:[UIWindowScene class]]) continue;
+        for (UIWindow *w in ((UIWindowScene *)szene).windows) {
+            WKWebView *web = [RundgangSonde webIn:w];
+            if (web) { [web reload]; return; }
+        }
+    }
+}
 static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName n, const void *o, CFDictionaryRef i) { jetztOhneGlas = YES; }
 
 + (void)load {
@@ -1420,6 +1430,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, knoepfeJetzt, CFSTR("rundgang.knoepfe"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     }
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, cacheLeeren, CFSTR("rundgang.cacheleeren"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+    CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, neuLaden, CFSTR("rundgang.neuladen"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     // Stand des Platten-Caches vor dem Start (nur Zahl und Grösse der Dateien)
     long dateien = 0, bytes = 0;
     if ([argumente containsObject:@"-RundgangCacheStand"]) {

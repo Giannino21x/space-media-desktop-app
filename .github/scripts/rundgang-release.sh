@@ -173,6 +173,13 @@ helfer() {
         if xcrun simctl privacy "$UDID" "$w" microphone "$BUNDLE"; then touch "$AUS/.mikro-$w.steht"; fi
       fi
     done
+    # Leere Seite: der Test legt .leer-<Name> an, sobald 25 s lang nichts kam
+    for w in "$AUS"/.leer-*; do
+      case "$w" in *.steht) continue ;; esac
+      if [ ! -f "$w" ] || [ -f "$w.steht" ]; then continue; fi
+      leer_spuren "${w##*/.leer-}" || true
+      touch "$w.steht"
+    done
     for an in "$AUS"/.film-*.an; do
       [ -f "$an" ] || continue
       an="${an%.an}"
@@ -194,6 +201,130 @@ helfer() {
   done
 }
 
+# ---- Leere Seite auf iOS 27 (Weg 30, Auftrag 30.12.2026): liegt es am Simulator, am Test oder an der App? ----
+# Je Fall fährt der Simulator neu hoch, denn leer blieb bisher nur der erste Start danach. Drei Fälle, je dreimal im Wechsel:
+#   rein   die App ohne Sonde und ohne XCUITest, die Anmeldung steht
+#   neu    dasselbe frisch installiert: Website-Speicher leer, keine Anmeldung
+#   test   wie im Rundgang: Sonde und XCUITest; bleibt sie 60 s leer, lädt der Test dieselbe WebView einmal neu
+# Aufrufstapel und WebKit-Protokoll gehen nur verschlüsselt ins Artefakt (diagnose.pem), ohne Suchteile, Cookies und Tokens.
+
+# Ist die Bildmitte eine einzige Farbe? Ausgang 0 = leer
+bild_leer() {
+  sips -z 200 92 -s format bmp "$1" --out "$RG/klein.bmp" > /dev/null 2>&1 || return 0
+  python3 - "$RG/klein.bmp" <<'PY'
+import struct, sys
+d = open(sys.argv[1], 'rb').read()
+ab, = struct.unpack_from('<I', d, 10)
+b, h = struct.unpack_from('<ii', d, 18)
+bits, = struct.unpack_from('<H', d, 28)
+n, h = bits // 8, abs(h)
+zeile = (b * n + 3) // 4 * 4
+farben = [d[ab + y * zeile + x * n:ab + y * zeile + x * n + 3] for y in range(h // 6, h * 5 // 6) for x in range(4, b - 4)]
+sys.exit(0 if all(max(f[i] for f in farben) - min(f[i] for f in farben) < 6 for i in range(3)) else 1)
+PY
+}
+
+# WebKit-Zeilen ohne alles, was zu einer Person gehört
+leer_sauber() {
+  grep -viE 'cookie|authorization|bearer|password|passwort|token' \
+    | sed -E 's#(https?://[^/ ?",]+)(/[^ ?",]*)?(\?[^ ",]*)?#\1\2#g; s/[A-Za-z0-9_=%-]{32,}/***/g' | ohne_geheimnis
+}
+
+# Was hängt? Stapel der drei WebKit-Prozesse und der App, Protokoll von WebKit, Last des Macs
+leer_spuren() {
+  local name="$1" ziel="$AUS/diagnose/leer-$1" pid prozess kinder=()
+  mkdir -p "$ziel"
+  uptime > "$ziel/last.txt"
+  ps -axo pid,etime,time,pcpu,comm | grep -E 'com\.apple\.WebKit\.|/App\.app/App$' | grep -v grep > "$ziel/prozesse.txt" || true
+  ps -axro pcpu,comm | head -12 | sed -E 's#/.*/##' > "$ziel/am-meisten.txt" || true
+  while read -r pid _ _ _ prozess; do
+    sudo -n sample "$pid" 2 -mayDie -file "$ziel/stapel-$(basename "$prozess")-$pid.txt" < /dev/null > /dev/null 2>&1 & kinder+=($!)
+  done < "$ziel/prozesse.txt"
+  for pid in "${kinder[@]:-}"; do [ -n "$pid" ] && wait "$pid" || true; done
+  # perl statt timeout: das kennt macOS nicht
+  perl -e 'alarm 60; exec @ARGV' xcrun simctl spawn "$UDID" log show --last 3m --style compact --info --debug \
+    --predicate 'subsystem BEGINSWITH "com.apple.WebKit"' 2>/dev/null | leer_sauber | tail -20000 > "$ziel/webkit.log" || true
+  leer_zeile "leer-spuren-$name" "$(leer_kurz "$ziel")"
+}
+
+# Kurzfassung fürs öffentliche Protokoll: nur Zahlen, Prozess- und Funktionsnamen
+leer_kurz() {
+  local ziel="$1" web
+  web=$(find "$ziel" -name 'stapel-com.apple.WebKit.WebContent*' | head -1)
+  printf 'Last %s; WebKit-Prozesse %s; Zeilen im Protokoll %s; didBecomeUnresponsive %s, zuerst %s; Hauptthread des Web-Prozesses: %s' \
+    "$(sed -E 's/.*averages?: //' "$ziel/last.txt")" "$(grep -c WebKit "$ziel/prozesse.txt" || true)" "$(wc -l < "$ziel/webkit.log" | tr -d ' ')" \
+    "$(grep -c 'didBecomeUnresponsive' "$ziel/webkit.log" || true)" "$(grep -m1 'didBecomeUnresponsive' "$ziel/webkit.log" | cut -c12-23 || true)" \
+    "$([ -n "$web" ] && awk '/com.apple.main-thread/ {an=1; next} an && /Thread_/ {exit} an' "$web" | sed -E 's/^[ +!:|]*[0-9]+ //; s/ *\(in .*//; s/\(.*//' | tail -8 | cut -c1-70 | tr '\n' '<' || echo 'kein Stapel')"
+}
+
+leer_zeile() { printf 'RUNDGANG|--|%s|%s|%s|0|\n' "$1" "$THEMA" "$(printf %s "$2" | tr '|\n' '/ ')" | tee -a "$RG/zeilen.txt"; }
+
+# Ein Start ohne Test und ohne Sonde; nur Bilder von aussen sagen, wann die Seite steht
+leer_rein() {
+  local name="$1" beginn=$SECONDS uhr steht="" spuren=0 b="$RG/leer.png"
+  uhr=$(date -u +%H:%M:%S)
+  xcrun simctl launch "$UDID" "$BUNDLE" -AppleLanguages '(de-CH)' -AppleLocale de_CH > /dev/null || true
+  while [ $((SECONDS - beginn)) -lt 90 ]; do
+    if xcrun simctl io "$UDID" screenshot "$b" > /dev/null 2>&1 && ! bild_leer "$b"; then
+      # Das Startbild der App zählt nicht: erst ein zweites volles Bild gilt
+      if [ -n "$steht" ] && [ $((SECONDS - beginn - steht)) -ge 4 ]; then break; fi
+      if [ -z "$steht" ]; then steht=$((SECONDS - beginn)); fi
+    else
+      steht=""
+    fi
+    if [ "$spuren" = 0 ] && [ -z "$steht" ] && [ $((SECONDS - beginn)) -ge 30 ]; then spuren=1; leer_spuren "$name"; fi
+    sleep 1
+  done
+  cp "$b" "$ABLAGE/30-$name-ios-$KENNUNG-$THEMA.png" 2>/dev/null || true
+  leer_zeile "$name" "Start $uhr UTC; $([ -n "$steht" ] && echo "Seite steht nach $steht s" || echo "Seite nach 90 s leer"); Last $(uptime | sed -E 's/.*averages?: //')"
+}
+
+leer_hochfahren() {
+  xcrun simctl shutdown "$UDID" > /dev/null 2>&1 || true
+  xcrun simctl boot "$UDID"
+  xcrun simctl bootstatus "$UDID" -b > /dev/null
+}
+
+leer_versuch() {
+  local app="$1" xctestrun="$2" n helferpid ordner="$AUS" kopf
+  # Das Dokument selbst, wie die Hülle es holt (ohne Anmeldung): Status, harmlose Kopfzeilen, erste und letzte Zeichen
+  kopf=$(curl -s -m 20 -D "$RG/kopf.txt" -o "$RG/seite.html" -w '%{http_code}, %{size_download} Bytes, erstes Byte nach %{time_starttransfer} s' "${ADRESSE%/}/login" || true)
+  leer_zeile "dokument" "$kopf; $(grep -iE '^(content-type|content-length|content-encoding|transfer-encoding|cache-control|x-vercel-cache):' "$RG/kopf.txt" | tr -d '\r' | tr '\n' ';'); beginnt $(head -c 24 "$RG/seite.html"); endet $(tail -c 24 "$RG/seite.html")"
+  for n in 1 2 3; do
+    for fall in rein test neu; do
+      if [ "$SECONDS" -gt 3700 ]; then leer_zeile "abbruch" "Zeit um vor $fall-$n"; return 0; fi
+      if [ "$fall" = neu ]; then
+        # Danach ist niemand mehr angemeldet: darum erst in der letzten Runde alle drei
+        [ "$n" = 3 ] || continue
+        for m in 1 2 3; do
+          if [ "$SECONDS" -gt 3700 ]; then leer_zeile "abbruch" "Zeit um vor neu-$m"; return 0; fi
+          leer_hochfahren
+          xcrun simctl uninstall "$UDID" "$BUNDLE" 2>/dev/null || true
+          xcrun simctl install "$UDID" "$app"
+          leer_rein "neu-$m"
+        done
+        continue
+      fi
+      leer_hochfahren
+      if [ "$fall" = rein ]; then leer_rein "rein-$n"; continue; fi
+      AUS="$RG/leer-test-$n"; mkdir -p "$AUS"
+      helfer "leer$n" & helferpid=$!
+      TEST_RUNNER_RUNDGANG_RELEASE=1 TEST_RUNNER_RUNDGANG_LEER="test-$n" \
+      TEST_RUNNER_RUNDGANG_KENNUNG="$KENNUNG" TEST_RUNNER_RUNDGANG_THEMA="$THEMA" TEST_RUNNER_RUNDGANG_AUSGABE="$AUS" \
+        xcodebuild test-without-building -xctestrun "$xctestrun" -destination "id=$UDID" -resultBundlePath "$RG/ergebnis-leer-$n.xcresult" \
+          -test-timeouts-enabled YES -default-test-execution-time-allowance 400 -maximum-test-execution-time-allowance 400 \
+          2>&1 | tee "$RG/test-leer-$n.log" | grep --line-buffered -E '^RUNDGANG\|' | ohne_geheimnis | tee -a "$RG/zeilen.txt" || true
+      touch "$AUS/.helfer-ende"
+      wait "$helferpid" || true
+      find "$AUS" -maxdepth 1 -name '*.png' -exec cp {} "$ABLAGE/" \;
+      if [ -d "$AUS/diagnose" ]; then mkdir -p "$ordner/diagnose"; cp -R "$AUS/diagnose/." "$ordner/diagnose/"; fi
+      AUS="$ordner"
+    done
+  done
+  # Läuft in der WebView der App ein Service Worker? WebKit legt dafür einen eigenen Ordner an
+  leer_zeile "service-worker" "Ordner im Website-Speicher: $(find "$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)/Library/WebKit" -maxdepth 5 -type d 2>/dev/null | sed -E 's#.*/##' | grep -E '^[A-Za-z]+$' | sort -u | tr '\n' ' ' || true)"
+}
+
 fahren() {
   : "${THEMA:?}" "${KENNUNG:?}"
   adresse_pruefen
@@ -202,6 +333,12 @@ fahren() {
   local haupt=26 app xctestrun stand start=$SECONDS versuch wege filmpid basis
   basis="$AUS"
   if [ "$KENNUNG" = neu ]; then haupt=27; fi
+  # Weg 30 (leere Seite) gibt es nur auf iOS 27 und dort allein; iOS 26 fährt im selben Lauf die übrigen
+  if [[ ",${WEGE:-}," == *,30,* ]]; then
+    if [ "$KENNUNG" = neu ]; then WEGE=30; else WEGE=$(printf %s "$WEGE" | tr ',' '\n' | grep -vx 30 | paste -sd, - || true); fi
+    if [ -z "$WEGE" ]; then WEGE=00; fi
+    echo "Wege auf diesem Gerät: $WEGE"
+  fi
   xcode_waehlen "$haupt"
   mkdir -p "$RG/dd"
   tar -C "$RG/dd" -xzf "$RG/huelle.tgz"
@@ -246,10 +383,12 @@ fahren() {
     echo "::warning::Durchgang endete nach ${wege:-0} Zeilen beim Anmelden, einmal wiederholt"
   done
 
+  if [ "${WEGE:-}" = 30 ]; then leer_versuch "$app" "$xctestrun" || echo "::warning::Der Versuch zur leeren Seite brach ab"; fi
+
   # Nur diese Dateien kommen ins Artefakt
   find "$AUS" -maxdepth 1 \( -name '*.png' -o -name '*.mp4' \) -exec cp {} "$ABLAGE/" \;
   cp "$RG/zeilen.txt" "$ABLAGE/zeilen-ios-$KENNUNG-$THEMA.txt"
-  if [ "${DIAGNOSE:-false}" = true ] && [ -d "$AUS/diagnose" ]; then diagnose_verschluesseln; fi
+  if { [ "${DIAGNOSE:-false}" = true ] || [ "${WEGE:-}" = 30 ]; } && [ -d "$AUS/diagnose" ]; then diagnose_verschluesseln; fi
   node -e '
     const [datei, kennung, thema, geraet, adresse, stand, sekunden, versuche] = process.argv.slice(1)
     require("fs").writeFileSync(datei, JSON.stringify({ kennung, thema, geraet, adresse, stand, sekunden: +sekunden, versuche: +versuche }))' \
