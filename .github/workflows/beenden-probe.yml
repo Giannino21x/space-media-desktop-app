@@ -12,6 +12,9 @@ on:
       lauf:
         description: Lauf von windows-release.yml, dessen Dateien geprüft werden
         required: true
+      nur:
+        description: leer = alles, «ziehen» = nur Kopf und Insel ziehen
+        default: ''
 
 permissions:
   contents: read
@@ -19,6 +22,7 @@ permissions:
 
 jobs:
   windows:
+    if: inputs.nur == ''
     runs-on: windows-latest
     timeout-minutes: 40
     strategy:
@@ -87,8 +91,16 @@ jobs:
       - name: Tests
         if: always() && matrix.skala == '1'
         run: npm test
+      - name: Gegenprobe der Tests mit der Version davor
+        if: always() && matrix.skala == '1'
+        working-directory: davor
+        run: |
+          foreach ($i in 1..2) { node --test dateien.test.js | Select-String '^(not ok|# (pass|fail))' }
+          cd ..; foreach ($i in 1..2) { node --test dateien.test.js | Select-String '^(not ok|# (pass|fail))' }
+          exit 0
 
   mac:
+    if: inputs.nur == ''
     runs-on: macos-15
     timeout-minutes: 30
     steps:

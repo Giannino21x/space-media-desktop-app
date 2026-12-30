@@ -29,6 +29,7 @@ async function los() {
   const f = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('insel.html'));
   if (!f) throw new Error('kein Fenster der Insel');
   zeiger = { x: g.x + g.width / 2, y: g.y + 2 }; // the wake zone at the top centre
+  f.webContents.send('insel:wecken', null); // what the poll of the top edge tells the page
   for (let i = 0; i < 60 && f.getBounds().height < 100; i++) await warte(100);
   zeiger = { x: g.x + g.width / 2, y: g.y + 20 };
   await warte(600);
