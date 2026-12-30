@@ -3594,6 +3594,7 @@ extension RundgangUITests {
             ("v1", "voiceover-anpassen", { try self.voAnpassen() }), ("v2", "voiceover-ein-tipp", { try self.voEinTipp() }),
             ("v3", "voiceover-freigaben", { try self.voFreigaben() }), ("l1", "karten-langsames-netz", { try self.neKarten() }),
             ("c1", "figuren-fehler", { try self.clFiguren("fehler") }), ("c1", "figuren-rest", { try self.clFiguren("rest") }),
+            ("a1", "antwort-druck", { try self.ldMenue() }), ("a2", "antwort-text", { try self.ldText() }),
             ("q1", "rollen-seiten", { try self.roSeiten() }), ("q2", "rollen-einstellungen", { try self.roEinstellungen() }),
             ("q2", "rollen-blaetter", { try self.roBlaetter() }), ("q3", "rollen-mail", { try self.roMail() }),
             ("b1", "antwort-knoepfe", { try self.tbKnoepfe() }), ("b2", "antwort-tabelle", { try self.tbTabelle(gross: false) }),
@@ -3694,7 +3695,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n", "u", "q", "w", "v", "l", "c"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n", "u", "q", "w", "v", "l", "c", "a"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -12192,5 +12193,244 @@ extension RundgangUITests {
             fehler.append("\(wer) FLACKERT bei \(ort(f[0])): Deckung \(f[1]) statt \(f[2])")
         }
         teile.append("\(wer): \(zahl("bi")) Bilder, Clip \(ende) ms, grösste Abweichung \(Double(zahl("mx")) / 100), Pausen der Seite \(zahl("lu"))\(zahl("l") > 0 ? ", davon \(zahl("l")) nicht beurteilbar" : "")")
+    }
+}
+
+// MARK: Langer Druck auf eine Antwort (31.12.2026, Wege a1 und a2)
+
+/// Der Verlauf ist erfunden (kWhats): drei lange Antworten. Nichts wird gesendet; das Feld ist am Ende wieder leer.
+extension RundgangUITests {
+    private func ld() -> [String: Any] { sonde()["dr"] as? [String: Any] ?? [:] }
+    private func ldZahl(_ d: [String: Any], _ k: String) -> Int { (d[k] as? NSNumber)?.intValue ?? 0 }
+    private func ldZahlen(_ w: Any?) -> [Int] { (w as? [NSNumber])?.map { $0.intValue } ?? [] }
+
+    /// Der Stand nach der letzten Berührung: die Sonde schweigt, solange ein Finger liegt und 1,5 s danach
+    private func ldRuhe(ab nr: Int) -> [String: Any] {
+        var d: [String: Any] = [:]
+        _ = warteBis(12) { d = self.ld(); return !d.isEmpty && self.ldZahl(d, "ruhe") == 0 && self.ldZahl(d, "nr") > nr }
+        return d
+    }
+
+    private func ldPunkt(_ w: Any?) -> (x: CGFloat, y: CGFloat, wort: String)? {
+        guard let a = w as? [Any], a.count == 3, let x = a[0] as? NSNumber, let y = a[1] as? NSNumber else { return nil }
+        return (CGFloat(x.doubleValue), CGFloat(y.doubleValue), a[2] as? String ?? "")
+    }
+
+    /// Ein freies Wort der letzten oder einer älteren Antwort, wenn eines im Bild steht
+    private func ldAntwort(letzte: Bool) -> (x: CGFloat, y: CGFloat, wort: String)? {
+        for a in ld()["an"] as? [[String: Any]] ?? [] where (ldZahl(a, "l") == 1) == letzte {
+            if let p = ldPunkt(a["p"]) { return p }
+        }
+        return nil
+    }
+
+    /// Eigene Leiste von iOS: ihre Einträge gibt es im Menü der App nicht
+    private func ldSystemleiste() -> Bool {
+        if app.menuItems.count > 0 { return true }
+        let p = NSPredicate(format: "label IN %@", ["Nachschlagen", "Look Up", "Übersetzen", "Translate"])
+        return app.descendants(matching: .any).matching(p).firstMatch.exists
+    }
+
+    /// Eintrag der Leiste von iOS nahe an einer Stelle
+    private func ldEintrag(_ namen: [String], von: CGFloat, bis: CGFloat) -> XCUIElement? {
+        for n in namen where app.menuItems[n].firstMatch.exists { return app.menuItems[n].firstMatch }
+        let alle = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", namen)).allElementsBoundByIndex
+        return alle.first { $0.exists && $0.frame.height > 0 && $0.frame.height < 80 && $0.frame.midY > von && $0.frame.midY < bis }
+    }
+
+    private func ldTaste(_ name: String) -> [Int]? {
+        for e in ld()["ei"] as? [[Any]] ?? [] where e.count == 5 && (e[0] as? String) == name { return e.dropFirst().compactMap { ($0 as? NSNumber)?.intValue } }
+        return nil
+    }
+
+    private func ldTippe(_ name: String) throws {
+        guard warteBis(6, { self.ldTaste(name) != nil }), let l = ldTaste(name), l.count == 4 else { throw Abbruch(grund: "«\(name)» fehlt im Blatt") }
+        kmTippe(l)
+    }
+
+    /// Rollen mit dem Finger auf einer Blase: nichts darf aufgehen
+    private func ldRolle(_ y1: CGFloat, _ y2: CGFloat, tempo: CGFloat, liegen: TimeInterval, _ wie: String, _ fehler: inout [String]) -> Int {
+        let nr: Int = ldZahl(ld(), "nr")
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 180, dy: y1))
+        start.press(forDuration: liegen, thenDragTo: start.withOffset(CGVector(dx: 0, dy: y2 - y1)), withVelocity: XCUIGestureVelocity(rawValue: tempo), thenHoldForDuration: 0)
+        let d: [String: Any] = ldRuhe(ab: nr), g: [String: Any] = d["g"] as? [String: Any] ?? [:]
+        if ldZahl(g, "auf") > 0 || d["ti"] != nil { fehler.append("\(wie): beim Rollen geht das Menü auf") }
+        if ldZahl(g, "sel") > 0 { fehler.append("\(wie): beim Rollen markiert iOS «\(g["st"] as? String ?? "")»") }
+        let haptik: Int = (g["hap"] as? [Any] ?? []).count
+        if haptik > 0 { fehler.append("\(wie): beim Rollen \(haptik) Aufrufe der Haptik") }
+        return ldZahl(g, "s")
+    }
+
+    /// Lange auf ein Wort der Antwort drücken und prüfen, was geschah
+    private func ldDruecke(_ wo: String, _ p: (x: CGFloat, y: CGFloat, wort: String), _ bildName: String, _ fehler: inout [String], _ teile: inout [String]) {
+        let nr: Int = ldZahl(ld(), "nr")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p.x, dy: p.y)).press(forDuration: 1.0)
+        let d: [String: Any] = ldRuhe(ab: nr), g: [String: Any] = d["g"] as? [String: Any] ?? [:]
+        let leiste: Bool = ldSystemleiste()
+        bild(bildName)
+        let auf: Int = ldZahl(g, "auf"), titel: String = d["ti"] as? String ?? ""
+        if auf == 0 || titel != "Mehr" { fehler.append("\(wo): der lange Druck auf «\(p.wort)» öffnet das Menü «Mehr» nicht\(titel.isEmpty ? "" : " (offen ist «\(titel)»)")") }
+        if ldZahl(g, "sel") > 0 { fehler.append("\(wo): iOS markiert «\(g["st"] as? String ?? "")»") }
+        if leiste { fehler.append("\(wo): iOS zeigt seine eigene Leiste") }
+        if auf > 0 { for n in ["Kopieren", "Text auswählen"] where ldTaste(n) == nil { fehler.append("\(wo): im Menü fehlt «\(n)»") } }
+        let rufe: [String] = (g["hap"] as? [[Any]] ?? []).compactMap { $0.count == 2 ? "\($0[1]) nach \($0[0]) ms" : nil }
+        if d["hs"] as? String == "false" {
+            teile.append("\(wo): Haptik ist auf dem Testkonto aus, Aufruf nicht prüfbar")
+        } else if ldZahl(d, "hh") == 0 {
+            teile.append("\(wo): die Hülle nennt keine Haptik, Aufruf nicht prüfbar")
+        } else if rufe.count != 1 || !rufe[0].hasPrefix("impact MEDIUM") {
+            fehler.append("\(wo): \(rufe.count) Aufrufe der Haptik statt genau eines festen (\(rufe.joined(separator: ", ")))")
+        }
+        teile.append("\(wo), «\(p.wort)»: Menü nach \(auf) ms, Finger weg nach \(ldZahl(g, "ende")) ms, Haptik \(rufe.joined(separator: ", ")), markiert \(ldZahl(g, "sel")) Zeichen, Leiste von iOS \(leiste ? "ja" : "nein"), \(ldZahl(g, "n")) Bilder, grösste Lücke \(ldZahl(g, "lu")) ms")
+    }
+
+    private func ldSchliesse() {
+        for n in ["Schliessen", "Fertig"] { if let l = ldTaste(n), l.count == 4 { kmTippe(l); break } }
+        if !warteBis(5, { self.ld()["ti"] == nil && self.ldZahl(self.ld(), "ruhe") == 0 }) { kmPunkt(200, 70); _ = warteBis(5) { self.ld()["ti"] == nil } }
+        warte(0.8)
+    }
+
+    /// a1: Druck auf die letzte und auf eine ältere Antwort; dazwischen und davor mit dem Finger auf den Blasen gerollt
+    private func ldMenue() throws {
+        var fehler: [String] = [], teile: [String] = ["Verlauf erfunden; spüren lässt der Simulator die Haptik nicht, gezählt ist der Aufruf"]
+        try mitArgumenten(["-RundgangWhats", "-RundgangDruck"]) {
+            try self.whOeffnen()
+            guard self.warteBis(20, { self.ldAntwort(letzte: true) != nil }) else { throw Abbruch(grund: "kein freies Wort der letzten Antwort im Bild") }
+            if !self.rrFilmAn("a1-menue") { teile.append("Film lief nicht an") }
+            defer { self.rrFilmAus("a1-menue") }
+            self.bild("a1-vorher")
+            let langsam: Int = self.ldRolle(380, 560, tempo: 260, liegen: 0.05, "langsam", &fehler)
+            // Der Finger ruht kurz, dann rollt er: noch kein langer Druck (450 ms)
+            let zoegernd: Int = self.ldRolle(560, 400, tempo: 420, liegen: 0.2, "nach kurzem Ruhen", &fehler)
+            teile.append("gerollt: langsam \(langsam) px, nach kurzem Ruhen \(zoegernd) px")
+            if langsam < 40 || zoegernd < 40 { fehler.append("beim Rollen bewegt sich der Verlauf kaum") }
+            if let p = self.ldAntwort(letzte: true) { self.ldDruecke("letzte Antwort", p, "a1-letzte-menue", &fehler, &teile) } else { fehler.append("letzte Antwort nach dem Rollen nicht im Bild") }
+            self.ldSchliesse()
+            var zuege: Int = 0
+            while self.ldAntwort(letzte: false) == nil, zuege < 16 {
+                _ = self.ldRolle(260, 640, tempo: 1500, liegen: 0.05, "Zug \(zuege + 1)", &fehler)
+                zuege += 1
+            }
+            teile.append("\(zuege) schnelle Züge bis zur älteren Antwort, nichts ging auf")
+            if let p = self.ldAntwort(letzte: false) { self.ldDruecke("ältere Antwort", p, "a1-aeltere-menue", &fehler, &teile) } else { fehler.append("ältere Antwort nicht erreicht") }
+            self.ldSchliesse()
+            self.warte(1)
+        }
+        try ruUrteil(fehler, teile)
+    }
+
+    private func ldZug(von: (CGFloat, CGFloat), nach: (CGFloat, CGFloat)) {
+        let null = app.coordinate(withNormalizedOffset: .zero)
+        null.withOffset(CGVector(dx: von.0, dy: von.1)).press(forDuration: 0.12, thenDragTo: null.withOffset(CGVector(dx: nach.0, dy: nach.1)), withVelocity: XCUIGestureVelocity(rawValue: 110), thenHoldForDuration: 0.5)
+        warte(1.4)
+    }
+    private func ldWahl() -> (n: Int, a: [Int], e: [Int]) {
+        let s: [String: Any] = ld()["si"] as? [String: Any] ?? [:]
+        return (ldZahl(s, "n"), ldZahlen(s["a"]), ldZahlen(s["e"]))
+    }
+
+    /// a2: «Text auswählen», Wort drücken, beide Griffe ziehen, kopieren, ins leere Feld einsetzen, wieder leeren
+    private func ldText() throws {
+        var fehler: [String] = [], teile: [String] = ["Verlauf erfunden, nichts gesendet"]
+        try mitArgumenten(["-RundgangWhats", "-RundgangDruck"]) {
+            try self.whOeffnen()
+            guard self.warteBis(20, { self.ldAntwort(letzte: true) != nil }), let p = self.ldAntwort(letzte: true) else { throw Abbruch(grund: "kein freies Wort der letzten Antwort im Bild") }
+            guard (self.ld()["fv"] as? String ?? "").isEmpty else { throw Abbruch(grund: "im Eingabefeld steht schon ein Entwurf, nichts angefasst") }
+            if !self.rrFilmAn("a2-text") { teile.append("Film lief nicht an") }
+            defer { self.rrFilmAus("a2-text") }
+            let nr: Int = self.ldZahl(self.ld(), "nr")
+            self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p.x, dy: p.y)).press(forDuration: 1.0)
+            _ = self.ldRuhe(ab: nr)
+            try self.ldTippe("Text auswählen")
+            guard self.warteBis(8, { self.ld()["ti"] as? String == "Text auswählen" && self.ldPunkt(self.ld()["wo"]) != nil }) else { throw Abbruch(grund: "die Seite «Text auswählen» erscheint nicht") }
+            self.warte(1.5)
+            self.bild("a2-seite")
+            guard let w = self.ldPunkt(self.ld()["wo"]) else { throw Abbruch(grund: "kein freies Wort auf «Text auswählen»") }
+            self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: w.x, dy: w.y)).press(forDuration: 1.0)
+            _ = self.warteBis(6) { self.ldWahl().n > 0 }
+            self.warte(1)
+            self.bild("a2-wort")
+            let eins = self.ldWahl()
+            guard eins.n > 0, eins.e.count == 2 else { throw Abbruch(grund: "der lange Druck auf «\(w.wort)» markiert nichts") }
+            teile.append("«\(w.wort)» gedrückt, markiert \(eins.n) Zeichen")
+            // Der Knopf des hinteren Griffs hängt unter der Markierung, der des vorderen steht darüber
+            var zwei = eins
+            for tiefer in [6, 2, 10] where zwei.n <= eins.n {
+                let x = CGFloat(zwei.e[0]), y = CGFloat(zwei.e[1] + tiefer)
+                self.ldZug(von: (x + 1, y), nach: (min(x + 110, 350), y + 78))
+                let neu = self.ldWahl()
+                if neu.n > 0, neu.a.count == 2, neu.e.count == 2 { zwei = neu }
+            }
+            if zwei.n <= eins.n { fehler.append("der hintere Griff verlängert die Markierung nicht (\(eins.n), dann \(zwei.n) Zeichen)") }
+            self.bild("a2-griff-hinten")
+            var drei = zwei
+            for hoeher in [6, 2, 10] where drei.n <= zwei.n && drei.a.count == 2 {
+                let x = CGFloat(drei.a[0]), y = CGFloat(drei.a[1] - hoeher)
+                self.ldZug(von: (x - 1, y), nach: (max(x - 70, 45), max(y - 48, 170)))
+                let neu = self.ldWahl()
+                if neu.n > 0, neu.a.count == 2, neu.e.count == 2 { drei = neu }
+            }
+            if drei.n <= zwei.n { fehler.append("der vordere Griff verlängert die Markierung nicht (\(zwei.n), dann \(drei.n) Zeichen)") }
+            self.bild("a2-griff-vorne")
+            teile.append("hinterer Griff \(zwei.n), vorderer Griff \(drei.n) Zeichen")
+            let te: [String: Any] = self.ld()["te"] as? [String: Any] ?? [:]
+            let wandert: Int = max(self.ldZahl(te, "x") - self.ldZahl(te, "a"), self.ldZahl(te, "a") - self.ldZahl(te, "i"))
+            if te["a"] == nil { fehler.append("die Lage des Blatts ist nicht gemessen") }
+            if wandert > 2 { fehler.append("das Blatt wandert beim Ziehen um \(wandert) pt") }
+            if self.ldZahl(te, "da") != 1 || self.ldZahl(te, "zu") > 0 { fehler.append("das Blatt geht beim Ziehen zu") }
+            teile.append("Blatt beim Ziehen \(wandert) pt bewegt")
+            // Die Leiste von iOS steht nach dem Ziehen wieder da; sonst holt sie ein Tipp auf die Markierung
+            let suche = { () -> XCUIElement? in
+                let l = self.ldWahl()
+                guard l.a.count == 2, l.e.count == 2 else { return nil }
+                return self.ldEintrag(["Kopieren", "Copy"], von: CGFloat(l.a[1]) - 120, bis: CGFloat(l.e[1]) + 120)
+            }
+            var kopieren: XCUIElement? = suche()
+            if kopieren == nil, drei.a.count == 2 { self.kmPunkt(CGFloat(drei.a[0]) + 24, CGFloat(drei.a[1]) + 10); self.warte(1.2); kopieren = suche() }
+            guard let knopf = kopieren else { self.bild("a2-ohne-leiste"); fehler.append("«Kopieren» von iOS ist nicht da"); return }
+            knopf.tap()
+            self.warte(1)
+            let kopiert: String = self.ld()["kop"] as? String ?? ""
+            if kopiert.isEmpty { fehler.append("«Kopieren» kopiert nichts") }
+            self.ldSchliesse()
+            try self.ldEinsetzen(kopiert, &fehler, &teile)
+        }
+        try ruUrteil(fehler, teile)
+    }
+
+    private func ldEinsetzen(_ kopiert: String, _ fehler: inout [String], _ teile: inout [String]) throws {
+        let inhalt = { () -> String in self.ld()["fv"] as? String ?? "" }
+        let stelle = { () -> CGPoint? in
+            let l: [Int] = self.ldZahlen(self.ld()["fe"])
+            return l.count == 2 ? CGPoint(x: l[0], y: l[1]) : nil
+        }
+        guard warteBis(8, { stelle() != nil }), let f = stelle() else { throw Abbruch(grund: "das Eingabefeld fehlt") }
+        kmPunkt(f.x, f.y)
+        guard app.keyboards.firstMatch.waitForExistence(timeout: 8) else { throw Abbruch(grund: "im Eingabefeld kommt keine Tastatur") }
+        warte(1.2)
+        var einsetzen: XCUIElement?
+        for lang in [true, false, true] where einsetzen == nil {
+            guard let o = stelle() else { continue }
+            let punkt = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: o.x, dy: o.y))
+            if lang { punkt.press(forDuration: 1.0) } else { punkt.tap() }
+            warte(1.8)
+            einsetzen = ldEintrag(["Einsetzen", "Einfügen", "Paste"], von: o.y - 130, bis: o.y + 90)
+        }
+        guard let knopf = einsetzen else { bild("a2-ohne-einsetzen"); fehler.append("«Einsetzen» von iOS kommt im leeren Feld nicht"); return }
+        knopf.tap()
+        _ = warteBis(6) { !inhalt().isEmpty }
+        warte(1.2)
+        let steht: String = inhalt()
+        bild("a2-eingesetzt")
+        let glatt = { (s: String) -> String in s.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ") }
+        if steht.isEmpty { fehler.append("nach «Einsetzen» bleibt das Feld leer") }
+        else if !kopiert.isEmpty, glatt(steht) != glatt(kopiert) { fehler.append("im Feld steht nicht der markierte Text (\(kopiert.count) Zeichen markiert, \(steht.count) im Feld)") }
+        teile.append("eingesetzt \(steht.count) Zeichen: «\(glatt(steht).prefix(60))»")
+        // Kein Entwurf bleibt zurück
+        for _ in 0..<3 where !inhalt().isEmpty {
+            app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: min(inhalt().count + 2, 600)))
+            warte(1)
+        }
+        if !inhalt().isEmpty { fehler.append("das Feld liess sich nicht wieder leeren (\(inhalt().count) Zeichen)") }
     }
 }

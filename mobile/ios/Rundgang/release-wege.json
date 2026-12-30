@@ -199,6 +199,8 @@
   { "nr": "l1", "weg": "karten-langsames-netz", "bilder": ["l1-0s-karten", "l1-5s-wartet", "l1-5s-karten"], "film": "l1-5s", "aufWunsch": true },
   { "nr": "c1", "weg": "figuren-fehler", "bilder": ["c1-fehler"], "film": "c1-fehler", "aufWunsch": true },
   { "nr": "c1", "weg": "figuren-rest", "bilder": ["c1-rest"], "film": "c1-rest", "aufWunsch": true },
+  { "nr": "a1", "weg": "antwort-druck", "bilder": ["a1-vorher", "a1-letzte-menue", "a1-aeltere-menue"], "film": "a1-menue", "aufWunsch": true },
+  { "nr": "a2", "weg": "antwort-text", "bilder": ["a2-seite", "a2-wort", "a2-griff-hinten", "a2-griff-vorne", "a2-eingesetzt"], "film": "a2-text", "aufWunsch": true },
   { "nr": "w1", "weg": "chat-unschaerfe", "bilder": ["w1-chat"], "aufWunsch": true },
   { "nr": "w2", "weg": "chat-unschaerfe-film", "bilder": [], "film": "w2-rollen", "aufWunsch": true },
   { "nr": "w3", "weg": "chat-unschaerfe-zeiten", "bilder": [], "aufWunsch": true },
