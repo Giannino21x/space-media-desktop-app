@@ -41,6 +41,7 @@ static NSString *const kMessung =
     @"(function(){try{var d=document.documentElement,r={};"
     // Während die Clips laufen, liest die Sonde nichts von der Seite: das Lesen selbst hielte sie auf
     "var CL=window.__rgClips;if(CL&&CL.ruhe)return JSON.stringify({p:location.pathname,rs:document.readyState,ih:innerHeight,cl:CL.lies()});if(CL)r.cl=CL.lies();"
+    "var DR=window.__rgDruck;if(DR){if(DR.kurz())return JSON.stringify({p:location.pathname,rs:document.readyState,ih:innerHeight,dr:DR.lies()});r.dr=DR.lies()}"
     "r.b=d.dataset.baukasten||'';r.t=d.dataset.theme||'';r.k=d.dataset.kbOpen||'';"
     "r.ko=(getComputedStyle(d).getPropertyValue('--kb-offset-global')||'').trim();"
     // ol (Weg 13, Auftrag 66): body[data-m2-ohne-leiste] steht, die Seite schickt Apples Leiste und ihre eigene weg
@@ -1100,6 +1101,44 @@ static NSString *const kWhats =
     "W.lies=function(){var m=roller(),r={nr:W.nr,tz:Date.now(),zg:W.zug||0,ok:W.ok==null?9:W.ok,o:W.o,u:W.u,js:W.js,na:W.na};if(m){r.da=m.querySelector('.chat-message')?1:0;r.s=Math.round(m.scrollTop);r.m=m.scrollHeight-m.clientHeight}\n"
     "var k=document.querySelector('.gck-kapsel'),f=document.querySelector('.chat-input-container');if(k)r.k=Math.round(k.getBoundingClientRect().bottom*10)/10;if(f)r.f=Math.round(f.getBoundingClientRect().top*10)/10;return r}})()";
 
+// Langer Druck auf eine Antwort (31.12.2026, -RundgangDruck, mit dem erfundenen Faden von -RundgangWhats): misst je Berührung, ob und wann ein
+// Blatt aufgeht, was iOS markiert, wie weit der Verlauf rollt und welche Haptik die Seite ruft; auf «Text auswählen» die Oberkante des Blatts.
+// Ein grauer Punkt zeigt im Film den Finger. Solange einer liegt, liest die Sonde sonst nichts, damit der Film flüssig bleibt
+static NSString *const kDruck =
+    @"(function(){if(window.__rgDruck)return;var W=window.__rgDruck={ruhe:0,nr:0,hap:[],kop:'',g:null},bisT=0,punkt=null,takt=0;\n"
+    "function blatt(){var l=document.querySelectorAll('.m2-blatt__flaeche,.bk-blatt'),k=l.length?l[l.length-1]:null;return k&&k.getBoundingClientRect().height>60?k:null}\n"
+    "function titel(b){var h=b&&b.querySelector('.m2-blatt__titel,h2');return h?h.textContent.trim():''}\n"
+    "function roller(){return document.querySelector('.chat-main > .chat-messages')||document.querySelector('.chat-messages')}\n"
+    "function jetzt(){return Math.round(performance.now()-W.g.t0)}\n"
+    "function finger(x,y){if(!punkt){punkt=document.createElement('div');punkt.style.cssText='position:fixed;left:0;top:0;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:rgba(120,120,128,.45);box-shadow:0 0 0 1.5px rgba(255,255,255,.7);z-index:2147483600;pointer-events:none';document.documentElement.appendChild(punkt)}\n"
+    "punkt.style.display=x===null?'none':'block';if(x!==null)punkt.style.transform='translate('+x+'px,'+y+'px)'}\n"
+    "// Aufrufe der Haptik mit Stärke; die Sonde zählt sie auch, aber ohne Stärke\n"
+    "(function haken(){var H=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.Haptics;if(!H||typeof H.impact!=='function'){setTimeout(haken,300);return}\n"
+    "if(H.__rgDruck)return;H.__rgDruck=1;['impact','notification','selectionStart','selectionChanged','vibrate'].forEach(function(n){var o=H[n];if(typeof o!=='function')return;H[n]=function(a){W.hap.push([Math.round(performance.now()),n+(a&&(a.style||a.type)?' '+(a.style||a.type):'')]);if(W.hap.length>60)W.hap.shift();return o.apply(this,arguments)}});W.hh=1})();\n"
+    "function bild(){takt=0;var g=W.g;if(!g)return;var b=blatt(),m=roller();\n"
+    "if(b){var y=b.getBoundingClientRect().top;if(!g.auf&&!g.war)g.auf=jetzt();if(g.b0==null)g.b0=y;g.bmin=Math.min(g.bmin==null?y:g.bmin,y);g.bmax=Math.max(g.bmax==null?y:g.bmax,y)}else if(g.war&&!g.zu)g.zu=jetzt();\n"
+    "if(m){g.smin=Math.min(g.smin==null?m.scrollTop:g.smin,m.scrollTop);g.smax=Math.max(g.smax==null?m.scrollTop:g.smax,m.scrollTop)}\n"
+    "var t=performance.now();if(g.vor){g.n++;if(t-g.vor>g.lu)g.lu=Math.round(t-g.vor)}g.vor=t;if(t<bisT)takt=requestAnimationFrame(bild);else W.ruhe=0}\n"
+    "function laufe(ms){bisT=Math.max(bisT,performance.now()+ms);W.ruhe=1;if(!takt)takt=requestAnimationFrame(bild)}\n"
+    "document.addEventListener('touchstart',function(e){var t=e.touches[0];W.nr++;W.g={t0:performance.now(),war:blatt()?1:0,n:0,lu:0,sel:0,weg:0,x:t.clientX,y:t.clientY};finger(t.clientX,t.clientY);laufe(20000)},{capture:true,passive:true});\n"
+    "document.addEventListener('touchmove',function(e){var t=e.touches[0],g=W.g;finger(t.clientX,t.clientY);if(g)g.weg=Math.max(g.weg,Math.round(Math.hypot(t.clientX-g.x,t.clientY-g.y)))},{capture:true,passive:true});\n"
+    "['touchend','touchcancel'].forEach(function(n){document.addEventListener(n,function(){if(W.g&&!W.g.ende)W.g.ende=jetzt();finger(null);bisT=performance.now()+1500;laufe(1500)},{capture:true,passive:true})});\n"
+    "function wahl(){var s=window.getSelection();return s&&s.rangeCount&&!s.isCollapsed?s:null}\n"
+    "document.addEventListener('selectionchange',function(){var s=wahl(),n=s?s.toString().length:0;if(W.g&&n>W.g.sel){W.g.sel=n;W.g.st=s.toString().slice(0,40)}});\n"
+    "document.addEventListener('copy',function(){var s=wahl();W.kop=s?s.toString():''},true);\n"
+    "// Ein freies Wort im Fliesstext: seine Mitte liegt sichtbar zwischen oben und unten und wird von nichts verdeckt\n"
+    "function wort(e,oben,unten){var ps=e.querySelectorAll('p,li');for(var i=0;i<ps.length;i++){var b=ps[i].getBoundingClientRect();if(b.bottom<oben||b.top>unten)continue;var w=document.createTreeWalker(ps[i],NodeFilter.SHOW_TEXT),n;while((n=w.nextNode())){var re=/[A-Za-zÄÖÜäöüé]{5,}/g,k;while((k=re.exec(n.data))){var r=document.createRange();r.setStart(n,k.index);r.setEnd(n,k.index+k[0].length);var q=r.getBoundingClientRect(),x=(q.left+q.right)/2,y=(q.top+q.bottom)/2;\n"
+    "if(q.height<8||q.height>40||y<oben||y>unten||x<70||x>innerWidth-110)continue;var z=document.elementFromPoint(x,y);if(z&&ps[i].contains(z)&&!z.closest('a,button,table'))return[Math.round(x),Math.round(y),k[0]]}}}return null}\n"
+    "// Seite «Text auswählen»: Oberkante des Blatts, solange sie offen ist. Eigene Messung, denn die Griffe von iOS melden der Seite keine Berührung\n"
+    "var te=null;setInterval(function(){var t=document.querySelector('.antwort-text');if(!t){if(te&&te.da){te.da=0;te.zu++}return}if(te&&te.da)return;te=te||{zu:0};te.da=1;te.a=te.i=te.x=null;var ab=performance.now()+900;(function m(){var b=blatt();if(!te.da||!b)return;var y=b.getBoundingClientRect().top;if(performance.now()>ab){if(te.a===null)te.a=te.i=te.x=y;te.i=Math.min(te.i,y);te.x=Math.max(te.x,y)}requestAnimationFrame(m)})()},250);\n"
+    "W.kurz=function(){return W.ruhe?1:te&&te.da?2:0};\n"
+    "W.lies=function(){if(W.ruhe)return{ruhe:1,nr:W.nr};var r={nr:W.nr,hh:W.hh||0,hz:W.hap.length,kop:W.kop},b=blatt(),g=W.g,i;try{r.hs=localStorage.getItem('haptik')||''}catch(z){}\n"
+    "if(g){r.g={auf:g.auf||0,war:g.war,zu:g.zu||0,ende:g.ende||0,weg:g.weg,sel:g.sel,st:g.st||'',n:g.n,lu:g.lu,b:g.b0==null?[]:[g.b0,g.bmin,g.bmax].map(Math.round),s:g.smin==null?0:Math.round(g.smax-g.smin),hap:W.hap.filter(function(h){return h[0]>=g.t0-5}).map(function(h){return [Math.round(h[0]-g.t0),h[1]]})}}\n"
+    "if(b){var q=b.getBoundingClientRect();r.ti=titel(b);r.bl=[Math.round(q.top),Math.round(q.bottom)];r.ei=[].map.call(b.querySelectorAll('button,[role^=menuitem]'),function(k){var a=k.getBoundingClientRect();return[(k.getAttribute('aria-label')||k.textContent).trim().slice(0,30),Math.round(a.top),Math.round(a.bottom),Math.round(a.left),Math.round(a.right)]}).filter(function(a){return a[2]>a[1]&&a[4]>a[3]});var t=b.querySelector('.antwort-text');if(t)r.wo=wort(t,Math.max(q.top+70,150),innerHeight-230)}\n"
+    "else{var l=document.querySelectorAll('.chat-messages .chat-message.bot');r.an=[];for(i=0;i<l.length;i++){var c=l[i].querySelector('.message-content');if(!c||c.getBoundingClientRect().height<5)continue;var p=wort(c,160,660);r.an.push({l:i===l.length-1?1:0,d:c.hasAttribute('data-druck')?1:0,p:p})}}\n"
+    "if(te)r.te=te.a===null?{da:te.da,zu:te.zu}:{da:te.da,zu:te.zu,a:Math.round(te.a),i:Math.round(te.i),x:Math.round(te.x)};var s=wahl();if(s){var R=[].filter.call(s.getRangeAt(0).getClientRects(),function(k){return k.width>0});if(R.length){var a=R[0],e=R[R.length-1];r.si={n:s.toString().length,t:s.toString().slice(0,60),a:[Math.round(a.left),Math.round(a.top)],e:[Math.round(e.right),Math.round(e.bottom)]}}}\n"
+    "var f=document.querySelector('.chat-input-container textarea');if(f){var u=f.getBoundingClientRect();r.fe=[Math.round((u.left+u.right)/2),Math.round((u.top+u.bottom)/2)];r.fv=f.value}var m=roller();r.sc=m?Math.round(m.scrollTop):-1;return r}})();\n";
+
 // Clips der Figuren (31.12.2026, -RundgangClips:<fehler|rest>). Eine eigene Bühne über der Seite zeigt die echte Figur der App (BotFigure, aus
 // ihren geladenen Bausteinen) in 260 pt; ihr Zustand kommt über die Quelle «test» der App, kein Modell läuft und nichts wird gesendet. Je Clip
 // 2,2 s Standbild, Clip, 2,3 s Standbild, zweimal: erst nur für den Film, dann mit Messung jedes Bilds in der Seite. Der Streifen unter der
@@ -1405,6 +1444,7 @@ static BOOL mitGross = NO;
 static BOOL mitEntscheid = NO;
 static BOOL mitKarten = NO;
 static NSString *clipTeil = nil;
+static BOOL mitDruck = NO;
 static NSString *netzPort = nil;
 static BOOL mitZug = NO;
 static BOOL mitOffen = NO;
@@ -1566,6 +1606,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (whatsFoto) skriptAnhaengen(konfiguration, @"window.__rgWhatsFoto=1");
         if (whatsTabelle) skriptAnhaengen(konfiguration, @"window.__rgWhatsTab=1");
         if (mitWhats) skriptAnhaengen(konfiguration, kWhats);
+        if (mitDruck) skriptAnhaengen(konfiguration, kDruck);
         if (pilleAlt) skriptAnhaengen(konfiguration, kPilleAlt);
         if (hellerInhalt) skriptAnhaengen(konfiguration, kHellerInhalt);
         if (langerName) skriptAnhaengen(konfiguration, kLangerName);
@@ -1680,6 +1721,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitVoice = [argumente containsObject:@"-RundgangVoiceOver"];
     mitEntscheid = [argumente containsObject:@"-RundgangEntscheid"];
     mitKarten = [argumente containsObject:@"-RundgangKarten"];
+    mitDruck = [argumente containsObject:@"-RundgangDruck"];
     for (NSString *argument in argumente) if ([argument hasPrefix:@"-RundgangClips:"]) clipTeil = [argument substringFromIndex:15];
     for (NSString *argument in argumente) if ([argument hasPrefix:@"-RundgangNetz:"]) netzPort = [argument substringFromIndex:14];
     whatsTabelle = [argumente containsObject:@"-RundgangWhatsTabelle"];
