@@ -13,15 +13,15 @@
 // Silent on purpose. Counters (words today, ever, streak, level) only in insel.json — no shop, no leaderboard.
 
 const path = require('path');
-const { BrowserWindow, screen } = require('electron');
+const { BrowserWindow, screen, systemPreferences } = require('electron');
 const {
   imRechteck, petLage, petArbeitsbereich, inEcke, petVersteckBis, petVersteckt, petWachheit, petReaktion,
-  lokalerTag, petZaehlen, petTooltip, wurfText, petFarbe, WURF_MS,
+  petAnRand, petGleiten, RAND_GLEIT_MS, lokalerTag, petZaehlen, petTooltip, wurfText, petFarbe, WURF_MS,
 } = require('./regeln');
 
 const FENSTER = { breite: 400, hoehe: 300 }; // room for the menu next to the head
 const POLL_MS = 33;
-const ZIEH_POLL_MS = 16;
+const ZIEH_POLL_MS = 4; // one frame at 240 Hz: at 16 ms the head trailed the pointer by up to 40 px
 const WACHHEIT_MS = 10_000;
 const ZIEH_MIN_PX = 4;
 const WURF_NACHLAUF_MS = 260; // the splash after the impact, then the overlay goes away
@@ -55,6 +55,8 @@ function createPet(d) {
   let poll = null;
   let pollMs = 0;
   let zieh = null;            // { zeiger, fenster, bewegt } while the left button drags the figure
+  let gleit = null;           // { von, nach, start } while the released head slides to the edge
+  let gesetzt = null;         // the position the window was last moved to
   let vorEcke = null;         // the position before a drag into the corner (restored when the menu is cancelled)
   let wachheit = 'wach';
   let letztesDiktat = Date.now();
@@ -93,10 +95,21 @@ function createPet(d) {
     return petLage(e().petLage, arbeitsbereich(), FENSTER, f);
   }
 
+  /**
+   * Every move goes through here, always with the size. setPosition alone lets Windows round the size anew at 125 % or
+   * 150 %: the window grew by a pixel per step, and the head, which sits at its bottom, slid away from the pointer.
+   */
+  function fensterSetzen(l) {
+    if (gesetzt && gesetzt.x === l.x && gesetzt.y === l.y) return;
+    gesetzt = { x: l.x, y: l.y };
+    fenster.setBounds({ x: l.x, y: l.y, width: FENSTER.breite, height: FENSTER.hoehe });
+  }
+
   function anlegen() {
     if (beendet || !e().pet) return;
     if (!fenster || fenster.isDestroyed()) {
       const l = lageJetzt();
+      gesetzt = null;
       fenster = new BrowserWindow(d.fensterOptionen({ x: l.x, y: l.y, width: FENSTER.breite, height: FENSTER.hoehe, title: 'SPACE Pet' }));
       d.log(`pet: Fenster bei ${l.x},${l.y} (${FENSTER.breite}×${FENSTER.hoehe} DIP, Skala ${d.anzeige().scaleFactor})`);
       d.fensterSichern(fenster);
@@ -128,6 +141,7 @@ function createPet(d) {
         flaechen = [];
         durchklick = null;
         zieh = null;
+        gleit = null;
         try { if (alt && !alt.isDestroyed()) alt.destroy(); } catch { /* gone */ }
         if (!beendet) setTimeout(anlegen, 1500);
       });
@@ -165,10 +179,11 @@ function createPet(d) {
     durchklick = null;
     zeigerDrin = null;
     zieh = null;
+    gleit = null;
   }
 
   function neuAusrichten() {
-    if (fenster && !fenster.isDestroyed()) { const l = lageJetzt(); fenster.setPosition(l.x, l.y); }
+    if (fenster && !fenster.isDestroyed()) { gleit = null; gesetzt = null; fensterSetzen(lageJetzt()); }
     if (wurf && !wurf.isDestroyed()) wurf.setBounds(d.anzeige().bounds);
   }
 
@@ -205,13 +220,20 @@ function createPet(d) {
     const p = screen.getCursorScreenPoint();
     if (zieh) {
       const neu = { x: zieh.fenster.x + (p.x - zieh.zeiger.x), y: zieh.fenster.y + (p.y - zieh.zeiger.y) };
-      if (!zieh.bewegt && Math.hypot(p.x - zieh.zeiger.x, p.y - zieh.zeiger.y) >= ZIEH_MIN_PX) zieh.bewegt = true;
+      if (!zieh.bewegt && Math.hypot(p.x - zieh.zeiger.x, p.y - zieh.zeiger.y) >= ZIEH_MIN_PX) {
+        zieh.bewegt = true;
+        d.senden(fenster, 'pet:gezogen', null); // from here on it is no click, wherever it ends
+      }
       if (zieh.bewegt) {
-        const l = petLage(neu, arbeitsbereich(), FENSTER, figur || { x: 0, y: 0, width: FENSTER.breite, height: FENSTER.hoehe });
-        const b = fenster.getBounds();
-        if (b.x !== l.x || b.y !== l.y) fenster.setPosition(l.x, l.y);
+        fensterSetzen(petLage(neu, arbeitsbereich(), FENSTER, figur || { x: 0, y: 0, width: FENSTER.breite, height: FENSTER.hoehe }));
       }
       durchklickSetzen(false); // the button is held on the figure: keep the mouse until it is released
+      return;
+    }
+    if (gleit) {
+      const teil = (jetzt() - gleit.start) / RAND_GLEIT_MS;
+      fensterSetzen(petGleiten(gleit.von, gleit.nach, teil));
+      if (teil >= 1) { gleit = null; pollStarten(POLL_MS); }
       return;
     }
     const b = fenster.getBounds();
@@ -244,28 +266,43 @@ function createPet(d) {
     pollMs = 0;
   }
 
-  /** The renderer saw the left button go down on the figure: from now on the cursor moves the window. */
-  function ziehStart() {
+  /**
+   * The renderer saw the left button go down on the figure: from now on the cursor moves the window. `griff` is the
+   * point of the window she took hold of; the pointer may be further on by the time this arrives.
+   */
+  function ziehStart(griff) {
     if (!fenster || fenster.isDestroyed()) return;
-    zieh = { zeiger: screen.getCursorScreenPoint(), fenster: fenster.getBounds(), bewegt: false };
+    gleit = null; // caught while it slides: it stays under the pointer
+    const b = fenster.getBounds();
+    const gut = griff && Number.isFinite(griff.x) && Number.isFinite(griff.y);
+    const zeiger = gut ? { x: b.x + griff.x, y: b.y + griff.y } : screen.getCursorScreenPoint();
+    zieh = { zeiger, fenster: { x: b.x, y: b.y }, bewegt: false };
     pollStarten(ZIEH_POLL_MS);
   }
 
-  /** The global hook saw the left button go up (anywhere). */
+  /** The left button went up: the global hook says so, and the page (without the hook the head stuck to the pointer). */
   function linksLos() {
     if (!zieh) return;
     const z = zieh;
     zieh = null;
     pollStarten(POLL_MS);
     if (!fenster || fenster.isDestroyed() || !z.bewegt) return;
-    const b = fenster.getBounds();
-    const l = { x: b.x, y: b.y };
+    const l = gesetzt || { x: z.fenster.x, y: z.fenster.y };
     if (figur && inEcke(l, arbeitsbereich(), figur)) {
       vorEcke = { x: z.fenster.x, y: z.fenster.y };
       d.senden(fenster, 'pet:ecke', null);
       return;
     }
-    d.aendern({ petLage: l });
+    const ziel = figur ? petAnRand(l, arbeitsbereich(), figur) : l;
+    d.aendern({ petLage: ziel });
+    if (ziel.x === l.x) return;
+    if (wenigBewegung()) { fensterSetzen(ziel); return; }
+    gleit = { von: l, nach: ziel, start: jetzt() };
+    pollStarten(ZIEH_POLL_MS);
+  }
+
+  function wenigBewegung() {
+    try { return !!systemPreferences.getAnimationSettings().prefersReducedMotion; } catch { return false; }
   }
 
   /** A click outside the pet while its menu is open closes it (the hook calls this on every press). */
@@ -359,7 +396,8 @@ function createPet(d) {
     }
   });
   d.kanal('pet:bereit', 'pet', () => { zustandSenden(); if (diktat.zustand !== 'aus') diktatSenden(diktat.zustand, diktat); });
-  d.kanal('pet:ziehen', 'pet', () => ziehStart());
+  d.kanal('pet:ziehen', 'pet', (_e, griff) => ziehStart(griff));
+  d.kanal('pet:los', 'pet', () => linksLos());
   d.kanal('pet:fokus', 'pet', (_e, an) => {
     if (!fenster || fenster.isDestroyed()) return;
     fenster.setFocusable(!!an);
@@ -374,7 +412,7 @@ function createPet(d) {
     const bis = petVersteckBis(String(wahl), jetzt());
     if (bis === 0) {
       // cancelled: back to where it was before the drag into the corner
-      if (vorEcke && fenster && !fenster.isDestroyed()) { fenster.setPosition(vorEcke.x, vorEcke.y); }
+      if (vorEcke && fenster && !fenster.isDestroyed()) { fensterSetzen(vorEcke); }
       vorEcke = null;
       return e().petVersteckt;
     }

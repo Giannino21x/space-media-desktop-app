@@ -51,7 +51,7 @@ function host() {
   pet.fenster.emit('ready-to-show');
   const blicke = () => gesendet.filter((g) => g.name === 'pet:blick').map((g) => g.daten);
   const [takt, wachheit] = intervalle;
-  return { pet, zustand, kanaele, blicke, takt, wachheit };
+  return { pet, zustand, kanaele, gesendet, blicke, takt, wachheit };
 }
 
 test('pet: the eyes get the pointer in window px, wherever it is, but only when it moved', () => {
@@ -79,6 +79,37 @@ test('pet: asleep the pointer stays out of the page, and after waking the eyes c
   h.pet.diktat('hoert');
   h.takt();
   assert.equal(h.blicke().length, vorher + 1);
+});
+
+test('pet: every move of a drag carries the same size, and the page hears that it is no click', () => {
+  const h = host();
+  const f = h.pet.fenster;
+  const b = { ...f.getBounds() };
+  f.setPosition = () => assert.fail('setPosition lets the window grow at 125 %');
+  const groessen = [];
+  const setzen = f.setBounds.bind(f);
+  f.setBounds = (r) => { groessen.push(`${r.width}x${r.height}`); setzen({ ...r, height: r.height + 1 }); }; // Windows rounds up
+  h.zustand.zeiger = { x: b.x + 330, y: b.y + 260 };
+  h.kanaele['pet:ziehen'](null, { x: 330, y: 260 });
+  for (let i = 1; i <= 30; i++) { h.zustand.zeiger = { x: b.x + 330 - 20 * i, y: b.y + 260 - i }; h.takt(); }
+  assert.deepEqual([...new Set(groessen)], ['400x300']);
+  assert.equal(groessen.length, 30);
+  assert.deepEqual([f.getBounds().x, f.getBounds().y], [b.x - 600, b.y - 30]);
+  assert.equal(h.gesendet.filter((g) => g.name === 'pet:gezogen').length, 1);
+  h.kanaele['pet:los'](); // the page alone ends it, without the global hook
+  h.zustand.zeiger = { x: 0, y: 0 };
+  h.takt();
+  assert.equal(f.getBounds().x, b.x - 600);
+});
+
+test('pet: another size of the window neither moves nor empties the head, only another scale of the display does', () => {
+  const seite = ui('pet-ui.js');
+  assert.doesNotMatch(seite, /=\s*window\.inner(Width|Height)/);
+  assert.match(seite, /if \(schaerfe === window\.devicePixelRatio\) return;/);
+  const main = fs.readFileSync(path.join(__dirname, 'pet.js'), 'utf8');
+  const [, breite, hoehe] = main.match(/const FENSTER = \{ breite: (\d+), hoehe: (\d+) \}/);
+  assert.match(seite, new RegExp(`const W = ${breite};\\s+const H = ${hoehe};`));
+  assert.match(ui('pet.css'), new RegExp(`html, body \\{ width: ${breite}px; height: ${hoehe}px;`));
 });
 
 test('pet: no sprite any more — the page runs on the island\'s engine and helmet', () => {

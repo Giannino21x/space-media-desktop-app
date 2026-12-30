@@ -335,7 +335,8 @@ function createInselHost({ appUrl, appPartition, userDataDir, isDev, zeigen, nav
       const x = inselZiehen(ziehen, p, anzeige().bounds, b.width);
       if (x !== null) {
         ziehen.gezogen = true;
-        if (x !== b.x) insel.setPosition(x, b.y);
+        // with the size: setPosition lets it grow by rounding at 125 % (pet.js, fensterSetzen)
+        if (x !== b.x) { const r = panelRahmen(); insel.setBounds({ x, y: r.y, width: r.width, height: r.height }); }
       }
       if (!linksGedrueckt) {
         const war = ziehen;

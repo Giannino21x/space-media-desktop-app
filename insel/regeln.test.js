@@ -113,7 +113,7 @@ test('the pill buttons: dictate hands-free, finish', () => {
 
 const {
   DOESEN_MS, SCHLAFEN_MS, REAKTION_PAUSE_MS, WURF_MS,
-  petRahmen, petLage, petArbeitsbereich, TASKLEISTE_DIP, inEcke, petVersteckBis, petVersteckt, petWachheit, petReaktion,
+  petRahmen, petLage, petAnRand, petGleiten, petArbeitsbereich, TASKLEISTE_DIP, inEcke, petVersteckBis, petVersteckt, petWachheit, petReaktion,
   lokalerTag, naechsterTag, petZaehlen, petLevel, petTooltip, wurfBogen, wurfText, petFarbe,
 } = require('./regeln');
 
@@ -571,3 +571,15 @@ test('a dragged spot counts only on the set-up it was dragged on; elsewhere the 
     assert.equal(liveErgebnis({ peak: 0.001 }), null, 'kein Schlusstext = heutiger Weg');
   });
 }
+
+test('petAnRand: near the left or right edge the head comes to rest 8 px beside it, elsewhere it stays', () => {
+  const rechts = (abstand) => WA.x + WA.width - FIGUR.x - FIGUR.width - abstand;
+  for (const abstand of [0, 7, 23]) assert.deepEqual(petAnRand({ x: rechts(abstand), y: 300 }, WA, FIGUR), { x: rechts(8), y: 300 });
+  assert.deepEqual(petAnRand({ x: WA.x - FIGUR.x + 3, y: 300 }, WA, FIGUR), { x: WA.x - FIGUR.x + 8, y: 300 });
+  for (const abstand of [8, 24, 28, 900]) assert.equal(petAnRand({ x: rechts(abstand), y: 300 }, WA, FIGUR).x, rechts(abstand < 24 ? 8 : abstand));
+});
+
+test('petGleiten: from here to there, slowing down, never past the end', () => {
+  const orte = [-0.1, 0, 0.25, 0.5, 0.75, 1, 1.4].map((t) => petGleiten({ x: 0, y: 5 }, { x: 100, y: 5 }, t).x);
+  assert.deepEqual(orte, [0, 0, 58, 88, 98, 100, 100]);
+});

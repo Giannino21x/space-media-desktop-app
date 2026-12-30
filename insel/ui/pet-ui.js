@@ -31,15 +31,18 @@
 
   // ---- geometry ----
 
-  let W = 0;
-  let H = 0;
+  // The size main gives the window (pet.js, FENSTER), not innerWidth: at 125 % Windows rounds the real one up or down by
+  // a pixel while the window moves, and the head must not follow that.
+  const W = 400;
+  const H = 300;
+  let schaerfe = 0;             // the display's scale the canvas was made for
   let figur = null;             // the helmet in the window, CSS px → main (clamping, the corner, the throw, the hit rect)
   let kopfLage = { x: 0, y: 0 };
 
   function messen() {
-    W = window.innerWidth;
-    H = window.innerHeight;
-    kopf.groesse(GROESSE); // follows the display's scale when the window moves to another monitor
+    if (schaerfe === window.devicePixelRatio) return; // setting the size empties the canvas: only for another scale
+    schaerfe = window.devicePixelRatio;
+    kopf.groesse(GROESSE);
     kopfLage = { x: W - RAND.rechts - GROESSE, y: H - RAND.unten - GROESSE };
     kopfCanvas.style.left = `${kopfLage.x}px`;
     kopfCanvas.style.top = `${kopfLage.y}px`;
@@ -175,17 +178,19 @@
     if (e.button !== 0 || imDom(e, pille) || imDom(e, menue)) return;
     if (!imKoerper(e)) return;
     if (z.menueOffen) menueSchliessen(true);
-    z.druck = { x: e.screenX, y: e.screenY };
+    z.druck = { x: e.screenX, y: e.screenY, gezogen: false };
+    uhr('tipp', null); // one on its way would open in the middle of the drag
     tipp.classList.remove('an');
     kopf.hover(false); // no hearts while it is carried
-    kopf.ausdruck('gross', 700); // picked up
-    api.petZiehen();
+    api.petZiehen({ x: e.clientX, y: e.clientY });
   });
+  if (api.onPetGezogen) api.onPetGezogen(() => { if (z.druck) z.druck.gezogen = true; });
   document.addEventListener('mouseup', (e) => {
     if (e.button !== 0 || !z.druck) return;
-    const d = Math.hypot(e.screenX - z.druck.x, e.screenY - z.druck.y);
+    const klick = !z.druck.gezogen && Math.hypot(e.screenX - z.druck.x, e.screenY - z.druck.y) < 4;
     z.druck = null;
-    if (d < 4) stups();
+    if (api.petLos) api.petLos();
+    if (klick) stups();
   });
   document.addEventListener('contextmenu', (e) => {
     e.preventDefault();
