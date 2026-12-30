@@ -40,16 +40,12 @@ body { position: relative; }
 /* ---- the dictation pill next to the figure ---- */
 
 .pille {
+  --breite: 286px; /* with her words; the room left of the figure in the 400 px window */
   position: absolute;
-  height: 34px;
-  padding: 0 10px 0 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  max-width: var(--breite);
   border-radius: 17px;
   background: rgb(var(--grund) / 0.94);
   box-shadow: inset 0 0 0 1px rgb(var(--ueber) / 0.16), 0 4px 10px rgba(0, 0, 0, 0.35);
-  white-space: nowrap;
   opacity: 0;
   scale: 0.6;
   transform-origin: right center;
@@ -61,7 +57,15 @@ body { position: relative; }
 .pille[data-look="meldung"][data-art="fehler"] { box-shadow: inset 0 0 0 1px rgba(244, 80, 94, 0.55), 0 4px 10px rgba(0, 0, 0, 0.35); }
 .pille[data-look="meldung"][data-art="fehler"] .p-text { color: var(--rot); }
 
-.p-text { font-size: 12.5px; font-weight: 600; }
+/* Who listens and how loud; a message may take more lines */
+.p-kopf { min-height: 34px; padding: 0 10px 0 12px; display: flex; align-items: center; gap: 8px; }
+.pille[data-text] { width: var(--breite); }
+.pille[data-text] .p-kopf { padding-left: 14px; }
+.pille[data-text] .punkte { margin-left: auto; }
+.pille[data-text] .p-text { font-size: 12px; color: var(--dim); }
+.pille[data-look="meldung"] .p-kopf { padding: 7px 14px; }
+.p-text { font-size: 12.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.pille:not([data-look="meldung"]) .p-text { white-space: nowrap; }
 .punkte { display: flex; align-items: center; gap: 3.2px; height: 26px; }
 .punkte i { display: block; width: 3.4px; height: 3.4px; border-radius: 2px; background: rgb(var(--ueber) / 0.94); }
 .pille[data-look="meldung"] .punkte { display: none; }
@@ -77,16 +81,18 @@ body { position: relative; }
 
 .tipp {
   position: absolute;
-  height: 28px;
-  padding: 0 12px;
+  width: max-content;
+  max-width: 280px;
+  min-height: 28px;
+  padding: 5px 12px;
   border-radius: 14px;
   background: rgb(var(--grund) / 0.94);
   box-shadow: inset 0 0 0 1px rgb(var(--ueber) / 0.12), 0 4px 12px rgba(0, 0, 0, 0.35);
   font-size: 12px;
   font-weight: 600;
+  line-height: 1.4;
   display: flex;
   align-items: center;
-  white-space: nowrap;
   opacity: 0;
   scale: 0.85;
   transform-origin: right center;
@@ -104,8 +110,8 @@ body { position: relative; }
   border-radius: 14px;
   background: rgb(var(--grund-2) / 0.96);
   box-shadow: inset 0 0 0 1px rgb(var(--ueber) / 0.12), 0 8px 24px rgba(0, 0, 0, 0.45);
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: auto 1fr;
   gap: 1px;
   font-size: 12.5px;
   opacity: 0;
@@ -119,11 +125,13 @@ body { position: relative; }
 .menue[data-nur="verstecken"] .m-eintrag:not([data-aktion="1min"]):not([data-aktion="1std"]):not([data-aktion="immer"]),
 .menue[data-nur="verstecken"] .m-strich, .menue[data-nur="verstecken"] .m-gruppe, .menue[data-nur="verstecken"] .m-fuss { display: none; }
 .m-titel { padding: 4px 10px 6px; font-weight: 700; }
-.m-gruppe { padding: 4px 10px 2px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.04em; }
-.m-eintrag { text-align: left; padding: 5px 10px; border-radius: 9px; font-weight: 600; }
+.m-gruppe { padding: 2px 10px 1px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.04em; }
+/* All ten entries fit into the window's 300 px: the two short times share a row */
+.menue > :not([data-aktion="1min"], [data-aktion="1std"]) { grid-column: 1 / -1; }
+.m-eintrag { text-align: left; padding: 3px 10px; border-radius: 9px; font-weight: 600; }
 .m-eintrag:hover { background: rgb(var(--ueber) / 0.1); }
 .m-eintrag[hidden] { display: none; }
-.m-strich { height: 1px; margin: 3px 6px; background: rgb(var(--ueber) / 0.1); }
+.m-strich { height: 1px; margin: 2px 6px; background: rgb(var(--ueber) / 0.1); }
 .m-name { padding: 2px 6px 4px; }
 .m-name input {
   width: 100%;
@@ -137,40 +145,11 @@ body { position: relative; }
   outline: none;
 }
 .m-name input:focus { border-color: var(--akzent); }
-.m-fuss { padding: 5px 10px 3px; font-size: 11px; color: var(--dim); white-space: nowrap; }
+.m-fuss { max-width: 260px; padding: 3px 10px 2px; font-size: 11px; line-height: 1.35; color: var(--dim); }
+/* The name field needs their room */
+.menue:has(.m-name:not([hidden])) :is(.m-gruppe, [data-aktion="1min"], [data-aktion="1std"], [data-aktion="immer"], .m-strich) { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .pille, .tipp, .menue { transition: opacity 0.1s; scale: 1; }
 }
 
-/* Live text (Plan live-text): one calm line above the pill, right edge on the pill's right edge (the pill grows to the
-   left of the figure). Same rules as the pill window: stable start still, new end fades in, width eases. */
-.live-zeile {
-  position: absolute;
-  height: 30px;
-  padding: 0 14px;
-  border-radius: 15px;
-  background: rgb(var(--grund) / 0.94);
-  box-shadow: inset 0 0 0 1px rgb(var(--ueber) / 0.12), 0 4px 12px rgba(0, 0, 0, 0.35);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.3;
-  color: var(--ink);
-  display: flex;
-  align-items: center;
-  white-space: nowrap;
-  overflow: hidden;
-  opacity: 0;
-  translate: 0 4px;
-  transition: opacity 0.14s, translate 0.14s, width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-  pointer-events: none;
-}
-.live-zeile.an { opacity: 1; translate: 0 0; transition: opacity 0.2s, translate 0.2s, width 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
-.lz-neu { animation: lz-ein 0.24s ease-out; }
-@keyframes lz-ein { from { opacity: 0.25; } to { opacity: 1; } }
-/* the two parts are flex items: pre keeps the space between them (a flex item drops its edge spaces) */
-.lz-stabil, .lz-neu { white-space: pre; }
-@media (prefers-reduced-motion: reduce) {
-  .live-zeile, .live-zeile.an { transition: opacity 0.12s; translate: 0 0; }
-  .lz-neu { animation: none; }
-}

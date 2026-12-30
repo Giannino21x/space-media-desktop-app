@@ -649,24 +649,9 @@ const LIVE_SCHLANGE_BYTES = 10 * 32000;
  */
 const LIVE_SITZUNG_MS = 90_000;
 const LIVE_SITZUNG_SICHER_MS = LIVE_SITZUNG_MS - 5_000;
-/** The live line shows at most this many characters (one line in the pill). */
-const LIVE_ZEICHEN = 64;
-
 /**
- * The line the pill shows while the person speaks: the end of what was heard, cut at a word so the line never starts
- * in the middle of a word, with «…» in front when something was cut. Whitespace collapsed. Rein.
- */
-function liveZeile(text, max = LIVE_ZEICHEN) {
-  const t = String(text || '').replace(/\s+/g, ' ').trim();
-  if (t.length <= max) return t;
-  const ende = t.slice(t.length - (max - 2));
-  const leer = ende.indexOf(' ');
-  return `… ${leer >= 0 && leer < ende.length - 1 ? ende.slice(leer + 1) : ende}`;
-}
-
-/**
- * How a new partial text relates to the shown one, so the pill keeps the stable start still and only lets the new
- * end fade in (no jumping): the longest common start, cut back to a word boundary. Rein.
+ * How a new partial text relates to the shown one, so the pill shows what stayed the same as firm and
+ * the new end quieter (no jumping): the longest common start, cut back to a word boundary. Rein.
  */
 function liveStabil(alt, neu) {
   const a = String(alt || '');
@@ -721,7 +706,7 @@ function diktatFehler(status, antwort) {
 
 return {
   HALTEN_MIN_MS, DOPPEL_MS, MAX_AUFNAHME_MS,
-  diktatTaste, inselRahmen, pillenRahmen, imRechteck, weckStreifen, inselLage, terminFuerInsel, fertigFuerInsel, TERMIN_VORLAUF_MIN, BOT_FARBEN, multipart, formular, notizErgebnis, liveWeg, liveZeile, liveStabil, liveErgebnis, LIVE_SCHLUSS_MS, LIVE_SCHLANGE_BYTES, LIVE_ZEICHEN, LIVE_SITZUNG_MS, LIVE_SITZUNG_SICHER_MS, diktatFehler, aufraeumen, TASTEN, einstellungPruefen, tasteVon, LETZTES_MS, nochDa, ZIEH_SCHWELLE, inselZiehen, inselAusweichen, inselAnteil, inselAufbau, inselAnteilFuer,
+  diktatTaste, inselRahmen, pillenRahmen, imRechteck, weckStreifen, inselLage, terminFuerInsel, fertigFuerInsel, TERMIN_VORLAUF_MIN, BOT_FARBEN, multipart, formular, notizErgebnis, liveWeg, liveStabil, liveErgebnis, LIVE_SCHLUSS_MS, LIVE_SCHLANGE_BYTES, LIVE_SITZUNG_MS, LIVE_SITZUNG_SICHER_MS, diktatFehler, aufraeumen, TASTEN, einstellungPruefen, tasteVon, LETZTES_MS, nochDa, ZIEH_SCHWELLE, inselZiehen, inselAusweichen, inselAnteil, inselAufbau, inselAnteilFuer,
   GROESSEN, groesseFaktor, AUSSEHEN, aussehenWirksam, lageFuerInsel, freigabenAbfragen, mikrofonPruefen,
   // the pet
   DOESEN_MS, SCHLAFEN_MS, REAKTION_PAUSE_MS, WURF_MS, LEVEL_STUFEN, ECKE_RAND, TASKLEISTE_DIP,

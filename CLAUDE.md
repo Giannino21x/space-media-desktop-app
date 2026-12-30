@@ -237,6 +237,10 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
   `text-overflow: ellipsis` und kein `line-clamp` in `insel.css`. Die Bot-Liste zeigt ganze Zeilen und sagt darunter «8 weitere».
   Nach jeder Änderung an Text oder Stil: `node steuern/probe/nebenan.cjs steuern/probe/insel-ganz.cjs <Ordner> <100|125|150>`
   (misst jeden Text bei drei Insel-Grössen). Deckt nur `insel.html` ab, nicht Pille und Pet.
+- **Diktat-Karte (seit 30.12.2026, `ui/live-zeile.js` und `.css`, dieselbe für Pet und Pille):** oben klein, wer zuhört, darunter das Gesprochene
+  in bis zu drei Zeilen, danach rollt es. Der Text wird immer von Anfang an gesetzt und hängt unten: das Ende ist nie abgeschnitten, volle
+  Zeilen brechen nie neu um. Was seit dem letzten Stück gleich blieb, ist fest, der Rest leiser (nur Farbe). Probe:
+  `steuern/probe/diktat-zeile.cjs <Ordner> <100|125|150>`, sie prüft auch die übrigen Texte von Pet und Pille.
 - **Kein Buchstabe geht verloren (seit 30.12.2026):** ein Feld der Insel nimmt die Tastatur in dem Moment, in dem es aufgeht (`fokusAn`,
   bei «Zeigen» gibt sie schon der Hauptprozess, `tippen` in zug.js), nie nach einer Animation. Probe: `steuern/probe/tippen-lauf.cjs`.
 - **Ein Zug endet nie still (seit 30.12.2026):** `insel/grund.js` macht aus dem Fehler der Seite einen Satz mit dem, was hilft

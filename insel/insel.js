@@ -24,7 +24,7 @@ const path = require('path');
 const { BrowserWindow, screen, ipcMain, clipboard, nativeImage, session, nativeTheme } = require('electron');
 const { hookNehmen } = require('./hook');
 const {
-  diktatTaste, inselRahmen, pillenRahmen, imRechteck, inselLage, multipart, formular, notizErgebnis, liveWeg, liveErgebnis, liveZeile, LIVE_SCHLUSS_MS, diktatFehler, aufraeumen, einstellungPruefen, tasteVon, LETZTES_MS, nochDa, inselZiehen, inselAnteil, inselAufbau, inselAnteilFuer, groesseFaktor, aussehenWirksam, lageFuerInsel, freigabenAbfragen,
+  diktatTaste, inselRahmen, pillenRahmen, imRechteck, inselLage, multipart, formular, notizErgebnis, liveWeg, liveErgebnis, LIVE_SCHLUSS_MS, diktatFehler, aufraeumen, einstellungPruefen, tasteVon, LETZTES_MS, nochDa, inselZiehen, inselAnteil, inselAufbau, inselAnteilFuer, groesseFaktor, aussehenWirksam, lageFuerInsel, freigabenAbfragen,
   petFarbe,
 } = require('./regeln');
 const { diktatWeg } = require('../lokal-regeln');
@@ -520,11 +520,10 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
   }
   function liveTeil(id, text) {
     if (!liveSitzungen.has(id)) return;
-    const zeile = liveZeile(text);
-    senden(pille, 'pille:live', { id, text: zeile });
-    pet.live(zeile);
+    senden(pille, 'pille:live', { id, text });
+    pet.live(text);
   }
-  /** The live way gave up mid-take: the line goes (the pasted text comes from today's way and may differ). */
+  /** The live way gave up mid-take: her words go (the pasted text comes from today's way and may differ). */
   function liveWeg2(id) {
     senden(pille, 'pille:live', { id, weg: true });
     pet.live('');

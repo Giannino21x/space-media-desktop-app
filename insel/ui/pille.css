@@ -51,7 +51,7 @@ button:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
 .kapsel[data-look="werkzeug"] { width: 150px; height: 34px; }
 .kapsel[data-look="live"], .kapsel[data-look="denkt"] { width: 118px; height: 34px; }
 .kapsel[data-look="freihand"] { width: 166px; height: 34px; box-shadow: inset 0 0 0 1.5px rgba(43, 142, 240, 0.9), 0 4px 10px rgba(0, 0, 0, 0.35); }
-.kapsel[data-look="meldung"] { height: 34px; }
+.kapsel[data-look="meldung"] { height: 34px; border-radius: 17px; }
 .kapsel[data-look="meldung"][data-art="fehler"] { box-shadow: inset 0 0 0 1px rgba(244, 80, 94, 0.55), 0 4px 10px rgba(0, 0, 0, 0.35); }
 
 .p-gesicht {
@@ -108,7 +108,7 @@ button:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
 .p-fertig { background: #f5f6f8; color: #0b0c0e; }
 .p-klein svg { width: 12px; height: 12px; }
 
-.p-text { font-size: 12.5px; font-weight: 600; white-space: nowrap; padding-right: 8px; }
+.p-text { font-size: 12.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; padding-right: 8px; flex: none; }
 .kapsel[data-art="fehler"] .p-text { color: var(--rot); }
 .p-inhalt[data-look="meldung"] { justify-content: flex-start; }
 
@@ -134,46 +134,23 @@ button:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
 }
 .blase.an { opacity: 1; scale: 1; transition: opacity 0.2s, scale 0.2s cubic-bezier(0.34, 1.56, 0.64, 1); }
 
-/* Live text (Plan live-text): one calm line above the capsule. The stable start stays put, only the new end fades in;
-   the strip widens with a short ease-out instead of jumping. 13px/500 (≥ 400 below 18px), unitless line-height. */
-.live-zeile {
-  position: absolute;
-  left: 50%;
-  bottom: 42px;
-  max-width: 476px;
-  height: 30px;
-  padding: 0 14px;
-  border-radius: 15px;
-  background: rgb(var(--grund) / 0.94);
-  box-shadow: inset 0 0 0 1px rgb(var(--ueber) / 0.12), 0 4px 12px rgba(0, 0, 0, 0.35);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.3;
-  display: flex;
-  align-items: center;
-  white-space: nowrap;
-  overflow: hidden;
-  opacity: 0;
-  translate: -50% 4px;
-  transition: opacity 0.14s, translate 0.14s, width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-  pointer-events: none;
-}
-.live-zeile.an { opacity: 1; translate: -50% 0; transition: opacity 0.2s, translate 0.2s, width 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
-.lz-stabil { color: var(--ink); }
-.lz-neu { color: var(--ink); animation: lz-ein 0.24s ease-out; }
-@keyframes lz-ein { from { opacity: 0.25; } to { opacity: 1; } }
-/* the two parts are flex items: pre keeps the space between them (a flex item drops its edge spaces) */
-.lz-stabil, .lz-neu { white-space: pre; }
-/* while the live line shows, the tooltip stays away (same spot) */
-body.live .blase { visibility: hidden; }
+/* Her words (live-zeile.js): the capsule becomes a card, who listens in the head row, the words below */
+.kapsel { --breite: 420px; }
+.p-wer { display: none; }
+.kapsel[data-text] { width: var(--breite); height: calc(44px + var(--zeilen, 1) * 19px); border-radius: 17px; transition: width 0.2s cubic-bezier(0.23, 1, 0.32, 1), height 0.14s cubic-bezier(0.23, 1, 0.32, 1); }
+.kapsel[data-text] .p-inhalt[data-look~="live"], .kapsel[data-look="freihand"][data-text] .p-inhalt[data-look~="live"] { inset: 0 14px auto 36px; height: 34px; justify-content: flex-start; gap: 8px; }
+.kapsel[data-look="freihand"][data-text] .p-inhalt[data-look~="live"] { inset: 0 5px auto 5px; }
+.kapsel[data-text] .p-wer { display: block; font-size: 12px; font-weight: 600; color: var(--dim); white-space: nowrap; }
+.kapsel[data-look="freihand"][data-text] .p-wer { margin-left: 28px; }
+.kapsel[data-text] .punkte { margin-left: auto; }
+.kapsel[data-text] > .sprech { position: absolute; left: 0; right: 0; bottom: 0; }
 
 /* The SPACE Pet shows the pill next to the figure: this window records unseen. */
-body.pet .kapsel, body.pet .blase, body.pet .live-zeile { visibility: hidden; }
+body.pet .kapsel, body.pet .blase { visibility: hidden; }
 /* Words for the bot: island and pet show the listening */
-body.still .kapsel, body.still .blase, body.still .live-zeile { visibility: hidden; }
+body.still .kapsel, body.still .blase { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   .kapsel { transition: width 0.12s, height 0.12s; }
-  .live-zeile, .live-zeile.an { transition: opacity 0.12s; translate: -50% 0; }
-  .lz-neu { animation: none; }
+  .kapsel[data-text] { transition: none; }
 }

@@ -5,11 +5,10 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob: mediastream:">
   <title>SPACE Diktat</title>
   <link rel="stylesheet" href="pille.css">
+  <link rel="stylesheet" href="live-zeile.css">
 </head>
 <body>
   <div class="blase" id="blase" role="tooltip"></div>
-  <!-- live text while speaking (one line, the end of what was heard); aria-hidden: the final text is what counts -->
-  <div class="live-zeile" id="live-zeile" aria-hidden="true"><span class="lz-stabil" id="lz-stabil"></span><span class="lz-neu" id="lz-neu"></span></div>
   <div class="kapsel" id="kapsel" data-look="ruhe">
     <canvas class="p-gesicht" id="p-gesicht" aria-hidden="true"></canvas>
     <div class="p-inhalt" data-look="werkzeug">
@@ -19,10 +18,13 @@
     </div>
     <div class="p-inhalt" data-look="live freihand denkt">
       <button type="button" class="p-klein p-weg" id="p-weg" aria-label="Abbrechen" data-tipp="Abbrechen · Esc"></button>
+      <span class="p-wer">Diktiert mit SPACE Bot</span>
       <div class="punkte" id="punkte"></div>
       <button type="button" class="p-klein p-fertig" id="p-fertig" aria-label="Fertig" data-tipp="Fertig · Strg rechts"></button>
     </div>
     <div class="p-inhalt" data-look="meldung"><span class="p-text" id="p-text"></span></div>
+    <!-- what she says, below the head row (live-zeile.js); aria-hidden: the final text is what counts -->
+    <div class="sprech" aria-hidden="true"><p class="sprech-text" id="sprech-text"><span class="lz-stabil" id="lz-stabil"></span><span class="lz-neu" id="lz-neu"></span></p></div>
   </div>
   <div class="sr-only" role="status" aria-live="polite" id="ansage"></div>
   <script src="symbole.js"></script>

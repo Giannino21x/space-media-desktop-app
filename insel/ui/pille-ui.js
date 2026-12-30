@@ -14,6 +14,8 @@
   const kapsel = $('kapsel');
   const blase = $('blase');
   const FENSTER = { b: 520, h: 170 };
+  const TEXT_B = 420;     // the card with her words (pille.css, --breite)
+  const MELDUNG_B = 420;
   const GROESSE = { ruhe: [44, 8], werkzeug: [150, 34], live: [118, 34], denkt: [118, 34], freihand: [166, 34] };
   const BAENDER = 9;
 
@@ -27,10 +29,9 @@
   const punktEls = Array.from(punkte.children);
 
   const gesicht = window.SpaceGesicht.erstellen($('p-gesicht'), { groesse: 22, rahmen: 'eng' });
-  // the live line (live-zeile.js, shared with the pet's pill)
-  const liveZeile = window.SpaceLiveZeile.erstellen({ zeile: $('live-zeile'), stabil: $('lz-stabil'), neu: $('lz-neu'),
-    schrift: '500 13px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif', rand: 28,
-    beiAenderung: (an) => { document.body.classList.toggle('live', an); requestAnimationFrame(flaechenMelden); } });
+  // her words below the head row (live-zeile.js, shared with the pet's pill)
+  const liveZeile = window.SpaceLiveZeile.erstellen({ karte: kapsel, text: $('sprech-text'), stabil: $('lz-stabil'), neu: $('lz-neu'),
+    beiAenderung: () => { blaseZeigen(null); flaechenMelden(); } });
 
   const st = {
     look: 'ruhe',
@@ -38,6 +39,7 @@
     test: false,    // a fixed test text replaces the transcription (unpackaged): silent takes are kept
     hover: false,
     meldungBreite: 0,
+    meldungHoehe: 34,
     aufnahme: null,
     pegel: new Array(BAENDER).fill(0),
     ziel: new Array(BAENDER).fill(0),
@@ -55,11 +57,15 @@
     for (const el of document.querySelectorAll('.p-inhalt')) el.classList.toggle('an', el.dataset.look.split(' ').includes(neu));
     if (neu === 'meldung') {
       kapsel.style.width = `${st.meldungBreite}px`;
+      kapsel.style.height = `${st.meldungHoehe}px`;
     } else {
       kapsel.style.width = '';
+      kapsel.style.height = '';
     }
     if (neu === 'ruhe') { gesicht.stoppen(); blaseZeigen(null); } else gesicht.starten();
     if (neu !== 'live' && neu !== 'freihand' && neu !== 'denkt') liveZeile.leeren();
+    else if (neu === 'denkt') liveZeile.fest();
+    document.querySelector('.p-wer').textContent = neu === 'denkt' ? 'SPACE Bot schreibt …' : 'Diktiert mit SPACE Bot';
     gesicht.hoert(neu === 'live' || neu === 'freihand');
     gesicht.zustand(neu === 'live' || neu === 'freihand' ? 'hoert' : neu === 'denkt' ? 'arbeitet' : opts && opts.art === 'fehler' ? 'fehler' : 'bereit');
     if (neu === 'live' || neu === 'freihand' || neu === 'denkt') laufStarten();
@@ -70,11 +76,10 @@
 
   function flaechenMelden() {
     if (st.pet) { api.pillenFlaechen([]); return; }
-    const [w, h] = st.look === 'meldung' ? [st.meldungBreite, 34] : GROESSE[st.look] || GROESSE.ruhe;
+    const [w, h] = st.look === 'meldung' ? [st.meldungBreite, st.meldungHoehe] : liveZeile.zeilen ? [TEXT_B, 44 + liveZeile.zeilen * 19] : GROESSE[st.look] || GROESSE.ruhe;
     const rects = [];
     if (st.look === 'ruhe') rects.push({ x: (FENSTER.b - 96) / 2, y: FENSTER.h - 26, width: 96, height: 26 });
     else rects.push({ x: (FENSTER.b - w) / 2 - 6, y: FENSTER.h - h - 6, width: w + 12, height: h + 6 });
-    // the live line is not a hit area: it takes no clicks (pointer-events none), what lies below stays clickable
     if (blase.classList.contains('an')) {
       const r = blase.getBoundingClientRect();
       rects.push({ x: r.left - 6, y: r.top - 6, width: r.width + 12, height: r.height + 12 });
@@ -89,7 +94,10 @@
     // text width + face + padding
     const mess = document.createElement('canvas').getContext('2d');
     mess.font = '600 12.5px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
-    st.meldungBreite = Math.ceil(mess.measureText(text).width) + 59;
+    st.meldungBreite = Math.min(MELDUNG_B, Math.ceil(mess.measureText(text).width) + 59);
+    // a long sentence takes more lines
+    $('p-text').style.width = `${st.meldungBreite - 40}px`;
+    st.meldungHoehe = Math.max(34, $('p-text').offsetHeight + 14);
     look('meldung', { art });
     uhr('meldung', ms || 1800, () => { if (st.look === 'meldung') look(st.hover ? 'werkzeug' : 'ruhe'); });
   }

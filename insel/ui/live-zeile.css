@@ -1,0 +1,32 @@
+/* What she says while dictating, below the small head row of the card (live-zeile.js). Shared by pille.html and pet.html:
+   the card gets [data-text] and --zeilen (1 to 3) from the script and --breite from its own sheet.
+   The text hangs on the bottom: new words push the old ones up and out, the end is never cut off. */
+.sprech { display: none; }
+[data-text] > .sprech {
+  --zeile: 19px;
+  position: relative;
+  display: block;
+  height: calc(var(--zeilen, 1) * var(--zeile));
+  margin: 0 14px 10px;
+  overflow: hidden;
+  transition: height 0.14s cubic-bezier(0.23, 1, 0.32, 1);
+}
+/* There is more above: the whole first line is quieter, never half a letter */
+[data-text][data-rollt] > .sprech { -webkit-mask-image: linear-gradient(rgb(0 0 0 / 0.5) 0 var(--zeile), #000 var(--zeile)); }
+/* Its own width, not the card's: while the card opens nothing wraps anew */
+.sprech-text {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc(var(--breite) - 28px);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: var(--zeile);
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Not sure yet: quieter only by colour, so nothing moves when a word becomes firm (6.6:1 dark, 4.9:1 light) */
+.lz-stabil { color: var(--ink); }
+.lz-neu { color: rgb(var(--ueber) / 0.6); }
+@media (prefers-reduced-motion: reduce) { [data-text] > .sprech { transition: none; } }

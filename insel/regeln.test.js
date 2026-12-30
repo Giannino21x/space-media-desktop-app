@@ -507,7 +507,7 @@ test('a dragged spot counts only on the set-up it was dragged on; elsewhere the 
 
 // ---- Live-Text (Plan live-text, Stufe 1) ----
 {
-  const { diktatTaste: taste, liveWeg, liveZeile, liveStabil, liveErgebnis, HALTEN_MIN_MS: H } = require('./regeln');
+  const { diktatTaste: taste, liveWeg, liveStabil, liveErgebnis, HALTEN_MIN_MS: H } = require('./regeln');
   test('gehalten: erst nach 0,28 s Halten, einmal; ein Kürzel-Tipp bekommt es nie', () => {
     const k = taste();
     assert.deepEqual(k.ereignis({ art: 'diktatRunter', zeit: 0 }), ['aufnahmeStart']);
@@ -546,16 +546,6 @@ test('a dragged spot counts only on the set-up it was dragged on; elsewhere the 
     assert.equal(liveWeg({ realtime: true, lokalDiktat: false, lokalBereit: false, zweck: 'notiz' }), null);
     assert.equal(liveWeg({ realtime: true, lokalDiktat: true, lokalBereit: false, zweck: 'notiz' }), null);
     assert.equal(liveWeg(), null);
-  });
-  test('liveZeile: Ende des Texts, an einem Wort geschnitten, höchstens 64 Zeichen', () => {
-    assert.equal(liveZeile('  Hallo   Welt '), 'Hallo Welt');
-    const lang = 'Ich schicke dir die Offerte heute noch und rufe dich morgen früh an wegen dem Termin';
-    const z = liveZeile(lang);
-    assert.ok(z.length <= 64, z);
-    assert.ok(z.startsWith('… '));
-    assert.ok(lang.endsWith(z.slice(2)));
-    assert.ok(lang.includes(` ${z.slice(2)}`), 'beginnt an einer Wortgrenze');
-    assert.equal(liveZeile(''), '');
   });
   test('liveStabil: gemeinsamer Anfang bis zur Wortgrenze bleibt, nur das Ende ist neu', () => {
     assert.deepEqual(liveStabil('Ich schicke', 'Ich schicke dir'), { stabil: 'Ich schicke', neu: ' dir' });

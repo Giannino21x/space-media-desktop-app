@@ -71,9 +71,9 @@
 
   // ---- the dictation pill ----
 
-  // live text above the pill (live-zeile.js, shared with the pill window)
-  const liveZeile = window.SpaceLiveZeile.erstellen({ zeile: $('live-zeile'), stabil: $('lz-stabil'), neu: $('lz-neu'),
-    schrift: '500 13px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif', rand: 28, beiAenderung: () => layout() });
+  // her words below the head row (live-zeile.js, shared with the pill window)
+  const liveZeile = window.SpaceLiveZeile.erstellen({ karte: pille, text: $('sprech-text'), stabil: $('lz-stabil'), neu: $('lz-neu'),
+    beiAenderung: () => { flaechenMelden(); setTimeout(flaechenMelden, 200); } });
 
   function pilleLook(look, extra) {
     const e = extra || {};
@@ -88,6 +88,7 @@
     if (look === 'meldung') uhr('meldung', MELDUNG_MS[e.art] || MELDUNG_MS.info, () => { if (pille.dataset.look === 'meldung') pilleLook('aus'); });
     if (look === 'aus') { z.ziel.fill(0); }
     if (look === 'aus' || look === 'meldung') liveZeile.leeren();
+    else if (look === 'denkt') liveZeile.fest();
     punkteStarten();
     layout();
     flaechenMelden();
@@ -129,7 +130,8 @@
   function layout() {
     if (!figur) return;
     pille.style.right = `${Math.round(W - figur.x + 10)}px`;
-    pille.style.top = `${Math.round(figur.y + figur.height / 2 - 17)}px`;
+    // from below: the card grows upwards, line by line
+    pille.style.bottom = `${Math.round(H - figur.y - figur.height / 2 - 17)}px`;
     // offsetWidth, not getBoundingClientRect: the pop transition starts at scale 0.85, and a width measured mid-pop
     // placed the tooltip too far right — its last characters ran off the window («… · 0 Ta»)
     const tb = tipp.offsetWidth || 160;
@@ -138,12 +140,7 @@
     const links = figur.x - tb - 10;
     const platz = window.screenX + links >= window.screen.availLeft;
     tipp.style.left = `${Math.round(platz ? links : Math.min(W - tb - 4, Math.max(4, figur.x + figur.width / 2 - tb / 2)))}px`;
-    tipp.style.top = `${Math.round(platz ? figur.y + figur.height / 2 - 14 : Math.max(4, figur.y - 36))}px`;
-    // the live line: right edge on the pill's, above it, never wider than the room left of the figure
-    const lz = $('live-zeile');
-    lz.style.right = pille.style.right;
-    lz.style.top = `${Math.round(figur.y + figur.height / 2 - 17 - 36)}px`;
-    lz.style.maxWidth = `${Math.max(120, Math.round(figur.x - 14))}px`;
+    tipp.style.top = `${Math.round(platz ? figur.y + figur.height / 2 - (tipp.offsetHeight || 28) / 2 : Math.max(4, figur.y - (tipp.offsetHeight || 28) - 8))}px`;
     menue.style.right = `${Math.round(W - figur.x + 8)}px`;
     menue.style.bottom = `${MENUE_UNTEN}px`;
   }
