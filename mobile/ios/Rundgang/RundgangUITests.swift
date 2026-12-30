@@ -8724,6 +8724,7 @@ extension RundgangUITests {
             guard let anpassen = self.warteAufTreffer(12, self.label("label == %@", "Anpassen")) else { self.bild("k5-karte"); throw Abbruch(grund: "«Anpassen» fehlt an der Karte") }
             self.warte(1)
             self.bild("k5-karte")
+            let knopf: CGRect = anpassen.frame
             anpassen.tap()
             let da: Bool = self.warteBis(10) { self.kmZahl("fo") == 1 }
             self.warte(1.5)
@@ -8741,7 +8742,18 @@ extension RundgangUITests {
                 if !self.warteBis(5, { self.kmText("tt").count == alt.count + 4 }) { fehler.append("im Titel kommt der getippte Text nicht an") }
                 self.warte(1)
                 fehler += self.kmWischFragt("aus der Mail", "k5-wisch", "/mail", &teile)
-                if !self.app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label ENDSWITH %@", "Anpassen", "zu dieser Mail")).firstMatch.waitForExistence(timeout: 6) { fehler.append("nach «Verwerfen» steht die Mail nicht mehr da") }
+                // Auf dem Bild stehen Karte und Mail noch da, das System findet sie nicht (Probe 30.12.2026): sagen, was es findet,
+                // und dort tippen, wo «Anpassen» vor dem Formular stand. Das öffnet nur das Formular
+                if !self.app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label ENDSWITH %@", "Anpassen", "zu dieser Mail")).firstMatch.waitForExistence(timeout: 6) {
+                    let namen: [String] = self.web.descendants(matching: .button).allElementsBoundByIndex.prefix(8).map { $0.label }
+                    self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: knopf.midX, dy: knopf.midY)).tap()
+                    let auf: Bool = self.warteBis(6) { self.kmZahl("fo") == 1 }
+                    self.warte(1)
+                    self.bild("k5-nochmals-anpassen")
+                    let liste: String = namen.isEmpty ? "keine" : namen.joined(separator: ", ")
+                    let folge: String = auf ? "öffnet das Formular" : "tut nichts"
+                    fehler.append("nach «Verwerfen» findet das System «Anpassen» nicht mehr (Knöpfe: \(liste)); ein Tipp an seiner Stelle \(folge)")
+                }
             }
             try self.kmUrteil(fehler, teile)
         }
