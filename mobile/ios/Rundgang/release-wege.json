@@ -161,13 +161,13 @@
   { "nr": "n1", "weg": "kopf-kalender", "bilder": ["n1-kalender", "n1-kalender-gerollt", "n1-kalender-ohne-konto"], "aufWunsch": true },
   { "nr": "n2", "weg": "kalender-monat-termin", "bilder": ["n2-streifen-gerollt", "n2-monat-offen", "n2-termin-frei"], "film": "n2-monat-termin", "aufWunsch": true },
   { "nr": "n3", "weg": "kopf-sitzung", "bilder": ["n3-sitzung-kurz", "n3-sitzung-quer", "n3-sitzung-lang", "n3-sitzungen"], "aufWunsch": true },
-  { "nr": "n4", "weg": "kopf-heute-todos", "bilder": ["n4-heute", "n4-heute-gerollt", "n4-todos", "n4-todos-gerollt"], "aufWunsch": true },
+  { "nr": "n4", "weg": "kopf-heute-todos", "bilder": ["n4-heute", "n4-heute-gerollt", "n4-heute-weit", "n4-todos", "n4-todos-gerollt"], "aufWunsch": true },
   { "nr": "n5", "weg": "koepfe-seiten", "bilder": ["n5-projekte", "n5-projekte-gerollt", "n5-papierkorb", "n5-papierkorb-gerollt", "n5-nachrichten", "n5-nachrichten-gerollt"], "aufWunsch": true },
   { "nr": "n6", "weg": "unterhaltung", "bilder": ["n6-einzeln", "n6-einzeln-gerollt", "n6-lang", "n6-gruppe", "n6-gruppe-gerollt", "n6-tastatur"], "aufWunsch": true },
   { "nr": "n7", "weg": "unterhaltung-gross", "bilder": ["n7-liste-normal", "n7-gerollt-normal", "n7-unterhaltung-normal", "n7-liste-gross", "n7-gerollt-gross", "n7-unterhaltung-gross"], "aufWunsch": true },
   { "nr": "n8", "weg": "nachrichten-profil", "bilder": ["n8-profil"], "aufWunsch": true },
-  { "nr": "n9", "weg": "nachrichten-gruppe", "bilder": ["n9-gruppe", "n9-gruppe-menue", "n9-gruppe-verlassen", "n9-gruppe-name", "n9-gruppe-mitglieder", "n9-gruppe-mitglieder-lang", "n9-gruppe-suche", "n9-gruppe-vorlagen", "n9-gruppe-eigenes-bild", "n9-gruppe-eigenes-zuschnitt"], "aufWunsch": true },
-  { "nr": "n10", "weg": "nachrichten-neu", "bilder": ["n10-neu", "n10-neue-gruppe", "n10-personen-finden"], "aufWunsch": true },
+  { "nr": "n9", "weg": "nachrichten-gruppe", "bilder": ["n9-gruppe", "n9-gruppe-menue", "n9-gruppe-verlassen", "n9-gruppe-name", "n9-gruppe-mitglieder-tastatur", "n9-gruppe-mitglieder", "n9-gruppe-mitglieder-lang", "n9-gruppe-suche", "n9-gruppe-vorlagen", "n9-gruppe-eigenes-bild", "n9-gruppe-eigenes-zuschnitt"], "aufWunsch": true },
+  { "nr": "n10", "weg": "nachrichten-neu", "bilder": ["n10-neu-tastatur", "n10-neu", "n10-neue-gruppe-tastatur", "n10-neue-gruppe", "n10-personen-finden-tastatur", "n10-personen-finden"], "aufWunsch": true },
   { "nr": "n11", "weg": "nachrichten-fenster-gross", "bilder": ["n11-profil", "n11-gruppe", "n11-gruppe-menue", "n11-gruppe-verlassen", "n11-gruppe-name", "n11-gruppe-mitglieder", "n11-gruppe-mitglieder-lang", "n11-gruppe-suche", "n11-gruppe-vorlagen", "n11-gruppe-eigenes-bild", "n11-gruppe-eigenes-zuschnitt", "n11-neu", "n11-neue-gruppe", "n11-personen-finden"], "aufWunsch": true },
   { "nr": "n12", "weg": "todo-knopf-nach-nachrichten", "bilder": ["n12-vorher", "n12-nachrichten", "n12-nachher"], "aufWunsch": true },
   { "nr": "u1", "weg": "tastatur-todo", "bilder": ["u1-todo-kalt", "u1-todo-warm-1", "u1-todo-warm-2"], "film": "u1-todo", "aufWunsch": true },
@@ -183,5 +183,7 @@
   { "nr": "m4", "weg": "schreiben-ganz", "bilder": ["m4-normal-adresse", "m4-normal-adresse-im-feld", "m4-normal-senden-am", "m4-normal-senden-am-ohne-tastatur"], "aufWunsch": true },
   { "nr": "m4", "weg": "schreiben-ganz-gross", "bilder": ["m4-gross-adresse", "m4-gross-adresse-im-feld", "m4-gross-senden-am", "m4-gross-senden-am-ohne-tastatur"], "aufWunsch": true },
   { "nr": "m5", "weg": "von-mehrere", "bilder": ["69-von-zu", "69-von-felder", "69-von-liste", "69-von-gewaehlt"], "aufWunsch": true },
-  { "nr": "m6", "weg": "mail-mehr-menue", "bilder": ["m6-menue", "m6-menue-zu"], "aufWunsch": true }
+  { "nr": "m6", "weg": "mail-mehr-menue", "bilder": ["m6-menue", "m6-menue-zu"], "aufWunsch": true },
+  { "nr": "n13", "weg": "rote-zahlen", "bilder": ["n13-heute", "n13-team", "n13-nachrichten"], "aufWunsch": true },
+  { "nr": "m7", "weg": "schreiben-rest", "bilder": ["m7-rest-getippt", "m7-rest-gesendet"], "aufWunsch": true }
 ]

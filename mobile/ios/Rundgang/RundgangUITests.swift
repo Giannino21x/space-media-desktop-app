@@ -3549,7 +3549,7 @@ extension RundgangUITests {
             ("n8", "nachrichten-profil", { try self.nfWegProfil() }),
             ("n9", "nachrichten-gruppe", { try self.nfWegGruppe() }),
             ("n10", "nachrichten-neu", { try self.nfWegNeu() }), ("n11", "nachrichten-fenster-gross", { try self.nfGross() }),
-            ("n12", "todo-knopf-nach-nachrichten", { try self.nfTodoKnopf() }),
+            ("n12", "todo-knopf-nach-nachrichten", { try self.nfTodoKnopf() }), ("n13", "rote-zahlen", { try self.nkRot() }),
             ("u1", "tastatur-todo", { try self.tsTodo() }), ("u2", "tastatur-nachrichten", { try self.tsNachrichten() }),
             ("u3", "tastatur-termin", { try self.tsTermin() }), ("u4", "tastatur-steno", { try self.tsSteno() }),
             ("u5", "tastatur-ohne-feld", { try self.tsOhneFeld() }), ("u6", "suche-ring", { try self.tsSuchring() }),
@@ -3559,6 +3559,7 @@ extension RundgangUITests {
             ("m3", "daneben-gruppe", { try self.daGruppe() }), ("m3", "daneben-postfaecher", { try self.daPostfaecher() }),
             ("m4", "schreiben-ganz", { try self.daGanz("normal") }), ("m4", "schreiben-ganz-gross", { try self.daGanz("gross") }),
             ("m5", "von-mehrere", { try self.snVon() }), ("m6", "mail-mehr-menue", { try self.daMailMenue() }),
+            ("m7", "schreiben-rest", { try self.daRest() }),
             ("d1", "datum-mail-hoch", { try self.dpMail(false) }), ("d2", "datum-mail-tief", { try self.dpMail(true) }),
             ("d3", "datum-steno", { try self.dpSteno() }),
             ("t1", "kante-chat", { try self.ktChat() }), ("t2", "kante-mail", { try self.ktMail() }),
@@ -9879,6 +9880,30 @@ extension RundgangUITests {
         }
     }
 
+    /// Ein angefangener Name in «An», dann «Senden»: das Blatt hält an und sagt es am Feld. Der Versand ist nachgestellt und zählt
+    private func daRest() throws {
+        try snStart("senden", ["-RundgangKante"]) {
+            var fehler: [String] = [], teile: [String] = ["Versand nachgestellt"]
+            try self.snNeu()
+            _ = try self.snInsFeld("An", "an")
+            self.app.typeText("Bruno Unfer")
+            self.warte(1)
+            self.bild("m7-rest-getippt")
+            try self.snSenden("senden")
+            _ = self.warteBis(6) { !self.snText("pf").isEmpty }
+            self.warte(1)
+            self.bild("m7-rest-gesendet")
+            let satz: String = self.snText("pf")
+            teile.append(satz.isEmpty ? "kein Satz am Feld" : "Satz «\(satz)»")
+            if !satz.contains("Bruno Unfer") { fehler.append("das Blatt sagt nicht, dass «Bruno Unfer» keine Adresse ist") }
+            if let l = self.snLage("pl"), self.app.keyboards.firstMatch.exists, l[1] > self.ktTastatur() { fehler.append("der Satz liegt \(l[1] - self.ktTastatur()) pt unter der Tastatur") }
+            if self.snZahl("da") != 1 { fehler.append("das Blatt ist zu") }
+            if self.snZahl("se") != 0 { fehler.append("die Mail ging an den (nachgestellten) Versand") }
+            if self.snText("fo") != "an" { teile.append("die Schreibmarke steht in «\(self.snText("fo"))»") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
     /// Menü «…» der offenen Mail über deren Text; ein Tipp in die Mail schliesst nur das Menü
     private func daMailMenue() throws {
         try snStart("menue", ["-RundgangKante"]) {
@@ -10058,10 +10083,59 @@ extension RundgangUITests {
                 self.bild("n4-\(name)")
                 fehler += self.nkLinie(name == "heute" ? "Heute" : "To-dos", mitte: false, mindestens: 2, &teile)
                 // Profilbild und Glocke bleiben auch auf Heute oben stehen (Soll vom 29.12.2026)
+                let vorher: [String: Double] = self.nkOrte()
                 _ = self.rrRolle(160, anker: self.app)
                 self.bild("n4-\(name)-gerollt")
                 fehler += self.nkLinie("\(name == "heute" ? "Heute" : "To-dos") gerollt", mitte: false, mindestens: 2, &teile)
+                guard name == "heute" else { continue }
+                fehler += self.nkSteht("kurzer Wisch", vorher)
+                for _ in 0..<4 { self.ruZug(x: 200, y: self.kmHoehe * 0.72, dx: 0, dy: -self.kmHoehe * 0.45, tempo: 1500, halten: 0) }
+                self.warte(1)
+                self.bild("n4-heute-weit")
+                fehler += self.nkLinie("Heute weit gerollt", mitte: false, mindestens: 2, &teile)
+                fehler += self.nkSteht("langer Wisch", vorher)
             }
+            try self.nkEnde(fehler, teile)
+        }
+    }
+
+    /// Mitte der Knöpfe im Kopf nach Namen
+    private func nkOrte() -> [String: Double] {
+        var orte: [String: Double] = [:]
+        for k in (nk()["kn"] as? [[String: Any]]) ?? [] {
+            let l: [Double] = (k["l"] as? [NSNumber])?.map { $0.doubleValue } ?? []
+            if l.count == 4 { orte[k["n"] as? String ?? ""] = (l[0] + l[1]) / 2 }
+        }
+        return orte
+    }
+
+    private func nkSteht(_ wo: String, _ vorher: [String: Double]) -> [String] {
+        let jetzt: [String: Double] = nkOrte()
+        return vorher.compactMap { (name: String, y: Double) -> String? in
+            guard let neu = jetzt[name] else { return "\(wo): «\(name)» steht nicht mehr im Kopf" }
+            return abs(neu - y) > 1.5 ? "\(wo): «\(name)» wandert um \(nkPt(neu - y)) pt" : nil
+        }
+    }
+
+    /// n13: die Zahlen an Glocke, Bot und Unterhaltung haben dasselbe Rot. Mitteilungen, Unterhaltungen und Freigaben nachgestellt. Die
+    /// native Leiste unten trägt keine Zahl
+    private func nkRot() throws {
+        try mitArgumenten(["-RundgangKopf:rot", "-RundgangGross"]) {
+            try self.neuStarten()
+            var fehler: [String] = [], teile: [String] = ["Zahlen nachgestellt"], gesehen: Set<String> = []
+            for (pfad, name) in [("/heute", "heute"), ("/team", "team"), ("/dashboard/chat", "nachrichten")] {
+                try self.rrGehe(pfad)
+                self.warte(3)
+                self.bild("n13-\(name)")
+                let soll: String = self.nkText("rs")
+                for z in (self.nk()["rz"] as? [[String]]) ?? [] where z.count == 3 {
+                    gesehen.insert(z[0])
+                    teile.append("\(name): \(z[0]) «\(z[1])» \(z[2])")
+                    if z[2] != soll { fehler.append("\(name): \(z[0]) steht auf \(z[2]) statt auf \(soll)") }
+                }
+                if name == "heute" { teile.append("gemeinsames Rot \(soll)") }
+            }
+            for muss in ["m2-glocke__zahl", "dm-unread-badge"] where !gesehen.contains(muss) { fehler.append("\(muss) ist nirgends zu sehen, nicht geprüft") }
             try self.nkEnde(fehler, teile)
         }
     }
@@ -10235,7 +10309,7 @@ extension RundgangUITests {
             satz.append("«\(k[0])» unten \(nkPt((k[1] as? NSNumber)?.doubleValue ?? 0)) hoch, Schrift \(nkPt((k[2] as? NSNumber)?.doubleValue ?? 0))")
         }
         // In diesen Ansichten steht immer ein Hauptknopf im Fuss: findet die Sonde keinen, ist nichts gemessen (Lauf 52603283882)
-        if ["gruppe", "gruppe-mitglieder", "gruppe-eigenes-zuschnitt", "neue-gruppe"].contains(wo), (f["fr"] as? [[Any]] ?? []).isEmpty {
+        if ["gruppe", "gruppe-mitglieder", "gruppe-eigenes-zuschnitt", "neue-gruppe"].contains(wo.replacingOccurrences(of: "-tastatur", with: "")), (f["fr"] as? [[Any]] ?? []).isEmpty {
             fehler.append("\(wo): kein Knopf im Fuss gefunden, sein Mass fehlt")
         }
         // Runde 970: jeder Knopf rechts im Fuss 50 hoch und 17 (plus Zuschlag der Textgrösse); lange stehen bei grosser Schrift untereinander
@@ -10253,6 +10327,10 @@ extension RundgangUITests {
             let px: Double = (foto?.last as? NSNumber)?.doubleValue ?? 0
             if foto == nil { fehler.append("\(wo): «Anderes Foto» fehlt im Fuss") }
             else if abs(px - 17 - dt) > 0.6 { fehler.append("\(wo): «Anderes Foto» hat Schrift \(nkPt(px)) statt \(nkPt(17 + dt))") }
+            // Runde 1060: beide Knöpfe gleich hoch
+            let hoehen: [Double] = (f["fk"] as? [[Any]] ?? []).compactMap { $0.count == 3 ? ($0[1] as? NSNumber)?.doubleValue : nil }
+            if hoehen.count != 2 { fehler.append("\(wo): \(hoehen.count) statt zwei Knöpfe im Fuss") }
+            else if abs(hoehen[0] - hoehen[1]) > 0.6 { fehler.append("\(wo): die beiden Knöpfe sind \(nkPt(hoehen[0])) und \(nkPt(hoehen[1])) hoch") }
         }
         let klein: [String] = f["kl"] as? [String] ?? [], breit: [String] = f["br"] as? [String] ?? []
         if !klein.isEmpty { fehler.append("\(wo): unter 44 pt: \(klein.prefix(4).joined(separator: ", "))") }
@@ -10301,7 +10379,7 @@ extension RundgangUITests {
         try nfWarteTitel("Mitglieder hinzufügen")
         try nfTipp("Carla Probe")
         if nfTaste("Hinzufügen (1)") == nil { fehler.append("die Auswahl zählt nicht im Knopf") }
-        fehler += nfMass("gruppe-mitglieder", stufe, &teile)
+        fehler += stufe == "n11" ? nfMass("gruppe-mitglieder", stufe, &teile) : nfBeide("gruppe-mitglieder", stufe, "Person suchen", &teile)
         try nfTipp("Alexandra-Magdalena")
         if nfTaste("Hinzufügen (2)") == nil { fehler.append("die Person mit langem Namen zählt nicht im Knopf") }
         fehler += nfMass("gruppe-mitglieder-lang", stufe, &teile)
@@ -10327,6 +10405,27 @@ extension RundgangUITests {
         try nfTipp("Zurück zu")
         try nfWarteTitel("Gruppeneinstellungen")
         return fehler + nfVerlassenRueckfrage(stufe, &teile)
+    }
+
+    /// Dasselbe Fenster mit und ohne Tastatur. Zu geht sie mit einem Tipp auf den Titel: weiter unten läge eine Person
+    private func nfBeide(_ wo: String, _ stufe: String, _ feld: String, _ teile: inout [String]) -> [String] {
+        let tasten: XCUIElement = app.keyboards.firstMatch
+        var fehler: [String] = []
+        if !tasten.exists {
+            let l: [Double] = nfZahlen(nfFeld(feld)?["l"])
+            if l.count == 4 { kmTippe(l.map { Int($0.rounded()) }) }
+            _ = tasten.waitForExistence(timeout: 6)
+        }
+        warte(1.2)
+        if tasten.exists { fehler += nfMass(wo + "-tastatur", stufe, &teile) } else { fehler.append("\(wo): im Feld «\(feld)» kommt keine Tastatur") }
+        let blatt: [Double] = nfZahlen(nf()["l"])
+        if tasten.exists, blatt.count == 4 {
+            kmPunkt(CGFloat((blatt[2] + blatt[3]) / 2), CGFloat(blatt[0] + 34))
+            _ = warteBis(6) { !tasten.exists }
+        }
+        warte(1)
+        if tasten.exists { return fehler + ["\(wo): ein Tipp auf den Titel schliesst die Tastatur nicht"] }
+        return fehler + nfMass(wo, stufe, &teile)
     }
 
     /// «…» und die Rückfrage «Gruppe verlassen?», nur an der nachgestellten Gruppe. In der Rückfrage wird einzig «Abbrechen» getippt;
@@ -10374,12 +10473,13 @@ extension RundgangUITests {
         try nfPlus(&teile)
         guard warteBis(10, { self.nfTaste("Anna Beispiel") != nil }) else { bild("\(stufe)-neu"); throw Abbruch(grund: "die nachgestellten Personen fehlen") }
         teile.append(app.keyboards.firstMatch.exists ? "Tastatur steht beim Öffnen" : "keine Tastatur beim Öffnen")
-        var fehler: [String] = nfMass("neu", stufe, &teile)
+        let gross: Bool = stufe == "n11"
+        var fehler: [String] = gross ? nfMass("neu", stufe, &teile) : nfBeide("neu", stufe, "Person suchen", &teile)
         try nfTipp("Neue Gruppe")
         try nfWarteTitel("Neue Gruppe")
         try nfTipp("Ben Muster")
         if nfTaste("Gruppe erstellen (1)") == nil { fehler.append("die Auswahl zählt nicht in «Gruppe erstellen»") }
-        fehler += nfMass("neue-gruppe", stufe, &teile)
+        fehler += gross ? nfMass("neue-gruppe", stufe, &teile) : nfBeide("neue-gruppe", stufe, "Person suchen", &teile)
         try nfTipp("Zurück zu")
         try nfWarteTitel("Neue Nachricht")
         try nfTipp("Personen finden")
@@ -10387,7 +10487,7 @@ extension RundgangUITests {
         try nfSchreibe("Name oder E-Mail", "beispiel")
         if !rrText("label CONTAINS %@", "Tom Beispiel").waitForExistence(timeout: 10) { fehler.append("die nachgestellten Funde erscheinen nicht") }
         warte(1)
-        fehler += nfMass("personen-finden", stufe, &teile)
+        fehler += gross ? nfMass("personen-finden", stufe, &teile) : nfBeide("personen-finden", stufe, "Name oder E-Mail", &teile)
         return fehler
     }
 
