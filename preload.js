@@ -170,7 +170,8 @@ ipcRenderer.on('insel:datei-bereit', () => window.dispatchEvent(new Event('insel
 // v9: a turn may carry `steuern`, the page then passes the slip of the bot's steps on ({ art: 'schritte' }); it never sees them.
 // v10: every turn carries `huelle`, the hash of a value only the main process knows (insel/huelle.js); the page sends it with the turn.
 // v11: `zeigen` (switch) and the read-only `steuernFragt`, `steuernWartet`: «Computer steuern» for the first time is a question at the island,
-// the page hears «still off» and later the answer.
+// the page hears «still off» and later the answer. From 1.0.25 on `zeigen` and `steuern` are both missing where the server
+// does not allow them (insel/frei.js).
 // Web: lib/insel/desktop.ts.
 contextBridge.exposeInMainWorld('spaceInselApp', {
   version: 11,

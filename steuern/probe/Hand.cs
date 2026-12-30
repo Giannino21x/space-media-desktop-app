@@ -199,6 +199,11 @@ static class Hand {
         SetWindowPos(h, IntPtr.Zero, Int32.Parse(a[1]), Int32.Parse(a[2]), Int32.Parse(a[3]), Int32.Parse(a[4]), 0x14 /* not activated, order kept */ | (a[3] == "0" ? 1u : 0) /* size kept */);
         return "";
       }
+      case "heben": { // above every other plain window, without the keyboard: something of the machine may lie over it
+        var h = Fenster(a[0]);
+        SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x13); SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, 0x13);
+        return "";
+      }
       case "schliessen": PostMessage(Fenster(a[0]), 0x10, IntPtr.Zero, IntPtr.Zero); return "";
       case "laenge": { // how much stands in a classic editor of the run, never what
         var feld = FindWindowEx(Fenster(a[0]), IntPtr.Zero, "Edit", null);
@@ -215,6 +220,7 @@ static class Hand {
         return e.Current.Name;
       }
       case "vorne": { var h = GetForegroundWindow(); return Darf(h) ? h.ToInt64().ToString() : "0"; }
+      case "wer": { var h = GetForegroundWindow(); var k = new StringBuilder(200); GetClassName(h, k, 200); return Name(Pid(h)) + " " + k; } // program and kind of the window in front, never its title
       case "unter": return Unter().ToInt64().ToString();
       case "maus": Gleiten(Int32.Parse(a[0]), Int32.Parse(a[1]), Int32.Parse(a[2])); return "";
       case "klick": { var h = Unter(); Links(true); Thread.Sleep(60); Links(false); return h.ToInt64().ToString(); }

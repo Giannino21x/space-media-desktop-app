@@ -1,10 +1,10 @@
-// Whether this account has «Computer steuern» at all: only the server says so (GET /api/voice/status → inselSteuernFrei,
-// web repo lib/gesehen/steuern-frei.ts). Kept in memory only, never in insel.json: nobody can write it by hand. No answer,
-// an answer without the field (an older server), signed out or another account: no. Then the switch is nowhere to be seen
-// and the host refuses every call (steuern/steuern.js).
+// Whether this account has «Computer steuern» and «Auf etwas zeigen» at all: only the server says so (GET /api/voice/status →
+// inselSteuernFrei, one answer for both, web repo lib/gesehen/steuern-frei.ts). Kept in memory only, never in insel.json: nobody can write it by hand. No answer,
+// an answer without the field (an older server), signed out or another account: no. Then neither switch is anywhere to be
+// seen, the host refuses every call (steuern/steuern.js), and pointing has no key, no frame and no helper (zeigen.js).
 //
 // It asks for itself, also while the island is off: every five minutes, after no answer every 20 s, at once when the app
-// loads a page or the session is another one. «Auf etwas zeigen» does not hang on it.
+// loads a page or the session is another one.
 
 const NEU_MS = 5 * 60 * 1000;
 const NOCHMALS_MS = 20 * 1000;

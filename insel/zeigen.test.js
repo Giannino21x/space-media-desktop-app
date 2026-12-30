@@ -636,3 +636,41 @@ test('weiter zeigen, während eine Antwort steht, gehört zum selben Gespräch',
   lauf({ art: 'gewaehlt', ziel: true });
   assert.deepEqual(lauf({ art: 'satz', text: 'Und das?' }), [{ art: 'senden', zug: 4, text: 'Und das?', mitGezeigtem: true, weiter: true }]);
 });
+
+// ---- the server's yes goes while she points (insel/frei.js → an().zeigen) ----
+
+test('the permission goes in the middle of pointing: frame, key and helper are gone, a click takes nothing', async () => {
+  const w = aufbau();
+  assert.ok(w.kurz.has(GESTE.kurzbefehl));
+  w.zeigen.kurzbefehl();
+  await schlafen(60);
+  assert.equal(w.stand().zustand, 'zeigt');
+  assert.equal(w.maske().da, true);
+  w.an = { zeigen: false, sprechen: false };
+  w.zeigen.schalten();
+  assert.equal(w.stand().zustand, 'ruhe');
+  assert.deepEqual([...w.kurz.keys()], []);
+  assert.deepEqual([w.maske().weg, w.beendet], [true, true]);
+  const rufe = w.rufe.length;
+  w.zeigen.kurzbefehl();
+  assert.equal(w.zeigen.runter(), false);
+  assert.equal(w.zeigen.eingabe('mausRunter'), false);
+  await schlafen(60);
+  assert.deepEqual([w.rufe.length, w.auftraege.length, w.stand().zustand, w.fenster.length], [rufe, 0, 'ruhe', 1]);
+});
+
+test('the permission goes while the place is being read: her words about it go nowhere either', async () => {
+  let fertig;
+  const w = aufbau({ nehmen: new Promise((r) => { fertig = r; }) });
+  w.zeigen.kurzbefehl();
+  await schlafen(60);
+  w.zeigen.eingabe('mausRunter'); w.zeigen.eingabe('mausHoch');
+  await schlafen(20);
+  assert.equal(w.stand().zustand, 'tippt');
+  w.melden({ art: 'eingabe', text: 'Was ist das?' });
+  w.an = { zeigen: false, sprechen: false };
+  fertig();
+  await schlafen(20);
+  assert.equal(w.auftraege.length, 0);
+  assert.equal(w.zeigen.holen('k'), null);
+});
