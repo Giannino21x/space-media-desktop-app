@@ -282,16 +282,28 @@ async function lauf(merken) {
   await hand.ruf('legen', test, links.x, links.y, 0, 0);
   let rechner = null;
   if (!trocken) {
-    const vorher = new Set((await hand.ruf('suchen', 'CalculatorApp')).split(' '));
+    const alleRechner = async () => `${await hand.ruf('suchen', 'CalculatorApp')} ${await hand.ruf('suchen', 'win32calc')}`.split(' ');
+    const vorher = new Set(await alleRechner());
     starten('calc.exe', [], { stdio: 'ignore' });
-    rechner = await bis(async () => (await hand.ruf('suchen', 'CalculatorApp')).split(' ').find((h) => h && !vorher.has(h)), 8000);
+    rechner = await bis(async () => (await alleRechner()).find((h) => h && !vorher.has(h)), 20_000);
     muss('ein eigener Rechner ist offen', rechner);
     await hand.ruf('darf', rechner);
     merken.fremde.push(rechner);
     const rechts = screen.dipToScreenPoint({ x: buehne.x + 740, y: buehne.y + 200 });
     await hand.ruf('legen', rechner, rechts.x, rechts.y, Math.round(340 * d.scaleFactor), Math.round(540 * d.scaleFactor));
   }
-  const nur = [...griffe, ...(rechner ? [rechner] : [])];
+  // The old calculator moves its focus while keys arrive, and the text stops by itself (`feld-anders`): there the old editor.
+  // It opens here because the helper works only with the windows named at its start.
+  let editor = null;
+  if (rechner && !trocken && !(await hand.ruf('suchen', 'CalculatorApp')).split(' ').includes(String(rechner))) {
+    const datei = path.join(ordner, `${ZEICHEN}-tippen.txt`);
+    fs.writeFileSync(datei, '');
+    merken.editor = starten('notepad.exe', [datei], { stdio: 'ignore' });
+    editor = await bis(async () => (await hand.ruf('suchen', 'notepad', ZEICHEN)).split(' ').find(Boolean), 15_000);
+    muss('ein eigener Editor ist offen', editor);
+    await hand.ruf('darf', editor);
+  }
+  const nur = [...griffe, ...(rechner ? [rechner] : []), ...(editor ? [editor] : [])];
   const lesend = () => createHelfer({ pfad: helferPfad(), eigene: eigenePids, nurFenster: nur, nurMuster: true });
   const linse = merken.linse = lesend();
   const alle = await linse.ruf('fenster');
@@ -340,9 +352,12 @@ async function lauf(merken) {
     muss('das Feld für die Frage steht da', await bis(() => sichtbar('z-form')));
     if (!trocken) muss('und hat die Tastatur', await bis(async () => (await hand.ruf('vorne')) === griff(seite('SPACE Insel')), 2000));
     const vorher = zuege.length;
+    // a hand needs this long for the first key; faster, and the first letters are lost (seen on GitHub, 30.12.2026)
+    await warten(500);
     await schreiben(frage);
     await warten(200);
     await taste('enter');
+    setTimeout(() => { if (zuege.length === vorher || zuege.at(-1).text !== frage) console.log(`         angekommen: ${JSON.stringify(zuege.slice(vorher).map((z) => [z.text, !!z.gezeigt]))}, erwartet ${JSON.stringify(frage)}`); }, 3500);
     muss('der Satz geht mit einer Kennung los', await bis(() => zuege.length > vorher && zuege.at(-1).text === frage && /^[0-9a-f-]{36}$/.test(zuege.at(-1).gezeigt || '')));
     return zuege.at(-1);
   };
@@ -485,15 +500,26 @@ async function lauf(merken) {
   beleg(`die Insel weicht der Maus des Bots aus (${weiteste} px), der Klick kommt an`, k.ok && weiteste > 20);
   await warten(400);
 
+  if (editor) {
+    const stelle = screen.dipToScreenPoint({ x: buehne.x + 60, y: buehne.y + 330 });
+    await hand.ruf('legen', editor, stelle.x, stelle.y, Math.round(500 * d.scaleFactor), Math.round(300 * d.scaleFactor));
+    await zu({ x: stelle.x + Math.round(200 * d.scaleFactor), y: stelle.y + Math.round(170 * d.scaleFactor) }, 300);
+    await klick();
+    await warten(400);
+  }
+  const tippziel = editor || rechner;
+  const stand = editor ? async () => Number(await hand.ruf('laenge', editor)) : anzeige;
   const tippen = host.aufruf('zug', { schritte: [{ art: 'tippen', text: LANG }] }).then((x) => ({ x, um: Date.now() }));
   await warten(900);
-  if (!trocken) muss('der Rechner ist vorne', (await hand.ruf('vorne')) === rechner);
+  if (!trocken) muss('das Ziel des Tippens ist vorne', (await hand.ruf('vorne')) === tippziel);
   const ab = Date.now();
   await taste('esc');
   const { x, um } = await tippen;
-  const nachher = await anzeige();
+  if (um < ab) console.log(`         das Tippen endete vor der Taste: ok ${x.ok}, ${String(x.text).split('\n')[0].slice(0, 160)}`);
+  const nachher = await stand();
   await warten(700);
-  beleg(`Esc mitten im Tippen: nach ${um - ab} ms Schluss, keine Taste mehr`, !x.ok && /gestoppt/.test(x.text) && (await anzeige()) === nachher);
+  beleg(`Esc mitten im Tippen: nach ${um - ab} ms Schluss, keine Taste mehr`, !x.ok && /gestoppt/.test(x.text) && (await stand()) === nachher && (!editor || (nachher > 0 && nachher < LANG.length)));
+  if (editor) console.log(`         ${nachher} von ${LANG.length} Zeichen getippt`);
   beleg('ein weiterer Aufruf läuft nicht', !(await host.aufruf('zug', {})).ok);
   beleg('die Insel sagt «Gestoppt»', await satzIst('Gestoppt', 1500));
   beleg('und geht von selbst an ihren Platz zurück', await bis(async () => (await inselJs("document.getElementById('insel').dataset.modus")) !== 'zug' && Math.abs(seite('SPACE Insel').getBounds().x - weg.x) <= 1, 6000));
@@ -524,6 +550,7 @@ app.whenReady().then(async () => {
   if (merken.linse) still(() => merken.linse.beenden());
   if (merken.insel) still(() => merken.insel.shutdown());
   if (merken.dienst) still(() => merken.dienst.close());
+  if (merken.editor) still(() => merken.editor.kill()); // without its question whether to save
   if (merken.kind) still(() => merken.kind.stdin.end());
   ergebnis.sekunden = Math.round((Date.now() - start) / 100) / 10;
   fs.writeFileSync(path.join(ordner, 'ergebnis.json'), JSON.stringify(ergebnis, null, 2));

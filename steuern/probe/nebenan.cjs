@@ -6,7 +6,9 @@
 // The one exception is ein-lauf.cjs with --echte-eingabe, on the person's own desktop in the time she agreed to: it calls
 // `nurLauf()`. Its devices stay pretended; only the key and mouse hook listens for real.
 const { abwarten, ausfuehren } = require('./starten.cjs');
-const { SCHALTER, nurScheingeraete } = require('./geraete.cjs');
+const { SCHALTER: GERAETE, nurScheingeraete } = require('./geraete.cjs');
+// PROBE_SKALA=1.25: the same run at another scale of Windows
+const SCHALTER = [...GERAETE, ...(process.env.PROBE_SKALA ? [`force-device-scale-factor=${process.env.PROBE_SKALA}`] : [])];
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -33,7 +35,9 @@ const wo = () => { try { return ausfuehren(exe, ['wo'], { encoding: 'utf8' }).tr
 function nurLauf() {
   const i = process.argv.indexOf(ECHT);
   if (i < 0) { nurNebenan(); return { trocken: true }; }
-  if (require.main.filename !== LAUF || wo() !== 'Default') { console.error('Echte Eingabe gibt es nur für ein-lauf.cjs.'); process.exit(2); }
+  // in Electron require.main is Electron itself: the script is the first argument that is no switch
+  const skript = path.resolve(process.argv.slice(1).find((a) => !a.startsWith('--')) || '');
+  if (skript !== LAUF || wo() !== 'Default') { console.error(`Echte Eingabe gibt es nur für ein-lauf.cjs. (${skript} auf «${wo()}»)`); process.exit(2); }
   process.argv.splice(i, 1);
   nurScheingeraete({ hoeren: true });
   return { trocken: false };

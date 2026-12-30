@@ -30,6 +30,8 @@ static class Hand {
   [DllImport("user32.dll")] static extern bool EnumWindows(Je f, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, Je f, IntPtr l);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr h, IntPtr nach, string klasse, string titel);
+  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int wie);
@@ -160,7 +162,7 @@ static class Hand {
   /// The window a click would reach now
   static IntPtr Unter() {
     var h = GetAncestor(WindowFromPoint(Ort()), 2 /* GA_ROOT */);
-    if (!Darf(h)) throw new Nein("fremd");
+    if (!Darf(h)) { var k = new StringBuilder(200); GetClassName(h, k, 200); throw new Nein("fremd " + k); } // only the kind of window, never its title
     return h;
   }
   /// The window a key would reach now. On an invisible desktop none is in front
@@ -198,10 +200,18 @@ static class Hand {
         return "";
       }
       case "schliessen": PostMessage(Fenster(a[0]), 0x10, IntPtr.Zero, IntPtr.Zero); return "";
+      case "laenge": { // how much stands in a classic editor of the run, never what
+        var feld = FindWindowEx(Fenster(a[0]), IntPtr.Zero, "Edit", null);
+        if (feld == IntPtr.Zero) throw new Nein("kein-feld");
+        return SendMessage(feld, 0x0E /* WM_GETTEXTLENGTH */, IntPtr.Zero, IntPtr.Zero).ToInt64().ToString();
+      }
       case "rechner": {
         var h = Fenster(a[0]);
         var e = AutomationElement.FromHandle(h).FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "CalculatorResults"));
-        if (e == null || !Suchen("CalculatorApp", "").Contains(h.ToInt64())) throw new Nein("kein-rechner");
+        // Windows Server has the old one: its display is a text with a number for an id
+        if (e == null && Suchen("win32calc", "").Contains(h.ToInt64()))
+          foreach (var id in new[] { "150", "158" }) if (e == null) e = AutomationElement.FromHandle(h).FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, id));
+        if (e == null || !(Suchen("CalculatorApp", "").Contains(h.ToInt64()) || Suchen("win32calc", "").Contains(h.ToInt64()))) throw new Nein("kein-rechner");
         return e.Current.Name;
       }
       case "vorne": { var h = GetForegroundWindow(); return Darf(h) ? h.ToInt64().ToString() : "0"; }

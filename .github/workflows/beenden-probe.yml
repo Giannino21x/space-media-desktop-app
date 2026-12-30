@@ -6,6 +6,8 @@ name: beenden-probe
 #   gh workflow run beenden-probe.yml --ref <release branch> -f lauf=<run id of windows-release.yml>
 # «anmelden» signs in with Apple's review account, reading only, as the iPhone round does.
 
+# A red step makes no red run: GitHub would mail the person whose login starts it, at every attempt. Whoever starts it
+# reads the jobs (`gh run view <id> --json jobs`): a job keeps its own conclusion.
 on:
   workflow_dispatch:
     inputs:
@@ -13,7 +15,7 @@ on:
         description: Lauf von windows-release.yml, dessen Dateien geprüft werden
         required: true
       nur:
-        description: leer = alles, «ziehen» = nur Kopf und Insel ziehen
+        description: leer = alles, «ziehen» = nur Kopf und Insel ziehen, «paket» = nur Insel und Computer steuern
         default: ''
 
 permissions:
@@ -24,6 +26,7 @@ jobs:
   windows:
     if: inputs.nur == ''
     runs-on: windows-latest
+    continue-on-error: true
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -57,7 +60,9 @@ jobs:
 
   # the pet and the island dragged in their real windows; the version before it is the counter-check and may be red
   ziehen:
+    if: inputs.nur != 'paket'
     runs-on: windows-latest
+    continue-on-error: true
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -70,7 +75,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: v1.0.23
+          ref: v1.0.24
           path: davor
       - uses: actions/setup-node@v4
         with:
@@ -99,9 +104,81 @@ jobs:
           cd ..; foreach ($i in 1..2) { node --test dateien.test.js | Select-String '^(not ok|# (pass|fail))' }
           exit 0
 
+  # the island and «Computer steuern» of the installed package, with real mouse and keys (nobody sits at GitHub's machine)
+  paket:
+    if: inputs.nur != 'ziehen'
+    runs-on: ${{ matrix.maschine }}
+    continue-on-error: true
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { maschine: windows-latest, skala: '1', prozent: '100' }
+          - { maschine: windows-latest, skala: '1.25', prozent: '125' }
+          - { maschine: windows-latest, skala: '1.5', prozent: '150' }
+          - { maschine: windows-11-arm, skala: '1.25', prozent: '125' }
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          architecture: x64
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: windows-installer-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/kandidat
+          run-id: ${{ inputs.lauf }}
+          github-token: ${{ github.token }}
+      - run: npm ci --no-audit --no-fund
+      - name: Dateien aus dem Paket
+        run: pwsh .github/beenden-probe/paket.ps1 "$env:RUNNER_TEMP\kandidat"
+      - run: .github/ziehen/bildschirm.ps1
+      - name: Nichts ist abgeschnitten
+        if: always()
+        run: node steuern/probe/nebenan.cjs --sekunden 200 steuern/probe/insel-ganz.cjs "$env:RUNNER_TEMP\insel-ganz" ${{ matrix.prozent }}
+      - name: Buchstaben gleich nach dem Öffnen
+        if: always()
+        run: node steuern/probe/nebenan.cjs steuern/probe/tippen-lauf.cjs
+      - name: Abgelehnter Zug, Fragen, Schalter
+        if: always()
+        run: node steuern/probe/nebenan.cjs --sekunden 120 steuern/probe/insel-lauf.cjs
+      - name: Fenster lesen und füllen
+        if: always()
+        run: node steuern/probe/nebenan.cjs steuern/probe/faelle-lauf.cjs fenster
+      - name: Der ganze Ablauf mit echter Maus und Tastatur, mit der Rückfrage vor «Clear»
+        if: always()
+        env:
+          PROBE_SKALA: ${{ matrix.skala }}
+        run: |
+          # new consoles in the old window: Windows Terminal would come to the front
+          New-Item 'HKCU:\Console\%%Startup' -Force | Out-Null
+          'DelegationConsole', 'DelegationTerminal' | ForEach-Object { Set-ItemProperty 'HKCU:\Console\%%Startup' $_ '{B23D10C0-E52E-411E-9D5B-C09FDF709C7D}' }
+          # a fresh Windows 11 still shows its set-up page over everything
+          Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker, SearchHost, StartMenuExperienceHost -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 3; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 6 }
+          (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+          Add-Type -AssemblyName System.Windows.Forms
+          1..2 | ForEach-Object { [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1 }
+          node steuern/probe/nebenan.cjs --echte-eingabe steuern/probe/ein-lauf.cjs "$env:RUNNER_TEMP\comet-echt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilder-paket-${{ matrix.maschine }}-${{ matrix.prozent }}
+          path: |
+            ${{ runner.temp }}/insel-ganz
+            ${{ runner.temp }}/comet-echt/ergebnis.json
+            ${{ runner.temp }}/comet-echt/bilder
+          retention-days: 14
+
   mac:
     if: inputs.nur == ''
     runs-on: macos-15
+    continue-on-error: true
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

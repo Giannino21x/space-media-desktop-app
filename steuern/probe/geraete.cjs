@@ -42,7 +42,7 @@ function nurScheingeraete({ hoeren = false } = {}) {
     process.exit(2);
   }
   // The scripts count their own arguments from the script's name on
-  process.argv = process.argv.filter((a) => !SCHALTER.includes(a.replace(/^--/, '')));
+  process.argv = process.argv.filter((a) => !SCHALTER.includes(a.replace(/^--/, '')) && !a.startsWith('--force-device-scale-factor='));
   scheinAblage(clipboard);
   desktopCapturer.getSources = async () => { throw new Error('Probe: keine Aufnahme des Bildschirms'); };
 }
