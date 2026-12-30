@@ -1,0 +1,22 @@
+name: Probe Figur im iPhone-Simulator
+on:
+  push:
+    branches: [Giannino21x/probe-figur]
+permissions:
+  contents: read
+jobs:
+  safari:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p bilder; sudo safaridriver --enable
+          xcrun simctl list devices available | grep iPhone | head -20
+          U=$(cat adresse.txt)
+          G=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];n=[(k,x['name'],x['udid']) for k in sorted(d) for x in d[k] if x['name'] in('iPhone 16','iPhone 17')];print(n[-1][1]+'|'+n[-1][2])")
+          echo "$G"; xcrun simctl boot "${G#*|}"; xcrun simctl bootstatus "${G#*|}" -b | tail -1
+          node lauf.mjs "$U" "${G%|*}" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: bilder, path: bilder, retention-days: 7 }
