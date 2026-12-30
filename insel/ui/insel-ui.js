@@ -899,6 +899,17 @@
     $('ansage').textContent = `${titel}. ${text}`;
   }
 
+  /** «Computer steuern» went on or off (stand.js): a tap on the example sends it; it goes by itself, not under the mouse */
+  function standZeigen(d) {
+    const zu = () => {
+      if (st.ansicht !== 'hinweis' || $('h-titel').textContent !== d.titel) return;
+      if (st.drin) { uhr('nachHinweis', 2000, zu); return; }
+      ansichtZeigen('uebersicht'); modusSetzen('kompakt'); zuPlanen();
+    };
+    hinweis(d.titel, d.satz, d.wash, d.beispiel ? [[d.beispiel, () => { uhr('nachHinweis', null); void api.fragen(d.beispiel, null); }, 'haupt']] : []);
+    uhr('nachHinweis', d.ms, zu);
+  }
+
   // ---------------------------------------------------------------- the sheet «Diktat» (settings at the island)
   // One sheet, right-click on the island, the pill or «Einstellungen…» on the pet. Every row acts at once, no save
   // button; a row that differs from its default shows «Standard» (Plan 2026-11-25-insel-diktat.md, S1).
@@ -1743,6 +1754,7 @@
   api.onDiktat(diktatNeu);
   if (api.onZug) api.onZug(zugNeu);
   // The key while a turn is on: no second one starts, the face says it was heard
+  if (api.onStand) api.onStand(standZeigen);
   if (api.onAbsage) api.onAbsage(() => gesichtKlein.hupf(0.14));
   api.onPegel((p) => { gesichtKlein.pegel(p); gesichtGross.pegel(p); });
 
@@ -1778,6 +1790,7 @@
       zeiger: zeigerNeu,
       begruessen,
       hinweis,
+      stand: standZeigen,
       datei: (name, groesse) => dateiNehmen(new File([new Uint8Array(groesse || 2000)], name || 'Offerte Huber.pdf', { type: 'application/pdf' }), { x: 500, y: 90 }),
       diktat: diktatNeu,
       zug: zugNeu,

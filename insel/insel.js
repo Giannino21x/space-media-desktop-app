@@ -36,6 +36,7 @@ const { createMarke } = require('./marke');
 const { createFrei } = require('./frei');
 const { createAbgeben } = require('./abgeben');
 const { createSchritte } = require('./schritte');
+const { createStand } = require('./stand');
 const { huelleVon, neuerWert } = require('./huelle');
 const { blank } = require('./ui/gliederung');
 const { laeuftNoch } = require('./zustand');
@@ -114,7 +115,7 @@ function bildVerkleinern({ data }, max) {
 
 const ANTWORT_ANFANG = 240; // of the last answer, for the overview
 
-function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, appUrl, appPartition, userDataDir, isDev, zeigen, navigieren, dateiZumChat, log, testText, demo, beiLage, beiEinstellungen, appFokussiert, lokalKi, liveTest }) {
+function createInselHost({ steuern = () => null, geraet = () => null, seite: appSeite, helferBauen, appUrl, appPartition, userDataDir, isDev, zeigen, navigieren, dateiZumChat, log, testText, demo, beiLage, beiEinstellungen, appFokussiert, lokalKi, liveTest }) {
   const seite = { da: () => false, kommt: () => false, zug() {}, stopp() {}, ...appSeite }; // the app's page: takes turns, is about to
   const datei = path.join(userDataDir, 'insel.json');
   let einstellungen = { ...STANDARD };
@@ -1411,6 +1412,9 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
     aendern({ [schluessel]: wert });
   }
 
+  // «Computer steuern» on or off: ready, or why not (stand.js)
+  const stand = createStand({ api, geraet, an: steuernAn, frei: () => zug.stand().zustand === 'ruhe', zeigen: (d) => senden(insel, 'insel:stand', d) });
+
   /**
    * Change settings: save, act (dictation off, island on/off, pet shown/hidden), tell the windows; the app's settings
    * page hears about it when one of its switches changed (or opts.app).
@@ -1440,6 +1444,7 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
     if (einstellungen.an && keys.some((k) => k === 'pet' || k === 'petName' || k === 'petVersteckt')) pet.einstellungen();
     senden(insel, 'insel:einstellungen', fuerFenster());
     senden(pille, 'insel:einstellungen', fuerFenster());
+    if (keys.includes('steuern') && vorher.steuern !== einstellungen.steuern) void stand.geschaltet();
     const fuerDieApp = keys.some((k) => FUER_APP.includes(k) || k === 'petName') || (opts && opts.app);
     if (fuerDieApp && beiEinstellungen) beiEinstellungen(fuerAppJetzt());
   }

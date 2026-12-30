@@ -9,6 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { GROESSEN } = require('../../insel/regeln');
 const { grundFuer } = require('../../insel/grund');
+const { AUS, standFuerInsel } = require('../../insel/stand');
 const { gesichtFuer } = require('../../insel/zustand');
 
 const i = process.argv.findIndex((a) => a.endsWith('insel-ganz.cjs'));
@@ -33,6 +34,7 @@ const klick = (wahl) => `document.querySelector(${JSON.stringify(wahl)}).click()
 const freigabe = (l) => ({ id: 'f1', titel: 'Mail an Frau Brunner-Zehnder senden', text: `${SATZ}. ${SATZ}.`, art: 'mail', bot: 'b1', ...l });
 const RUHE = { steuernFrei: true, zeigen: true, zeigenGesehen: true, diktat: true, begruesst: true, an: true, inselVerschoben: false, letztesDiktat: null, lokalBereit: false, inselGroesse: 'normal', inselAussehen: 'app', taste: 'strgRechts', pet: true, petAktiv: true, zeigtLaeufe: true, zeigtFreigaben: true };
 const zug = (s) => `inselDemo.zug(${JSON.stringify({ ...s, gesicht: gesichtFuer(s) })})`;
+const stand = (daten) => `inselDemo.stand(${JSON.stringify(standFuerInsel({ ok: true, status: 200, daten }))})`;
 
 // name → what to do in the page; the names of the pictures
 const FAELLE = {
@@ -58,6 +60,16 @@ const FAELLE = {
   datei: [2400],
   mail: [klick('#d-mail'), `document.getElementById('m-fehler').textContent = 'Die Mail ging nicht raus: Dein Postfach nimmt zurzeit keine Nachrichten mit einer so grossen Beilage an.'`],
   hinweis: [klick('#m-zurueck'), klick('#d-weg'), `inselDemo.hinweis ? inselDemo.hinweis('Liegt im Chat', ${JSON.stringify(`${DATEI} ist im Chat bereit — frag, was du wissen willst.`)}) : (document.getElementById('h-titel').textContent = 'Liegt im Chat', document.getElementById('h-text').textContent = ${JSON.stringify(`${DATEI} ist im Chat bereit — frag, was du wissen willst.`)}, inselDemo.ansicht('hinweis'))`],
+  // The switch «Computer steuern» (insel/stand.js): the longest sentence of each reason the server gives
+  'stand-bereit': [stand({ bereit: true, titel: 'Bereit', satz: 'Sag mir, was ich am Computer tun soll, zum Beispiel:', beispiel: 'Öffne den Rechner' })],
+  'stand-limit': [stand({ bereit: false, satz: 'Dein Claude-Konto ist am Limit bis 28. September, 14:30 Uhr. Mit «SPACE Engine» geht es.' })],
+  'stand-ki-wahl': [stand({ bereit: false, satz: 'Mit deinem ChatGPT-Abo geht es noch nicht. Mit deinem Claude-Abo oder «SPACE Engine» geht es.' })],
+  'stand-nicht-verbunden': [stand({ bereit: false, satz: 'Dieser Computer hat dein Claude-Konto noch nicht gemeldet. Versuch es gleich nochmals.' })],
+  'stand-abgemeldet': [stand({ bereit: false, satz: 'Dein gewähltes Claude-Konto ist auf diesem Computer nicht angemeldet.' })],
+  'stand-veraltet': [stand({ bereit: false, satz: 'Die SPACE Engine auf diesem Computer ist nicht auf dem neusten Stand. Starte sie neu.' })],
+  'stand-einrichtung': [stand({ bereit: false, satz: 'Dieser Computer wird noch eingerichtet. Versuch es in ein paar Minuten nochmals.' })],
+  'stand-ungewiss': [`inselDemo.stand(${JSON.stringify(standFuerInsel(null))})`],
+  'stand-aus': [`inselDemo.stand(${JSON.stringify(AUS)})`],
   'anpassen-diktat': [ein({ letztesDiktat: true, lokalBereit: true, lokalDiktat: false, taste: 'aus', mikrofon: { id: 'x', name: 'Mikrofonarray (Intel Smart Sound Technologie für digitale Mikrofone)' } }), lage({}), offen('uebersicht'), offen('einstellungen')],
   'anpassen-insel': [ein({ inselVerschoben: true, inselGroesse: 'gross', groesse: 1, inselAussehen: 'hell', zeigen: false, zeigtFreigaben: false }), lage({ zeigenCloud: true }), offen('uebersicht'), offen('einstellungen'), klick('.einstellungen [aria-label="Insel"]')],
   'anpassen-bot': [lage({ zeigenCloud: true }), offen('uebersicht'), offen('einstellungen'), klick('.einstellungen [aria-label="Bot am Computer"]')],
@@ -77,7 +89,7 @@ const FAELLE = {
   'zug-antwort-gefragt': [zug({ zustand: 'antwortet', laeuft: false, gefragt: `${SATZ}?`, antwort: `Drei Punkte:\n\n- **Frist:** ${SATZ}\n- Parkplatz 12\n- Parkplatz 14\n\n1. ${SATZ}\n2. Senden`, faden: 'f', imChat: true })],
   'zug-antwort-lange-namen': [lage({ team: LANG, aktiverBot: { id: 'b4' } }), zug({ zustand: 'antwortet', laeuft: false, antwort: 'Der Entwurf ist bereit.', faden: 'f', imChat: true })],
 };
-const BILDER = new Set(['uebersicht-neu', 'uebersicht', 'uebersicht-lange-namen', 'uebersicht-termin', 'uebersicht-arbeit', 'uebersicht-fertig', 'freigabe-lang', 'fragen-lange-namen', 'mail', 'anpassen-insel', 'anpassen-diktat', 'klein-meldung', 'zug-handelt', 'zug-zeigt', 'zug-limit', 'datei', 'hinweis', 'fragen', 'begruessung', 'anpassen-bot', 'zug-gefragt', 'zug-antwort-gefragt', 'uebersicht-antwort', 'uebersicht-antwort-arbeit']);
+const BILDER = new Set(['stand-bereit', 'stand-limit', 'stand-ki-wahl', 'stand-aus', 'uebersicht-neu', 'uebersicht', 'uebersicht-lange-namen', 'uebersicht-termin', 'uebersicht-arbeit', 'uebersicht-fertig', 'freigabe-lang', 'fragen-lange-namen', 'mail', 'anpassen-insel', 'anpassen-diktat', 'klein-meldung', 'zug-handelt', 'zug-zeigt', 'zug-limit', 'datei', 'hinweis', 'fragen', 'begruessung', 'anpassen-bot', 'zug-gefragt', 'zug-antwort-gefragt', 'uebersicht-antwort', 'uebersicht-antwort-arbeit']);
 
 /** In the page: everything that is cut off, lies on something else or scrolls without saying so. Runs as text. */
 function pruefen() {

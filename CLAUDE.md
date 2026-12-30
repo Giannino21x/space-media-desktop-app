@@ -56,6 +56,7 @@ steuern/           → «Computer steuern» (nur Windows, Standard aus): der Bot
                      Bildschirm in Log, Platte oder Fehler. Die Rückfrage hängt nie allein an der Angabe des Modells.
                      Nur wo der Server es erlaubt (insel/frei.js, `inselSteuernFrei` aus `GET /api/voice/status`): sonst kein Schalter an Insel, Menü
                      und App, der Host lehnt jeden Aufruf ab. Keine Antwort, abgemeldet, anderes Konto = nein; steht nie in insel.json.
+                     Beim Ein- und Ausschalten sagt die Insel den Stand (insel/stand.js, `GET /api/computer-stand`; Sätze nur vom Server).
                      Probe: `sperre-lauf.cjs [<Paket>/resources/app.asar]`. «Auf etwas zeigen» hängt nicht daran.
                      Das erste Einschalten bestätigt die Person an der Insel (`einschaltenFragen`), nie eine Seite.
                      Hülle gegen Staging: nur über `node steuern/probe/staging-tuer.cjs <Adresse>` (localhost, die Hülle nimmt sonst nichts an).

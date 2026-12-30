@@ -820,6 +820,7 @@ app.on('ready', () => {
     lokalBereitZuletzt = lokal.bereit();
     insel = createInselHost({
       steuern: () => steuern,
+      geraet: async () => { const s = connector ? await connector.status() : null; return s && s.gekoppelt ? s.deviceId : null; },
       seite: { da: () => zugSeite, kommt: zugSeiteKommt, zug: (auftrag) => anZugSeite('insel:zug-auftrag', auftrag), stopp: (nummer) => anZugSeite('insel:zug-stopp', nummer) },
       helferBauen: () => createHelfer({ pfad: helferPfad({ verpackt: app.isPackaged, ressourcen: process.resourcesPath }), eigene: eigenePids }),
       lokalKi: lokal,

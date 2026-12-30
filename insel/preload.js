@@ -69,6 +69,7 @@ contextBridge.exposeInMainWorld('spaceInsel', {
   onZug: abo('insel:zug'),
   onAbsage: abo('insel:absage'),
   onLetzteAntwort: abo('insel:letzte-antwort'),
+  onStand: abo('insel:stand'),
   onPegel: abo('insel:pegel'),
   onPilleZeiger: abo('pille:zeiger'),
   onPilleStart: abo('pille:start'),
