@@ -27,6 +27,7 @@ const {
   diktatTaste, inselRahmen, pillenRahmen, imRechteck, inselLage, multipart, formular, notizErgebnis, liveWeg, liveErgebnis, LIVE_SCHLUSS_MS, diktatFehler, aufraeumen, einstellungPruefen, tasteVon, LETZTES_MS, nochDa, inselZiehen, inselAnteil, inselAufbau, inselAnteilFuer, groesseFaktor, aussehenWirksam, lageFuerInsel, freigabenAbfragen,
   petFarbe,
 } = require('./regeln');
+const { GESICHT_PX, gesichtDatei, teamFuerInsel } = require('./regeln');
 const { diktatWeg } = require('../lokal-regeln');
 const { createPet } = require('./pet');
 const { absageImText, grundFuer } = require('./grund');
@@ -487,6 +488,32 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
   const STAMM_MS = 5 * 60 * 1000;
   let stamm = null; // { profil, team, zeit }
 
+  // The bots' faces (regeln.js, gesichtDatei): each file once, in the background. The island's page loads nothing from the net
+  // itself, so it gets the picture as data:. A question or an approval never waits for one.
+  const gesichter = new Map(); // address → data:, null while it loads or when it did not come (asked again with the next team)
+  let gesichterOffen = 0;
+  function gesichtBild(srcset) {
+    const adresse = gesichtDatei(srcset, GESICHT_PX * faktor() * anzeige().scaleFactor);
+    if (!adresse) return null;
+    if (!gesichter.has(adresse)) { gesichter.set(adresse, null); gesichtLaden(adresse); }
+    return gesichter.get(adresse);
+  }
+  async function gesichtLaden(adresse) {
+    gesichterOffen++;
+    try {
+      const res = await appSession.fetch(`${appUrl}${adresse}`);
+      const art = res.headers.get('content-type') || '';
+      const bytes = res.ok && /^image\/(webp|png)$/.test(art) ? Buffer.from(await res.arrayBuffer()) : null;
+      if (bytes && bytes.length < 100_000) gesichter.set(adresse, `data:${art};base64,${bytes.toString('base64')}`);
+    } catch (err) {
+      log(`insel gesicht: ${err.message}`);
+    }
+    // the last of them is here: the island shows them now, not only with the next round
+    if (--gesichterOffen || beendet || !stamm) return;
+    lage = { ...lage, team: teamFuerInsel(stamm.team, gesichtBild) };
+    lageSenden();
+  }
+
   // Live text (live.js). Unpackaged only, SPACE_INSEL_LIVE_TEST=ws://127.0.0.1:<port> replaces token and address with a
   // local socket double (scripts/live-attrappe.mjs) — the real service is never asked in tests.
   const liveApi = liveTest
@@ -541,7 +568,8 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
       if (!stamm || Date.now() - stamm.zeit > STAMM_MS) {
         const profil = await api('/api/profile');
         abgemeldet = profil.status === 401 && anmeldung === anmeldungen;
-        const team = profil.ok ? await api('/api/team') : { ok: false };
+        const team = profil.ok ? await api(`/api/team?gesicht=${GESICHT_PX}`) : { ok: false };
+        for (const [adresse, bild] of gesichter) if (!bild) gesichter.delete(adresse);
         // which service turns dictation into text (the person's KI-Option on the server) — shown in the island's settings
         const sprache = profil.ok ? await api('/api/voice/status') : { ok: false };
         const vorher = stamm && stamm.jetzt;
@@ -566,6 +594,7 @@ function createInselHost({ steuern = () => null, seite: appSeite, helferBauen, a
         lage = stamm ? inselLage({
           profil: stamm.profil,
           team: stamm.team,
+          bild: gesichtBild,
           sprache: stamm.sprache,
           jetzt: stamm.jetzt,
           laufend: laufend.ok ? laufend.daten : null,

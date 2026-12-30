@@ -199,11 +199,38 @@ function fertigFuerInsel(f) {
   return { id: f.id, titel: String(f.titel || 'Sitzung').slice(0, 300), art: String(f.art || 'Protokoll'), entschieden: zeile(f.entschieden), alsNaechstes: zeile(f.alsNaechstes) };
 }
 
-function inselLage({ laufend, freigaben, team, profil, sprache, jetzt, jetztMs = Date.now() } = {}) {
+// ---- the bots' faces ----
+//
+// The app says which picture belongs to whom (GET /api/team?gesicht=18: `gesicht`, a srcset of its own small portraits). Main
+// loads the file for this screen and hands it to the island as data: (insel.js, gesichtBild). An app that does not know the
+// question sends no faces; the island then draws the helm in the bot's colour.
+
+const GESICHT_PX = 18;
+
+/**
+ * The file of a srcset for `px` device pixels: the smallest that has them all, else the largest. Only the app's own
+ * portraits: another address never gets a request with the person's session.
+ */
+function gesichtDatei(srcset, px) {
+  const dateien = (typeof srcset === 'string' ? srcset : '').split(',')
+    .map((teil) => teil.trim().match(/^(\/images\/bots\/[a-z0-9-]+\.webp(?:\?[\w=&.-]*)?) (\d+)w$/))
+    .filter(Boolean)
+    .map((m) => ({ adresse: m[1], breite: Number(m[2]) }))
+    .sort((a, b) => a.breite - b.breite);
+  const datei = dateien.find((d) => d.breite >= px) || dateien[dateien.length - 1];
+  return datei ? datei.adresse : null;
+}
+
+/** The team as the island shows it. `bild(srcset)` → the picture as data:, or null while there is none. */
+function teamFuerInsel(team, bild = () => null) {
+  const bots = Array.isArray(team && team.bots) ? team.bots.filter((b) => b && !b.archivedAt) : [];
+  return bots.slice(0, 40).map((b) => ({ id: String(b.id), name: String(b.name || 'Bot'), farbe: String(b.color || 'sky'), standard: !!b.isDefault, gesicht: bild(b.gesicht) || null }));
+}
+
+function inselLage({ laufend, freigaben, team, bild, profil, sprache, jetzt, jetztMs = Date.now() } = {}) {
   const laeufe = Array.isArray(laufend && laufend.laufend) ? laufend.laufend : [];
   const fertig = Array.isArray(laufend && laufend.fertig) ? laufend.fertig : [];
   const karten = Array.isArray(freigaben && freigaben.approvals) ? freigaben.approvals : [];
-  const bots = Array.isArray(team && team.bots) ? team.bots.filter((b) => b && !b.archivedAt) : [];
   // «Steno allein» ist in der Web-App seit 01.12.2026 weg (space-media-app docs/plans/2026-12-01-steno-huelle-weg.md):
   // das Paket Steno arbeitet im Team, die Insel zeigt den SPACE Bot wie überall. Das Feld bleibt für ältere Aufrufer.
   const steno = false;
@@ -230,7 +257,7 @@ function inselLage({ laufend, freigaben, team, profil, sprache, jetzt, jetztMs =
       art: String(a.kind || ''),
       bot: a.bot_id || null,
     })),
-    team: bots.slice(0, 40).map((b) => ({ id: String(b.id), name: String(b.name || 'Bot'), farbe: String(b.color || 'sky'), standard: !!b.isDefault })),
+    team: teamFuerInsel(team, bild),
     // Plan «Treffen vor Ort»: der Termin zum Aufnehmen und die zuletzt fertige Sitzung (GET /api/m2/steno/jetzt)
     termin: terminFuerInsel(jetzt && jetzt.termin, jetztMs),
     fertigSitzung: fertigFuerInsel(jetzt && jetzt.letzteFertig),
@@ -716,6 +743,7 @@ return {
   HALTEN_MIN_MS, DOPPEL_MS, MAX_AUFNAHME_MS,
   diktatTaste, inselRahmen, pillenRahmen, imRechteck, weckStreifen, inselLage, terminFuerInsel, fertigFuerInsel, TERMIN_VORLAUF_MIN, BOT_FARBEN, multipart, formular, notizErgebnis, liveWeg, liveStabil, liveErgebnis, LIVE_SCHLUSS_MS, LIVE_SCHLANGE_BYTES, LIVE_SITZUNG_MS, LIVE_SITZUNG_SICHER_MS, diktatFehler, aufraeumen, TASTEN, einstellungPruefen, tasteVon, LETZTES_MS, nochDa, ZIEH_SCHWELLE, inselZiehen, inselAusweichen, inselAnteil, inselAufbau, inselAnteilFuer,
   GROESSEN, groesseFaktor, AUSSEHEN, aussehenWirksam, lageFuerInsel, freigabenAbfragen, mikrofonPruefen,
+  GESICHT_PX, gesichtDatei, teamFuerInsel,
   // the pet
   DOESEN_MS, SCHLAFEN_MS, REAKTION_PAUSE_MS, WURF_MS, LEVEL_STUFEN, ECKE_RAND, TASKLEISTE_DIP,
   petRahmen, petLage, petAnRand, petGleiten, RAND_GLEIT_MS, petArbeitsbereich, inEcke, petVersteckBis, petVersteckt, petWachheit, petReaktion,
