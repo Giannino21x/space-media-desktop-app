@@ -4,7 +4,7 @@ Auftrag Giannino: «muss einfach besser verknüpft sein mit dem Kontext», «Die
 Heute sagt die Insel vor dem Loslassen nicht, für wen die Datei ist, und «Im Chat fragen» legt sie in das Feld des gerade offenen Chats.
 
 Stand 31.12.2026: Bilder abgenommen, Ansicht gebaut und nicht eingeschaltet. Dritte Fassung: Die Zahl in Klammern nennt den Fund des ersten
-Gegenlesens (18), «A1» bis «A9» die Auflagen des zweiten. Das Web darf beginnen.
+Gegenlesens (18), «A1» bis «A9» die Auflagen des zweiten. Das Web ist gebaut (Zweig `insel-datei`), noch nicht live.
 
 ## Was die Person sieht
 1. **Ziehen:** Gesicht und Licht des Bots, «Für Ada», darunter «Loslassen, dann fragst du dazu.», bei mehreren «3 Dateien für Ada». Kennt
@@ -127,24 +127,24 @@ bleibt über mehrere Züge gleich. `besitzer` ist `person|firma`, die Hülle ver
 `dateiAblehnung` mit `AUSFUEHRBAR` samt `lnk`) und `istProgramm` (die ersten Bytes). Bei einem Nein sendet sie nichts und meldet jede
 abgelehnte Datei. Die Insel nimmt diese Kapseln weg und zeigt den Satz, Frage und übrige Dateien bleiben. Es gibt keine zweite Typenliste in der
 Hülle. **Lehnt erst der Server eine Datei ab** (Inhalt passt nicht zur Art, Ordner voll), meldet die Seite ebenso `dateiNein` mit seinem Satz
-und dem Namen (A9).
+und dem Namen (A9). Als Ablehnung zählt nur ein Satz des Ordners oder 400, 413 und 415; bei allem anderen (Netz, 500) bleibt die Datei am Feld.
 
 ## Web
 **Zuerst der Sendeweg (1).** Heute steckt er in `ChatWorkspace.tsx`, `chatAnhangLesen` liest nur. `fensterAnfrage` allein meldet über 3 MB
 `FENSTER_ZU_GROSS`. Neu `lib/chat/anhaenge-senden.ts`:
 
-`anhaengeSenden({ faden, dateien, zugang, signal, fortschritt, schonDa })` → `{ zeilen, anfrage, gescheitert, hinweise }`
+`anhaengeSenden({ faden, dateien, zugang, platz, signal, fortschritt, direktFortschritt, nein, … })` → `{ gestoppt, dateien, … }`, je Datei der Weg
+(`ordner`, `direkt`, `bild`, `anfrage`, `nein`) und ihre Zeile
 
 Darin steht, was heute an drei Stellen im Chat steht, mit denselben Entscheiden: «Mein Ordner/eingang/» (`fuerOrdner`, `inOrdnerEingang`),
 Aufteilen ab 3 MB (`anhaengeAufteilen`), `dateiDirektHochladen` über `uploadSchlange`, Bilder über `/api/chat/upload`, die Zeilen für die
 Nachricht und `toChatAttachments` für den Rest. Texte im Feld, Entwurf und Leiste bleiben im Chat. `ChatWorkspace` und `zug.ts` rufen beide
 die eine Funktion. Der Umzug ist ein eigener Commit ohne Änderung am Verhalten, die vorhandenen Tests des Chats bleiben dabei unverändert grün.
 
-**Nie alle Dateien zugleich in der Seite (A3).** Ein Eintrag in `dateien` ist `{ name, type, size, kennung, holen() }`. Der Chat hat seine
-Dateien schon, dort gibt `holen()` sie sofort. An der Insel holt es sie von der Hülle:
+**Nie alle Dateien zugleich in der Seite (A3).** Das regelt `lib/insel/zug-dateien.ts` vor dem gemeinsamen Weg:
 1. *Prüfen:* eine Datei nach der anderen holen, Art, Grösse und erste Bytes ansehen, loslassen.
-2. *Hochladen:* jede nochmals holen, hochladen, loslassen. Es liegen höchstens zwei zugleich in der Seite, dazu die höchstens 3 MB, die in der
-   Anfrage selbst mitgehen. Bilder werden beim Holen verkleinert.
+2. *Hochladen:* in Paketen bis 12 MB nochmals holen, hochladen, loslassen. Zwei grosse Dateien liegen nie zugleich in der Seite, kleine gehen
+   zusammen; dazu kommen die höchstens 3 MB, die in der Anfrage selbst mitgehen. Bilder werden beim Holen verkleinert.
 
 **Der Zug mit Dateien** (`zug.ts`): Besitzer → alle prüfen (`dateiNein`) → Faden öffnen → `anhaengeSenden` → Besitzer → `speichert` → Satz mit
 Zeilen und `versuch` speichern → `faden` → Anfrage. Scheitert ein Upload, geht an der Insel nichts ab. (Der Chat sendet dann ohne diese Datei;
@@ -152,7 +152,8 @@ an der Insel käme so eine Antwort ohne sie. Angenommen vom Chief.)
 
 **Fortschritt während einer Datei (A8).** `dateiDirektHochladen` nimmt neu `fortschritt` und `signal`. Mit ihnen geht die Datei über den
 fortsetzbaren Weg, den «Dateien» schon benutzt (`fortsetzbarHochladen`); er meldet Bytes und lässt sich stoppen. Der Chat ruft es wie bisher
-ohne beide. Ob der Speicher der Chat-Dateien diesen Weg annimmt, prüft Betrieb auf Staging, vorher wird nichts eingeschaltet.
+ohne beide. Der Speicher der Chat-Dateien nimmt diesen Weg an, mit demselben signierten Zugang; über 25 MB antwortet er mit 413 (von Betrieb auf
+Staging gemessen, 31.12.2026). Die Prüfung auf 10 MB vor dem Upload bleibt. Durch die App selbst ist es noch nicht gemessen.
 
 **Der Faden (A4).** `botFadenOeffnen` gibt den einen laufenden Faden dieses Bots, auch beim zweiten Versuch. Ein leerer ist keiner zu viel: Er
 ist der Faden, den der Bot ohnehin hat, und die nächste Frage nimmt ihn. Geöffnet wird erst, wenn alle Dateien geprüft sind.
@@ -162,14 +163,16 @@ ist der Faden, den der Bot ohnehin hat, und die nächste Frage nimmt ihn. Geöff
 - «Mein Ordner/eingang/»: Der Browser merkt sich das `File`-Objekt. Die Insel gibt beim zweiten Mal ein neues, der Ordner bekäme «… (2)».
 - Bilder: Jeder Versuch legt ein neues ab.
 
-Darum merkt sich die Seite je Kennung, was schon wo liegt (`schonDa`: Zeile, Weg, Faden; nie Inhalt, höchstens 40 Einträge):
-- «Mein Ordner» und Bilder gehören der Person, nicht dem Faden: Der Eintrag gilt auch, wenn sie inzwischen «Neuer Chat» oder einen anderen Bot
-  gewählt hat, sofern der Server für den neuen Faden denselben Ort nennt.
-- Der direkte Upload gehört zum Faden. In einem anderen wird neu hochgeladen und die Datei im alten weggeräumt.
+Darum merkt sich die Seite je Kennung, was schon wo liegt (Zeile, Weg, Faden; nie Inhalt, höchstens 40 Einträge):
+- Bilder gehören der Person: Der Eintrag gilt auch in einem anderen Faden.
+- «Mein Ordner» und der direkte Upload gelten nur im selben Faden. In einem anderen («Neuer Chat», anderer Bot) geht die Datei neu hinauf, und die
+  alte Kopie kommt in den Papierkorb. Ob der neue Faden denselben Ort hat, weiss nur der Server; so braucht es keine Frage an ihn.
+- Eine Datei, die schon vorher im Chat lag (der Server nennt ihre alte Kennung), wird nie weggeräumt.
 
 **Aufräumen nach einem gescheiterten Zug (A9).** Solange die Dateien am Feld liegen, bleibt das Hochgeladene für den nächsten Versuch. Nimmt die
 Person sie weg oder verfallen sie, meldet die Hülle `dateienWeg`, und die Seite legt sie in den Papierkorb: im Faden über `DELETE
 /api/chat/dateien/[id]`, sonst sähe der Bot dort später eine Datei, zu der niemand gefragt hat; in «eingang/» über den Weg der Seite «Dateien».
+Ab `speichert` kann ihr Satz im Chat die Dateien nennen, darum bleiben sie dann liegen, auch wenn der Zug danach scheitert.
 Bei anderem Konto oder anderer Firma räumt niemand auf, denn die Seite gehört dann schon zur neuen Sitzung.
 **Reste, hingenommen:** Nach einem Neuladen kann in «eingang/» eine Kopie liegen. Ein Bild ohne Nachricht bleibt in der Ablage der Bilder, dafür
 gibt es keinen Weg zum Löschen. Beides sieht nur die Person selbst.
@@ -218,7 +221,7 @@ gibt es keinen Weg zum Löschen. Beides sieht nur die Person selbst.
 - Der Satz wird erst nach den Uploads gespeichert. Stopp während des Uploads: kein Satz, keine Anfrage.
 - Zweiter Versuch: keine zweite Datei, kein zweites Bild, kein «(2)» in «eingang/», auch nach «Neuer Chat». **Fehler zwischen Speichern und
   `faden`: nach dem zweiten Versuch steht der Satz einmal im Chat.**
-- 20 Dateien zu 10 MB: nie mehr als zwei zugleich gehalten (der Test zählt geholte und losgelassene).
+- 20 Dateien zu 10 MB: nie zwei davon zugleich gehalten, kleine gehen zusammen (der Test zählt geholte und losgelassene).
 - `dateienWeg` legt das Hochgeladene in den Papierkorb. Eine Ablehnung des Servers nennt die Datei.
 - Der Chat ruft `dateiDirektHochladen` weiter ohne Fortschritt.
 - Anderer Besitzer, vor dem Holen und erst vor dem Speichern: nichts gesendet, `grund: 'besitzer'`. **Datei aus Firma A nie an den Bot von Firma B.**
