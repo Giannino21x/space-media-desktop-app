@@ -3624,6 +3624,7 @@ extension RundgangUITests {
             ("o1", "dateien-kalt-warm", { try self.oeKaltWarm() }), ("o2", "dateien-hintergrund", { try self.oeHintergrund() }),
             ("o3", "dateien-netz", { try self.oeSchlechtesNetz() }),
             ("a1", "antwort-druck", { try self.ldMenue() }), ("a2", "antwort-text", { try self.ldText() }),
+            ("z1", "tempo-tabwechsel", { try self.zeTempo() }),
             ("p1", "senden-dann-rollen", { try self.pzSendenRollen() }),
             ("q1", "rollen-seiten", { try self.roSeiten() }), ("q2", "rollen-einstellungen", { try self.roEinstellungen() }),
             ("q2", "rollen-blaetter", { try self.roBlaetter() }), ("q3", "rollen-mail", { try self.roMail() }),
@@ -3725,7 +3726,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n", "u", "q", "w", "v", "l", "c", "a", "p"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n", "u", "q", "w", "v", "l", "c", "a", "p", "z"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -10578,6 +10579,142 @@ extension RundgangUITests {
             self.bild("f1-zurueck")
             if self.fmZahl("ge") > 0 { fehler.append("\(self.fmZahl("ge")) Schreibaufrufe gingen los (von der Sonde aufgehalten)") }
             try self.ruUrteil(fehler, teile)
+        }
+    }
+}
+
+// MARK: - Tempo beim Tab-Wechsel (Auftrag 31.12.2026)
+
+/// Weg z1, nur auf Wunsch: die Web-App misst sich selbst (`/heute?messen=1`, components/probe/ZeichnenProbe.tsx) und schreibt eine Tafel. Die App
+/// läuft dabei ohne Sonde und ohne Film, und der Test fragt sie nicht ab: ob die Tafel steht, sieht er an drei gleichen Bildern des Schirms.
+/// Danach, wieder mit Sonde, Heute in vier Arten gezeichnet. Nichts wird getippt, gesendet oder geändert
+extension RundgangUITests {
+
+    /// Die Seite liest ?messen und ?zeichnen nur, wenn sie frisch lädt; der Link der Hülle wechselt sonst ohne Laden. Neu lädt die Hülle Pfade,
+    /// die mit /settings beginnen (NativeChromeViewController.pfadOeffnen): «/settings/../heute?…» ist nach den Regeln für Adressen «/heute?…»
+    private func zeOeffne(_ ziel: String) throws {
+        guard let roh = "/settings/..\(ziel)".addingPercentEncoding(withAllowedCharacters: .alphanumerics),
+              let url = URL(string: "spacemedia://oeffne?pfad=\(roh)") else { throw Abbruch(grund: "Link ungültig") }
+        app.open(url)
+    }
+
+    private func zeTafel() -> XCUIElement { app.descendants(matching: .any).matching(label("label == %@", "Messung Tab-Wechsel")).firstMatch }
+
+    private func zeTempo() throws {
+        var fehler: [String] = [], hinweise: [String] = [], teile: [String] = []
+        zeMessen(&fehler, &hinweise, &teile)
+        zeVergleich(&fehler, &hinweise, &teile)
+        try roUrteil(fehler, hinweise, teile)
+    }
+
+    private func zeMessen(_ fehler: inout [String], _ hinweise: inout [String], _ teile: inout [String]) {
+        let umgebung: [String: String] = app.launchEnvironment, argumente: [String] = app.launchArguments
+        app.terminate()
+        app.launchEnvironment["RUNDGANG_SONDE"] = nil
+        app.launchArguments = argumente.filter { !$0.hasPrefix("-Rundgang") }
+        defer { app.terminate(); app.launchEnvironment = umgebung; app.launchArguments = argumente }
+        app.launch()
+        // Welche Seite die App nach dem Start zeigt, ist hier gleich: nur etwas von ihr muss dastehen
+        guard warteBis(120, { self.app.webViews.firstMatch.exists && self.app.webViews.firstMatch.buttons.count > 2 }) else {
+            bild("z1-stand")
+            fehler.append("NICHT GEMESSEN: die Seite erscheint nach dem Start ohne Sonde nicht")
+            return
+        }
+        warte(3)
+        systemDialogeWeg()
+        p73Wegraeumen()
+        var beginn = Date()
+        do { try zeOeffne("/heute?messen=1&runden=2") } catch { fehler.append("NICHT GEMESSEN: der Link ist ungültig"); return }
+        // Kürzer kann die Messung nicht sein: 39 Wechsel mit je mindestens einer halben Sekunde Ruhe
+        warte(45)
+        let stand: XCUIElement = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@", "Runde ", "Messung wartet", "Erster Besuch")).firstMatch
+        var gleich: Int = 0, vorher = Data(), fragen: Int = 0, nochmals: Int = 0, da = false, naechste: TimeInterval = 240
+        while !da, Date().timeIntervalSince(beginn) < 360 {
+            let jetzt: Data = XCUIScreen.main.screenshot().pngRepresentation
+            gleich = jetzt == vorher ? gleich + 1 : 0
+            vorher = jetzt
+            let spaet: Bool = Date().timeIntervalSince(beginn) > naechste
+            if gleich >= 2 || spaet {
+                fragen += 1
+                da = zeTafel().exists
+                gleich = 0
+                if spaet { naechste += 40 }
+                // Weder Tafel noch Statuszeile: die Messung läuft gar nicht, der Link kam nicht an
+                if !da, nochmals < 2, !stand.exists {
+                    nochmals += 1
+                    fragen = 0
+                    naechste = 240
+                    beginn = Date()
+                    try? zeOeffne("/heute?messen=1&runden=2")
+                    warte(45)
+                }
+            }
+            if !da { warte(4) }
+        }
+        let dauer: Int = Int(Date().timeIntervalSince(beginn))
+        guard da else {
+            bild("z1-stand")
+            fehler.append("NICHT GEMESSEN: nach \(dauer) s keine Tafel, \(stand.exists ? "Stand «\(stand.label)»" : "auch keine Statuszeile")")
+            return
+        }
+        warte(1)
+        let tafel: XCUIElement = zeTafel()
+        bild("z1-tafel")
+        // Zeilen nach der Höhe zusammenfassen, je Zeile von links nach rechts
+        let texte: [(y: CGFloat, x: CGFloat, t: String)] = tafel.descendants(matching: .staticText).allElementsBoundByIndex
+            .map { ($0.frame.midY, $0.frame.minX, $0.label) }.filter { !$0.2.isEmpty }
+        var zeilen: [(y: CGFloat, teile: [(x: CGFloat, t: String)])] = []
+        for e in texte.sorted(by: { $0.y < $1.y }) {
+            if let i = zeilen.indices.last, abs(zeilen[i].y - e.y) < 8 { zeilen[i].teile.append((e.x, e.t)) } else { zeilen.append((e.y, [(e.x, e.t)])) }
+        }
+        let worte: [String] = zeilen.map { z in z.teile.sorted { $0.x < $1.x }.map { $0.t }.joined(separator: " · ") }
+        for (n, z) in worte.enumerated() { beobachtung("z1-tafel-\(n < 9 ? "0" : "")\(n + 1)", z) }
+        if texte.isEmpty { hinweise.append("der Text der Tafel ist für den Test nicht lesbar, Zahlen aus dem Bild nehmen") }
+        let f: CGRect = app.windows.firstMatch.frame
+        if let unten = texte.map({ $0.y }).max(), unten > f.height - 40 {
+            ruZug(x: f.midX, y: f.height * 0.8, dx: 0, dy: -min(unten - f.height + 100, f.height * 0.65))
+            bild("z1-tafel-unten")
+        }
+        let ganz: String = worte.joined(separator: " ")
+        let thema: String = self.thema == "hell" ? "liquid-glass" : "dark"
+        if !texte.isEmpty, !ganz.contains(thema) { hinweise.append("die Tafel nennt nicht \(thema): das Aussehen stimmt nicht mit dem Gerät überein") }
+        teile.append("Tafel nach \(dauer) s, ohne Sonde und ohne Film, währenddessen \(fragen - 1) Nachfragen des Tests an die App\(nochmals > 0 ? ", Link \(nochmals)× wiederholt" : "")")
+        if fragen > 1 { hinweise.append("der Test fragte die App während der Messung \(fragen - 1)×, das kann einzelne Zahlen verlängern") }
+    }
+
+    /// Heute ohne Zusatz und in den drei Arten: oben und gleich weit gerollt
+    private func zeVergleich(_ fehler: inout [String], _ hinweise: inout [String], _ teile: inout [String]) {
+        var hoehen: [Int] = []
+        mitArgumenten(["-RundgangRoll"]) {
+            for art in ["", "grund", "schatten", "masken"] {
+                let name: String = art.isEmpty ? "ohne" : art
+                do {
+                    try self.neuStarten()
+                    self.p73Wegraeumen()
+                    try self.zeOeffne("/heute" + (art.isEmpty ? "" : "?zeichnen=\(art)"))
+                    self.warte(4)
+                    let steht: Bool = self.warteBis(40) { self.seiteGeladen() && self.pfad() == "/heute" && (self.sonde()["zq"] as? String ?? "") == art }
+                    let ist: String = self.sonde()["zq"] as? String ?? ""
+                    _ = self.warteAufElement(20, self.label("label == %@", "Dein Tag"))
+                    _ = self.warteBis(20) { !self.element("Heute wird geladen").exists }
+                    self.p73Wegraeumen()
+                    self.warte(3)
+                    if !steht { fehler.append("\(name): die Seite zeichnet «\(ist)» statt «\(art)»") }
+                    self.bild("z1-\(name)-oben")
+                    let f: CGRect = self.app.windows.firstMatch.frame
+                    self.ruZug(x: f.width * 0.5, y: f.height * 0.68, dx: 0, dy: -260, tempo: 400, halten: 0.4)
+                    let h: Int = self.roZahl(self.ro(), "cs")
+                    hoehen.append(h)
+                    self.bild("z1-\(name)-gerollt")
+                    teile.append("\(name): gerollt auf \(h) px")
+                } catch {
+                    self.bild("z1-\(name)-fehler")
+                    fehler.append("\(name): \((error as? Abbruch)?.grund ?? (error as? Hinweis)?.grund ?? "\(error)")")
+                }
+            }
+        }
+        if let a = hoehen.min(), let b = hoehen.max() {
+            if b < 40 { hinweise.append("Heute liess sich nicht rollen") } else if b - a > 3 { hinweise.append("die Rollhöhe der Bilder weicht um \(b - a) px ab") }
         }
     }
 }
