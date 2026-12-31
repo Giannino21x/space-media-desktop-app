@@ -24,8 +24,10 @@ const pruefen = (satz, ok) => { console.log(`${ok ? 'ok  ' : 'FEHLT'} ${satz}`);
 const bis = async (f, ms = 5000) => { for (const ende = Date.now() + ms; Date.now() < ende;) { if (await f()) return true; await warten(20); } return false; };
 
 const ANTWORT = {
-  intern: (r) => r({ inselSteuernFrei: true, inselSteuern: true }),
-  fremd: (r) => r({ inselSteuernFrei: false, inselSteuern: true, inselZeigen: true }),
+  intern: (r) => r({ inselSteuernFrei: true, inselZeigenFrei: true, inselSteuern: true }),
+  'intern, Server kennt nur eine Antwort': (r) => r({ inselSteuernFrei: true, inselSteuern: true }),
+  fremd: (r) => r({ inselSteuernFrei: false, inselZeigenFrei: false, inselSteuern: true, inselZeigen: true }),
+  'fremd, die Firma darf zeigen': (r) => r({ inselSteuernFrei: false, inselZeigenFrei: true, inselSteuern: true, inselZeigen: true }),
   'alter Server': (r) => r({ inselSteuern: true, inselZeigen: true }),
   stumm: () => {},
   abgemeldet: (r) => r({}, 401),
@@ -42,7 +44,7 @@ app.whenReady().then(async () => {
   // the library of the code under test: another copy would hear another hook
   const { uIOhook, UiohookKey } = require(require.resolve('uiohook-napi', { paths: [quelle] }));
   const haupt = fs.readFileSync(path.join(quelle, 'main.js'), 'utf8').replace(/\r\n/g, '\n');
-  pruefen('main.js gibt dem Host die Erlaubnis des Servers mit', /createSteuernHost\(\{\s*frei: \(\) => insel\.steuernFrei,/.test(haupt));
+  pruefen('main.js gibt dem Host die Erlaubnis des Servers mit', /createSteuernHost\(\{\s*frei: \(\) => insel\.steuernFrei,\s*zeigenFrei: \(\) => insel\.zeigenFrei,/.test(haupt));
   const trayQuelle = haupt.slice(haupt.indexOf('function trayMenue()'), haupt.indexOf('\n}\n', haupt.indexOf('function trayMenue()')) + 2);
   let wer = 'intern';
   const dienst = http.createServer((q, r) => {
@@ -58,7 +60,7 @@ app.whenReady().then(async () => {
   async function aufbauen(name) {
     const ordner = path.join(daten, name.replace(/\W/g, '-'));
     fs.mkdirSync(ordner);
-    fs.writeFileSync(path.join(ordner, 'insel.json'), JSON.stringify({ an: true, diktat: true, pet: true, begruesst: true, toene: false, zeigen: true, steuern: true, steuernBestaetigt: true, steuernCloudGesehen: true, steuernFrei: true, inselSteuernFrei: true }));
+    fs.writeFileSync(path.join(ordner, 'insel.json'), JSON.stringify({ an: true, diktat: true, pet: true, begruesst: true, toene: false, zeigen: true, steuern: true, steuernBestaetigt: true, steuernCloudGesehen: true, steuernFrei: true, inselSteuernFrei: true, zeigenFrei: true, inselZeigenFrei: true }));
     const w = { rufe: [], app: [], log: [], linse: [], zuege: [] };
     const helfer = {
       async ruf(b) {
@@ -85,7 +87,7 @@ app.whenReady().then(async () => {
       };
     };
     const insel = w.insel = createInselHost({ helferBauen, steuern: () => w.steuern, beiEinstellungen: (e) => { w.app.push(e); if (w.steuern) w.steuern.schalterGeaendert(); }, appUrl, appPartition: `sperre-${name}`, userDataDir: ordner, isDev: true, zeigen() {}, navigieren() {}, dateiZumChat() {}, seite: { da: () => true, zug: (a) => w.zuege.push(a), stopp() {} }, log: (z) => w.log.push(z), appFokussiert: () => false });
-    w.steuern = createSteuernHost({ frei: () => insel.steuernFrei, an: (wolke) => (wolke ? insel.steuernInCloud : insel.steuern), einschalten: (wolke) => insel.steuernSchalten(true, { wolke }), anzeige: insel.anzeige, helfer, gezeigtes: insel.gezeigtes, log: (z) => w.log.push(z) });
+    w.steuern = createSteuernHost({ frei: () => insel.steuernFrei, zeigenFrei: () => insel.zeigenFrei, an: (wolke) => (wolke ? insel.steuernInCloud : insel.steuern), einschalten: (wolke) => insel.steuernSchalten(true, { wolke }), anzeige: insel.anzeige, helfer, gezeigtes: insel.gezeigtes, log: (z) => w.log.push(z) });
     insel.starten();
     w.fenster = (titel) => BrowserWindow.getAllWindows().find((f) => f.getTitle() === titel);
     const seite = () => w.fenster('SPACE Insel');
@@ -170,6 +172,45 @@ app.whenReady().then(async () => {
     await w.zu();
   }
 
+  // The manager of another firm switched pointing on: that, and nothing of steering
+  wer = 'fremd, die Firma darf zeigen';
+  console.log(`--- ${wer}`);
+  const f = await aufbauen(wer);
+  const nurZeigen = async (wann) => {
+    const { namen } = await f.blatt();
+    pruefen(`Firma darf zeigen, ${wann}: im Blatt steht «Auf etwas zeigen», «Computer steuern» fehlt`, namen.includes('Auf etwas zeigen') && !namen.includes('Computer steuern'));
+    pruefen(`Firma darf zeigen, ${wann}: im Menü neben der Uhr fehlt «Computer steuern»`, !f.tray().includes('Computer steuern'));
+    const e = f.insel.einstellungenFuerApp();
+    pruefen(`Firma darf zeigen, ${wann}: die Einstellungen der App bekommen nur das Zeigen`, e.zeigen === true && !('steuern' in e) && !('steuernFragt' in e) && !('steuernWartet' in e));
+    f.insel.einstellungSetzen('steuern', true);
+    await f.js("window.spaceInsel.einstellung('steuern', true); 0");
+    f.insel.steuernSchalten(true, { wolke: true });
+    pruefen(`Firma darf zeigen, ${wann}: jedes Einschalten von «Computer steuern» ändert nichts, die Insel fragt nichts`, !f.insel.steuernFrei && !f.insel.steuern && !f.insel.steuernInCloud && f.steuern.einschaltenFragen({}) === null);
+    const vorher = f.rufe.length;
+    const r = [await f.steuern.aufruf('fern', {}), await f.steuern.aufruf('fern', { schritte: [{ art: 'klicken', nummer: 1 }] }), await f.steuern.aufruf('wolke', {}, { wolke: true }), await f.steuern.aufruf('gezeigt-z', {})];
+    pruefen(`Firma darf zeigen, ${wann}: jeder Aufruf wird abgelehnt, ohne Blick auf den Bildschirm`, r.every((x) => x.ok === false && !x.bild) && f.rufe.length === vorher && !f.steuern.arbeitet);
+    await f.js("document.querySelector('.kompakt').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 0");
+    await bis(async () => (await f.modus()) !== 'offen', 2000);
+  };
+  pruefen('Firma darf zeigen: Kurzbefehl, Rahmen und der Eintrag im Pet sind da', await bis(() => globalShortcut.isRegistered(KURZBEFEHL) && !!f.fenster('SPACE Zeigen')) && !(await f.pet("document.querySelector('[data-aktion=\"zeigen\"]').hidden")));
+  await nurZeigen('vorher');
+  const dort = await zeigenUndFragen(f);
+  pruefen('Firma darf zeigen: sie zeigt und fragt, ihr Bot bekommt genau das', !!dort && !!dort.gezeigt && f.steuern.gezeigtes('gezeigt-z', dort.gezeigt).ok === true);
+  f.insel.zugVonSeite({ zug: dort && dort.zug, art: 'ende', imChat: true });
+  await warten(2500);
+  await nurZeigen('nachdem sie gezeigt hat');
+  wer = 'fremd';
+  f.insel.neuLaden();
+  pruefen('die Verwalterin schaltet es aus: Rahmen und Kurzbefehl sind weg', await bis(() => !f.insel.zeigenFrei && !f.fenster('SPACE Zeigen') && !globalShortcut.isRegistered(KURZBEFEHL)));
+  await istZu(f, 'Firma ausgeschaltet');
+  await f.zu();
+
+  wer = 'intern, Server kennt nur eine Antwort';
+  console.log(`--- ${wer}`);
+  const v = await aufbauen(wer);
+  pruefen('intern an einem Server mit einer Antwort: beide Schalter wie bisher', await bis(() => v.insel.steuernFrei && v.insel.zeigenFrei) && v.insel.einstellungenFuerApp().steuern === true && v.insel.einstellungenFuerApp().zeigen === true && v.tray().includes('Computer steuern') && globalShortcut.isRegistered(KURZBEFEHL));
+  await v.zu();
+
   wer = 'intern';
   console.log('--- intern');
   const w = await aufbauen(wer);
@@ -180,15 +221,15 @@ app.whenReady().then(async () => {
   pruefen('intern: der Schalter steht im Blatt und im Menü', (await w.blatt()).namen.includes('Computer steuern') && w.tray().includes('Computer steuern') && w.insel.einstellungenFuerApp().steuern === true);
   pruefen('intern: «Auf etwas zeigen» ist da, mit Schalter, Kurzbefehl und Rahmen', (await w.blatt()).namen.includes('Auf etwas zeigen') && w.insel.einstellungenFuerApp().zeigen === true && globalShortcut.isRegistered(KURZBEFEHL) && !!w.fenster('SPACE Zeigen') && !(await w.pet("document.querySelector('[data-aktion=\"zeigen\"]').hidden")));
   /** She points at something and asks about it → the turn as the app's page gets it */
-  const zeigenUndFragen = async () => {
+  async function zeigenUndFragen(w) {
     const n = w.zuege.length;
     await w.versuchen(false);
     await bis(() => w.js("!document.getElementById('z-form').hidden"), 2000);
     await w.js("(() => { const e = document.getElementById('z-eingabe'); e.value = 'Was ist das?'; e.dispatchEvent(new Event('input')); document.getElementById('z-form').requestSubmit(); })()");
     await bis(() => w.zuege.length > n, 2500);
     return w.zuege.length > n ? w.zuege.at(-1) : null;
-  };
-  const gezeigt = await zeigenUndFragen();
+  }
+  const gezeigt = await zeigenUndFragen(w);
   pruefen('intern: sie zeigt und fragt, und nur ihr Bot bekommt das Gezeigte', !!gezeigt && !!gezeigt.gezeigt && w.steuern.gezeigtes('eigen-z', gezeigt.gezeigt).ok === true);
   w.insel.zugVonSeite({ zug: gezeigt && gezeigt.zug, art: 'ende', imChat: true });
   await warten(2500);
@@ -217,7 +258,7 @@ app.whenReady().then(async () => {
   await anmelden('a');
   await bis(() => w.insel.steuernFrei, 3000);
   await warten(500);
-  const vorWechsel = await zeigenUndFragen();
+  const vorWechsel = await zeigenUndFragen(w);
   wer = 'fremd';
   await anmelden('b');
   await bis(() => !w.insel.steuernFrei, 250);

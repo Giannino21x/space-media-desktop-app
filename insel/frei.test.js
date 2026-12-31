@@ -12,7 +12,8 @@ const SEK = 1000;
 const MIN = 60 * SEK;
 /** A session cookie as Supabase writes it, for one account */
 const sitzung = (konto, nr = 1) => `base64-${Buffer.from(JSON.stringify({ access_token: `kopf.${Buffer.from(JSON.stringify({ iss: 'x', sub: konto, nr })).toString('base64url')}.unterschrift` })).toString('base64url')}`;
-const INTERN = { inselSteuernFrei: true, inselSteuern: true };
+const INTERN = { inselSteuernFrei: true, inselZeigenFrei: true, inselSteuern: true };
+const NUR_ZEIGEN = { inselSteuernFrei: false, inselZeigenFrei: true, inselSteuern: true, inselZeigen: true };
 
 function aufbau(t, { status = () => ({ daten: INTERN }), json = { zeigen: true, steuern: true, steuernBestaetigt: true, steuernCloudGesehen: true }, konto = 'a' } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
@@ -51,7 +52,7 @@ function aufbau(t, { status = () => ({ daten: INTERN }), json = { zeigen: true, 
   const anzeige = { melden: (e) => w.gemeldet.push(e.art), auftreten: async () => {}, sichtbar: () => true, ueber: () => false, frei: () => true, ausweichen: async () => {} };
   const bild = { id: '7:1:1', programm: 'test', x: 0, y: 0, breite: 4, hoehe: 3 };
   const helfer = { async ruf(b) { w.helfer++; if (w.vor) await w.vor; return b === 'vorne' ? bild : b === 'baum' ? { fenster: bild, elemente: [] } : b === 'bild' ? { daten: 'X', mime: 'image/png', breite: 4, hoehe: 3, x: 0, y: 0, faktor: 1 } : true; }, beenden() {} };
-  steuern = createSteuernHost({ frei: () => insel.steuernFrei, an: (wolke) => (wolke ? insel.steuernInCloud : insel.steuern), einschalten: (wolke) => insel.steuernSchalten(true, { wolke }), anzeige, helfer, gezeigtes: () => ({ ergebnis: { ok: true, text: 'gezeigt' }, ort: { x: 1, y: 1 } }) });
+  steuern = createSteuernHost({ frei: () => insel.steuernFrei, zeigenFrei: () => insel.zeigenFrei, an: (wolke) => (wolke ? insel.steuernInCloud : insel.steuern), einschalten: (wolke) => insel.steuernSchalten(true, { wolke }), anzeige, helfer, gezeigtes: () => ({ ergebnis: { ok: true, text: 'gezeigt' }, ort: { x: 1, y: 1 } }) });
   t.after(() => { steuern.shutdown(); insel.shutdown(); Module._load = laden; fs.rmSync(ordner, { recursive: true, force: true }); });
   const ruhe = async () => { for (let i = 0; i < 80; i++) await Promise.resolve(); };
   const warte = async (ms) => { await ruhe(); for (let weg = 0; weg < ms; weg += SEK) { t.mock.timers.tick(Math.min(SEK, ms - weg)); await ruhe(); } };
@@ -81,6 +82,13 @@ async function gesperrt({ w, insel, steuern, tray, ruhe, datei }) {
   const vorher = datei();
   insel.einstellungSetzen('zeigen', false);
   assert.deepEqual(datei(), vorher); // the switch is not there, so nobody turns it
+  assert.equal(insel.zeigenFrei, false);
+  await steuernZu({ w, insel, steuern, ruhe });
+  assert.deepEqual(steuern.gezeigtes('zug-z', 'k'), { ok: false, text: '' }); // nor does what she pointed at go to the connector
+  assert.equal(insel.gezeigtes('k'), null);
+}
+/** No look, no hand, no question, whoever calls */
+async function steuernZu({ w, insel, steuern, ruhe }) {
   assert.deepEqual([insel.steuernFrei, insel.steuern, insel.steuernInCloud], [false, false, false]);
   const [helfer, gemeldet] = [w.helfer, w.gemeldet.length];
   for (const wolke of [false, true]) {
@@ -90,8 +98,6 @@ async function gesperrt({ w, insel, steuern, tray, ruhe, datei }) {
   assert.equal(steuern.einschaltenFragen({}), null);
   await ruhe();
   assert.deepEqual([w.helfer, w.gemeldet.length], [helfer, gemeldet]); // no look, no question, nothing at the island
-  assert.deepEqual(steuern.gezeigtes('zug-z', 'k'), { ok: false, text: '' }); // nor does what she pointed at go to the connector
-  assert.equal(insel.gezeigtes('k'), null);
 }
 const bild = async ({ steuern }, id, o) => (await steuern.aufruf(id, {}, o)).ok;
 
@@ -117,7 +123,9 @@ test('our own firm: switch, tray and tool as before, also from the cloud', async
 });
 
 for (const [name, status] of [
-  ['another firm', () => ({ daten: { inselSteuernFrei: false, inselSteuern: true } })],
+  ['another firm whose manager did not switch pointing on', () => ({ daten: { ...NUR_ZEIGEN, inselZeigenFrei: false } })],
+  ['pointing with a value that is not a plain yes', () => ({ daten: { ...NUR_ZEIGEN, inselZeigenFrei: 'true' } })],
+  ['another firm, an older server', () => ({ daten: { inselSteuernFrei: false, inselSteuern: true } })],
   ['an older server that does not say', () => ({ daten: { inselSteuern: true } })],
   ['a value that is not a plain yes', () => ({ daten: { inselSteuernFrei: 'true' } })],
   ['signed out', () => ({ status: 401 })],
@@ -135,8 +143,58 @@ for (const [name, status] of [
   });
 }
 
+test('another firm whose manager switched pointing on: only pointing, never steering, whatever insel.json says', async (t) => {
+  const a = aufbau(t, { status: () => ({ daten: NUR_ZEIGEN }) });
+  a.insel.neuLaden();
+  await a.warte(SEK);
+  const nurZeigen = async () => {
+    const e = a.insel.einstellungenFuerApp();
+    assert.equal(e.zeigen, true);
+    for (const k of ['steuern', 'steuernFragt', 'steuernWartet', 'steuernBestaetigt']) assert.equal(k in e, false, k);
+    assert.equal(a.tray().includes('Computer steuern'), false);
+    await steuernZu(a);
+    assert.equal(a.insel.zeigenFrei, true);
+  };
+  await nurZeigen();
+  const vorher = a.datei();
+  a.insel.einstellungSetzen('steuern', true);
+  a.insel.steuernSchalten(true, { wolke: true });
+  assert.deepEqual(a.datei(), vorher);
+  assert.equal(a.steuern.gezeigtes('z', 'k').ok, true);
+  await nurZeigen(); // what she pointed at opens no hand in that turn either
+  assert.equal((await a.steuern.aufruf('z', {})).ok, false);
+  a.insel.einstellungSetzen('zeigen', false);
+  assert.equal(a.datei().zeigen, false);
+  a.insel.einstellungSetzen('zeigen', true);
+  // The manager switches it off: gone with the next answer
+  a.w.status = () => ({ daten: { ...NUR_ZEIGEN, inselZeigenFrei: false } });
+  await a.warte(5 * MIN);
+  await gesperrt(a);
+});
+
+test('from our own firm to one that only points: the working turn stops, pointing comes with the new answer', async (t) => {
+  const a = aufbau(t, { status: (konto) => ({ daten: konto === 'a' ? INTERN : NUR_ZEIGEN }) });
+  a.insel.neuLaden();
+  await a.warte(SEK);
+  assert.equal(await bild(a, 'z'), true);
+  a.w.konto = 'b';
+  a.cookie('sb-abc-auth-token.0', sitzung('b'));
+  assert.ok(a.w.gemeldet.includes('stopp'));
+  await gesperrt(a);
+  await a.warte(SEK);
+  assert.equal(a.insel.zeigenFrei, true);
+  await steuernZu(a);
+});
+
+test('a server that knows only one answer: our own firm keeps both', async (t) => {
+  const a = aufbau(t, { status: () => ({ daten: { inselSteuernFrei: true, inselSteuern: true } }) });
+  a.insel.neuLaden();
+  await a.warte(SEK);
+  assert.deepEqual([a.insel.steuernFrei, a.insel.zeigenFrei], [true, true]);
+});
+
 test('the permission itself cannot be written into insel.json', async (t) => {
-  const a = aufbau(t, { status: () => ({ daten: {} }), json: { steuern: true, steuernBestaetigt: true, steuernFrei: true, inselSteuernFrei: true, frei: true } });
+  const a = aufbau(t, { status: () => ({ daten: {} }), json: { steuern: true, steuernBestaetigt: true, steuernFrei: true, inselSteuernFrei: true, zeigenFrei: true, inselZeigenFrei: true, frei: true } });
   a.insel.neuLaden();
   await a.warte(SEK);
   await gesperrt(a);
@@ -243,10 +301,13 @@ test('after shutdown it asks nothing', async (t) => {
 test('the sheet at the island asks the plain word for the whole group, not a missing switch: its page keeps what it had before (seen 30.12.2026)', () => {
   const seite = fs.readFileSync(path.join(__dirname, 'ui', 'insel-ui.js'), 'utf8');
   assert.match(seite, /\.\.\.\(frei \? \[\{ wert: 'bot', inhalt: 'Bot am Computer'/);
-  assert.match(seite, /if \(blattSt\.gruppe === 'bot' && e\.steuernFrei !== true\) blattSt\.gruppe = 'diktat';\s*liste\.append\(gruppenZeile\(\)\);/);
-  assert.match(seite, /steuernFrei === true && st\.einstellungen\.zeigen !== false && st\.einstellungen\.zeigenGesehen === false/);
+  assert.match(seite, /botGruppe = \(e\) => e\.steuernFrei === true \|\| e\.zeigenFrei === true;/);
+  assert.match(seite, /if \(e\.zeigenFrei === true\) \{\s*const zeigen = schalter\('Auf etwas zeigen'/);
+  assert.match(seite, /if \(e\.steuernFrei === true\) \{\s*liste\.append\(zeile\('Computer steuern'/);
+  assert.match(seite, /if \(blattSt\.gruppe === 'bot' && !botGruppe\(e\)\) blattSt\.gruppe = 'diktat';\s*liste\.append\(gruppenZeile\(\)\);/);
+  assert.match(seite, /zeigenFrei === true && st\.einstellungen\.zeigen !== false && st\.einstellungen\.zeigenGesehen === false/);
   assert.equal(seite.split("zeile('Auf etwas zeigen'").length, 2);
   assert.equal(seite.split("zeile('Computer steuern'").length, 2);
   // after the file's own values, so nobody writes it by hand
-  assert.match(fs.readFileSync(path.join(__dirname, 'insel.js'), 'utf8'), /ohneBeides\(einstellungen\)\), steuernFrei: frei\.ja,/);
+  assert.match(fs.readFileSync(path.join(__dirname, 'insel.js'), 'utf8'), /\.\.\.nurErlaubt\(einstellungen\), steuernFrei: frei\.steuern, zeigenFrei: frei\.zeigen,/);
 });

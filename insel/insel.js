@@ -200,25 +200,27 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   /** The settings as the island's own windows see them: plus whether the pet is active right now. */
   // testDiktat (unpackaged, SPACE_INSEL_TEST_TEXT): the pill keeps a silent take, so the paste can be tested without a voice
   // lokalBereit: the model on this PC (lokal.js) is there → the pill sends WAV when lokalDiktat is on
-  // Whether this account has «Computer steuern» and «Auf etwas zeigen» at all (frei.js): everything about them asks here first
+  // Whether this account has «Computer steuern» and «Auf etwas zeigen» at all, each for itself (frei.js): everything about them asks here first
   const frei = createFrei({ api: (...a) => api(...a), cookies: () => appSession.cookies.get({}), geaendert: () => freiGeaendert() });
-  const steuernAn = () => frei.ja && einstellungen.steuern === true;
-  const zeigenAn = () => frei.ja && einstellungen.zeigen !== false;
-  /** Without that nobody sees the switches: no window, no page, whatever insel.json says. The windows keep what they had, so
-   *  `steuernFrei` tells them in plain words, for both */
-  const ohneBeides = ({ steuern: _an, steuernBestaetigt: _ja, steuernCloudGesehen: _gesehen, zeigen: _zeigen, zeigenGesehen: _einmal, zeigenCloudGesehen: _cloud, ...rest }) => rest;
-  const fuerFenster = () => ({ ...(frei.ja ? einstellungen : ohneBeides(einstellungen)), steuernFrei: frei.ja, inselVerschoben: anteil() !== 0.5, taste: tasteVon(einstellungen), letztesDiktat: letztesDa(), antwortHier: seite.da(), aussehen: aussehenJetzt(), groesse: faktor(), lokalBereit: !!(lokalKi && lokalKi.bereit()), petAktiv: !!(pet && pet.aktiv()), testDiktat: !!testText });
+  const steuernAn = () => frei.steuern && einstellungen.steuern === true;
+  const zeigenAn = () => frei.zeigen && einstellungen.zeigen !== false;
+  /** Without that nobody sees the switch: no window, no page, whatever insel.json says. The windows keep what they had, so
+   *  `steuernFrei` and `zeigenFrei` tell them in plain words */
+  const ohneSteuern = ({ steuern: _an, steuernBestaetigt: _ja, steuernCloudGesehen: _gesehen, ...rest }) => rest;
+  const ohneZeigen = ({ zeigen: _an, zeigenGesehen: _einmal, zeigenCloudGesehen: _cloud, ...rest }) => rest;
+  const nurErlaubt = (e) => { const s = frei.steuern ? e : ohneSteuern(e); return frei.zeigen ? s : ohneZeigen(s); };
+  const fuerFenster = () => ({ ...nurErlaubt(einstellungen), steuernFrei: frei.steuern, zeigenFrei: frei.zeigen, inselVerschoben: anteil() !== 0.5, taste: tasteVon(einstellungen), letztesDiktat: letztesDa(), antwortHier: seite.da(), aussehen: aussehenJetzt(), groesse: faktor(), lokalBereit: !!(lokalKi && lokalKi.bereit()), petAktiv: !!(pet && pet.aktiv()), testDiktat: !!testText });
   /** The app's settings page: the switches plus whether the model on this PC is there (lokalBereit). */
   const steuernWartetMs = () => { const host = einstellungen.steuernBestaetigt === true ? null : steuern(); return host ? host.seiteWartetMs() : 0; };
   const fuerAppJetzt = () => {
     const e = fuerApp(einstellungen, lokalKi && lokalKi.bereit());
-    return frei.ja ? { ...e, steuernFragt, steuernWartet: steuernWartetMs() > 0 } : ohneBeides(e);
+    return { ...nurErlaubt(e), ...(frei.steuern ? { steuernFragt, steuernWartet: steuernWartetMs() > 0 } : {}) };
   };
   /** The server's answer changed: every place that shows a switch hears it, a running turn or an open question ends (main.js),
    *  and pointing comes or goes with its key, its frame and its helper, also in the middle of it */
   function freiGeaendert() {
     if (beendet) return;
-    if (!frei.ja && haeltGezeigtes(zug.stand())) zug.anzeige.melden({ art: 'abbruch' });
+    if (!frei.zeigen && haeltGezeigtes(zug.stand())) zug.anzeige.melden({ art: 'abbruch' });
     if (einstellungen.an) zeige.schalten();
     pet.zustand();
     einstellungenSenden();
@@ -1280,7 +1282,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   kanal('insel:hallo', 'beide', (e) => ({ einstellungen: fuerFenster(), lage: lageFuerFenster(), zug: zug.jetzt(), ...(vonInsel(e) ? { letzteAntwort: antwortKurz() } : {}) }));
   kanal('insel:einstellung', 'beide', (_e, input) => {
     if (input && input.schluessel === 'steuern') { steuernWaehlen(!!input.wert); return fuerFenster(); }
-    const patch = input && (input.schluessel !== 'zeigen' || frei.ja) && einstellungPruefen(input.schluessel, input.wert);
+    const patch = input && (input.schluessel !== 'zeigen' || frei.zeigen) && einstellungPruefen(input.schluessel, input.wert);
     if (patch) aendern(patch);
     return fuerFenster();
   });
@@ -1296,7 +1298,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     if (ms) wartetUhr = setTimeout(() => fragtMelden(steuernFragt), ms + 50); // the app hears when its switch asks again
   };
   function steuernWaehlen(an, vonSeite = false) {
-    if (!frei.ja) return;
+    if (!frei.steuern) return;
     if (!an || einstellungen.steuernBestaetigt === true) { if (an !== einstellungen.steuern) aendern({ steuern: an }); return; }
     const host = steuern();
     const wolke = !!lage && lage.steuernCloud === true;
@@ -1306,7 +1308,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     void antwort.then((ja) => { if (beendet) return; if (ja) steuernSchalten(true, { wolke }); fragtMelden(false); });
   }
   /** A yes in the shell itself (tray, the island's question) also counts as the confirmation of this computer. */
-  function steuernSchalten(an, { wolke = false } = {}) { if (frei.ja) aendern(an ? { steuern: true, steuernBestaetigt: true, ...(wolke ? { steuernCloudGesehen: true } : {}) } : { steuern: false }); }
+  function steuernSchalten(an, { wolke = false } = {}) { if (frei.steuern) aendern(an ? { steuern: true, steuernBestaetigt: true, ...(wolke ? { steuernCloudGesehen: true } : {}) } : { steuern: false }); }
 
   /** Right-click on the pill / «Einstellungen…» on the pet: the island opens straight into the sheet «Diktat». */
   function blattZeigen() {
@@ -1365,7 +1367,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     const team = (lage && lage.team) || [];
     const ziel = (weiter && fahrt && fahrt.bot) || (bot && bot !== 'aktiv' && (team.find((b) => b.id === bot) || { id: bot, name: '' })) || aktiverBot;
     // Whether the bot may is asked at the island, by the host; here only that this app can
-    const steuert = frei.ja && !!lage && lage.steuernCloud === true && !!steuern();
+    const steuert = frei.steuern && !!lage && lage.steuernCloud === true && !!steuern();
     fahrt = { zug: nummer, bot: ziel ? { id: ziel.id, name: ziel.name } : null, abgeben: darf === true, steuern: steuert, wert: neuerWert() };
     const auftrag = { zug: nummer, botId: ziel ? ziel.id : null, text: satz, gezeigt: gezeigt || null, geschuetzt: geschuetzt === true, abgeben: darf === true, steuern: steuert, huelle: huelleVon(fahrt.wert) };
     const inDenChat = () => {
@@ -1387,8 +1389,8 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     if (m.art === 'teil') { zug.anzeige.melden({ art: 'teil', zug: m.zug, text: wort(m.md, 20_000) || wort(m.text, 20_000) }); mitlesen(); }
     else if (m.art === 'faden') { if (FADEN.test(String(m.faden))) fahrt.faden = m.faden; }
     else if (m.art === 'schritt') { zug.anzeige.melden({ art: 'schritt', zug: m.zug, satz: wort(m.satz, 120) }); mitlesen({ pause: true }); }
-    else if (m.art === 'abholen') { if (fahrt.abgeben && frei.ja) void abgeben(m.zug, m, fahrt.wert); }
-    else if (m.art === 'schritte') { if (fahrt.steuern && frei.ja) void schritte(m.zug, m, fahrt.wert); }
+    else if (m.art === 'abholen') { if (fahrt.abgeben && frei.zeigen) void abgeben(m.zug, m, fahrt.wert); }
+    else if (m.art === 'schritte') { if (fahrt.steuern && frei.steuern) void schritte(m.zug, m, fahrt.wert); }
     else if (m.art === 'ende') {
       const h = steuern();
       if (h && fahrt.steuern) h.zugEnde(`insel-${m.zug}`);
@@ -1614,7 +1616,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
       einstellungenSenden();
     },
     /** What she pointed at, once, by the id that went with her sentence (for the connector on this computer) */
-    gezeigtes: (id) => (frei.ja ? zeige.holen(id) : null),
+    gezeigtes: (id) => (frei.zeigen ? zeige.holen(id) : null),
     get an() { return einstellungen.an; },
     get diktat() { return einstellungen.diktat; },
     /** The pet switch is on and the pet is not hidden for a while. */
@@ -1623,8 +1625,9 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     schalten(an) { einstellungsAenderung('an', !!an); },
     diktatSchalten(an) { einstellungsAenderung('diktat', !!an); },
     get lokalDiktat() { return einstellungen.lokalDiktat; },
-    /** This account has «Computer steuern» and «Auf etwas zeigen» at all (frei.js) */
-    get steuernFrei() { return frei.ja; },
+    /** This account has «Computer steuern», and «Auf etwas zeigen», at all (frei.js) */
+    get steuernFrei() { return frei.steuern; },
+    get zeigenFrei() { return frei.zeigen; },
     get steuern() { return steuernAn(); },
     steuernSchalten,
     /** In a turn in the cloud: only after the sentence where the screen goes */
@@ -1648,7 +1651,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
         if (!!wert !== (!!einstellungen.pet && pet.aktiv())) aendern(wert ? { pet: true, petVersteckt: 0 } : { pet: false });
       } else if (schluessel === 'steuern') {
         steuernWaehlen(!!wert, true);
-      } else if (schluessel === 'zeigen' && !frei.ja) {
+      } else if (schluessel === 'zeigen' && !frei.zeigen) {
         // not there: what a page or a hand sets changes nothing
       } else if (schluessel === 'taste' || FUER_APP.includes(schluessel)) {
         const patch = einstellungPruefen(schluessel, wert);
