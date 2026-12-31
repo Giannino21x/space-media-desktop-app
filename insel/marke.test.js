@@ -73,6 +73,24 @@ test('auch wenn der Helfer mehr sagen würde: weder die Antwort noch das Protoko
   assert.deepEqual(log, ['wurf: marke', 'wurf: ohne Ziel']);
 });
 
+test('ist nur das Fenster bekannt, fragt er genau einmal nach; der Wurf wartet nicht darauf', async () => {
+  const fenster = { art: 'fenster', quelle: '', x: 500, y: 400, hoehe: 0 };
+  const feld = { art: 'feld', quelle: '', x: 320, y: 90, hoehe: 28 };
+  const lauf = async (antworten) => {
+    const h = helfer(antworten); const genauer = []; const log = [];
+    const m = createMarke({ helferBauen: () => h, log: (z) => log.push(z) });
+    const ort = await m.wo((o) => genauer.push(o));
+    const vorher = genauer.length;
+    await ruhe();
+    return { ort, vorher, genauer, log, rufe: h.rufe.length };
+  };
+  assert.deepEqual(await lauf([fenster, feld]), { ort: fenster, vorher: 0, genauer: [feld], log: ['wurf: fenster', 'wurf: genauer feld'], rufe: 2 });
+  assert.deepEqual((await lauf([fenster, fenster, feld])).genauer, [], 'kein drittes Mal');
+  assert.equal((await lauf([fenster, fenster, feld])).rufe, 2);
+  assert.equal((await lauf([feld, feld])).rufe, 1, 'ein Feld genügt');
+  assert.deepEqual((await lauf([fenster, Object.assign(new Error('x'), { grund: 'zeit' })])).genauer, []);
+});
+
 test('wurfWeg: auf dem Bildschirm der Schreibmarke, vom Pet oder von der Kante, die ihm am nächsten ist', () => {
   const eins = { x: 0, y: 0, width: 1920, height: 1080 };
   const zwei = { x: 1920, y: -200, width: 1536, height: 864 };

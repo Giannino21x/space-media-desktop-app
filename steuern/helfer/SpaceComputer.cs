@@ -325,9 +325,15 @@ static class Programm {
     if (Passt(m, feld, rahmen)) return Ort("marke", "system", m.Value);
 
     // The rest asks the program, which may not answer: aside, and only until the time is up. A question that still hangs
-    // from before blocks UI Automation for the next one too, then nobody is asked again
-    var s = new Stand { Feld = feld };
-    if (fragt == null || !fragt.IsAlive) {
+    // from before blocks UI Automation for the next one too, then nobody is asked again: a young one about the same field is
+    // waited for once more, that is how asking again gets its answer (marke.js)
+    var s = new Stand { Feld = feld, Fenster = h, Fokus = g.fokus };
+    bool laeuft = fragt != null && fragt.IsAlive;
+    if (laeuft && gefragt.Fenster == h && gefragt.Fokus == g.fokus && gefragt.Seit.ElapsedMilliseconds < JungMs) {
+      s = gefragt;
+      fragt.Join((int)Math.Max(1, MaxMarkeMs - uhr.ElapsedMilliseconds));
+    } else if (!laeuft) {
+      gefragt = s;
       fragt = new Thread(() => { try { ProgrammFragen(s, vorne, browser, h, g.fokus, rahmen); } catch (Exception) { /* what is known so far */ } }) { IsBackground = true };
       fragt.SetApartmentState(ApartmentState.MTA);
       fragt.Start();
@@ -351,8 +357,10 @@ static class Programm {
   }
 
   const int MaxMarkeMs = 120; // the whole command stays under 150 ms
+  const int JungMs = 500; // older than that the caret has long been elsewhere
   static Thread fragt;
-  sealed class Stand { public Rectangle? Feld, Marke; public string Quelle; }
+  static Stand gefragt;
+  sealed class Stand { public Rectangle? Feld, Marke; public string Quelle; public IntPtr Fenster, Fokus; public readonly Stopwatch Seit = Stopwatch.StartNew(); }
 
   static void ProgrammFragen(Stand s, bool vorne, bool browser, IntPtr h, IntPtr fokus, Rectangle rahmen) {
     var m = fokus == IntPtr.Zero ? null : GemeldeteMarke(fokus);

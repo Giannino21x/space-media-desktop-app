@@ -53,19 +53,20 @@
     const e = t - lauf.start;
     const p = Math.min(1, e / lauf.dauer);
     if (e < lauf.dauer) {
-      const pos = R.wurfBogen(lauf.von, lauf.nach, p);
+      const pos = R.wurfOrt(lauf.von, lauf.nach, p, lauf.zu);
       const skala = 0.55 + 0.45 * Math.min(1, p * 3);
       blase(pos.x, pos.y, skala, lauf.text, lauf.farbe, 1, lauf.hell);
     } else {
+      const ziel = lauf.zu || lauf.nach;
       // impact: the bubble shrinks away, a ring spreads where the words landed
       const q = Math.min(1, (e - lauf.dauer) / NACHLAUF_MS);
-      if (q < 0.5) blase(lauf.nach.x, lauf.nach.y, 1 - q * 2, lauf.text, lauf.farbe, 1 - q * 2, lauf.hell);
+      if (q < 0.5) blase(ziel.x, ziel.y, 1 - q * 2, lauf.text, lauf.farbe, 1 - q * 2, lauf.hell);
       ctx.save();
       ctx.globalAlpha = 1 - q;
       ctx.strokeStyle = `rgba(${lauf.farbe},0.9)`;
       ctx.lineWidth = 2 - q;
       ctx.beginPath();
-      ctx.arc(lauf.nach.x, lauf.nach.y, 6 + 22 * q, 0, Math.PI * 2);
+      ctx.arc(ziel.x, ziel.y, 6 + 22 * q, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
       if (q >= 1) { lauf = null; ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr); return; }
@@ -78,5 +79,10 @@
     const dpr = messen();
     lauf = { von: w.von, nach: w.nach, text: String(w.text || '…'), farbe: String(w.farbe || '51,170,255'), dauer: Math.max(120, Number(w.dauer) || 400), start: performance.now(), dpr, hell: w.aussehen === 'hell' };
     requestAnimationFrame(bild);
+  });
+  // A better place, once per throw: only where nobody sees a jump, else it lands where it was going
+  api.onWurfZiel((nach) => {
+    if (!lauf || lauf.zu || !nach) return;
+    lauf.zu = R.wurfLenkung(lauf.von, lauf.nach, nach, (performance.now() - lauf.start) / lauf.dauer, lauf.dauer);
   });
 })();

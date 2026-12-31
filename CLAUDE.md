@@ -250,7 +250,8 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
   Windows, vom Programm gemeldete Marke, UI Automation, sonst Rand des Felds, sonst Mitte des Fensters; ist gar nichts bekannt, gibt es
   keinen Wurf. Höchstens 150 ms, das Einfügen wartet nie darauf. Chrome, Edge und Electron werden dafür nie über UI Automation gefragt:
   das schaltet dort die Bedienungshilfen ein, und Seiten zeichnen rund ein Drittel langsamer. Im Protokoll nur Art und Quelle, nie ein
-  Ort. Probe: `node steuern/probe/nebenan.cjs --sekunden 60 steuern/probe/marke-lauf.cjs <100|125|150>` (höchstens eine Zeilenhöhe daneben).
+  Ort. War nur das Fenster bekannt (das Programm antwortete nicht rechtzeitig), fragt die Hülle einmal nach, und die Blase lenkt im Flug auf
+  die genauere Stelle (`wurfLenkung`): nur mit mindestens 150 ms Rest und nie seitlich schneller, als sie fliegt, sonst bleibt der erste Ort. Probe: `node steuern/probe/nebenan.cjs --sekunden 60 steuern/probe/marke-lauf.cjs <100|125|150>` (höchstens eine Zeilenhöhe daneben).
   WPF meldet Textstellen über UI Automation ohne die Skalierung von Windows, sie zählen darum nicht. Fremde Programme: `node steuern/probe/start.cjs`
   (prüft nur den Rechner; `--trocken` = alles unsichtbar; `--los` = beide Läufe mit echter Maus und Taste, nur mit dem Ja der Person).
 - **Die Insel liest Antworten vor (`insel/vorlesen.js`, Standard aus):** nur auf den Knopf «Vorlesen» an der Antwort oder mit dem Schalter `vorlesen`

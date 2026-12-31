@@ -52,12 +52,22 @@ function createMarke({ helferBauen, log = () => {} }) {
       if (uhr.unref) uhr.unref();
       fragen(ERST_FRIST_MS).then((o) => { if (r === runde) anfang = o || null; });
     },
-    /** The words are there → the place in screen pixels, or null */
-    async wo() {
+    /**
+     * The words are there → the place in screen pixels, or null. Only the window is known (its program did not answer in
+     * time): asked once more, and `genauer` hears of a better place while the throw is already in the air.
+     */
+    async wo(genauer) {
       const o = await fragen(FRIST_MS);
       const ort = o === undefined ? anfang : o;
       // Kind and source only: never where, never in which window
       log(ort ? `wurf: ${ort.art}${ort.quelle ? ` (${ort.quelle})` : ''}` : 'wurf: ohne Ziel');
+      if (genauer && ort && ort.art === 'fenster') {
+        void fragen(FRIST_MS).then((n) => {
+          if (!n || n.art === 'fenster') return;
+          log(`wurf: genauer ${n.art}${n.quelle ? ` (${n.quelle})` : ''}`);
+          genauer(n);
+        });
+      }
       return ort;
     },
     beenden,

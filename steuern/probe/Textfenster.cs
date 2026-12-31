@@ -1,7 +1,7 @@
 // A window of our own with a WPF text field, for marke-lauf.cjs. WPF keeps an invisible system caret for screen readers.
 // Without it only UI Automation is left, and there WPF tells wrong places on a scaled display.
 //   textfenster.exe <percent>
-// stdin: «setzen <0|1> <letter>» (1 = takes WPF's system caret away) → «ort x y height» (screen pixels) · ends with its stdin.
+// stdin: «haengen <ms>» (does not answer for so long) → «ok» · «setzen <0|1> <letter>» (1 = takes WPF's system caret away) → «ort x y height» (screen pixels) · ends with its stdin.
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -28,6 +28,11 @@ static class Textfenster {
       new Thread(() => {
         string z;
         while ((z = Console.ReadLine()) != null) {
+          if (z.StartsWith("haengen ")) {
+            int ms = Int32.Parse(z.Split(' ')[1]);
+            w.Dispatcher.BeginInvoke((Action)(() => { Console.WriteLine("ok"); Thread.Sleep(ms); }));
+            continue;
+          }
           int stelle = Int32.Parse(z.Split(' ')[2]);
           bool weg = z.Split(' ')[1] == "1";
           w.Dispatcher.Invoke((Action)(() => { w.Activate(); Keyboard.Focus(feld); feld.CaretIndex = stelle; }));

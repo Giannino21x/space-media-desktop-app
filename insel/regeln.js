@@ -431,6 +431,27 @@ function wurfBogen(von, nach, p) {
   const hoehe = Math.min(160, Math.max(36, Math.hypot(dx, dy) * 0.28));
   return { x: von.x + dx * q, y: von.y + dy * q - hoehe * 4 * q * (1 - q) };
 }
+/** So long the bubble needs to turn towards a better place without a visible jump */
+const WURF_LENKEN_MS = 150;
+/**
+ * A better place comes while the bubble flies (marke.js asks once more when only the window was known) → how it turns there
+ * from progress p on, or null: too late, or the way there is so long that it would dart aside faster than it flies. Pure.
+ */
+function wurfLenkung(von, nach, neu, p, dauer) {
+  const rest = (1 - p) * dauer;
+  if (!(p >= 0) || rest < WURF_LENKEN_MS) return null;
+  // The smooth step is at most 1.5 times as fast as the mean
+  const quer = (1.5 * Math.hypot(neu.x - nach.x, neu.y - nach.y)) / rest;
+  return quer <= Math.hypot(nach.x - von.x, nach.y - von.y) / dauer ? { x: neu.x, y: neu.y, ab: p } : null;
+}
+/** Where the bubble is: on its arc, and from `zu.ab` on more and more on the way to the better place */
+function wurfOrt(von, nach, p, zu) {
+  const auf = wurfBogen(von, nach, p);
+  if (!zu) return auf;
+  const u = Math.min(1, Math.max(0, (p - zu.ab) / (1 - zu.ab)));
+  const e = u * u * (3 - 2 * u);
+  return { x: auf.x + (zu.x - nach.x) * e, y: auf.y + (zu.y - nach.y) * e };
+}
 /**
  * The throw on the display of its target (DIP, both on the whole desktop; the overlay covers one display): it starts at the
  * pet, or where the edge of that display is nearest to it. Pure.
@@ -750,6 +771,6 @@ return {
   // the pet
   DOESEN_MS, SCHLAFEN_MS, REAKTION_PAUSE_MS, WURF_MS, LEVEL_STUFEN, ECKE_RAND, TASKLEISTE_DIP,
   petRahmen, petLage, petAnRand, petGleiten, RAND_GLEIT_MS, petArbeitsbereich, inEcke, petVersteckBis, petVersteckt, petWachheit, petReaktion,
-  lokalerTag, naechsterTag, petZaehlen, petLevel, petTooltip, wurfBogen, wurfWeg, wurfText, petFarbe,
+  lokalerTag, naechsterTag, petZaehlen, petLevel, petTooltip, wurfBogen, wurfLenkung, wurfOrt, wurfWeg, wurfText, petFarbe,
 };
 });

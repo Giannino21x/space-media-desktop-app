@@ -43,7 +43,7 @@ async function kleinesPet() {
   pet.abgleichen();
   await bis(() => pet.sichtbar(), 3000);
   await warten(700); // its page measures the head
-  return { werfen: (t, z) => pet.werfen(t, z), wurf: () => letzter, ende() { pet.shutdown(); for (const k of kanaele) ipcMain.removeHandler(k); } };
+  return { werfen: (t, z) => pet.werfen(t, z), nachzielen: (z) => pet.nachzielen(z), fenster: () => pet.wurfFenster, wurf: () => letzter, ende() { pet.shutdown(); for (const k of kanaele) ipcMain.removeHandler(k); } };
 }
 
 /** Where the bubble ends, screen pixels */

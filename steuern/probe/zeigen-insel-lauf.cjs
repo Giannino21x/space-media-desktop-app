@@ -307,7 +307,8 @@ app.whenReady().then(async () => {
     console.log('--- der Zug läuft in der Cloud');
     cloud = true;
     insel.neuLaden();
-    await warten(600);
+    // Until the island has the new answer, however busy the computer is
+    await bis(() => js("window.spaceInsel.hallo().then((h) => !!h.lage && h.lage.zeigenCloud === true)"));
     const fuenf = await frag('Und in der Cloud?');
     pruefen('der Satz dazu stand da, die Seite darf abholen lassen', fuenf.abgeben === true && cloudSatz);
     insel.zugVonSeite({ zug: fuenf.zug + 1, art: 'abholen', gezeigt: fuenf.gezeigt, schein });

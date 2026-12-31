@@ -47,6 +47,7 @@ const WURF_NACHLAUF_MS = 260; // the splash after the impact, then the overlay g
 function createPet(d) {
   let fenster = null;
   let wurf = null;
+  let wurfSchirm = null; // the display the overlay covers
   let beendet = false;
   let flaechen = [];          // hit rects, window-local CSS px (from the renderer)
   let figur = null;           // the figure's body, window-local CSS px (from the renderer) — for clamping and the corner
@@ -375,7 +376,8 @@ function createPet(d) {
     if (!sichtbar() || !wurf || wurf.isDestroyed() || !figur || !ziel) return Promise.resolve();
     const b = fenster.getBounds();
     const punkt = screen.screenToDipPoint({ x: ziel.x, y: ziel.y });
-    const schirm = screen.getDisplayNearestPoint(punkt).bounds;
+    const { id, bounds: schirm } = screen.getDisplayNearestPoint(punkt);
+    wurfSchirm = id;
     const { von, nach } = wurfWeg({ x: b.x + figur.x + figur.width / 2, y: b.y + figur.y + figur.height * 0.35 }, punkt, schirm);
     const w = wurf.getBounds();
     // Twice: on the way to a display with another scale Windows changes the size once more
@@ -387,6 +389,15 @@ function createPet(d) {
       setTimeout(resolve, WURF_MS);
       setTimeout(() => { try { if (wurf && !wurf.isDestroyed()) wurf.hide(); } catch { /* gone */ } }, WURF_MS + WURF_NACHLAUF_MS);
     });
+  }
+
+  /** A better place for the throw that is in the air (marke.js); the page takes it only without a visible jump */
+  function nachzielen(ziel) {
+    if (!wurf || wurf.isDestroyed() || !wurf.isVisible() || !ziel) return;
+    const punkt = screen.screenToDipPoint({ x: ziel.x, y: ziel.y });
+    const { id, bounds: schirm } = screen.getDisplayNearestPoint(punkt);
+    if (id !== wurfSchirm) return; // the overlay covers the other one (its size says nothing: Windows rounds it at 125 %)
+    d.senden(wurf, 'wurf:ziel', wurfWeg(punkt, punkt, schirm).nach);
   }
 
   // ---- IPC from the pet page ----
@@ -445,6 +456,7 @@ function createPet(d) {
     linksLos,
     aussenKlick,
     werfen,
+    nachzielen,
     gezaehlt,
     /** The island's state changed (bot colour, steno). */
     lage(l) { lage = l; zustandSenden(); },

@@ -96,4 +96,5 @@ contextBridge.exposeInMainWorld('spaceInsel', {
   onRahmen: abo('zeigen:rahmen'),
   // main → throw overlay
   onWurfStart: abo('wurf:start'),
+  onWurfZiel: abo('wurf:ziel'),
 });

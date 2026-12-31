@@ -142,7 +142,7 @@ test('the pill buttons: dictate hands-free, finish', () => {
 const {
   DOESEN_MS, SCHLAFEN_MS, REAKTION_PAUSE_MS, WURF_MS,
   petRahmen, petLage, petAnRand, petGleiten, petArbeitsbereich, TASKLEISTE_DIP, inEcke, petVersteckBis, petVersteckt, petWachheit, petReaktion,
-  lokalerTag, naechsterTag, petZaehlen, petLevel, petTooltip, wurfBogen, wurfText, petFarbe,
+  lokalerTag, naechsterTag, petZaehlen, petLevel, petTooltip, wurfBogen, wurfLenkung, wurfOrt, wurfText, petFarbe,
 } = require('./regeln');
 
 const WA = { x: 0, y: 0, width: 1920, height: 1040 };
@@ -252,6 +252,26 @@ test('pet: the throw flies in an arc from the pet to the pointer and lands withi
   assert.equal(wurfText('  Hallo  '), 'Hallo');
   assert.equal(wurfText('Donaudampfschifffahrtsgesellschaft'), 'Donaudampfschifffahrtsg…');
   assert.equal(wurfText(''), '');
+});
+
+test('Wurf: eine genauere Stelle im Flug übernimmt er ohne Sprung, sonst gar nicht', () => {
+  const von = { x: 1800, y: 1000 }; const nach = { x: 900, y: 500 }; const neu = { x: 720, y: 480 };
+  const ab = 0.3;
+  const zu = wurfLenkung(von, nach, neu, ab, 400);
+  assert.ok(zu);
+  assert.deepEqual(wurfOrt(von, nach, ab, zu), wurfBogen(von, nach, ab), 'es beginnt genau dort, wo die Blase ist');
+  const ende = wurfOrt(von, nach, 1, zu);
+  assert.ok(Math.hypot(ende.x - neu.x, ende.y - neu.y) < 1e-6, 'und endet genau an der neuen Stelle');
+  // In pictures of 60 a second: no step much longer than one of the throw as it was, no sudden change of pace
+  const schritte = (z) => { const l = []; for (let ms = 0; ms + 16 <= 400; ms += 16) { const a = wurfOrt(von, nach, ms / 400, z); const b = wurfOrt(von, nach, (ms + 16) / 400, z); l.push({ x: b.x - a.x, y: b.y - a.y }); } return l; };
+  const laenge = (s) => Math.hypot(s.x, s.y);
+  const ruck = (l) => Math.max(...l.slice(1).map((s, i) => Math.hypot(s.x - l[i].x, s.y - l[i].y)));
+  assert.ok(Math.max(...schritte(zu).map(laenge)) <= Math.max(...schritte(null).map(laenge)) * 2);
+  assert.ok(ruck(schritte(zu)) <= 8, `${ruck(schritte(zu))} px`);
+  assert.equal(wurfLenkung(von, nach, neu, 0.7, 400), null, 'zu spät');
+  assert.equal(wurfLenkung(von, nach, { x: 100, y: 100 }, 0.3, 400), null, 'zu weit');
+  assert.equal(wurfLenkung(von, nach, neu, 1.2, 400), null, 'schon gelandet');
+  assert.deepEqual(wurfOrt(von, nach, 0.5), wurfBogen(von, nach, 0.5));
 });
 
 test('pet: wears the colour of the bot in the chat, else the default bot', () => {

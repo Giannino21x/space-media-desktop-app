@@ -128,8 +128,17 @@ app.whenReady().then(async () => {
       messen(`WPF, Stelle ${stelle}`, await frage(), [x, y, hoehe]);
     }
     const [, x, y, hoehe] = (await w.sagen('setzen 1 30')).map(Number);
-    const o = await frage();
-    pruefen(`WPF ohne eigene Marke: ${o.art}, ${o.x - x} / ${o.y - (y + hoehe / 2)} px neben dem Rand des Felds`, o.art === 'feld' && Math.hypot(o.x - x, o.y - (y + hoehe / 2)) <= hoehe * 2);
+    // Like marke.js: only the window known → asked once more
+    const erst = await frage();
+    const o = erst.art === 'fenster' ? await frage() : erst;
+    pruefen(`WPF ohne eigene Marke${o === erst ? '' : ', nachgefragt'}: ${o.art}, ${o.x - x} / ${o.y - (y + hoehe / 2)} px neben dem Rand des Felds`, o.art === 'feld' && Math.hypot(o.x - x, o.y - (y + hoehe / 2)) <= hoehe * 2);
+    // A program that is busy just then: the first answer in time, the second with the right place
+    for (const ms of [170, 200]) {
+      await warten(300);
+      await w.sagen(`haengen ${ms}`);
+      const eins = await frage(); const zwei = await frage();
+      pruefen(`WPF antwortet ${ms} ms lang nicht: ${eins.art} in ${Math.round(eins.ms)} ms, nachgefragt ${zwei.art} in ${Math.round(zwei.ms)} ms, ${zwei.x - x} / ${zwei.y - (y + hoehe / 2)} px`, eins.art === 'fenster' && eins.ms < 150 && zwei.art === 'feld' && zwei.ms < 150 && Math.hypot(zwei.x - x, zwei.y - (y + hoehe / 2)) <= hoehe * 2);
+    }
   }
 
   // ---- text fields of a web page ----
@@ -171,6 +180,31 @@ app.whenReady().then(async () => {
     const soll = screen.dipToScreenPoint({ x: Math.round(b.x + wx), y: Math.round(b.y + wy + wh / 2) });
     pruefen(`der Wurf endet ${da.x - soll.x} / ${da.y - soll.y} px neben der Marke`, Math.hypot(da.x - soll.x, da.y - soll.y) <= wh * prozent / 100);
   } else pruefen('der Wurf', false);
+  // A better place comes in the air: every picture of the flight, as the overlay draws it
+  {
+    const seite = pet.fenster().webContents;
+    await seite.executeJavaScript("(() => { const alt = SpaceRegeln.wurfOrt; const lenk = SpaceRegeln.wurfLenkung; window.flug = []; window.abgelehnt = null; SpaceRegeln.wurfOrt = (...a) => { const o = alt(...a); window.flug.push({ t: a[2] * 400, x: o.x, y: o.y, zu: a[3] || null }); return o; }; SpaceRegeln.wurfLenkung = (...a) => { const o = lenk(...a); if (!o) window.abgelehnt = a[3]; return o; }; })()");
+    await warten(400);
+    const s = screen.getPrimaryDisplay().bounds;
+    const auf = (x, y) => screen.dipToScreenPoint({ x: Math.round(s.x + x), y: Math.round(s.y + y) });
+    let flug = []; const spaet = [];
+    // On a busy computer the place may come too late: then it must stay where it was going, and the next throw shows it
+    for (let n = 0; n < 5 && !flug.some((f) => f.zu); n++) {
+      await seite.executeJavaScript('window.flug = []; window.abgelehnt = null; 0');
+      const fliegt = pet.werfen('Die Offerte liegt bei', auf(s.width / 2, s.height / 2));
+      await warten(120);
+      pet.nachzielen(auf(s.width / 2 - 150, s.height / 2 - 20));
+      await fliegt; await warten(300);
+      flug = await seite.executeJavaScript('window.flug');
+      const p = await seite.executeJavaScript('window.abgelehnt');
+      if (p !== null) spaet.push(p);
+    }
+    pruefen(`zu spät hiess wirklich zu spät: ${spaet.length ? spaet.map((p) => `${Math.round(p * 100)} %`).join(', ') : 'kam nicht vor'}`, spaet.every((p) => (1 - p) * 400 < 150));
+    // Pace between two pictures, px per ms: what jumps would stand out
+    const tempo = flug.slice(1).map((b, i) => Math.hypot(b.x - flug[i].x, b.y - flug[i].y) / Math.max(1, b.t - flug[i].t));
+    const zu = (flug.find((f) => f.zu) || {}).zu;
+    pruefen(`genauere Stelle im Flug: ${flug.length} Bilder, ab ${zu ? Math.round(zu.ab * 100) : '?'} % gelenkt, höchstens ${Math.max(...tempo).toFixed(1)} px je ms`, !!zu && Math.abs(zu.x - (s.width / 2 - 150)) <= 2 && Math.max(...tempo) <= 8);
+  }
   pet.ende();
   while (zeiten.length < 10) zeiten.push((await frage()).ms);
   await warten(300);
