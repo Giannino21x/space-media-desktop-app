@@ -65,7 +65,7 @@ test('the door to staging: own host and origin outside, localhost inside, stream
 
 test('every probe with a window asks first whether it runs on the invisible desktop', () => {
   for (const [name, text] of skripte) {
-    if (['starten.cjs', 'nebenan.cjs', 'geraete.cjs', 'papier.cjs', 'film.cjs', 'staging-tuer.cjs', 'rechner.cjs', 'start.cjs'].includes(name)) continue;
+    if (['starten.cjs', 'nebenan.cjs', 'geraete.cjs', 'papier.cjs', 'film.cjs', 'staging-tuer.cjs', 'rechner.cjs', 'start.cjs', 'vor-dem-bau.cjs'].includes(name)) continue;
     const frage = text.indexOf(name === 'ein-lauf.cjs' ? 'nurLauf();' : ['blinken.cjs', 'wurf-teil.cjs'].includes(name) ? 'nurGeprueft();' : 'nurNebenan();');
     assert.ok(frage > 0, name);
     for (const tun of ["require('electron')", 'starten(', "require('../helfer')"]) { const n = text.indexOf(tun); assert.ok(n < 0 || n > frage, `${name}: ${tun}`); }
@@ -137,4 +137,17 @@ test('a computer is looked at before a run with real input: what is open or miss
   const start = skripte.find(([n]) => n === 'start.cjs')[1];
   assert.match(start, /const art = los \? \['--echte-eingabe'\]/);
   assert.match(start, /if \(los && halt\.length\) enden/);
+});
+
+test('before a build: a probe that finds something, stops early or says nothing is red', () => {
+  const { befund, PROBEN } = require('./probe/vor-dem-bau.cjs');
+  assert.equal(befund({ status: 0, text: 'ok   100 % alles' }), null);
+  assert.equal(befund({ status: 0, text: 'ok   a\r\nFEHLT b' }), 'FEHLT b');
+  assert.match(befund({ status: 1, text: 'ok   a\nKein Protokoll.' }), /endete mit 1/);
+  assert.match(befund({ status: null, text: '' }), /keine Ausgabe/);
+  assert.equal(befund({ status: 0, text: '' }), 'hat nichts geprüft');
+  // It opens no window itself: every run goes through nebenan.cjs
+  assert.equal(skripte.find(([n]) => n === 'vor-dem-bau.cjs')[1].split('abwarten(process.execPath, [path.join(__dirname, \'nebenan.cjs\')').length, 2);
+  for (const p of PROBEN) assert.ok(fs.existsSync(path.join(ordner, p.skript)), p.skript);
+  assert.equal(require('../package.json').scripts.proben, 'node steuern/probe/vor-dem-bau.cjs');
 });

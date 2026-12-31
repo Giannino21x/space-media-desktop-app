@@ -249,6 +249,8 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
   eigenen Abschluss den alten Zwischentext, steht er nicht zweimal da (`letztesStueck` in live.js).
 - **An der Insel schwingt nichts seitlich (seit 31.12.2026):** Breite der Insel und Ort des Gesichts gehen ohne Überschwingen an ihren Platz (`federn` in
   insel-ui.js), nur die Höhe federt. Probe: `node steuern/probe/nebenan.cjs steuern/probe/ruhig-lauf.cjs <100|125|150>` misst Ränder, Text und Gesicht in jedem Bild.
+  Vom Streifen zum Panel geht erst der Griff, dann wächst das Fenster, dann kommt die Insel (`fensterHolen`), sonst steht das letzte Bild kurz 210 px links.
+  Probe: `fenster-ruhig-lauf.cjs <100|125|150>` (Lage auf dem Bildschirm aus Fenster und Bild, auch bei grosser Insel).
 - **Der Wurf endet an der Schreibmarke (seit 30.12.2026, `insel/marke.js`, Helfer-Befehl `schreibmarke`):** Reihenfolge: Marke von
   Windows, vom Programm gemeldete Marke, UI Automation, sonst Rand des Felds, sonst Mitte des Fensters; ist gar nichts bekannt, gibt es
   keinen Wurf. Höchstens 150 ms, das Einfügen wartet nie darauf. Chrome, Edge und Electron werden dafür nie über UI Automation gefragt:
@@ -364,7 +366,7 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
   frühestens mit `v1.0.15`. Lokal gebaut in einem sauberen `git worktree` mit `npm ci`, `gh release create --target`; der Tag-Build
   scheiterte am Mac-Signieren, der Release-Job lief deshalb nicht und überschrieb nichts). Davor `v1.0.13` (02.11.2026: Schreiben und Öffnen auf dem PC nur mit Ja im
   Dialog des Hauptprozesses, Live-Freigabe und erlaubter Dateiart; `ausfuehren` ist nicht in der Brücke, der Code bleibt ungenutzt
-  liegen, bis es eine Programm-Allowlist ohne Shell gibt, Web `docs/plans/2026-10-31-pc-befehle.md`). Vor jedem Release: `npm test`
+  liegen, bis es eine Programm-Allowlist ohne Shell gibt, Web `docs/plans/2026-10-31-pc-befehle.md`). Vor jedem Release: `npm run proben` (Windows, Diktat-Karte, Ruhe der Insel, Fensterwechsel bei 100, 125 und 150 %, rot = nicht bauen) und `npm test`
   (`paket.test.js` prüft `build.files` von den Einstiegsdateien aus), danach `dist\win-unpacked` einmal starten; die Tests laufen
   aus den Quellen und sehen eine fehlende Datei nicht. Bei einem Tag bricht der Build ab, sonst kommt auch ein Mac-Installer dazu.
   Offen: Connector-Bundle ohne Signatur (`connector.js` prüft nur heuristisch), Freigaben gelten pro Rechner statt pro Konto.
