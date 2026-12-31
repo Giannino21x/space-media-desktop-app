@@ -250,7 +250,8 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
 - **An der Insel schwingt nichts seitlich (seit 31.12.2026):** Breite der Insel und Ort des Gesichts gehen ohne Überschwingen an ihren Platz (`federn` in
   insel-ui.js), nur die Höhe federt. Probe: `node steuern/probe/nebenan.cjs steuern/probe/ruhig-lauf.cjs <100|125|150>` misst Ränder, Text und Gesicht in jedem Bild.
   Vom Streifen zum Panel geht erst der Griff, dann wächst das Fenster, dann kommt die Insel (`fensterHolen`), sonst steht das letzte Bild kurz 210 px links.
-  Probe: `fenster-ruhig-lauf.cjs <100|125|150>` (Lage auf dem Bildschirm aus Fenster und Bild, auch bei grosser Insel).
+  Der Streifen liegt immer unter der Mitte des Panels (`streifenUnter`), nie nach einem eigenen Anteil der Breite: am Rand und auf schmalen Bildschirmen wären es zwei Mitten.
+  Probe: `fenster-ruhig-lauf.cjs <100|125|150>` (Lage auf dem Bildschirm aus Fenster und Bild, auch bei grosser Insel, 1024 × 768 bis 3840 × 2160). Mit `force-device-scale-factor` teilt Electron `bounds` zweimal durch die Skalierung (`workArea` nur einmal): eine Probe gibt den Bildschirm darum selbst an.
 - **Der Wurf endet an der Schreibmarke (seit 30.12.2026, `insel/marke.js`, Helfer-Befehl `schreibmarke`):** Reihenfolge: Marke von
   Windows, vom Programm gemeldete Marke, UI Automation, sonst Rand des Felds, sonst Mitte des Fensters; ist gar nichts bekannt, gibt es
   keinen Wurf. Höchstens 150 ms, das Einfügen wartet nie darauf. Chrome, Edge und Electron werden dafür nie über UI Automation gefragt:
