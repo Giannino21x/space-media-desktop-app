@@ -133,13 +133,20 @@ function diktatTaste() {
 // anteil: where the island's centre sits along the top edge (0 = left, 1 = right; dragged in S5), clamped on screen
 function inselRahmen(bounds, breite, hoehe, anteil) {
   const a = Number.isFinite(anteil) ? Math.min(1, Math.max(0, anteil)) : 0.5;
-  const x = bounds.x + a * bounds.width - breite / 2;
+  // A screen narrower than the window (1024 px at 150 %): the middle, both sides hang over alike
+  const x = breite > bounds.width ? bounds.x + (bounds.width - breite) / 2
+    : Math.min(bounds.x + bounds.width - breite, Math.max(bounds.x, bounds.x + a * bounds.width - breite / 2));
   return {
-    x: Math.round(Math.min(bounds.x + bounds.width - breite, Math.max(bounds.x, x))),
+    x: Math.round(x),
     y: bounds.y,
     width: breite,
     height: hoehe,
   };
+}
+
+/** The strip of the hidden island: always under the middle of the panel it opens to, also where the edge of the screen holds the panel. */
+function streifenUnter(panel, breite, hoehe) {
+  return { x: Math.round(panel.x + (panel.width - breite) / 2), y: panel.y, width: breite, height: hoehe };
 }
 
 /** The dictation pill window: bottom centre of the work area (above the taskbar). */
@@ -776,7 +783,7 @@ function diktatFehler(status, antwort) {
 
 return {
   HALTEN_MIN_MS, DOPPEL_MS, MAX_AUFNAHME_MS,
-  diktatTaste, inselRahmen, pillenRahmen, imRechteck, weckStreifen, inselLage, terminFuerInsel, fertigFuerInsel, TERMIN_VORLAUF_MIN, BOT_FARBEN, multipart, formular, notizErgebnis, liveWeg, liveStabil, liveErgebnis, LIVE_SCHLUSS_MS, LIVE_SCHLANGE_BYTES, LIVE_SITZUNG_MS, LIVE_SITZUNG_SICHER_MS, diktatFehler, aufraeumen, TASTEN, einstellungPruefen, tasteVon, LETZTES_MS, nochDa, ZIEH_SCHWELLE, inselZiehen, inselAusweichen, inselAnteil, inselAufbau, inselAnteilFuer,
+  diktatTaste, inselRahmen, streifenUnter, pillenRahmen, imRechteck, weckStreifen, inselLage, terminFuerInsel, fertigFuerInsel, TERMIN_VORLAUF_MIN, BOT_FARBEN, multipart, formular, notizErgebnis, liveWeg, liveStabil, liveErgebnis, LIVE_SCHLUSS_MS, LIVE_SCHLANGE_BYTES, LIVE_SITZUNG_MS, LIVE_SITZUNG_SICHER_MS, diktatFehler, aufraeumen, TASTEN, einstellungPruefen, tasteVon, LETZTES_MS, nochDa, ZIEH_SCHWELLE, inselZiehen, inselAusweichen, inselAnteil, inselAufbau, inselAnteilFuer,
   GROESSEN, groesseFaktor, AUSSEHEN, aussehenWirksam, lageFuerInsel, freigabenAbfragen, mikrofonPruefen,
   GESICHT_PX, gesichtDatei, teamFuerInsel, meetingAus,
   // the pet

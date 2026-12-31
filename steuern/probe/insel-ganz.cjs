@@ -34,7 +34,7 @@ const ein = (e) => `Object.assign(inselDemo.st.einstellungen, ${JSON.stringify(e
 const offen = (name) => `inselDemo.ansicht('${name}')`;
 const klick = (wahl) => `document.querySelector(${JSON.stringify(wahl)}).click()`;
 const freigabe = (l) => ({ id: 'f1', titel: 'Mail an Frau Brunner-Zehnder senden', text: `${SATZ}. ${SATZ}.`, art: 'mail', bot: 'b1', ...l });
-const RUHE = { steuernFrei: true, zeigen: true, zeigenGesehen: true, diktat: true, begruesst: true, an: true, inselVerschoben: false, letztesDiktat: null, lokalBereit: false, inselGroesse: 'normal', inselAussehen: 'app', taste: 'strgRechts', pet: true, petAktiv: true, zeigtLaeufe: true, zeigtFreigaben: true };
+const RUHE = { steuernFrei: true, zeigenFrei: true, zeigen: true, zeigenGesehen: true, diktat: true, begruesst: true, an: true, inselVerschoben: false, letztesDiktat: null, lokalBereit: false, inselGroesse: 'normal', inselAussehen: 'app', taste: 'strgRechts', pet: true, petAktiv: true, zeigtLaeufe: true, zeigtFreigaben: true };
 const zug = (s) => `inselDemo.zug(${JSON.stringify({ ...s, gesicht: gesichtFuer(s) })})`;
 const stand = (daten) => `inselDemo.stand(${JSON.stringify(standFuerInsel({ ok: true, status: 200, daten }))})`;
 
