@@ -51,6 +51,7 @@
     datei: null,             // { name, type, daten, base64 }
     freigabeSeit: 0,
     botWahl: null,
+    dateienOffen: false, // all of them, not the first two
     dateien: [], // what goes along with the next question, only in memory: { name, type, groesse, daten }
     begruessungBis: 0,
   };
@@ -927,7 +928,9 @@
     gezeigt.fragen = neu;
     minisWeg('fragen');
     const hinweisEl = $('q-hinweis');
-    hinweisEl.textContent = `Die Antwort kommt ${wo}.`;
+    // At the island it goes without saying
+    hinweisEl.textContent = wo === 'hier' ? '' : `Die Antwort kommt ${wo}.`;
+    hinweisEl.classList.toggle('mit-satz', wo !== 'hier');
     obenRuecken();
     if (!reihe.length) return;
     const wahl = document.createElement('div');
@@ -1437,18 +1440,27 @@
   function anhangZeichnen(satz) {
     const box = $('q-dateien');
     box.hidden = !st.dateien.length;
-    box.replaceChildren(...st.dateien.map((d) => {
-      const el = document.createElement('span');
-      el.className = 'anhang';
-      el.innerHTML = `${S.datei}<b></b><i></i><button type="button">${S.kreuz}</button>`;
-      el.querySelector('b').textContent = d.name;
-      el.querySelector('i').textContent = A.groesse(d.groesse);
-      const weg = el.querySelector('button');
+    const { zeigt, mehr } = A.auswahl(st.dateien, st.dateienOffen);
+    box.replaceChildren(...zeigt.map((d) => {
+      const el = A.kapsel(d.name);
+      const weg = document.createElement('button');
+      weg.type = 'button';
+      weg.innerHTML = S.kreuz;
+      el.append(weg);
       weg.setAttribute('aria-label', `${d.name} entfernen`);
       weg.title = 'Entfernen';
       weg.addEventListener('click', () => { st.dateien = st.dateien.filter((x) => x !== d); anhangZeichnen(); $('q-eingabe').focus(); });
       return el;
     }));
+    if (mehr || (st.dateienOffen && st.dateien.length > 3)) {
+      const k = document.createElement('button');
+      k.type = 'button';
+      k.className = 'anhang mehr';
+      k.textContent = mehr ? `+${mehr} weitere` : 'Weniger';
+      k.setAttribute('aria-expanded', String(!mehr));
+      k.addEventListener('click', () => { st.dateienOffen = !!mehr; anhangZeichnen($('q-satz').textContent); $('q-eingabe').focus(); });
+      box.append(k);
+    }
     // Below the list, never in it: what did not go stays in sight however many files there are
     $('q-satz').textContent = satz || '';
     $('q-satz').hidden = !satz;
@@ -1462,6 +1474,7 @@
   /** Let go: they lie at the question at once. Nothing is sent, and none is left out without a word */
   function dateienNehmen(neue, ordner) {
     gesichtGross.visierOeffnen(0);
+    st.dateienOffen = false;
     const { dazu, satz } = A.annehmen(st.dateien.length, neue, ordner);
     for (const f of dazu) {
       const d = { name: f.name, type: f.type || 'application/octet-stream', groesse: f.size, daten: null };
@@ -1669,6 +1682,7 @@
   /** What the mail takes along: the files at the question, or the one of the old way */
   const fuerMail = () => (st.dateien.length ? st.dateien : st.datei ? [st.datei] : []);
   $('d-mail').addEventListener('click', mailOeffnen);
+  $('q-mail').innerHTML = `${S.mail}<span>Mail</span>`;
   $('q-mail').addEventListener('click', mailOeffnen);
   function mailOeffnen() {
     const alle = fuerMail();

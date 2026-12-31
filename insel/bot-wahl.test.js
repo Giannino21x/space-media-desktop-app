@@ -225,7 +225,7 @@ test('the answer comes in the island: the bot she tapped stays chosen for the ne
 
 test('the sentence above the capsules says where the answer comes, short and without a dash', () => {
   assert.equal(fragenAnsicht({ team: TEAM }).satz(), 'Die Antwort kommt im Chat.');
-  assert.equal(fragenAnsicht({ team: TEAM }, true).satz(), 'Die Antwort kommt hier.');
+  assert.equal(fragenAnsicht({ team: TEAM }, true).satz(), '');
 });
 
 test('every bot of the team has his capsule, also the thirteenth', () => {

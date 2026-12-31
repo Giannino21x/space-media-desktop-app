@@ -172,7 +172,7 @@ app.whenReady().then(async () => {
     pruefen('«letzte Antwort» steht in der Übersicht', await bis(async () => (await text('u-titel')) === 'Das ist der Betreff.' && (await text('u-rolle')) === 'letzte Antwort', 1500));
     await foto(fenster('SPACE Insel'), 'insel-letzte-antwort');
     await js("document.querySelector('[data-tab=\"fragen\"]').click()");
-    pruefen('der Reiter «Fragen» sagt, dass die Antwort hier kommt', /Die Antwort kommt hier/.test(await text('q-hinweis')));
+    pruefen('der Reiter «Fragen» schickt nicht in den Chat', !/im Chat/.test(await text('q-hinweis')));
     await js("document.querySelector('[data-tab=\"uebersicht\"]').click()");
     await js("[...document.querySelectorAll('#u-knoepfe button')].find((b) => b.textContent === 'Ansehen').click()");
     pruefen('«Ansehen» holt sie zurück, mit Satz, Chat und Feld', await bis(async () => (await js("document.getElementById('insel').dataset.modus")) === 'zug' && (await text('z-antwort')) === 'Das ist der Betreff.' && (await text('z-gefragt')) === 'Was heisst das?' && (await js("!document.getElementById('z-form').hidden && !document.getElementById('z-chat').hidden")), 1500));

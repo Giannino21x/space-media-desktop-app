@@ -53,8 +53,9 @@
       $('z-gefragt').title = s.gefragt || '';
       $('z-gefragt').hidden = !s.gefragt;
       const dateien = s.dateien || [];
-      $('z-dateien').innerHTML = dateien.length ? S.datei : '';
-      $('z-dateien').append(dateien.length > 2 ? `${dateien[0]} und ${dateien.length - 1} weitere` : dateien.join(', '));
+      const A = window.SpaceAnhang;
+      const { zeigt, mehr } = A.auswahl(dateien, false);
+      $('z-dateien').replaceChildren(...zeigt.map((name) => A.kapsel(name)), ...(mehr ? [A.kapsel(`+${mehr}`, true)] : []));
       $('z-dateien').title = dateien.join('\n');
       $('z-dateien').hidden = !dateien.length;
       $('z-schild').textContent = s.schild || '';
@@ -111,7 +112,7 @@
     }
 
     /** The row (a long sentence makes it higher) plus whatever is below it */
-    function messen() { hoehe($('z-zeile').offsetHeight + (teil ? $('z-koerper').offsetHeight : 0)); }
+    function messen() { hoehe($('z-zeile').offsetHeight + (teil ? $('z-koerper').offsetHeight : 0) + 12); }
 
     $('z-stopp').addEventListener('click', () => taste(s.liest ? 'still' : 'stopp'));
     $('z-lesen').addEventListener('click', () => taste('lesen'));

@@ -22,7 +22,10 @@ const BILDER = {
   '2-bereit-frage': [`(() => { const e = document.getElementById('q-eingabe'); e.value = '${FRAGE}'; e.dispatchEvent(new Event('input')); })()`],
   '2-bereit-drei': [weg, "(() => { const e = document.getElementById('q-eingabe'); e.value = ''; e.dispatchEvent(new Event('input')); })(); inselDemo.dateien([['Mietvertrag Seeblick.pdf', 245000], ['Nachtrag Parkplätze.docx', 38000], ['Nebenkosten 2026.xlsx', 1300000]])"],
   '2-bereit-zuviel': [weg, "inselDemo.dateien(Array.from({ length: 23 }, (_, i) => [`Beleg ${i + 1}.pdf`, 52000]))"],
+  '2-bereit-alle': ["document.querySelector('.anhang.mehr').click()"],
+  '2-bereit-zugross': [weg, "inselDemo.dateien([['Mietvertrag Seeblick.pdf', 245000], ['Rundgang.mp4', 14900000]])"],
   '3-gesendet': [weg, zug({ zustand: 'denkt', satz: 'Liest Mietvertrag Seeblick.pdf', gesendet: true, gefragt: FRAGE, dateien: ['Mietvertrag Seeblick.pdf'] })],
+  '3-gesendet-viele': [zug({ zustand: 'denkt', satz: 'Liest Beleg 3.pdf', gesendet: true, gefragt: 'Rechne die Belege zusammen', dateien: Array.from({ length: 20 }, (_, i) => `Beleg ${i + 1}.pdf`) })],
   '3-antwort': [zug({ zustand: 'antwortet', laeuft: false, gefragt: FRAGE, dateien: ['Mietvertrag Seeblick.pdf'], antwort: 'Drei Monate, immer auf Ende eines Monats.\n\nFür die Parkplätze gilt dieselbe Frist.', faden: 'f', imChat: false })],
 };
 

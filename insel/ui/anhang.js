@@ -22,7 +22,7 @@
     for (const d of neue) {
       if (ordner(d)) saetze.push(`«${d.name}» ist ein Ordner. Zieh die Dateien darin hierher.`);
       else if (!d.size) saetze.push(`«${d.name}» ist leer.`);
-      else if (d.size > MAX_BYTES) saetze.push(`«${d.name}» ist grösser als 10 MB.`);
+      else if (d.size > MAX_BYTES) saetze.push(`«${d.name}» ist zu gross (${groesse(d.size)}), höchstens 10 MB gehen.`);
       else gut.push(d);
     }
     const dazu = gut.slice(0, Math.max(0, HOECHSTENS - da));
@@ -32,10 +32,27 @@
 
   function groesse(bytes) {
     if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-    return `${(bytes / 1024 / 1024).toFixed(1).replace('.0', '')} MB`;
+    // Just over the limit must not read «10 MB»
+    const mb = bytes / 1024 / 1024;
+    return `${(bytes > MAX_BYTES ? Math.max(10.1, mb) : mb).toFixed(1).replace('.0', '')} MB`;
   }
 
-  const api = { HOECHSTENS, MAX_BYTES, worte, annehmen, groesse };
+  /** From four files on the first two and how many more there are; `offen`: she wants to see all */
+  function auswahl(dateien, offen) {
+    return offen || dateien.length < 4 ? { zeigt: dateien, mehr: 0 } : { zeigt: dateien.slice(0, 2), mehr: dateien.length - 2 };
+  }
+
+  /** One file as it stands above the question and, after sending, below it; `mehr`: the one that stands for the others */
+  function kapsel(name, mehr) {
+    const el = document.createElement('span');
+    el.className = mehr ? 'anhang mehr' : 'anhang';
+    if (mehr) { el.textContent = name; return el; }
+    el.innerHTML = `${window.SpaceSymbole.datei}<b></b>`;
+    el.querySelector('b').textContent = name;
+    return el;
+  }
+
+  const api = { HOECHSTENS, MAX_BYTES, worte, annehmen, groesse, auswahl, kapsel };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.SpaceAnhang = api;
 })();
