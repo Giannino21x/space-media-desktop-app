@@ -328,6 +328,8 @@ function createZeigen({ fensterOptionen, fensterSichern, helferBauen, fenster, m
         void Promise.resolve(w1).then((e) => {
           // Stopped while it was read: it does not go anywhere
           if (!laeuftNoch(stand(), w.zug)) return;
+          // Switched off meanwhile (another account, frei.js): neither do her words, they were about it
+          if (e && !an().zeigen) { melden({ art: 'abbruch' }); return; }
           if (w.mitGezeigtem && e && e.ok) nochmal = e;
           const geschuetzt = !!e && e.grund === 'gesperrt';
           // It could not be read: an id with nothing behind it, so the bot is told that something did not arrive

@@ -25,6 +25,8 @@ const team = (namen) => namen.map((name, n) => ({ id: `b${n}`, name, farbe: FARB
 const TEAM = team(['SPACE Bot', 'Postino', 'Frankie', 'HR', 'Buchhaltung', 'Social Media', 'Verkauf', 'Support']);
 const LANG = team(['Geschäftsleitungssekretariat', 'Buchhaltung und Rechnungen Schweiz', 'HR', 'Social Media und Newsletter', 'Kundendienst Hausverwaltung Seeblick', 'Verkauf', 'Offertenbearbeitung', 'IT', 'Marketingkommunikation', 'Postino', 'Frankie', 'Recht und Verträge', 'Einkauf']);
 const SATZ = 'Vertrag mit der Hausverwaltung Seeblick und der Gotthard Logistik prüfen, die Kündigungsfrist für beide Parkplätze herausschreiben und den Entwurf an Frau Brunner-Zehnder vorbereiten';
+// The longest reason the server gives for no voice (web repo lib/voice/sprachnotiz.ts)
+const VORLESE_GRUND = 'Mit «KI im Haus» gibt es kein Vorlesen.';
 const DATEI = 'Offerte_Umbau_Hausverwaltung_Seeblick_Gotthard_Logistik_Fassung_vom_30_Dezember_2026_mit_allen_Beilagen_unterschrieben_final.pdf';
 const start = () => new Date(Date.now() - (3 * 3600 + 25 * 60) * 1000).toISOString();
 const lage = (l) => `inselDemo.lage(${JSON.stringify({ team: TEAM, ...l })})`;
@@ -72,6 +74,8 @@ const FAELLE = {
   'stand-aus': [`inselDemo.stand(${JSON.stringify(AUS)})`],
   'anpassen-diktat': [ein({ letztesDiktat: true, lokalBereit: true, lokalDiktat: false, taste: 'aus', mikrofon: { id: 'x', name: 'Mikrofonarray (Intel Smart Sound Technologie für digitale Mikrofone)' } }), lage({}), offen('uebersicht'), offen('einstellungen')],
   'anpassen-insel': [ein({ inselVerschoben: true, inselGroesse: 'gross', groesse: 1, inselAussehen: 'hell', zeigen: false, zeigtFreigaben: false }), lage({ zeigenCloud: true }), offen('uebersicht'), offen('einstellungen'), klick('.einstellungen [aria-label="Insel"]')],
+  'anpassen-insel-vorlesen': [ein({ inselVerschoben: true, inselGroesse: 'gross', groesse: 1, vorlesen: true }), lage({ vorlesen: true }), offen('uebersicht'), offen('einstellungen'), klick('.einstellungen [aria-label="Insel"]'), 200, `document.querySelector('.einstellungen [aria-label="Vorlesen"]').scrollIntoView({ block: 'end' })`],
+  'anpassen-insel-ohne-stimme': [ein({ inselVerschoben: false }), lage({ vorlesen: false, vorlesenGrund: VORLESE_GRUND }), offen('uebersicht'), offen('einstellungen'), klick('.einstellungen [aria-label="Insel"]'), 200, `[...document.querySelectorAll('.einstellungen .e-zeile')].at(-1).scrollIntoView({ block: 'end' })`],
   'anpassen-bot': [lage({ zeigenCloud: true }), offen('uebersicht'), offen('einstellungen'), klick('.einstellungen [aria-label="Bot am Computer"]')],
   begruessung: [lage({ name: 'Maximiliane-Alexandra' }), 'inselDemo.begruessen(true)', 1600],
   'klein-meldung': [lage({}), `inselDemo.modus('kompakt')`, lage({ laufend: [{ id: 'm1', titel: SATZ }] }), lage({ fertig: [{ id: 'm1', titel: SATZ, bot: 'Postino', ok: true }] })],
@@ -88,8 +92,11 @@ const FAELLE = {
   'zug-gefragt': [zug({ zustand: 'denkt', gefragt: `${SATZ}. ${SATZ}.`, satz: 'Denkt nach', zug: 1 })],
   'zug-antwort-gefragt': [zug({ zustand: 'antwortet', laeuft: false, gefragt: `${SATZ}?`, antwort: `Drei Punkte:\n\n- **Frist:** ${SATZ}\n- Parkplatz 12\n- Parkplatz 14\n\n1. ${SATZ}\n2. Senden`, faden: 'f', imChat: true })],
   'zug-antwort-lange-namen': [lage({ team: LANG, aktiverBot: { id: 'b4' } }), zug({ zustand: 'antwortet', laeuft: false, antwort: 'Der Entwurf ist bereit.', faden: 'f', imChat: true })],
+  'zug-antwort-lesbar': [zug({ zustand: 'antwortet', laeuft: false, lesbar: true, gefragt: `${SATZ}?`, antwort: `${SATZ}.`, faden: 'f', imChat: true })],
+  'zug-antwort-liest': [zug({ zustand: 'antwortet', laeuft: false, lesbar: true, liest: true, gefragt: `${SATZ}?`, antwort: `${SATZ}.`, faden: 'f', imChat: true })],
+  'zug-antwort-ohne-stimme': [zug({ zustand: 'antwortet', laeuft: false, lesbar: true, leseHinweis: VORLESE_GRUND, antwort: `${SATZ}.`, faden: 'f', imChat: true })],
 };
-const BILDER = new Set(['stand-bereit', 'stand-limit', 'stand-ki-wahl', 'stand-aus', 'uebersicht-neu', 'uebersicht', 'uebersicht-lange-namen', 'uebersicht-termin', 'uebersicht-arbeit', 'uebersicht-fertig', 'freigabe-lang', 'fragen-lange-namen', 'mail', 'anpassen-insel', 'anpassen-diktat', 'klein-meldung', 'zug-handelt', 'zug-zeigt', 'zug-limit', 'datei', 'hinweis', 'fragen', 'begruessung', 'anpassen-bot', 'zug-gefragt', 'zug-antwort-gefragt', 'uebersicht-antwort', 'uebersicht-antwort-arbeit']);
+const BILDER = new Set(['anpassen-insel-vorlesen', 'anpassen-insel-ohne-stimme', 'zug-antwort-lesbar', 'zug-antwort-liest', 'zug-antwort-ohne-stimme', 'stand-bereit', 'stand-limit', 'stand-ki-wahl', 'stand-aus', 'uebersicht-neu', 'uebersicht', 'uebersicht-lange-namen', 'uebersicht-termin', 'uebersicht-arbeit', 'uebersicht-fertig', 'freigabe-lang', 'fragen-lange-namen', 'mail', 'anpassen-insel', 'anpassen-diktat', 'klein-meldung', 'zug-handelt', 'zug-zeigt', 'zug-limit', 'datei', 'hinweis', 'fragen', 'begruessung', 'anpassen-bot', 'zug-gefragt', 'zug-antwort-gefragt', 'uebersicht-antwort', 'uebersicht-antwort-arbeit']);
 
 /** In the page: everything that is cut off, lies on something else or scrolls without saying so. Runs as text. */
 function pruefen() {
@@ -202,7 +209,9 @@ app.whenReady().then(async () => {
       if (!['datei', 'mail', 'hinweis'].includes(name)) await js(`${ein({ ...RUHE, groesse: f })}; 0`);
       for (const t of taten) if (typeof t === 'number') await warten(t); else await js(`${t.startsWith('Object.assign') ? t.replace(/"groesse":1\b/, `"groesse":${f}`) : t}; 0`);
       await warten(name.startsWith('datei-liest') ? 50 : 620);
-      const e = await js(`(${pruefen})()`);
+      let e = await js(`(${pruefen})()`);
+      // A busy computer has not drawn the first view yet
+      for (let n = 0; n < 10 && !e.texte; n++) { await warten(300); e = await js(`(${pruefen})()`); }
       texte += e.texte;
       if (!e.texte) e.fund.push('kein Text da, der Fall zeigt nichts');
       if (e.fund.length) { rot++; for (const z of e.fund) console.log(`${prozent} % ${groesse} ${name}: ${z}`); }

@@ -83,7 +83,7 @@ function satzEnden(text, offen) {
 
 /** The first clause of a long first sentence: the voice begins there instead of a second later, a speaker pauses there too */
 function ersterTeil(text) {
-  for (const m of text.matchAll(/[,;:–—]\s+/g)) {
+  for (const m of text.matchAll(/[,;:\u2013\u2014]\s+/g)) {
     const ende = m.index + m[0].length;
     if ((text.slice(0, ende).match(/\p{L}+/gu) || []).length >= 4) return ende;
   }

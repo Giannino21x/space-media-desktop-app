@@ -525,6 +525,10 @@ Beurteilt nach dem Code und den Bildern vom unsichtbaren Desktop, nicht nach ech
    Gebaut, geprüft nur mit einem erfundenen zweiten Bildschirm: zwei echte mit verschiedener Skalierung stehen noch aus. Pet und Pille
    bleiben auf dem Hauptbildschirm.
 10. Wer fragt, bekommt die Antwort nur als Text. Vorschlag: vorlesen als Schalter, ab Werk aus. Neue Fähigkeit, kein Fehler; zuletzt.
+   Gebaut auf dem Zweig insel-vorlesen: Knopf «Vorlesen» an der Antwort, Schalter «Vorlesen» im Blatt unter «Insel», ab Werk aus. Mit
+   Schalter liest sie schon mit, während der Bot noch schreibt. Stimme und Dienst sind die der App (`POST /api/voice/tts`). Kein offenes
+   Mikrofon beim Vorlesen. Nimmt Steno in der App auf, weiss die Hülle davon nichts und liest trotzdem; dafür bräuchte es eine Meldung
+   der Seite. Mit echtem Ton noch nicht gehört.
 Bleibt, wie es ist: beim Halten der Tasten bricht nur der Rechtsklick ab (Umschalt + Strg + Esc gehört Windows), sonst Rechtsklick oder
 Esc. Die Insel schreibt jeweils an, was gilt.
 OpenSky: an der Insel ist davon nichts Fremdes zu sehen, das Steuern ist unser eigener Teil und zeigt sich nur über die Insel und die

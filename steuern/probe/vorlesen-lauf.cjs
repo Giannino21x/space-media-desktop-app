@@ -125,7 +125,8 @@ app.whenReady().then(async () => {
   console.log('--- Schalter an: von selbst, schon während er schreibt');
   await js("document.querySelector('.kompakt').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))");
   await bis(async () => (await modus()) === 'offen', 2000);
-  await js("(() => { document.querySelector('[data-tab=\"einstellungen\"]').click(); [...document.querySelectorAll('.e-gruppen button')].at(-1).click(); })()");
+  await js("(() => { document.querySelector('[data-tab=\"einstellungen\"]').click(); document.querySelector('.e-gruppen [aria-label=\"Insel\"]').click(); })()");
+  pruefen('auch ohne «Computer steuern» (die dritte Gruppe fehlt) ist der Schalter da', (await js("document.querySelectorAll('.e-gruppen button').length")) === 2);
   const zeile = () => js("(() => { const s = document.querySelector('.einstellungen [aria-label=\"Vorlesen\"]'); const z = s && s.closest('.e-zeile'); return z && { text: z.textContent.trim(), an: s.getAttribute('aria-checked') }; })()");
   const vorher = await zeile();
   pruefen('im Blatt steht «Vorlesen», aus, ohne Erklärung', vorher && vorher.text === 'Vorlesen' && vorher.an === 'false');

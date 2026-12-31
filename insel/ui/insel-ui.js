@@ -776,7 +776,7 @@
       rolle.textContent = 'bereit';
       zeit.textContent = '';
       titel.className = 'titel';
-      titel.innerHTML = st.einstellungen.zeigen !== false && st.einstellungen.zeigenGesehen === false
+      titel.innerHTML = st.einstellungen.steuernFrei === true && st.einstellungen.zeigen !== false && st.einstellungen.zeigenGesehen === false
         ? 'Neu: Zeig mir etwas mit <span class="tasten"><span class="taste">Strg</span> <span class="taste">Alt</span> <span class="taste">Z</span></span>'
         : st.einstellungen.diktat
         ? 'Halte <span class="taste">Strg</span> rechts, sprich, lass los.'
@@ -1027,12 +1027,14 @@
   // Three groups, one at a time (the panel is 400 px high): «Diktat», «Insel» (S7) and «Bot am Computer», the same as in the app; the open microphone list shows alone
   const blattSt = { gruppe: 'diktat', mikrofone: null, mikrofonOffen: false };
   function gruppenZeile() {
+    // Both rows of the third group hang on the server's yes (insel/frei.js): without it the group is not there
+    const frei = st.einstellungen.steuernFrei === true;
     const z = document.createElement('div');
     z.className = 'e-gruppen';
     z.append(segment('Gruppe', [
       { wert: 'diktat', inhalt: 'Diktat', label: 'Diktat' },
       { wert: 'insel', inhalt: 'Insel', label: 'Insel' },
-      { wert: 'bot', inhalt: 'Bot am Computer', label: 'Bot am Computer' },
+      ...(frei ? [{ wert: 'bot', inhalt: 'Bot am Computer', label: 'Bot am Computer' }] : []),
     ], blattSt.gruppe, (w) => { blattSt.gruppe = w; blattSt.mikrofonOffen = false; einstellungenZeichnen(); }));
     return z;
   }
@@ -1090,6 +1092,7 @@
     // while the person types a word, a redraw (settings from main, the list loading) must not take the field away
     const feld = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('z-feld');
     liste.innerHTML = '';
+    if (blattSt.gruppe === 'bot' && e.steuernFrei !== true) blattSt.gruppe = 'diktat';
     liste.append(gruppenZeile());
     if (blattSt.gruppe === 'insel') {
       const groesse = e.inselGroesse || 'normal';
@@ -1126,6 +1129,10 @@
       const alleAn = petAn && e.zeigtLaeufe !== false && e.zeigtFreigaben !== false;
       liste.append(zeile('Zeigt', petAn ? 'Das Pet unten rechts wirft dein Diktat ins Textfeld' : e.zeigtFreigaben === false ? 'Freigaben siehst du im Symbol unten rechts' : 'Was die Insel dir zeigt', zeigt,
         alleAn ? null : () => { setzen('pet', true); setzen('zeigtLaeufe', true); setzen('zeigtFreigaben', true); }));
+      // Not in the group beside it: that one is only there with the server's yes, answers come to every island. Where the server
+      // has no voice for her AI option its reason stands there instead of the switch
+      if (st.lage && st.lage.vorlesen === true) liste.append(zeile('Vorlesen', '', schalter('Vorlesen', e.vorlesen === true, (an) => setzen('vorlesen', an)), null));
+      else if (st.lage && st.lage.vorlesenGrund) liste.append(zeile('Vorlesen', st.lage.vorlesenGrund, document.createElement('span'), null));
     } else if (blattSt.gruppe === 'bot') {
       const zeigen = schalter('Auf etwas zeigen', e.zeigen !== false, (an) => setzen('zeigen', an));
       liste.append(zeile('Auf etwas zeigen', 'Umschalt und Strg rechts halten, zeigen, sprechen. Oder Strg+Alt+Z',
@@ -1139,11 +1146,7 @@
         zeigen.setAttribute('aria-describedby', satz.id);
         liste.append(satz);
       }
-      // Where the server has no voice for her AI option its reason stands there instead of the switch
-      if (st.lage && st.lage.vorlesen === true) liste.append(zeile('Vorlesen', '', schalter('Vorlesen', e.vorlesen === true, (an) => setzen('vorlesen', an)), null));
-      else if (st.lage && st.lage.vorlesenGrund) liste.append(zeile('Vorlesen', st.lage.vorlesenGrund, document.createElement('span'), null));
-      // Missing where the server does not allow it (insel/frei.js)
-      if (e.steuernFrei === true) liste.append(zeile('Computer steuern', 'Dein Bot klickt und tippt hier, du siehst zu. Esc stoppt',
+      liste.append(zeile('Computer steuern', 'Dein Bot klickt und tippt hier, du siehst zu. Esc stoppt',
         schalter('Computer steuern', e.steuern === true, (an) => setzen('steuern', an)), null));
     } else if (blattSt.mikrofonOffen) {
       mikrofonZeilen(liste);

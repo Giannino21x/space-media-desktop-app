@@ -51,7 +51,7 @@ app.whenReady().then(async () => {
       q.on('data', (d) => { k += d; });
       q.on('end', () => {
         if (q.url === '/api/gesehen') { abgegeben.push({ weg: q.method, ...JSON.parse(k) }); r.writeHead(204).end(); return; }
-        const d = { '/api/profile': { id: 'u', first_name: 'Test' }, '/api/voice/status': { inselZeigen: cloud }, '/api/runs/laufend': {} }[q.url];
+        const d = { '/api/profile': { id: 'u', first_name: 'Test' }, '/api/voice/status': { inselSteuernFrei: true, inselZeigen: cloud }, '/api/runs/laufend': {} }[q.url];
         r.writeHead(d ? 200 : 404, { 'content-type': 'application/json' }).end(JSON.stringify(d || {}));
       });
     });

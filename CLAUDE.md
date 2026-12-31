@@ -31,7 +31,7 @@ insel/             → Die Insel (Desktop, Windows): SPACE oben am Bildschirmran
                      pet.js = SPACE Pet (Main: Fenster unten rechts, Ziehen, Verstecken, Zähler, Wurf), ui/pet.html/-ui.js/.css
                      (der Kopf der Insel über gesicht.js) + ui/wurf.html/-ui.js/.css (Wurf-Overlay)
                      Ein Zug mit dem Bot (zeigen, denken, handeln, Rückfrage, Antwort, Stopp) hat EINEN Zustand: zustand.js (rein),
-                     zeigen.js + geste.js = «Zeigen» (Standard an, Schalter `zeigen`): Umschalt + Strg rechts halten oder Strg+Alt+Z,
+                     zeigen.js + geste.js = «Zeigen» (Standard an, Schalter `zeigen`, nur mit `inselSteuernFrei`): Umschalt + Strg rechts halten oder Strg+Alt+Z,
                      auf etwas zeigen, sprechen oder tippen; ui/maske.* = Rahmen-Fenster (nimmt die Maus, nie den Fokus). Das
                      Gezeigte bleibt im Speicher, einmal abholbar für den Connector und einmal für die Cloud (`createAblage`), nie in Log, Satz oder Zustand;
                      der eigene Satz (`gefragt`) steht über dem Zug, die letzte Antwort 10 Min. in der Übersicht (`antwortMerken`), beides nur im Speicher;
@@ -57,7 +57,8 @@ steuern/           → «Computer steuern» (nur Windows, Standard aus): der Bot
                      Nur wo der Server es erlaubt (insel/frei.js, `inselSteuernFrei` aus `GET /api/voice/status`): sonst kein Schalter an Insel, Menü
                      und App, der Host lehnt jeden Aufruf ab. Keine Antwort, abgemeldet, anderes Konto = nein; steht nie in insel.json.
                      Beim Ein- und Ausschalten sagt die Insel den Stand (insel/stand.js, `GET /api/computer-stand`; Sätze nur vom Server).
-                     Probe: `sperre-lauf.cjs [<Paket>/resources/app.asar]`. «Auf etwas zeigen» hängt nicht daran.
+                     Probe: `sperre-lauf.cjs [<Paket>/resources/app.asar]`. «Auf etwas zeigen» hängt an derselben Antwort: ohne sie kein Schalter,
+                     kein Kurzbefehl, keine Geste, kein Rahmen-Fenster, kein Helfer; Diktat, Fragen und Pet laufen weiter.
                      Das erste Einschalten bestätigt die Person an der Insel (`einschaltenFragen`), nie eine Seite.
                      Hülle gegen Staging: nur über `node steuern/probe/staging-tuer.cjs <Adresse>` (localhost, die Hülle nimmt sonst nichts an).
                      Echte Eingabe nur mit `--echte-eingabe` und dem Ja der Person. Plan `docs/plans/2026-12-24-computer-steuern.md`
@@ -252,6 +253,12 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
   Ort. Probe: `node steuern/probe/nebenan.cjs --sekunden 60 steuern/probe/marke-lauf.cjs <100|125|150>` (höchstens eine Zeilenhöhe daneben).
   WPF meldet Textstellen über UI Automation ohne die Skalierung von Windows, sie zählen darum nicht. Fremde Programme: `node steuern/probe/start.cjs`
   (prüft nur den Rechner; `--trocken` = alles unsichtbar; `--los` = beide Läufe mit echter Maus und Taste, nur mit dem Ja der Person).
+- **Die Insel liest Antworten vor (`insel/vorlesen.js`, Standard aus):** nur auf den Knopf «Vorlesen» an der Antwort oder mit dem Schalter `vorlesen`
+  im Blatt unter «Insel» (nicht unter «Bot am Computer»: die Gruppe fehlt ohne `inselSteuernFrei`). `sprechtext.js` macht aus der Antwort Sätze,
+  `POST /api/voice/tts` (PCM, App-Session) den Ton, `ui/ton.js` spielt ihn ohne Lücke; höchstens ein Satz ist voraus geholt. `stimmen.js` = Stimme je
+  Bot, 1:1 wie `lib/team/sprecher.ts` im Web-Repo, beide zusammen ändern. Sofort still: Stopp, Esc (das zweite Esc schliesst), Diktat-Taste, neue Frage,
+  Sperren, Abmelden, Schalter aus. Nie ein offenes Mikrofon dabei, nie Text oder Ton in Log oder auf der Platte. Ob es geht, sagt
+  `tts`/`ttsGrund` aus `GET /api/voice/status`. Probe: `steuern/probe/vorlesen-lauf.cjs` (ohne Lautsprecher).
 - **Kein Buchstabe geht verloren (seit 30.12.2026):** ein Feld der Insel nimmt die Tastatur in dem Moment, in dem es aufgeht (`fokusAn`,
   bei «Zeigen» gibt sie schon der Hauptprozess, `tippen` in zug.js), nie nach einer Animation. Probe: `steuern/probe/tippen-lauf.cjs`.
 - **Ein Zug endet nie still (seit 30.12.2026):** `insel/grund.js` macht aus dem Fehler der Seite einen Satz mit dem, was hilft

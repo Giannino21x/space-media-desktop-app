@@ -35,6 +35,7 @@ const WURF_NACHLAUF_MS = 260; // the splash after the impact, then the overlay g
  * @param {() => boolean} d.blatt                         open the sheet «Diktat» at the island (false: no island)
  * @param {() => string} d.aussehen                       'hell' | 'dunkel' (S7)
  * @param {() => boolean} d.letztes                       is there a last dictation to paste again (S2)
+ * @param {() => boolean} [d.zeigen]                      may she point at something (insel.js: the switch and the server's yes)
  * @param {() => Promise<boolean>} d.nochmals             paste the last dictation again
  * @param {(patch: object, opts?: {app?: boolean}) => void} d.aendern  write settings; app: tell the app's settings page
  * @param {(fenster, kanal, daten) => void} d.senden
@@ -341,7 +342,7 @@ function createPet(d) {
       tooltip: petTooltip(s.petZaehler, s.petName),
       zaehler: s.petZaehler || null,
       letztes: !!(d.letztes && d.letztes()),
-      zeigen: d.einstellungen().zeigen !== false,
+      zeigen: !!(d.zeigen && d.zeigen()),
       aussehen: d.aussehen ? d.aussehen() : 'dunkel',
     });
   }
