@@ -33,7 +33,7 @@ const { createHelfer, helferPfad } = require('../helfer');
 const { FELD_MUSTER } = require('../regeln');
 const { createSteuernHost, eigenePids } = require('../steuern');
 const { papier } = require('./papier.cjs');
-const { programmPfad, prozesse } = require('./rechner.cjs');
+const { anrufWache, programmPfad, prozesse } = require('./rechner.cjs');
 const wurfTeil = require('./wurf-teil.cjs');
 
 // Since when nobody but this run may have touched mouse or keyboard (start.cjs). Without it there is no real input
@@ -82,7 +82,8 @@ let vorneWechsel = 0;
 function handStarten() {
   const netz = path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'WPF');
   const exe = bauen('hand.exe', ['Hand.cs'], ['/platform:x64', `/lib:${netz}`, '/r:UIAutomationClient.dll', '/r:UIAutomationTypes.dll', '/r:WindowsBase.dll', `/win32manifest:${path.join(__dirname, '..', 'helfer', 'SpaceComputer.manifest')}`]);
-  const kind = eigen('programm', exe, trocken ? ['trocken'] : [], { stdio: ['pipe', 'pipe', 'ignore'] });
+  // On its own: what is not ends with Electron, by force, and would let go of nothing. So its input ends, it lets go and leaves
+  const kind = eigen('hand', exe, trocken ? ['trocken'] : [], { stdio: ['pipe', 'pipe', 'ignore'], detached: true });
   const offen = new Map();
   let nr = 0;
   let zu = false;
@@ -227,7 +228,8 @@ async function oeffnen(liste, flaeche, fremde) {
     if (trocken && p.alleine) { nicht('nur im Lauf mit echter Eingabe'); return; }
     // Word and Excel hand a file to the one that is already open: that one belongs to the person
     if (p.alleine && (await hand.ruf('laeuft', p.prozess)) === '1') { nicht('die Person hat es selbst offen'); return; }
-    gestartet.push({ ...p, kind: eigen(p.alleine ? 'buero' : 'programm', p.exe, p.args, { stdio: 'ignore' }) });
+    // Word and Excel on their own: Node ends the others with this process, and a document the person opened meanwhile would go too
+    gestartet.push({ ...p, kind: eigen(p.alleine ? 'buero' : 'programm', p.exe, p.args, { stdio: 'ignore', detached: !!p.alleine }) });
     const h = await bis(async () => (await hand.ruf('suchen', p.prozess, ZEICHEN)).split(' ').find(Boolean), 15_000);
     if (!h) { nicht('es ging in 15 s nicht auf'); return; }
     await hand.ruf('darf', h);
@@ -284,7 +286,8 @@ async function messen(test, flaeche, fremde) {
     }
   } finally {
     helfer.beenden();
-    for (const p of offen) await hand.ruf('schliessen', p.h).catch(() => {});
+    if (trocken) beleg('ein Fenster mit einer anderen Datei schliesst die Hand nicht', await hand.ruf('schliessen', offen[0].h, 'Andere-Datei').then(() => false, (err) => /anders/.test(err.message)));
+    for (const p of offen) await hand.ruf('schliessen', p.h, ZEICHEN).catch(() => {});
   }
   const zuGemacht = await bis(async () => (await Promise.all(offen.map((p) => hand.ruf('suchen', p.prozess, ZEICHEN)))).every((s) => !s), 6000);
   beleg('die Testdateien sind wieder zu', !!zuGemacht);
@@ -319,7 +322,7 @@ async function wurfLauf(merken) {
     const probe = trocken && offen.find((p) => p.name === 'Chrome');
     if (probe) beleg('die Hand findet das Textfeld eines fremden Fensters', (await wurfTeil.insTextfeld({ hand, griffe: [probe.h], prozess: 'olk' })) === probe.h);
   } finally {
-    for (const p of offen) await hand.ruf('schliessen', p.h).catch(() => {});
+    for (const p of offen) await hand.ruf('schliessen', p.h, ZEICHEN).catch(() => {});
   }
   beleg('die Testdateien sind wieder zu', !!(await bis(async () => (await Promise.all(offen.map((p) => hand.ruf('suchen', p.prozess, ZEICHEN)))).every((s) => !s), 6000)));
   if (trocken || !gaeste.length) return;
@@ -365,7 +368,7 @@ async function lauf(merken) {
     rechner = await bis(async () => (await alleRechner()).find((h) => h && !vorher.has(h)), 20_000);
     muss('ein eigener Rechner ist offen', rechner);
     await hand.ruf('darf', rechner);
-    merken.fremde.push(rechner);
+    merken.eigenerRechner = rechner; // its title is not ours
     merken.rechner = null;
     for (const pid of alleNamens('CalculatorApp.exe')) if (!alteRechner.includes(pid)) merkePid(pid, 'CalculatorApp.exe', 'programm'); // Windows starts it, not we
     const rechts = screen.dipToScreenPoint({ x: buehne.x + 740, y: buehne.y + 200 });
@@ -616,15 +619,15 @@ async function lauf(merken) {
 /** What this run started and the lines above did not know yet: a window that came late, a program that never showed one */
 async function eigenesZu(merken) {
   const { ruf } = merken.hand;
-  const zu = async (h) => { await ruf('darf', h); await ruf('schliessen', h).catch(() => {}); };
+  const zu = async (h, ...titel) => { await ruf('darf', h); await ruf('schliessen', h, ...titel).catch(() => {}); };
   if (merken.rechner) { const h = await bis(merken.rechner, 5000); if (h) await zu(h); }
   const lebt = (k) => k.exitCode === null && k.signalCode === null;
   const unsere = async (p) => (await ruf('suchen', p.prozess, ZEICHEN)).split(' ').filter(Boolean);
-  for (const p of gestartet) for (const h of await unsere(p)) await zu(h);
-  await bis(() => gestartet.every((p) => !lebt(p.kind)), 3000);
+  for (const p of gestartet) for (const h of await unsere(p)) await zu(h, ZEICHEN);
+  await bis(() => gestartet.every((p) => !lebt(p.kind)), 5000);
   for (const p of gestartet.filter((x) => lebt(x.kind))) {
-    // Word and Excel: only when nothing of the person's is open in them. The browsers run with a profile of this run
-    if (p.alleine && (await ruf('suchen', p.prozess))) { (ergebnis.offenGeblieben = ergebnis.offenGeblieben || []).push(p.name); continue; }
+    // Word and Excel are never ended, only said: a document of the person's may be open in them. The browsers run with a profile of this run
+    if (p.alleine) { (ergebnis.offenGeblieben = ergebnis.offenGeblieben || []).push(p.name); continue; }
     try { ausfuehren('taskkill', ['/F', '/T', '/PID', String(p.kind.pid)], { stdio: 'ignore' }); } catch { /* gone by itself */ }
   }
 }
@@ -638,8 +641,12 @@ app.whenReady().then(async () => {
   try {
     await Promise.race([
       process.argv[3] === 'wurf' ? wurfLauf(merken) : lauf(merken),
-      new Promise((_, nein) => { person = () => { ergebnis.person = true; nein(new Error('Die Person hat selbst Maus oder Tastatur berührt.')); }; zeitUm = () => nein(new Error('Zeit um.')); merken.frist(FRIST_MS); }),
+      new Promise((_, nein) => {
+        merken.wache = anrufWache(eigen('programm', bauen('nebenan.exe', ['Nebenan.cs']), ['anruf'], { stdio: ['pipe', 'pipe', 'ignore'] }), () => { if (trocken) return; ergebnis.person = true; nein(new Error('Ein Anruf hat begonnen, oder Windows sagt es nicht mehr.')); });
+        person = () => { ergebnis.person = true; nein(new Error('Die Person hat selbst Maus oder Tastatur berührt.')); }; zeitUm = () => nein(new Error('Zeit um.')); merken.frist(FRIST_MS);
+      }),
     ]);
+    if (trocken) beleg('während des Laufs wird auf einen Anruf geachtet', merken.wache.zahl() >= 3);
   } catch (err) {
     ergebnis.abbruch = err.message;
     if (/^Die Person|^Hand: person/.test(err.message)) ergebnis.person = true;
@@ -648,10 +655,12 @@ app.whenReady().then(async () => {
   clearTimeout(uhr);
   // First everything that could still press a key, then pictures and windows
   const still = (f) => { try { return f(); } catch { return null; } };
+  if (merken.hand) merken.hand.ruf('schluss').catch(() => {}); // sent before anything else: it lets go and presses nothing more
   if (merken.host) still(() => merken.host.shutdown());
+  if (merken.wache) still(() => merken.wache.ende());
   if (ergebnis.abbruch && merken.hand) console.error(`         vorne steht: ${await Promise.race([merken.hand.ruf('wer').catch(() => '?'), warten(500).then(() => '?')])}`);
   // What this run opened, no other window. One that is gone already says no
-  if (merken.hand) await Promise.race([Promise.all(merken.fremde.map((h) => merken.hand.ruf('schliessen', h).catch(() => {}))), warten(800)]);
+  if (merken.hand) await Promise.race([Promise.all([...merken.fremde.map((h) => merken.hand.ruf('schliessen', h, ZEICHEN).catch(() => {})), ...(merken.eigenerRechner ? [merken.hand.ruf('schliessen', merken.eigenerRechner).catch(() => {})] : [])]), warten(800)]);
   if (merken.hand) await Promise.race([eigenesZu(merken), warten(12_000)]).catch((err) => console.error(`Aufräumen: ${err.message}`));
   if (merken.hand) still(() => merken.hand.ende());
   ergebnis.handWeg = Date.now(); // what comes after this is not from the run

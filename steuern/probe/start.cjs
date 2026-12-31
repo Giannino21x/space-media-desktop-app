@@ -4,7 +4,7 @@
 //                                            waits until the computer stands as the person left it for this (rechner.cjs: SPACE,
 //                                            Notepad, Word and Excel closed, new Outlook and Teams open, nobody there for ten
 //                                            minutes, no game, no full screen), then runs both (ein-lauf.cjs, then its part for
-//                                            the throw). It closes and opens nothing of hers. Her first own input ends a run at
+//                                            the throw). It closes and opens nothing of hers. Her first own input, or a call, ends a run at
 //                                            once; it then waits again and does what is still missing.
 //   node steuern/probe/start.cjs --trocken   the same chain on the invisible desktop, nothing real
 const { abwarten, ausfuehren, starten } = require('./starten.cjs');
@@ -26,7 +26,7 @@ if (process.platform !== 'win32') enden('Das ist kein Windows.');
 if (!(stunden > 0 && stunden <= 48)) enden('--stunden: eine Zahl bis 48.');
 try { require.resolve('electron'); } catch { enden('Zuerst im Ordner des Zweigs: npm ci'); }
 const { GAESTE, aufraeumen, beurteilen, eigenesBeenden, nachsehen, nochNicht } = require('./rechner.cjs');
-const { lageDerPerson } = require('./nebenan.cjs');
+const { handLos, lageDerPerson } = require('./nebenan.cjs');
 
 const person = (o) => nochNicht(lageDerPerson(GAESTE.map(([, prozess]) => prozess)), o);
 const lesen = (datei) => { try { return JSON.parse(fs.readFileSync(datei, 'utf8')); } catch { return null; } };
@@ -58,8 +58,7 @@ async function lauf(name, ...mehr) {
   const status = await Promise.race([new Promise((ja) => { kind.on('exit', ja); }), new Promise((ja) => { uhr = setTimeout(() => ja('haengt'), LAUF_MS); })]);
   clearTimeout(uhr);
   if (status === 'haengt') {
-    const buero = lageDerPerson(['winword', 'excel']);
-    const blieb = eigenesBeenden(lesen(path.join(ziel, 'eigene.json')) || [], buero ? { 'winword.exe': buero.offen[0], 'excel.exe': buero.offen[1] } : {});
+    const blieb = eigenesBeenden(lesen(path.join(ziel, 'eigene.json')) || [], los ? handLos : undefined);
     kind.kill();
     console.log(`Nach zehn Minuten abgebrochen, alles Eigene beendet.${blieb.length ? ` Offen geblieben: ${blieb.join(', ')}` : ''}`);
     await warten(2000);
@@ -106,13 +105,13 @@ async function lauf(name, ...mehr) {
     }
     if (!eins) {
       const r = await lauf('zeigen-und-steuern');
-      if (los && r.person) { console.log('Jemand ist am Computer. Es wartet wieder.'); continue; }
+      if (los && r.person) { console.log('Jemand ist am Computer, oder ein Anruf läuft. Es wartet wieder.'); continue; }
       eins = r;
       if (!r.da) break;
       if (los && person({ weiter: true }).length) { console.log('Der Computer steht nicht mehr so da. Es wartet wieder.'); continue; }
     }
     const r = await lauf('wurf', 'wurf');
-    if (los && r.person) { console.log('Jemand ist am Computer. Es wartet wieder.'); continue; }
+    if (los && r.person) { console.log('Jemand ist am Computer, oder ein Anruf läuft. Es wartet wieder.'); continue; }
     zwei = r;
     break;
   }

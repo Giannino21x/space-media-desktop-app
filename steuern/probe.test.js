@@ -156,22 +156,80 @@ test('the run starts only when nobody has been there for ten minutes and her win
   assert.equal(nochNicht({ ...gut, ruheMs: 0, anruf: 1 }, { weiter: true }).length, 1);
 });
 
-test('a run that hangs: what it noted as its own ends, by number and name; her Word stays', async () => {
+test('a run that hangs: what it noted as its own ends, by number and name, never Word or Excel; keys and buttons go up first and last', async () => {
   const { spawn } = require('node:child_process');
   const { eigenesBeenden } = require('./probe/rechner.cjs');
   if (process.platform !== 'win32') return;
   const name = path.basename(process.execPath);
   const kinder = ['a', 'b', 'c'].map(() => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { windowsHide: true, stdio: 'ignore' }));
   const ende = kinder.map((k) => new Promise((ja) => { k.on('exit', ja); }));
+  const lebt = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   try {
     const [a, b, c] = kinder;
-    assert.deepEqual(eigenesBeenden([{ pid: a.pid, name, art: 'programm' }, { pid: b.pid, name: 'anders.exe', art: 'programm' }, { pid: c.pid, name, art: 'buero' }], { [name.toLowerCase()]: 2 }), [name]);
+    const los = [];
+    assert.deepEqual(eigenesBeenden([{ pid: a.pid, name, art: 'programm' }, { pid: b.pid, name: 'anders.exe', art: 'programm' }, { pid: c.pid, name, art: 'buero' }], () => los.push(lebt(a.pid))), [name]);
+    assert.equal(los.length, 2);
+    assert.equal(los[0], true, 'let go while it still ran');
     await ende[0];
-    assert.deepEqual([b.exitCode, c.exitCode], [null, null], 'another name under that number, and a Word with more than our file');
-    assert.deepEqual(eigenesBeenden([{ pid: c.pid, name, art: 'buero' }], {}), [name], 'nobody knows how much is open');
-    assert.deepEqual(eigenesBeenden([{ pid: c.pid, name, art: 'buero' }], { [name.toLowerCase()]: 1 }), []);
+    assert.deepEqual([b.exitCode, c.exitCode], [null, null], 'another name under that number, and Word');
+    c.kill();
     await ende[2];
+    assert.deepEqual(eigenesBeenden([{ pid: c.pid, name, art: 'buero' }]), [], 'one that is gone did not stay open');
   } finally { for (const k of kinder) k.kill(); }
+});
+
+test('the hand lets go by itself: after a while without a request, at the end of a run, and it leaves when the run is gone', { timeout: 30_000 }, async () => {
+  if (process.platform !== 'win32') return;
+  const { spawn } = require('node:child_process');
+  const { bauen } = require('./probe/nebenan.cjs');
+  const netz = path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'WPF');
+  const exe = bauen('hand.exe', ['Hand.cs'], ['/platform:x64', `/lib:${netz}`, '/r:UIAutomationClient.dll', '/r:UIAutomationTypes.dll', '/r:WindowsBase.dll', `/win32manifest:${path.join(ordner, '..', 'helfer', 'SpaceComputer.manifest')}`]);
+  // «trocken»: no input, no hook, no window
+  const kind = spawn(exe, ['trocken', '600'], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+  const weg = new Promise((ja) => { kind.on('exit', ja); });
+  const zeilen = require('node:readline').createInterface({ input: kind.stdout })[Symbol.asyncIterator]();
+  const ruf = async (...a) => { kind.stdin.write(`1 ${a.join(' ')}\n`); for (;;) { const { value } = await zeilen.next(); if (value.startsWith('1 ')) return value.slice(2); } };
+  try {
+    await ruf('halten', 160, 163);
+    for (let i = 0; i < 4; i++) { await new Promise((ja) => { setTimeout(ja, 250); }); assert.equal(await ruf('haelt'), 'ja 2', 'requests keep coming: it holds on'); }
+    await new Promise((ja) => { setTimeout(ja, 1100); });
+    assert.equal(await ruf('haelt'), 'ja 0');
+    await ruf('halten', 160);
+    await ruf('schluss');
+    assert.equal(await ruf('haelt'), 'ja 0');
+    assert.equal(await ruf('halten', 160), 'nein person', 'and presses nothing more');
+    kind.stdin.end();
+    assert.equal(await weg, 0);
+  } finally { kind.kill(); }
+  assert.match(fs.readFileSync(path.join(ordner, 'Hand.cs'), 'utf8'), /static int grenze = 5000,/);
+});
+
+test('a call that begins during a run ends it, also when nobody can say any more', async () => {
+  const { EventEmitter } = require('node:events');
+  const { PassThrough } = require('node:stream');
+  const { anrufWache } = require('./probe/rechner.cjs');
+  const los = () => { const kind = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stdin: new PassThrough() }); let n = 0; return { kind, wache: anrufWache(kind, () => { n++; }), n: () => n }; };
+  const luft = () => new Promise((ja) => { setTimeout(ja, 20); });
+  for (const wert of ['1', '2', '-1', '']) {
+    const a = los();
+    a.kind.stdout.write('0\r\n0\r\n');
+    await luft();
+    assert.equal(a.n(), 0);
+    a.kind.stdout.write(`${wert}\r\n`);
+    await luft();
+    assert.equal(a.n(), 1, wert);
+    a.kind.stdout.write('1\r\n');
+    await luft();
+    assert.equal(a.n(), 1, 'said once');
+  }
+  const b = los();
+  b.kind.emit('exit', 1);
+  assert.equal(b.n(), 1, 'the watch is gone');
+  const c = los();
+  c.wache.ende();
+  c.kind.emit('exit', 0);
+  assert.equal(c.n(), 0, 'ended by the run');
+  assert.match(fs.readFileSync(path.join(ordner, 'Nebenan.cs'), 'utf8'), /if \(k == null\) return -1;/);
 });
 
 test('of a run only its result and its pictures stay', () => {
@@ -191,8 +249,21 @@ test('the end of a run: first what could still press a key, every start is noted
   const ein = skripte.find(([n]) => n === 'ein-lauf.cjs')[1];
   assert.ok(ein.indexOf('merken.host.shutdown()') > 0 && ein.indexOf('merken.host.shutdown()') < ein.indexOf("ruf('wer')"));
   assert.equal(ein.split("ruf('wer')").length, 2);
+  assert.ok(ein.indexOf("ruf('schluss')") > 0 && ein.indexOf("ruf('schluss')") < ein.indexOf('merken.host.shutdown()'), 'the hand lets go before all else');
+  // Node ends what is not detached together with Electron, by force
+  assert.match(ein, /eigen\('hand', .*detached: true \}\)/);
+  assert.match(ein, /eigen\(p\.alleine \? 'buero' : 'programm', .*detached: !!p\.alleine \}\)/);
+  assert.match(ein, /if \(p\.alleine\) \{ [^}]*offenGeblieben[^}]*continue; \}\s+try \{ ausfuehren\('taskkill'/);
+  // A window is closed only while it shows our file; the calculator has no file
+  assert.deepEqual([...ein.matchAll(/ruf\('schliessen', ([^)]*)\)/g)].map((m) => m[1]).filter((s) => !/ZEICHEN|Andere-Datei/.test(s)), ['h, ...titel', 'merken.eigenerRechner']);
+  assert.match(fs.readFileSync(path.join(ordner, 'Hand.cs'), 'utf8'), /a\.Length < 2 && \(Ist\(h, "WINWORD"\) \|\| Ist\(h, "EXCEL"\)\)\) throw/);
   assert.equal(ein.split(/[^.\w]starten\(/).length, 2, 'only `eigen` starts something');
   assert.doesNotMatch(skripte.find(([n]) => n === 'wurf-teil.cjs')[1], /notepad\.exe|'notepad'/i);
+});
+
+test('letting go for another hand is real input: only start.cjs, only after such a run', () => {
+  assert.deepEqual(skripte.filter(([, s]) => /handLos/.test(s)).map(([n]) => n).sort(), ['nebenan.cjs', 'start.cjs']);
+  assert.match(skripte.find(([n]) => n === 'start.cjs')[1], /los \? handLos : undefined\)/);
 });
 
 test('GitHub runs the whole chain through start.cjs only, and never with real input', () => {
@@ -230,8 +301,8 @@ async function losSpielen({ lagen, laeufe = [], halt = () => [], nachher = null 
       },
     },
     'node:fs': { mkdtempSync: () => 'X', writeFileSync() {}, readFileSync: (p) => dateien.get(path.dirname(p)) },
-    './rechner.cjs': { GAESTE, nochNicht, aufraeumen: (z) => { geputzt.push(path.basename(z)); return []; }, eigenesBeenden: () => { beendet.push('eigenes'); return []; }, beurteilen: () => ({ halt: halt(), fehlt: [] }), nachsehen: () => ({ windows: '11', bildschirme: [] }) },
-    './nebenan.cjs': { lageDerPerson: () => (nachher && gestartet.length ? nachher : lagen.length > 1 ? lagen.shift() : lagen[0]) },
+    './rechner.cjs': { GAESTE, nochNicht, aufraeumen: (z) => { geputzt.push(path.basename(z)); return []; }, eigenesBeenden: (_l, los) => { beendet.push('eigenes', los); return []; }, beurteilen: () => ({ halt: halt(), fehlt: [] }), nachsehen: () => ({ windows: '11', bildschirme: [] }) },
+    './nebenan.cjs': { handLos: 'los', lageDerPerson: () => (nachher && gestartet.length ? nachher : lagen.length > 1 ? lagen.shift() : lagen[0]) },
   };
   const ruf = (n) => teile[n] || require(n);
   ruf.resolve = () => '';
@@ -258,7 +329,7 @@ test('start.cjs --los waits for that, and looks once more right before it starts
 
 test('a run that never ends is ended after ten minutes with everything of its own; a call that begins between the two stops the second', async () => {
   const a = await losSpielen({ lagen: [FORT], laeufe: [{ haengt: true, sekunden: 0 }] });
-  assert.deepEqual([a.code, a.beendet, a.gestartet.length], [1, ['eigenes', 'kind'], 1]);
+  assert.deepEqual([a.code, a.beendet, a.gestartet.length], [1, ['eigenes', 'los', 'kind'], 1]);
   assert.deepEqual(a.geputzt, ['zeigen-und-steuern-1']);
   const b = await losSpielen({ lagen: [FORT], laeufe: [{ ok: true }], nachher: { ...DA, anruf: 1 } });
   assert.deepEqual([b.code, b.gestartet.length], [1, 1]);

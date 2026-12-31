@@ -5,6 +5,7 @@
 // nebenan.exe lage <program> …: is the person away? Milliseconds since her last input, what Windows says about full screen, how much
 //   speaks for a call (programs that hold the microphone or the camera, sound of Teams; -1 = Windows did not say), then per program how many of its windows
 //   stand open on the screen. Numbers only, no name, no title; nothing is listened to. Started and guarded by nebenan.cjs.
+// nebenan.exe anruf: only that number for a call, once a second, until its input is closed.
 using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -103,7 +104,7 @@ static class Nebenan {
     try {
       int n = TeamsTon();
       foreach (var was in new[] { "microphone", "webcam" })
-        using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\" + was)) n += Halten(k);
+        using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\" + was)) { if (k == null) return -1; n += Halten(k); }
       return n;
     } catch (Exception) { return -1; }
   }
@@ -130,6 +131,10 @@ static class Nebenan {
       for (int i = 1; i < a.Length; i++) zeile.Append(' ').Append(Offen(a[i]));
       Console.WriteLine(zeile);
       return 0;
+    }
+    if (a.Length == 1 && a[0] == "anruf") {
+      new System.Threading.Thread(() => { while (Console.In.ReadLine() != null) { } Environment.Exit(0); }) { IsBackground = true }.Start();
+      for (;; System.Threading.Thread.Sleep(1000)) { Console.WriteLine(Anruf()); Console.Out.Flush(); }
     }
     if (a.Length == 1 && a[0] == "wo") {
       var n = new StringBuilder(128);

@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const readline = require('node:readline');
 const { ausfuehren } = require('./starten.cjs');
 
 const still = (f) => { try { return f(); } catch { return null; } };
@@ -66,18 +67,33 @@ function nochNicht(lage, { weiter = false } = {}) {
 
 /**
  * The hard end of a run that hangs: every process it noted as its own (ein-lauf.cjs eigene.json), by number and name.
- * Word and Excel stay when more than the one test file is open in them: that would be the person's.
- * @param {Array<{ pid: number, name: string, art: 'electron'|'programm'|'buero' }>} liste
- * @param {Record<string, number>} fenster   how many windows Word and Excel show, by file name in small letters
+ * Word and Excel are never ended: a document of the person's may be open in them, and nobody can tell from outside.
+ * @param {Array<{ pid: number, name: string, art: 'electron'|'programm'|'hand'|'buero' }>} liste
+ * @param {() => void} loslassen   keys and buttons up: before the first one ends, and once more after the last
  * @returns {string[]} what stayed open
  */
-function eigenesBeenden(liste, fenster = {}) {
+function eigenesBeenden(liste, loslassen = () => {}) {
   const blieb = [];
+  loslassen();
   for (const { pid, name, art } of [...liste].reverse()) {
-    if (art === 'buero' && !(fenster[name.toLowerCase()] <= 1)) { blieb.push(name); continue; }
+    if (art === 'buero') { if (laeuftNoch(pid, name)) blieb.push(name); continue; }
     still(() => ausfuehren('taskkill', ['/F', ...(art === 'programm' ? ['/T'] : []), '/FI', `PID eq ${pid}`, '/FI', `IMAGENAME eq ${name}`], { stdio: 'ignore' }));
   }
+  loslassen();
   return blieb;
+}
+const laeuftNoch = (pid, name) => prozesse(still(() => ausfuehren('tasklist', ['/fo', 'csv', '/nh', '/fi', `PID eq ${pid}`], { encoding: 'utf8' })) || '').some((p) => p.pid === pid && p.name === name.toLowerCase());
+
+/** While a run goes on: `beiAnruf` once, when a call begins, Windows no longer says, or the watch itself is gone. `kind`: nebenan.exe anruf */
+function anrufWache(kind, beiAnruf) {
+  let zu = false;
+  let zahl = 0;
+  const melden = () => { if (!zu) { zu = true; beiAnruf(); } };
+  readline.createInterface({ input: kind.stdout }).on('line', (z) => { zahl++; if (z.trim() !== '0') melden(); });
+  kind.on('exit', melden);
+  kind.on('error', melden);
+  kind.stdin.on('error', () => {});
+  return { zahl: () => zahl, ende() { zu = true; kind.stdin.end(); } };
 }
 
 /** Of a run only what it found and its pictures stay: no profiles of the browsers, no test files */
@@ -96,4 +112,4 @@ function nachsehen(bildschirme) {
   };
 }
 
-module.exports = { GAESTE, aufraeumen, eigenesBeenden, RUHE_MS, beurteilen, nochNicht, nachsehen, programmPfad, prozesse };
+module.exports = { GAESTE, anrufWache, aufraeumen, eigenesBeenden, RUHE_MS, beurteilen, nochNicht, nachsehen, programmPfad, prozesse };

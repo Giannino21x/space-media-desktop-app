@@ -40,6 +40,9 @@ function lageDerPerson(programme) {
   } catch { return null; }
 }
 
+/** A second hand lets go of what the first may still hold (Hand.cs). REAL INPUT: only start.cjs, after a run with real input */
+function handLos() { try { ausfuehren(path.join(bin, 'hand.exe'), ['los'], { stdio: 'ignore', timeout: 5000 }); } catch { /* not built: there was no hand */ } }
+
 let geprueft = false;
 /** For parts that several probes share: ends the process unless the probe itself has asked first (`nurNebenan`, `nurLauf`) */
 function nurGeprueft() {
@@ -86,4 +89,4 @@ if (require.main === module) {
   process.exit(r.status === null ? 1 : r.status);
 }
 
-module.exports = { bauen, lageDerPerson, nurGeprueft, nurLauf, nurNebenan };
+module.exports = { bauen, handLos, lageDerPerson, nurGeprueft, nurLauf, nurNebenan };

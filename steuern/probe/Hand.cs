@@ -8,8 +8,10 @@
 // the calculator's display (`rechner`), for a calculator of the run.
 // In a window of the person's own (`gast`) it does one thing: one click, and only where Windows shows the pointer for text, so
 // never on a button or a link. No key ever goes there.
+// What it holds it lets go by itself: after five seconds without a new request, when the run says `schluss`, and when the run is gone.
 //   hand.exe          real input
-//   hand.exe trocken  the same checks, no input at all (invisible desktop)
+//   hand.exe trocken [ms]  the same checks, no input at all (invisible desktop); ms instead of the five seconds
+//   hand.exe los      lets go of every key and button a hand may still hold, then ends: before and after a run is ended by force
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -48,6 +50,7 @@ static class Hand {
   [DllImport("user32.dll")] static extern bool GetCursorPos(out Punkt p);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern int GetSystemMetrics(int n);
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
   [DllImport("user32.dll")] static extern uint MapVirtualKey(uint c, uint art);
   [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint n, Eingabe[] e, int groesse);
   [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int art, Haken f, IntPtr modul, uint faden);
@@ -74,6 +77,8 @@ static class Hand {
   // What is held right now: it is let go whatever happens
   static readonly List<ushort> Gehalten = new List<ushort>();
   static bool tasteLinks;
+  static int grenze = 5000, zuletzt = Environment.TickCount;
+  static Timer wache;
   static Punkt gedacht;
   static readonly Haken mausHaken = MausHaken, tastenHaken = TastenHaken;
   static readonly Melder vorneMelder = (k, a, f, o, c, t, z) => Sagen("vorne " + f.ToInt64());
@@ -168,6 +173,16 @@ static class Hand {
     }
   }
 
+  static void LangeNichts() {
+    lock (Schloss) if ((Gehalten.Count > 0 || tasteLinks) && unchecked(Environment.TickCount - zuletzt) > grenze) Loslassen();
+  }
+  /// Another hand may hang or be gone: what is down now, of the keys it uses, goes up
+  static void AllesLos() {
+    foreach (var vk in new ushort[] { 0xA0, 0xA2, 0xA3, 0xA4, 0x5A, 0x1B, 0x0D }) if ((GetAsyncKeyState(vk) & 0x8000) != 0) Gehalten.Add(vk);
+    tasteLinks = (GetAsyncKeyState(Getauscht ? 2 : 1) & 0x8000) != 0;
+    Loslassen();
+  }
+
   static Punkt Ort() { Punkt p; if (trocken) return gedacht; GetCursorPos(out p); return p; }
   /// The window a click would reach now
   static IntPtr Unter() {
@@ -237,7 +252,13 @@ static class Hand {
         SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x13); SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, 0x13);
         return "";
       }
-      case "schliessen": PostMessage(Fenster(a[0]), 0x10, IntPtr.Zero, IntPtr.Zero); return "";
+      case "schliessen": { // with a title: only while the window still shows that file. Word and Excel never without one: the person's may be open in the same program
+        var h = Fenster(a[0]);
+        if (a.Length < 2 && (Ist(h, "WINWORD") || Ist(h, "EXCEL"))) throw new Nein("ohne-titel");
+        if (a.Length > 1) { var s = new StringBuilder(512); GetWindowText(h, s, 512); if (!s.ToString().Contains(a[1])) throw new Nein("anders"); }
+        PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero);
+        return "";
+      }
       case "laenge": { // how much stands in a classic editor of the run, never what
         var feld = FindWindowEx(Fenster(a[0]), IntPtr.Zero, "Edit", null);
         if (feld == IntPtr.Zero) throw new Nein("kein-feld");
@@ -261,6 +282,8 @@ static class Hand {
       case "hoch": Links(false); return "";
       case "halten": Vorne(); lock (Schloss) foreach (var s in a) { var vk = UInt16.Parse(s); Senden(Taste(vk, false)); Gehalten.Add(vk); } return "";
       case "loslassen": Loslassen(); return "";
+      case "schluss": person = true; Loslassen(); return ""; // the run is over: from here on no input, as if the person had come
+      case "haelt": lock (Schloss) return (Gehalten.Count + (tasteLinks ? 1 : 0)).ToString();
       case "tasten": {
         Vorne();
         lock (Schloss) foreach (var s in a) { var vk = UInt16.Parse(s); Senden(Taste(vk, false)); Gehalten.Add(vk); }
@@ -275,7 +298,10 @@ static class Hand {
 
   [MTAThread]
   static int Main(string[] arg) {
+    if (arg.Length == 1 && arg[0] == "los") { AllesLos(); return 0; }
     trocken = arg.Length > 0 && arg[0] == "trocken";
+    if (trocken && arg.Length > 1) grenze = Int32.Parse(arg[1]);
+    wache = new Timer(x => LangeNichts(), null, 100, 100);
     Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true });
     var ein = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
     var modul = GetModuleHandle(null);
@@ -285,6 +311,7 @@ static class Hand {
       string z;
       while ((z = ein.ReadLine()) != null) {
         var t = z.Split(' ');
+        zuletzt = Environment.TickCount;
         try { Sagen((t[0] + " ja " + Tun(t[1], t.Length > 2 ? new List<string>(t).GetRange(2, t.Length - 2).ToArray() : new string[0])).TrimEnd()); }
         catch (Nein n) { Loslassen(); Sagen(t[0] + " nein " + n.Message); }
         catch (Exception e) { Loslassen(); Sagen(t[0] + " nein " + e.GetType().Name); }
