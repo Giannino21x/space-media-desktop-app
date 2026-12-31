@@ -116,7 +116,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "if(window.__rgVO)r.vo=window.__rgVO;var LK=window.__rgKarten;if(LK)r.lk=LK.lies();var WH=window.__rgWhats;if(WH)r.wh=WH.lies();var RO=window.__rgRoll;if(RO)r.ro=RO.lies();var FM=window.__rgFirma;if(FM)r.fm=FM.lies();var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SK=window.__rgSprach;if(SK)try{r.sk=SK.lies()}catch(x){r.sk={x:String(x).slice(0,80)}}if(!window.__rgBf){window.__rgBf=performance.now();requestAnimationFrame(function(){window.__rgBf=0})}r.bf=Math.round(performance.now()-window.__rgBf);if(window.__rgSteno)r.sg=window.__rgSteno.g;if(window.__rgTast)r.ta=window.__rgTast.lies();var NK=window.__rgKopf;if(NK)try{r.nk=NK.lies()}catch(x){r.nk={x:String(x).slice(0,80)}}var KT=window.__rgKante;if(KT)try{r.kt=KT.lies()}catch(x){r.kt={x:String(x).slice(0,80)}}var TB=window.__rgTabelle;if(TB)try{r.tb=TB.lies()}catch(x){r.tb={x:String(x).slice(0,80)}}var OZ=window.__rgOffen;if(OZ)try{r.oz=OZ.lies()}catch(x){}var KM=window.__rgTermin;if(KM)try{r.km=KM.lies()}catch(x){r.km={x:String(x).slice(0,80)}}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
+    "if(window.__rgVO)r.vo=window.__rgVO;var LK=window.__rgKarten;if(LK)r.lk=LK.lies();var OE=window.__rgOeffnen;if(OE)r.oe=OE.lies();var WH=window.__rgWhats;if(WH)r.wh=WH.lies();var RO=window.__rgRoll;if(RO)r.ro=RO.lies();var FM=window.__rgFirma;if(FM)r.fm=FM.lies();var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SK=window.__rgSprach;if(SK)try{r.sk=SK.lies()}catch(x){r.sk={x:String(x).slice(0,80)}}if(!window.__rgBf){window.__rgBf=performance.now();requestAnimationFrame(function(){window.__rgBf=0})}r.bf=Math.round(performance.now()-window.__rgBf);if(window.__rgSteno)r.sg=window.__rgSteno.g;if(window.__rgTast)r.ta=window.__rgTast.lies();var NK=window.__rgKopf;if(NK)try{r.nk=NK.lies()}catch(x){r.nk={x:String(x).slice(0,80)}}var KT=window.__rgKante;if(KT)try{r.kt=KT.lies()}catch(x){r.kt={x:String(x).slice(0,80)}}var TB=window.__rgTabelle;if(TB)try{r.tb=TB.lies()}catch(x){r.tb={x:String(x).slice(0,80)}}var OZ=window.__rgOffen;if(OZ)try{r.oz=OZ.lies()}catch(x){}var KM=window.__rgTermin;if(KM)try{r.km=KM.lies()}catch(x){r.km={x:String(x).slice(0,80)}}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -1252,6 +1252,45 @@ static NSString *const kKarten =
     "var f=document.querySelector('.chat-input-container textarea,.chat-input-container [contenteditable]');if(f){var b=f.getBoundingClientRect();r.fe=[Math.round(b.left+b.width/2),Math.round(b.top+b.height/2)]}\n"
     "var k=document.querySelector('.gck-kapsel .kopf-figur__platz');r.fs=k?k.dataset.figur||'?':'';r.rm=matchMedia('(prefers-reduced-motion: reduce)').matches?1:0;r.ba=ab.length?ab.slice().sort(function(x,y){return x-y})[ab.length>>1]:0;return r}})()";
 
+// Dateien öffnen und messen (Wege o1 bis o3, 31.12.2026, -RundgangOeffnen). Gemessen wird in der Seite: ab dem Loslassen des Fingers
+// (pointerup) bis zum ersten gemalten Bild, in dem Seite 1, Tabelle, Bild oder Text steht und Inhalt hat (nicht einfarbig). ms Zeit, wie
+// womit, ha längster Halt zwischen zwei Bildern, ws gezeichnet, aber einfarbig, seit; an die Anfrage der Datei (Beginn, Antwort, Ende, KB,
+// Status), of offene Anfragen, lg die drei längsten. Pfade ohne Suchteil, Kennungen und Dateinamen darin als «*», fremde Adressen nie
+static NSString *const kOeffnen =
+    @"(function(){if(window.__rgOeffnen)return;var D=window.__rgOeffnen={},akt=null,nr=0,laufend=[],hoch=0,zb=0;\n"
+    "try{performance.setResourceTimingBufferSize(3000)}catch(e){}\n"
+    "function jetzt(){return performance.now()}\n"
+    "function kurz(u){try{var x=new URL(u,location.href);if(x.protocol==='blob:'||x.protocol==='data:')return x.protocol;if(x.origin!==location.origin)return 'fremde-adresse';return x.pathname.split('/').slice(0,7).map(function(s){return !s||(/^[a-z][a-z_-]{0,30}$/i.test(s))?s:'*'}).join('/')}catch(e){return '?'}}\n"
+    "var echt=window.fetch;window.fetch=function(x,i){var e={p:kurz(typeof x==='string'?x:(x&&x.url)||String(x)),t:jetzt(),a:0};laufend.push(e);if(laufend.length>200)laufend.shift();return echt.apply(this,arguments).then(function(r){e.a=jetzt();return r},function(f){e.weg=1;throw f})};\n"
+    "function da(e){if(!e)return false;var b=e.getBoundingClientRect();return b.width>0&&b.height>0&&b.top<innerHeight*0.95&&b.bottom>0}\n"
+    "function fenster(){return [].filter.call(document.querySelectorAll('.dv-fenster-inhalt,[role=\"dialog\"]'),da).pop()||null}\n"
+    "function inhalt(e){try{var c=document.createElement('canvas');c.width=100;c.height=140;var g=c.getContext('2d',{willReadFrequently:true});g.fillStyle='#fff';g.fillRect(0,0,100,140);g.drawImage(e,0,0,100,140);var p=g.getImageData(0,0,100,140).data,a=255,z=0;for(var i=0;i<p.length;i+=4){var h=(p[i]*3+p[i+1]*6+p[i+2])/10;if(h<a)a=h;if(h>z)z=h}return z-a>16}catch(f){if(akt)akt.un=1;return true}}\n"
+    "function fund(){var w=fenster();if(!w)return '';\n"
+    "var s=w.querySelector('.dv-leer[data-ausgang]');if(da(s))return 'satz:'+(/^[a-z_]{1,20}$/.test(s.dataset.ausgang)?s.dataset.ausgang:'?');\n"
+    "var p=w.querySelector('.dv-seite[data-seite=\"1\"]');if(p){var c=p.querySelector('canvas');return da(c)&&!p.querySelector('.dv-seite-laden')&&c.width>0?(gefuellt(c)?'seite':''):''}\n"
+    "var t=w.querySelector('.dv-tabelle tbody');if(t)return da(t)&&t.textContent.trim()?'tabelle':'';\n"
+    "var b=w.querySelector('.dv-bild img');if(b)return b.hasAttribute('data-da')&&da(b)&&b.complete&&b.naturalWidth>0&&gefuellt(b)?'bild':'';\n"
+    "var x=w.querySelector('.dv-text');if(x)return da(x)&&x.textContent.trim()?'text':'';\n"
+    "if(w.querySelector('.dv-leer,[role=\"status\"]'))return '';\n"
+    "var g=[].filter.call(w.querySelectorAll('canvas,img'),function(e){var r=e.getBoundingClientRect();return da(e)&&r.width>120&&r.height>80&&(e.tagName==='CANVAS'?e.width>0:e.complete&&e.naturalWidth>0)})[0];if(g)return gefuellt(g)?'anders':'';\n"
+    "var y=w.querySelector('td');return da(y)&&y.textContent.trim()?'anders':''}\n"
+    "function gefuellt(e){var t=jetzt();if(t<hoch)return false;if(inhalt(e))return true;hoch=t+200;if(akt&&!akt.ws)akt.ws=Math.round(t-akt.t);return false}\n"
+    "var kanal=new MessageChannel();kanal.port1.onmessage=function(){var t=jetzt();if(akt&&akt.ms<0){if(zb>=akt.t&&t-zb>akt.ha)akt.ha=Math.round(t-zb);var f=fund();if(f){akt.ms=Math.round(t-akt.t);akt.wie=f}}zb=t};\n"
+    "(function bild(){kanal.port2.postMessage(0);requestAnimationFrame(bild)})();\n"
+    "var los=0;document.addEventListener('pointerup',function(e){los=e.timeStamp},true);\n"
+    "document.addEventListener('click',function(e){var k=e.target.closest&&e.target.closest('[aria-label]'),m=k&&/^(probe-[a-z]+\\.[a-z]+) (\\u00f6ffnen|bearbeiten)$/.exec(k.getAttribute('aria-label'));if(!m)return;var t=jetzt(),a=los>t-1500&&los<=t?los:e.timeStamp>t-5000&&e.timeStamp<=t?e.timeStamp:t;hoch=0;akt={n:++nr,d:m[1],t:a,ms:-1,wie:'',ha:0,ws:0,un:0,tk:Math.round(t-a)}},true);\n"
+    "D.lies=function(){var r={n:nr,to:Math.round(performance.timeOrigin),zu:document.querySelector('.dv-fenster-inhalt')&&fenster()?0:1};\n"
+    "r.ze=[].map.call(document.querySelectorAll('.dt-ansicht [aria-label]'),function(e){var m=/^(probe-[a-z]+\\.[a-z]+) (\\u00f6ffnen|bearbeiten)$/.exec(e.getAttribute('aria-label'));return m?m[1]:''}).filter(function(x,i,l){return x&&l.indexOf(x)===i});\n"
+    "if(!akt)return r;var t=jetzt(),z=function(x){return Math.round(x-akt.t)};\n"
+    "['d','ms','wie','ha','ws','un','tk'].forEach(function(k){r[k]=akt[k]});\n"
+    "var l=performance.getEntriesByType('resource').filter(function(e){return e.startTime>=akt.t-5});\n"
+    "var h=l.filter(function(e){return new URL(e.name,location.href).origin===location.origin&&/^\\/api\\/firmen-ablage/.test(new URL(e.name,location.href).pathname)})[0];\n"
+    "if(h)r.an={s:z(h.startTime),a:h.responseStart?z(h.responseStart):-1,e:z(h.responseEnd),kb:Math.round((h.encodedBodySize||h.transferSize||0)/1024),c:h.responseStatus||0};\n"
+    "r.of=laufend.filter(function(e){return e.t>=akt.t-5&&!e.weg&&!l.some(function(x){return x.startTime>=e.t-5&&x.startTime<=e.t+3000&&kurz(x.name)===e.p})}).map(function(e){return e.p+' seit '+Math.round(t-e.t)+' ms'+(e.a?', Antwort begann nach '+Math.round(e.a-e.t)+' ms':', ohne Antwort')});\n"
+    "var w=fenster();if(w)[].forEach.call(w.querySelectorAll('img'),function(b){if(!b.complete)r.of.push('Bild '+kurz(b.src)+' ohne Ende')});\n"
+    "r.of=r.of.slice(0,6);var q=document.querySelector('.dv-prozent');if(q)r.pz=q.textContent.trim().slice(0,6);\n"
+    "r.lg=l.slice().sort(function(a,b){return b.duration-a.duration}).slice(0,3).map(function(e){return kurz(e.name)+' '+z(e.startTime)+' bis '+z(e.responseEnd)+' ms'});return r}})()";
+
 // Tabelle und Knöpfe in den Zeilen einer Antwort, dazu Titel und «‹» oben (30.12.2026, -RundgangTabelle)
 static NSString *const kTabelle =
     @"(function(){if(window.__rgTabelle)return;var Q=window.__rgTabelle={};\n"
@@ -1449,6 +1488,7 @@ static BOOL mitTermin = NO;
 static BOOL mitGross = NO;
 static BOOL mitEntscheid = NO;
 static BOOL mitKarten = NO;
+static BOOL mitOeffnen = NO;
 static NSString *clipTeil = nil;
 static BOOL mitDruck = NO;
 static BOOL mitZug = NO;
@@ -1556,6 +1596,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (mitEntscheid) skriptAnhaengen(konfiguration, @"window.__rgEntscheid=1");
         if (mitGross) skriptAnhaengen(konfiguration, kGross);
         if (mitKarten) skriptAnhaengen(konfiguration, kKarten);
+        if (mitOeffnen) skriptAnhaengen(konfiguration, kOeffnen);
         if (clipTeil) {
             skriptAnhaengen(konfiguration, [NSString stringWithFormat:@"window.__rgClipTeil='%@';window.__rgClipPause=30000", clipTeil]);
             skriptAnhaengen(konfiguration, kClips);
@@ -1708,6 +1749,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitVoice = [argumente containsObject:@"-RundgangVoiceOver"];
     mitEntscheid = [argumente containsObject:@"-RundgangEntscheid"];
     mitKarten = [argumente containsObject:@"-RundgangKarten"];
+    mitOeffnen = [argumente containsObject:@"-RundgangOeffnen"];
     mitDruck = [argumente containsObject:@"-RundgangDruck"];
     for (NSString *argument in argumente) if ([argument hasPrefix:@"-RundgangClips:"]) clipTeil = [argument substringFromIndex:15];
     whatsTabelle = [argumente containsObject:@"-RundgangWhatsTabelle"];

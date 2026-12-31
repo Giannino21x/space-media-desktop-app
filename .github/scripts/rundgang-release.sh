@@ -148,6 +148,41 @@ ohne_geheimnis() {
     { print weg(weg($0, ENVIRON["A"]), ENVIRON["B"]); fflush() }'
 }
 
+# Schlechtes Netz (Weg o3): 700 kbit/s, 200 ms hin und zurück, 2 % Verlust, nur zu den Netzen, in denen die Adresse der App liegt.
+# Eigene Regeln in einem Anker unter com.apple/*, den die Grundregeln von macOS schon aufrufen; die Grundregeln bleiben, wie sie sind
+netz_zeit() { curl -s -o /dev/null -m 60 -w '%{time_total} s für %{size_download} Bytes' "${ADRESSE%/}/login" 2>/dev/null || echo "keine Antwort"; }
+netz_an() {
+  local host netze vorher
+  host="${ADRESSE#https://}"; host="${host%%/*}"
+  netze=$(for _ in 1 2 3 4 5; do dig +short "$host" A; done | grep -E '^[0-9.]+$' | sed -E 's/\.[0-9]+$/.0\/24/' | sort -u | paste -sd, - || true)
+  [ -n "$netze" ] || { echo "Adresse nicht aufgelöst"; return 1; }
+  vorher=$(netz_zeit)
+  echo an > "$RG/netz-an"
+  sudo dnctl pipe 9001 config bw 700Kbit/s delay 100 plr 0.02 > /dev/null 2>&1 || { echo "dnctl geht nicht"; return 1; }
+  sudo dnctl pipe 9002 config bw 700Kbit/s delay 100 plr 0.02 > /dev/null 2>&1 || { echo "dnctl geht nicht"; return 1; }
+  printf 'dummynet in quick proto { tcp udp } from { %s } to any pipe 9001\ndummynet out quick proto { tcp udp } from any to { %s } pipe 9002\n' "$netze" "$netze" \
+    | sudo pfctl -a com.apple/rundgang -f - > "$RG/pfctl.log" 2>&1 || { echo "pfctl nimmt die Regeln nicht: $(tail -1 "$RG/pfctl.log")"; return 1; }
+  sudo pfctl -E 2>&1 | awk '/Token/ {print $NF}' > "$RG/netz-token"
+  echo "gedrosselt: Anmeldeseite vorher $vorher, jetzt $(netz_zeit)"
+}
+netz_aus() {
+  [ -s "$RG/netz-an" ] || { echo "frei (war nie gedrosselt)"; return 0; }
+  sudo pfctl -a com.apple/rundgang -F all > /dev/null 2>&1 || true
+  if [ -s "$RG/netz-token" ]; then sudo pfctl -X "$(cat "$RG/netz-token")" > /dev/null 2>&1 || true; fi
+  sudo dnctl pipe delete 9001 > /dev/null 2>&1 || true
+  sudo dnctl pipe delete 9002 > /dev/null 2>&1 || true
+  if sudo pfctl -a com.apple/rundgang -s dummynet 2>/dev/null | grep -q pipe; then echo "Regeln stehen noch"; return 1; fi
+  : > "$RG/netz-an"; : > "$RG/netz-token"
+  echo "frei: Anmeldeseite $(netz_zeit)"
+}
+# Drosselung allein prüfen, ohne Simulator
+netzprobe() {
+  adresse_pruefen
+  trap 'netz_aus > /dev/null 2>&1 || true' EXIT
+  netz_an
+  netz_aus
+}
+
 # Wünsche des Tests an den Mac, je Wunsch eigene Marken im Ausgabeordner:
 #   .film-<Name>.an    aufnehmen, .laeuft = Aufnahme läuft, .aus = Ende, .fertig = geschrieben. Der Film kommt nur ins Artefakt,
 #                      wenn der Test .ok hinlegt (keine Kontoadresse im Bild): ein Film lässt sich nicht schwärzen.
@@ -175,6 +210,12 @@ helfer() {
       if [ "${w##*-}" = an ]; then xcrun simctl spawn "$UDID" launchctl kickstart system/com.apple.VoiceOverTouch > "$RG/voiceover.log" 2>&1 || true; fi
       sleep 2
       xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | awk '/VoiceOverTouch/ {print ($1 == "-") ? "steht" : "laeuft"; da=1} END {if (!da) print "fehlt"}' > "$w.neu" || true
+      mv "$w.neu" "$w.steht"
+    done
+    # Schlechtes Netz (Weg o3): der Test legt .netz-<Nummer>-an oder -aus an; in .steht steht, was gemessen wurde
+    for w in "$AUS"/.netz-*-an "$AUS"/.netz-*-aus; do
+      if [ ! -f "$w" ] || [ -f "$w.steht" ]; then continue; fi
+      "netz_${w##*-}" > "$w.neu" 2>/dev/null || true
       mv "$w.neu" "$w.steht"
     done
     # Freigabe des Mikrofons (Weg s3); das System beendet dabei die App
@@ -343,6 +384,8 @@ fahren() {
   echo "::add-mask::${RUNDGANG_PASSWORT:?Geheimnis RUNDGANG_PASSWORT fehlt}"
   local haupt=26 app xctestrun stand start=$SECONDS versuch wege filmpid basis
   basis="$AUS"
+  # Bricht der Lauf mitten im Weg o3 ab, wird das Netz trotzdem frei
+  trap 'netz_aus > /dev/null 2>&1 || true' EXIT
   if [ "$KENNUNG" = neu ]; then haupt=27; fi
   # Weg 30 (leere Seite) gibt es nur auf iOS 27 und dort allein; iOS 26 fährt im selben Lauf die übrigen
   if [[ ",${WEGE:-}," == *,30,* ]]; then
@@ -382,9 +425,10 @@ fahren() {
       xcodebuild test-without-building -xctestrun "$xctestrun" -destination "id=$UDID" \
         -resultBundlePath "$RG/ergebnis-$versuch.xcresult" \
         -test-timeouts-enabled YES -default-test-execution-time-allowance 3900 -maximum-test-execution-time-allowance 3900 \
-        2>&1 | tee "$RG/test-$versuch.log" | grep --line-buffered -E '^RUNDGANG\|' | ohne_geheimnis | tee "$RG/zeilen.txt" || true
+        2>&1 | tee "$RG/test-$versuch.log" | grep --line-buffered -E '^(RUNDGANG\||DATEI )' | ohne_geheimnis | tee "$RG/zeilen.txt" || true
     touch "$AUS/.helfer-ende"
     wait "$filmpid" || true
+    netz_aus > /dev/null 2>&1 || true
     # Hergang aus xcodebuild: nur feste Muster
     grep -E "Test Case .*(started|passed|failed)|Executed [0-9]+ test|Restarting after|unexpected exit|Early unexpected|Failing tests|error: .*(launch|install|Runner)" "$RG/test-$versuch.log" \
       | ohne_geheimnis | cut -c1-240 | sort -u | head -12 || true
@@ -465,6 +509,6 @@ diagnose_verschluesseln() {
 }
 
 case "${1:-}" in
-  bauen | fahren | gegenprobe) "$1" ;;
+  bauen | fahren | gegenprobe | netzprobe) "$1" ;;
   *) echo "Aufruf: rundgang-release.sh bauen | fahren"; exit 2 ;;
 esac
