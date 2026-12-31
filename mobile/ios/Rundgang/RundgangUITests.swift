@@ -3595,6 +3595,8 @@ extension RundgangUITests {
             ("v1", "voiceover-anpassen", { try self.voAnpassen() }), ("v2", "voiceover-ein-tipp", { try self.voEinTipp() }),
             ("v3", "voiceover-freigaben", { try self.voFreigaben() }), ("l1", "karten-langsames-netz", { try self.neKarten() }),
             ("c1", "figuren-fehler", { try self.clFiguren("fehler") }), ("c1", "figuren-rest", { try self.clFiguren("rest") }),
+            ("o1", "dateien-kalt-warm", { try self.oeKaltWarm() }), ("o2", "dateien-hintergrund", { try self.oeHintergrund() }),
+            ("o3", "dateien-netz", { try self.oeSchlechtesNetz() }),
             ("a1", "antwort-druck", { try self.ldMenue() }), ("a2", "antwort-text", { try self.ldText() }),
             ("q1", "rollen-seiten", { try self.roSeiten() }), ("q2", "rollen-einstellungen", { try self.roEinstellungen() }),
             ("q2", "rollen-blaetter", { try self.roBlaetter() }), ("q3", "rollen-mail", { try self.roMail() }),
@@ -12232,6 +12234,189 @@ extension RundgangUITests {
         let marke: URL = ausgabe.appendingPathComponent(".leer-" + name)
         FileManager.default.createFile(atPath: marke.path, contents: Data())
         _ = warteBis(90) { FileManager.default.fileExists(atPath: marke.path + ".steht") }
+    }
+}
+
+// MARK: - Dateien öffnen und messen (Auftrag 31.12.2026)
+
+/// Wege o1 bis o3, nur auf Wunsch: fünf erfundene Dateien unter «Dateien», die Betrieb hingelegt hat. Nur öffnen und schliessen.
+/// Die Zeit kommt aus der Seite (kOeffnen in RundgangSonde.m). In den ersten 5 s nach dem Tipp fragt der Test die App nichts:
+/// jede Abfrage von XCUITest hielte den Hauptfaden auf und verfälschte das Mass.
+/// Je Öffnung eine Zeile: DATEI <weg> <datei> <kalt|warm|hintergrund|netz> <nr> <ms|leer> …
+extension RundgangUITests {
+    private static let oeDateien: [String] = ["probe-klein.pdf", "probe-scan.pdf", "probe-brief.docx", "probe-zahlen.xlsx", "probe-bild.jpg"]
+
+    private func oe() -> [String: Any] { sonde()["oe"] as? [String: Any] ?? [:] }
+    private func oeZahl(_ w: [String: Any], _ k: String) -> Int { (w[k] as? NSNumber)?.intValue ?? -1 }
+    private func oeKurz(_ datei: String) -> String { String(datei.dropFirst(6).prefix(while: { $0 != "." })) }
+
+    /// «Dateien» offen, die Zeilen stehen. Zurück kommt, welche der fünf Dateien da sind
+    private func oeListe(_ frist: TimeInterval = 20) -> [String] {
+        _ = warteBis(frist) { Set(self.oe()["ze"] as? [String] ?? []).isSuperset(of: Self.oeDateien) }
+        return oe()["ze"] as? [String] ?? []
+    }
+
+    private func oeSchliessen() {
+        for _ in 0..<2 where oeZahl(oe(), "zu") == 0 {
+            warteAufTreffer(5, label("label == %@", "Schliessen"))?.tap()
+            _ = warteBis(5) { self.oeZahl(self.oe(), "zu") == 1 }
+        }
+        warte(0.8)
+    }
+
+    /// Eine Datei öffnen, messen, schliessen. nil = in 30 s nichts Lesbares
+    private func oeMiss(_ weg: String, _ datei: String, _ art: String, _ nr: Int, _ fehler: inout [String]) -> Int? {
+        let kopf: String = "DATEI \(weg) \(datei) \(art) \(nr)", foto: String = "\(weg)-\(art)-\(oeKurz(datei))"
+        let zeile = label("label == %@", "\(datei) öffnen")
+        let el: XCUIElement = app.descendants(matching: .any).matching(zeile).firstMatch
+        if el.waitForExistence(timeout: 10) { sichtbarMachen(el) }
+        guard let ziel = warteAufTreffer(5, zeile) else {
+            ausgeben("\(kopf) leer grund=zeile-fehlt")
+            bild("\(foto)-ohne-zeile")
+            fehler.append("\(datei) \(art) \(nr): Zeile fehlt")
+            return nil
+        }
+        let vorher: Int = oeZahl(oe(), "n")
+        ziel.tap()
+        warte(5)
+        var w: [String: Any] = oe()
+        guard oeZahl(w, "n") > vorher, w["d"] as? String == datei else {
+            ausgeben("\(kopf) leer grund=tipp-kam-nicht-an")
+            bild("\(foto)-ohne-tipp")
+            fehler.append("\(datei) \(art) \(nr): der Tipp kam nicht in der Seite an")
+            oeSchliessen()
+            return nil
+        }
+        var dazu: String = ""
+        if oeZahl(w, "ms") < 0 {
+            bild("\(foto)-\(nr)-nach-5s")
+            let offen: [String] = w["of"] as? [String] ?? [], lang: [String] = w["lg"] as? [String] ?? []
+            dazu = " nach5s=leer offen=[\(offen.isEmpty ? "keine" : offen.joined(separator: ", "))] laengste=[\(lang.joined(separator: ", "))]"
+            if let prozent = w["pz"] as? String { dazu += " fortschritt=[\(prozent)]" }
+            _ = warteBis(25) { w = self.oe(); return self.oeZahl(w, "ms") >= 0 }
+        }
+        let ms: Int = oeZahl(w, "ms"), wie: String = w["wie"] as? String ?? ""
+        let satz: Bool = wie.hasPrefix("satz")
+        if nr == 1 || (ms < 0 && dazu.isEmpty == false) || satz { bild("\(foto)\(nr == 1 ? "" : "-\(nr)-ende")") }
+        var teile: [String] = []
+        if !wie.isEmpty { teile.append("wie=\(wie)") }
+        if satz { teile.append("ende=\(ms)") }
+        if let a = w["an"] as? [String: Any] {
+            teile.append("anfrage=\(oeZahl(a, "s")) antwort=\(oeZahl(a, "a")) geladen=\(oeZahl(a, "e")) kb=\(oeZahl(a, "kb")) status=\(oeZahl(a, "c"))")
+        }
+        teile.append("halt=\(oeZahl(w, "ha"))")
+        if oeZahl(w, "ws") > 0 { teile.append("einfarbig-seit=\(oeZahl(w, "ws"))") }
+        if oeZahl(w, "un") == 1 { teile.append("inhalt=ungeprueft") }
+        let gut: Bool = ms >= 0 && !satz
+        ausgeben("\(kopf) \(gut ? String(ms) : "leer") \(teile.joined(separator: " "))\(dazu)")
+        if !gut { fehler.append("\(datei) \(art) \(nr): \(satz ? "statt der Datei steht ein Satz (\(wie.dropFirst(5)))" : "nach 30 s nichts Lesbares")") }
+        oeSchliessen()
+        return gut ? ms : nil
+    }
+
+    /// «probe-klein.pdf kalt 812 (700 bis 1200), 5 von 5»
+    private func oeZeile(_ datei: String, _ art: String, _ werte: [Int], _ von: Int) -> String {
+        guard !werte.isEmpty else { return "\(datei) \(art) nie (0 von \(von))" }
+        let s: [Int] = werte.sorted()
+        return "\(datei) \(art) \(s[s.count / 2]) ms (\(s[0]) bis \(s[s.count - 1])), \(s.count) von \(von)"
+    }
+
+    private func oeStart(_ fehler: inout [String]) throws -> [String] {
+        try neuStarten("/dateien")
+        let da: [String] = oeListe()
+        let fehlt: [String] = Self.oeDateien.filter { !da.contains($0) }
+        if !fehlt.isEmpty {
+            bild("o-liste-unvollstaendig")
+            fehler.append("unter «Dateien» fehlt \(fehlt.joined(separator: ", "))")
+        }
+        guard fehlt.count < Self.oeDateien.count else { throw Abbruch(grund: "keine der fünf Dateien steht unter «Dateien» (Pfad \(pfad()))") }
+        return Self.oeDateien.filter { da.contains($0) }
+    }
+
+    /// o1: jede Datei fünfmal kalt (App vor jeder Öffnung beendet), dann fünfmal warm
+    private func oeKaltWarm() throws {
+        try mitArgumenten(["-RundgangOeffnen"]) {
+            let ab: Date = Date()
+            var fehler: [String] = [], teile: [String] = [], werte: [String: [Int]] = [:]
+            let dateien: [String] = try self.oeStart(&fehler)
+            self.bild("o1-liste")
+            for nr in 1...5 {
+                for datei in dateien {
+                    // Die Grenze von 65 Minuten gilt für den ganzen Lauf: o2 und o3 brauchen danach noch rund 18
+                    if Date().timeIntervalSince(ab) > 1800 { fehler.append("Zeit um vor \(datei) kalt \(nr)"); break }
+                    do { try self.neuStarten("/dateien") } catch let a as Abbruch {
+                        self.ausgeben("DATEI o1 \(datei) kalt \(nr) leer grund=start")
+                        fehler.append("\(datei) kalt \(nr): \(a.grund)")
+                        continue
+                    }
+                    _ = self.oeListe()
+                    self.warte(1)
+                    if let ms = self.oeMiss("o1", datei, "kalt", nr, &fehler) { werte["\(datei) kalt", default: []].append(ms) }
+                }
+            }
+            for nr in 1...5 {
+                for datei in dateien {
+                    if Date().timeIntervalSince(ab) > 2300 { fehler.append("Zeit um vor \(datei) warm \(nr)"); break }
+                    if let ms = self.oeMiss("o1", datei, "warm", nr, &fehler) { werte["\(datei) warm", default: []].append(ms) }
+                }
+            }
+            for art in ["kalt", "warm"] { teile += dateien.map { self.oeZeile($0, art, werte["\($0) \(art)"] ?? [], 5) } }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// o2: 10 Minuten im Hintergrund, dann jede Datei einmal
+    private func oeHintergrund() throws {
+        try mitArgumenten(["-RundgangOeffnen"]) {
+            var fehler: [String] = [], teile: [String] = []
+            let dateien: [String] = try self.oeStart(&fehler)
+            let geladen: Int = self.oeZahl(self.oe(), "to")
+            XCUIDevice.shared.press(.home)
+            self.warte(600)
+            let ab: Date = Date()
+            self.app.activate()
+            _ = self.warteBis(30) { self.seiteGeladen() }
+            self.systemDialogeWeg()
+            if self.pfad() != "/dateien" { teile.append("nach der Rückkehr Pfad \(self.pfad())"); try self.rrGehe("/dateien") }
+            _ = self.oeListe()
+            teile.append("Liste \(Int(Date().timeIntervalSince(ab))) s nach der Rückkehr da, Seite \(self.oeZahl(self.oe(), "to") == geladen ? "nicht neu geladen" : "neu geladen")")
+            for datei in dateien {
+                let ms: Int? = self.oeMiss("o2", datei, "hintergrund", 1, &fehler)
+                teile.append(self.oeZeile(datei, "hintergrund", ms.map { [$0] } ?? [], 1))
+            }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// Netz auf dem Mac zur Adresse der App drosseln oder freigeben (netz in rundgang-release.sh); die Antwort nennt die gemessene Zeit
+    private func oeNetz(_ an: Bool) -> String {
+        let datei: String = ausgabe.appendingPathComponent(".netz-\(Int(Date().timeIntervalSince1970 * 10))-\(an ? "an" : "aus")").path
+        FileManager.default.createFile(atPath: datei, contents: Data())
+        _ = warteBis(90) { FileManager.default.fileExists(atPath: datei + ".steht") }
+        return ((try? String(contentsOfFile: datei + ".steht", encoding: .utf8)) ?? "keine Antwort").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// o3: schlechtes Netz, jede Datei einmal. Eine grosse Datei kann hier in 30 s nicht da sein: kein Fehler, nur ein Hinweis
+    private func oeSchlechtesNetz() throws {
+        try mitArgumenten(["-RundgangOeffnen"]) {
+            var fehler: [String] = [], teile: [String] = [], leer: [String] = []
+            let dateien: [String] = try self.oeStart(&fehler)
+            self.warte(3)
+            let an: String = self.oeNetz(true)
+            var frei: String = ""
+            defer { if frei.isEmpty { _ = self.oeNetz(false) } }
+            guard an.hasPrefix("gedrosselt") else { throw Abbruch(grund: "das Netz liess sich nicht drosseln: \(an)") }
+            teile.append(an)
+            for datei in dateien {
+                let ms: Int? = self.oeMiss("o3", datei, "netz", 1, &leer)
+                teile.append(self.oeZeile(datei, "netz", ms.map { [$0] } ?? [], 1))
+            }
+            frei = self.oeNetz(false)
+            teile.append(frei)
+            if !frei.hasPrefix("frei") { fehler.append("das Netz liess sich nicht freigeben: \(frei)") }
+            if fehler.isEmpty, !leer.isEmpty { throw Hinweis(grund: leer.joined(separator: ", ") + " (\(teile.joined(separator: "; ")))") }
+            try self.ruUrteil(fehler + leer, teile)
+        }
     }
 }
 

@@ -26,3 +26,9 @@ jobs:
           bash .github/scripts/rundgang-release.sh bauen || STATUS=$?
           echo "ERGEBNIS=$STATUS"
           exit $STATUS
+      - name: Netzdrossel
+        shell: bash
+        continue-on-error: true
+        env:
+          ADRESSE: https://sme-sdk-lauf.vercel.app
+        run: bash .github/scripts/rundgang-release.sh netzprobe || echo "NETZPROBE=$?"
