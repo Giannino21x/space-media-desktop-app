@@ -117,7 +117,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "if(window.__rgVO)r.vo=window.__rgVO;var LK=window.__rgKarten;if(LK)r.lk=LK.lies();var OE=window.__rgOeffnen;if(OE)r.oe=OE.lies();var WH=window.__rgWhats;if(WH)r.wh=WH.lies();var RO=window.__rgRoll;if(RO)r.ro=RO.lies();var FM=window.__rgFirma;if(FM)r.fm=FM.lies();var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SK=window.__rgSprach;if(SK)try{r.sk=SK.lies()}catch(x){r.sk={x:String(x).slice(0,80)}}if(!window.__rgBf){window.__rgBf=performance.now();requestAnimationFrame(function(){window.__rgBf=0})}r.bf=Math.round(performance.now()-window.__rgBf);if(window.__rgSteno)r.sg=window.__rgSteno.g;if(window.__rgTast)r.ta=window.__rgTast.lies();var NK=window.__rgKopf;if(NK)try{r.nk=NK.lies()}catch(x){r.nk={x:String(x).slice(0,80)}}var KT=window.__rgKante;if(KT)try{r.kt=KT.lies()}catch(x){r.kt={x:String(x).slice(0,80)}}var TB=window.__rgTabelle;if(TB)try{r.tb=TB.lies()}catch(x){r.tb={x:String(x).slice(0,80)}}var OZ=window.__rgOffen;if(OZ)try{r.oz=OZ.lies()}catch(x){}var KM=window.__rgTermin;if(KM)try{r.km=KM.lies()}catch(x){r.km={x:String(x).slice(0,80)}}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
+    "if(window.__rgVO)r.vo=window.__rgVO;var LK=window.__rgKarten;if(LK)r.lk=LK.lies();var OE=window.__rgOeffnen;if(OE)r.oe=OE.lies();var WH=window.__rgWhats;if(WH)r.wh=WH.lies();var RO=window.__rgRoll;if(RO)r.ro=RO.lies();var SF=window.__rgSf;if(SF)r.sf=SF.lies();var FM=window.__rgFirma;if(FM)r.fm=FM.lies();var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SK=window.__rgSprach;if(SK)try{r.sk=SK.lies()}catch(x){r.sk={x:String(x).slice(0,80)}}if(!window.__rgBf){window.__rgBf=performance.now();requestAnimationFrame(function(){window.__rgBf=0})}r.bf=Math.round(performance.now()-window.__rgBf);if(window.__rgSteno)r.sg=window.__rgSteno.g;if(window.__rgTast)r.ta=window.__rgTast.lies();var NK=window.__rgKopf;if(NK)try{r.nk=NK.lies()}catch(x){r.nk={x:String(x).slice(0,80)}}var KT=window.__rgKante;if(KT)try{r.kt=KT.lies()}catch(x){r.kt={x:String(x).slice(0,80)}}var TB=window.__rgTabelle;if(TB)try{r.tb=TB.lies()}catch(x){r.tb={x:String(x).slice(0,80)}}var OZ=window.__rgOffen;if(OZ)try{r.oz=OZ.lies()}catch(x){}var KM=window.__rgTermin;if(KM)try{r.km=KM.lies()}catch(x){r.km={x:String(x).slice(0,80)}}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -729,6 +729,29 @@ static NSString *const kWelle =
     "var kl=function(s){var h=[].map.call(document.querySelectorAll(s),re).filter(Boolean).map(function(z){return Math.min(z[1]-z[0],z[3]-z[2])});return h.length?Math.min.apply(null,h):-1};r.kz=kl('.fz-zeit');r.kr=kl('.mail-suchkategorien__reihe button');var kb=document.querySelector('.mail-suchkategorien__reihe button');r.kt=-1;if(kb){var kq=kb.getBoundingClientRect(),kn=0;for(var ky=Math.floor(kq.top)-14;ky<kq.bottom+14;ky++){var kp=document.elementFromPoint(kq.left+kq.width/2,ky+.5);if(kp&&kb.contains(kp))kn++}r.kt=kn}\n"
     "var de=eins('.mail-detail-container.visible');if(de){var le=eins('.mo-leiste');r.le=le&&re(le);r.ds=Math.round(de.scrollTop)}\n"
     "r.an=document.querySelectorAll('[data-test=mail-anhang]').length;r.rm=matchMedia('(prefers-reduced-motion: reduce)').matches?1:0;r.w=innerWidth;r.h=innerHeight;return r}})()\n";
+
+// Seite nach «Senden» (31.12.2026, -RundgangSendefigur): lief beim Tipp auf «Senden» in Postinos Karte das Video der Figur, wann danach kamen Finger,
+// Rollen und die nächste Mail an, und wie lange stand die Seite am Stück (g Zeitgeber, b Bilder, in ms). Alle Zeiten ab dem Tipp. Am Handy läuft ein
+// Clip nur 2 bis 4 s: «halten» stösst ihn bis zum Tipp immer wieder so an, wie es die Karte beim Berühren tut (mouseenter)
+static NSString *const kSendefigur =
+    @"(function(){if(window.__rgSf)return;var W=window.__rgSf={halt:0,n:0,pl:0},r=null,takt=Date.now(),bild=0,vers=0;\n"
+    "function karte(){return document.querySelector('.bk-bot--gross')}\n"
+    "function fig(){var k=karte();return k&&k.querySelector('.bot-figure')}\n"
+    "function vid(){var f=fig();return f&&f.querySelector('video')}\n"
+    "function spielt(){var f=fig(),v=vid();return f&&v&&f.dataset.playing==='true'&&!v.paused&&!v.ended?1:0}\n"
+    "function liste(){return document.querySelector('.mail-list-panel--handy-kopf')}\n"
+    "function offen(){return document.querySelector('.mail-detail-container.visible')?1:0}\n"
+    "function seit(){return Date.now()-r.t}\n"
+    "W.halten=function(){W.halt=1};\n"
+    "document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('button');if(!b||b.textContent.trim()!=='Senden'||!b.closest('.bk-bot--gross'))return;\n"
+    "var v=vid(),l=liste();W.halt=0;W.n++;takt=Date.now();bild=0;r={t:Date.now(),v:spielt(),vt:v?Math.round(v.currentTime*1000):-1,vd:v&&v.duration?Math.round(v.duration*1000):-1,g:0,b:0,f:-1,lt:-1,s:-1,o:-1,s0:l?l.scrollTop:0,ev:[]}},true);\n"
+    "['playing','pause','ended','emptied','error'].forEach(function(n){document.addEventListener(n,function(e){if(!e.target||e.target.tagName!=='VIDEO'||!e.target.closest('.bot-figure'))return;if(n==='playing')W.pl++;if(r&&seit()<12000&&r.ev.length<12)r.ev.push(seit()+' '+n)},true)});\n"
+    "addEventListener('touchstart',function(){if(!r)return;var l=liste();if(r.f<0)r.f=seit();r.lt=seit();if(r.s<0&&l)r.s0=l.scrollTop},{capture:true,passive:true});\n"
+    "document.addEventListener('scroll',function(e){if(r&&r.f>=0&&r.s<0&&e.target===liste()&&Math.abs(e.target.scrollTop-r.s0)>8)r.s=seit()},{capture:true,passive:true});\n"
+    "setInterval(function(){var t=Date.now();if(r&&t-r.t<12000&&t-takt>r.g)r.g=t-takt;takt=t;if(r&&r.o<0&&r.f>=0&&offen())r.o=seit();\n"
+    "if(W.halt&&!spielt()&&t-vers>400){vers=t;var k=karte();if(k)k.dispatchEvent(new MouseEvent('mouseenter'))}},50);\n"
+    "requestAnimationFrame(function b(){var t=Date.now();if(r&&bild&&t-r.t<12000&&t-bild>r.b)r.b=t-bild;bild=t;requestAnimationFrame(b)});\n"
+    "W.lies=function(){return {jz:Date.now(),n:W.n,sp:spielt(),pl:W.pl,ha:W.halt,fi:fig()?1:0,r:r}}})();\n";
 
 // Blatt «Mail schreiben» und Menü bei offener Tastatur (29.12.2026, -RundgangSchreiben:<Fall>): beantwortet Senden, Einplanen,
 // Zurücknehmen und den Bot selbst (se, hi, zu, ko zählen), hält Schreiben an To-dos und Freigaben zurück (ge); misst Blatt und Liste
@@ -1525,6 +1548,7 @@ static BOOL mitTast = NO;
 static BOOL offenSitzungen = NO;
 static BOOL mitConto = NO;
 static NSString *welleFall = nil;
+static BOOL mitSendefigur = NO;
 static NSString *schreibFall = nil;
 static NSString *kopfFall = nil;
 static NSString *sprachFall = nil;
@@ -1640,6 +1664,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (welleFall) {
             skriptAnhaengen(konfiguration, [NSString stringWithFormat:@"window.__rgWelleFall='%@'", welleFall]);
             skriptAnhaengen(konfiguration, kWelle);
+            if (mitSendefigur) skriptAnhaengen(konfiguration, kSendefigur);
         }
         if (schreibFall) {
             skriptAnhaengen(konfiguration, [NSString stringWithFormat:@"window.__rgSchreibenFall='%@'", schreibFall]);
@@ -1726,6 +1751,9 @@ static void whatsBefehl(CFNotificationCenterRef z, void *b, CFNotificationName n
         [web evaluateJavaScript:[NSString stringWithFormat:@"window.__rgWhats&&window.__rgWhats.aus(%@)", [RundgangSonde bildWerte]] completionHandler:nil];
     }
 }
+static void figurHalten(CFNotificationCenterRef z, void *b, CFNotificationName n, const void *o, CFDictionaryRef i) {
+    [seiteJetzt() evaluateJavaScript:@"window.__rgSf&&window.__rgSf.halten()" completionHandler:nil];
+}
 static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName n, const void *o, CFDictionaryRef i) { jetztOhneGlas = YES; }
 
 + (void)load {
@@ -1746,6 +1774,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitStore = [argumente containsObject:@"-RundgangStore"];
     mitPostino = [argumente containsObject:@"-RundgangPostino"];
     mitViel = [argumente containsObject:@"-RundgangViel"];
+    mitSendefigur = [argumente containsObject:@"-RundgangSendefigur"];
     mitSchub = [argumente containsObject:@"-RundgangSchub"];
     mailLangsam = [argumente containsObject:@"-RundgangMailLangsam"];
     mitZeile = [argumente containsObject:@"-RundgangZeile"];
@@ -1815,6 +1844,9 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     }
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, cacheLeeren, CFSTR("rundgang.cacheleeren"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, neuLaden, CFSTR("rundgang.neuladen"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+    if (mitSendefigur) {
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, figurHalten, CFSTR("rundgang.figur"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+    }
     if (mitWhats) {
         for (NSString *befehl in @[@"rundgang.whats.stelle", @"rundgang.whats.tab", @"rundgang.whats.foto", @"rundgang.whats.tast", @"rundgang.whats.ende", @"rundgang.whats.anfang", @"rundgang.whats.an", @"rundgang.whats.aus"]) {
             CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, whatsBefehl, (__bridge CFStringRef)befehl, NULL, CFNotificationSuspensionBehaviorDeliverImmediately);

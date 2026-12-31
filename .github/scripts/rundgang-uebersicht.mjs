@@ -54,8 +54,10 @@ const kopf = laeufe.map(l => `iOS ${l.k} ${l.thema}`)
 const tabelle = []
 const gruende = []
 // Weg mit seinen Bildern; ohne Zeile kam der Lauf nie so weit
-const reihe = (nr, weg, bilder, film) => {
+const reihe = (nr, weg, bilder, film, nurGeraet) => {
   const zellen = laeufe.map(l => {
+    // Für ein einziges Gerät bestellt: auf den anderen fehlt nichts
+    if (nurGeraet && nurGeraet !== `${l.k}-${l.thema}`) return '–'
     // Weg 30 (leere Seite) fährt nur iOS neu und dort allein, siehe rundgang-release.sh
     if (nur.includes('30') && /^[^01]|^1[0-68-9]|^0[1-9]/.test(nr) && (nr === '30') !== (l.k === 'neu')) return '–'
     if (l.ohneMac) {
@@ -80,7 +82,7 @@ const reihe = (nr, weg, bilder, film) => {
 }
 reihe('00', 'anmelden', [])
 reihe('00', 'thema', [])
-for (const w of wege) reihe(w.nr, w.weg, w.bilder, w.film)
+for (const w of wege) reihe(w.nr, w.weg, w.bilder, w.film, w.nurGeraet)
 reihe('17', 'nichts-gesendet', [])
 
 const ohneMac = laeufe.filter(l => l.ohneMac).map(l => `iOS ${l.k} ${l.thema}`)

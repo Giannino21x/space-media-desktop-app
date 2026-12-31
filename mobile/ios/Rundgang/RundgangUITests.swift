@@ -3624,6 +3624,7 @@ extension RundgangUITests {
             ("o1", "dateien-kalt-warm", { try self.oeKaltWarm() }), ("o2", "dateien-hintergrund", { try self.oeHintergrund() }),
             ("o3", "dateien-netz", { try self.oeSchlechtesNetz() }),
             ("a1", "antwort-druck", { try self.ldMenue() }), ("a2", "antwort-text", { try self.ldText() }),
+            ("p1", "senden-dann-rollen", { try self.pzSendenRollen() }),
             ("q1", "rollen-seiten", { try self.roSeiten() }), ("q2", "rollen-einstellungen", { try self.roEinstellungen() }),
             ("q2", "rollen-blaetter", { try self.roBlaetter() }), ("q3", "rollen-mail", { try self.roMail() }),
             ("b1", "antwort-knoepfe", { try self.tbKnoepfe() }), ("b2", "antwort-tabelle", { try self.tbTabelle(gross: false) }),
@@ -3724,7 +3725,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n", "u", "q", "w", "v", "l", "c", "a"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n", "u", "q", "w", "v", "l", "c", "a", "p"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -10578,6 +10579,93 @@ extension RundgangUITests {
             if self.fmZahl("ge") > 0 { fehler.append("\(self.fmZahl("ge")) Schreibaufrufe gingen los (von der Sonde aufgehalten)") }
             try self.ruUrteil(fehler, teile)
         }
+    }
+}
+
+// MARK: - Seite nach «Senden» in der Mail-Liste (Auftrag 31.12.2026)
+
+/// Weg p1, nur auf Wunsch und nur auf iOS 26 hell: dreimal «Senden» bei Postinos fertiger Antwort, während seine Figur als Video läuft, gleich
+/// danach rollen und eine andere Mail öffnen. «Senden» beantwortet die Sonde (-RundgangWelle:postino), nichts geht hinaus. Kommt innert 5 s nach
+/// «Senden» weder Rollen noch Tippen an, steht die Seite. Ohne laufendes Video prüft der Durchgang den Fall nicht: das steht dann als Hinweis da
+extension RundgangUITests {
+
+    private func sf() -> [String: Any] { sonde()["sf"] as? [String: Any] ?? [:] }
+    private func sfZahl(_ o: [String: Any], _ k: String) -> Int { (o[k] as? NSNumber)?.intValue ?? -1 }
+    /// Werte nach dem `n`-ten «Senden»; leer, solange noch der Durchgang davor zählt
+    private func sfNachher(_ n: Int) -> [String: Any] {
+        let o: [String: Any] = sf()
+        return sfZahl(o, "n") == n ? o["r"] as? [String: Any] ?? [:] : [:]
+    }
+
+    private func pzSendenRollen() throws {
+        guard kennung != "neu", thema == "hell" else { throw Bestanden(grund: "nur für iOS 26 hell bestellt, hier ausgelassen") }
+        try weStart("postino", ["-RundgangViel", "-RundgangSendefigur"]) {
+            var fehler: [String] = [], hinweise: [String] = [], teile: [String] = ["«Senden» beantwortet der Test, nichts geht hinaus"]
+            if !self.rrFilmAn("p1-senden-rollen") { hinweise.append("Film lief nicht an") }
+            defer { self.rrFilmAus("p1-senden-rollen") }
+            for n in 1...3 {
+                try self.pzEinmal(n, &fehler, &hinweise, &teile)
+                if n < 3 { try self.pzZurListe() }
+            }
+            let gesendet: Int = self.weZahl("se")
+            if gesendet != 3 { hinweise.append("die Nachstellung zählte \(gesendet) statt 3 Mal «Senden»") }
+            try self.roUrteil(fehler, hinweise, teile)
+        }
+    }
+
+    private func pzZurListe() throws {
+        guard let zurueck = warteAufTreffer(8, label("label BEGINSWITH %@", "Zurück"), abY: 30) else { throw Abbruch(grund: "«Zurück» fehlt in der offenen Mail") }
+        zurueck.tap()
+        guard warteBis(10, { self.we()["ds"] == nil && self.weZahl("li") >= 0 }) else { throw Abbruch(grund: "«Zurück» führt nicht zur Liste") }
+        warte(1)
+        weNachOben()
+    }
+
+    private func pzEinmal(_ n: Int, _ fehler: inout [String], _ hinweise: inout [String], _ teile: inout [String]) throws {
+        let f: CGRect = app.windows.firstMatch.frame
+        let null: XCUICoordinate = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+        guard let karte = warteAufTreffer(20, label("label BEGINSWITH %@", "Antwort an"), abY: 100) else { throw Abbruch(grund: "Durchgang \(n): keine fertige Antwort über der Liste, nicht gemessen") }
+        let wer: String = String(karte.label.prefix(40)), rahmen: CGRect = karte.frame
+        guard let senden = warteAufTreffer(10, label("label == %@", "Senden"), abY: 100) else { throw Abbruch(grund: "Durchgang \(n): «Senden» ist nicht tippbar") }
+        let knopf = CGVector(dx: senden.frame.midX, dy: senden.frame.midY)
+        // Ein Tipp auf den Titel weckt die Figur; danach hält die Sonde sie in Bewegung, bis «Senden» getippt ist
+        null.withOffset(CGVector(dx: rahmen.minX + 60, dy: rahmen.minY + min(rahmen.height * 0.5, 45))).tap()
+        let vonSelbst: Bool = warteBis(6) { self.sfZahl(self.sf(), "sp") == 1 }
+        bild("p1-\(n)-karte")
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("rundgang.figur" as CFString), nil, nil, true)
+        _ = warteBis(3) { self.sfZahl(self.sf(), "ha") == 1 }
+        let laeuft: Bool = warteBis(20) { self.sfZahl(self.sf(), "sp") == 1 }
+        guard weText("f") == "postino" else { throw Abbruch(grund: "Nachstellung läuft nicht, «Senden» nicht getippt") }
+        null.withOffset(knopf).tap()
+        roSchwung(f.height * 0.68, f.height * 0.3, tempo: 1800)
+        if !warteBis(1.5, { self.sfZahl(self.sfNachher(n), "s") >= 0 }) { roSchwung(f.height * 0.68, f.height * 0.3, tempo: 1800) }
+        let andere = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@ OR label CONTAINS %@", "Beispiel ", "Sandra Meier", "Marco Keller")
+        let zeile: XCUIElement? = warteAufTreffer(6, andere, abY: 130)
+        // Findet der Test keine Zeile (die Seite antwortet nicht), tippt er trotzdem mitten in die Liste
+        if let zeile { zeile.tap() } else { null.withOffset(CGVector(dx: f.midX, dy: f.height * 0.5)).tap() }
+        let offen: Bool = warteBis(8) { self.sfZahl(self.sfNachher(n), "o") >= 0 }
+        bild("p1-\(n)-mail")
+        // Die Lücken zählt die Seite 12 s lang
+        warte(4)
+        let ganz: [String: Any] = sf(), r: [String: Any] = sfNachher(n)
+        let alter: Double = Date().timeIntervalSince1970 * 1000 - ((ganz["jz"] as? NSNumber)?.doubleValue ?? 0)
+        let wo: String = "Durchgang \(n) (\(wer))"
+        if ganz.isEmpty || alter > 5000 {
+            fehler.append("\(wo): die Seite STEHT, sie antwortet seit \(ganz.isEmpty ? "?" : "\(Int(alter))") ms nicht mehr, Video vor «Senden» \(laeuft ? "lief" : "lief nicht")")
+            throw Abbruch(grund: (fehler + teile).joined(separator: "; "))
+        }
+        guard sfZahl(ganz, "n") == n else { throw Abbruch(grund: (["\(wo): der Tipp auf «Senden» kam nicht an, nicht gemessen"] + fehler + teile).joined(separator: "; ")) }
+        let video: Bool = sfZahl(r, "v") == 1
+        let finger: Int = sfZahl(r, "f"), rollt: Int = sfZahl(r, "s"), tipp: Int = sfZahl(r, "lt"), auf: Int = sfZahl(r, "o")
+        let ablauf: String = (r["ev"] as? [String] ?? []).joined(separator: ", ")
+        teile.append("\(wo): Video \(video ? "LIEF beim Tipp (bei \(sfZahl(r, "vt")) von \(sfZahl(r, "vd")) ms, \(vonSelbst ? "vom Tipp auf die Karte geweckt" : "vom Test geweckt"))" : "lief NICHT"), danach [\(ablauf)]; Finger nach \(finger) ms, Liste rollt nach \(rollt) ms, Tipp nach \(tipp) ms, Mail offen nach \(auf) ms; längster Stillstand der Seite \(sfZahl(r, "g")) ms, zwischen zwei Bildern \(sfZahl(r, "b")) ms")
+        if !video { hinweise.append("\(wo): die Figur war beim Tipp ein Standbild, der Fall ist hier nicht geprüft") }
+        if rollt < 0 { fehler.append("\(wo): die Liste rollt nach «Senden» nicht") } else if rollt > 5000 {
+            if finger > 4000 { hinweise.append("\(wo): der Finger kam erst nach \(finger) ms an") } else { fehler.append("\(wo): die Liste reagiert erst nach \(rollt) ms") }
+        }
+        if !offen || auf < 0 { fehler.append("\(wo): die andere Mail öffnet nicht") } else if auf - tipp > 5000 { fehler.append("\(wo): die andere Mail öffnet erst \(auf - tipp) ms nach dem Tipp") }
+        if sfZahl(r, "g") >= 1000 { hinweise.append("\(wo): die Seite stand \(sfZahl(r, "g")) ms am Stück") }
+        if !offen { throw Abbruch(grund: (fehler + hinweise + teile).joined(separator: "; ")) }
     }
 }
 
