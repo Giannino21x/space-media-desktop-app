@@ -3,8 +3,8 @@
 Auftrag Giannino: «muss einfach besser verknüpft sein mit dem Kontext», «Die Insel hinten die frisst».
 Heute sagt die Insel vor dem Loslassen nicht, für wen die Datei ist, und «Im Chat fragen» legt sie in das Feld des gerade offenen Chats.
 
-Stand 31.12.2026: Bilder abgenommen, Ansicht gebaut und nicht eingeschaltet. Zweite Fassung nach dem Gegenlesen (18 Funde). Die Zahl in
-Klammern nennt den Fund. Das Web beginnt nach dem Ja des Chiefs zu dieser Fassung.
+Stand 31.12.2026: Bilder abgenommen, Ansicht gebaut und nicht eingeschaltet. Dritte Fassung: Die Zahl in Klammern nennt den Fund des ersten
+Gegenlesens (18), «A1» bis «A9» die Auflagen des zweiten. Das Web darf beginnen.
 
 ## Was die Person sieht
 1. **Ziehen:** Gesicht und Licht des Bots, «Für Ada», darunter «Loslassen, dann fragst du dazu.», bei mehreren «3 Dateien für Ada». Kennt
@@ -31,8 +31,9 @@ Klammern nennt den Fund. Das Web beginnt nach dem Ja des Chiefs zu dieser Fassun
   «Nachfragen», sobald es da ist. Der laufende Zug bekommt sie nicht. Heute bricht `dragenter` bei `st.zug` ab, das wird umgebaut.
 - **Esc (9):** Das erste Esc stoppt einen laufenden Zug oder schliesst eine fertige Antwort, die Dateien bleiben. Erst ohne Zug nimmt Esc
   sie weg.
-- **Verfall (10):** Wartende Dateien sind weg bei ×, Esc ohne Zug, 10 Minuten ohne Frage, `lock-screen`, `suspend`, Abmelden, 401,
-  anderem Konto oder anderer Firma, `did-navigate`, Insel aus, Fenster der Insel weg, Beenden der Hülle.
+- **Verfall (10):** Wartende Dateien sind weg bei ×, Esc ohne Zug und 10 Minuten nach dem Ablegen.
+- **Verworfen wird in jedem Zustand (A5):** bei `lock-screen`, `suspend`, Abmelden, 401, anderem Konto oder anderer Firma, `did-navigate`,
+  Insel aus, Fenster der Insel weg, Beenden der Hülle. Das gilt auch für Dateien, die schon einem Zug gehören, und für den Satz dazu.
 - **Nie auf der Platte, nie im Log (12):** Das gilt für die Hülle bis zum Senden. Danach gelten die Regeln des Chats. Neue Zeilen im
   Protokoll nennen nur Anzahl und Ausgang («3 bereit», «abgegeben», «verfallen»), nie einen Namen.
 
@@ -42,19 +43,31 @@ Name und Grösse (8). Jede Datei bekommt eine zufällige Kennung. Der Hauptproze
 
 **Drei Zustände (2):** *wartend* (am Feld), *zugeteilt* (gehört zu genau einem Zug), *weg*.
 - Absenden teilt die Dateien, die am Feld stehen, dem neuen Zug zu.
-- Die Hülle behält sie am Zug, bis die Meldung `faden` kommt, dann löscht sie. `faden` heisst: Alle Dateien sind geholt und hochgeladen, und
-  der Satz steht im Chat.
-- Bei `ende` mit Fehler vor `faden`, bei Stopp vor `faden`, bei `dateiNein` und bei `seiteWeg` gehen Satz und Dateien zurück ans Feld.
-  Liegen dort inzwischen neue, kommen die alten davor, bis 20; was darüber ist, nennt der Satz mit der Zahl. Jeder neue Versuch ist ein
-  neuer Zug mit neuer Nummer.
-- **Frist (10):** 2 Minuten ohne Lebenszeichen der Seite (eine geholte Datei oder `hochgeladen`), höchstens 10 Minuten im Ganzen. Dann stoppt
-  die Hülle den Zug und legt alles zurück. *Abweichung vom Fund:* Eine harte Frist von 2 Minuten bräche 20 Dateien zu 10 MB auf einer
-  Leitung mit 5 Mbit/s ab (rund 5½ Minuten), obwohl alles gut läuft.
+- Die Hülle behält sie am Zug, bis die Meldung `faden` kommt, dann löscht sie. `faden` heisst: Alle Dateien sind hochgeladen, und der Satz
+  steht im Chat.
+- **Zurück ans Feld** gehen Satz und Dateien, wenn der Zug vorher scheitert: `ende` mit Fehler, Stopp, `dateiNein`, `seiteWeg` ohne
+  Navigation (Absturz der Seite), Ablauf der Frist. Liegen dort inzwischen neue, kommen die alten davor, bis 20; was darüber ist, nennt der
+  Satz mit der Zahl. Jeder neue Versuch ist ein neuer Zug mit neuer Nummer.
+- **Verwerfen schlägt Zurücklegen (A5).** Was zurückkommt, behält Besitzer und Zeit vom Ablegen und lebt nicht nochmals 10 Minuten (A8). Ist
+  die Zeit um oder der Besitzer ein anderer, ist es weg, und die Insel sagt: «Die Dateien liegen nicht mehr bereit. Leg sie nochmals ab.»
+- Solange ein Zug läuft, verfallen seine Dateien nicht an der Zeit, nur an der Frist.
+- **Frist (10):** 2 Minuten ohne Lebenszeichen der Seite, höchstens 10 Minuten im Ganzen. Dann stoppt die Hülle den Zug und legt zurück.
+  Lebenszeichen sind eine geholte Datei und jeder Fortschritt **während** des Hochladens (A8), höchstens einer je Sekunde. (Hart 2 Minuten
+  bräche 20 Dateien zu 10 MB bei 5 Mbit/s ab, obwohl alles läuft. Angenommen vom Chief.)
+
+**Kein doppelter Satz (A2).** Zwischen «Satz speichern» und `faden` weiss die Hülle nicht, ob er schon im Chat steht. Darum gilt:
+- Die Hülle gibt jeder Frage mit Dateien einen Schlüssel `versuch` (UUID), die Seite speichert den Satz damit. Derselbe Schlüssel ist auf
+  dem Server dieselbe Zeile, ein neuer Text ersetzt den alten (`versuchNachziehen`, der Weg von «Nochmals versuchen» im Chat).
+- Kommen Satz und Dateien zurück, bleibt der Schlüssel, auch wenn sie den Text ändert. Wählt sie einen anderen Bot, gibt es einen neuen.
+  Nach «Neuer Chat» gehört der Schlüssel zum alten Faden, der Server sagt dann `versuch_fremd`, und die Seite speichert mit einem neuen.
+- Die Seite meldet `speichert`, bevor sie speichert. Ein **Stopp danach** gilt wie heute: Der Satz steht im Chat mit «Gestoppt» und kommt nicht
+  zurück. `seiteWeg`, Frist oder Fehler danach legen zurück, mit demselben Schlüssel.
+- **Rest:** Stand der Satz schon dort und sie fragt nicht nochmals, bleibt er einmal ohne Antwort im Chat.
 
 **`zugDatei`, wörtlich nach dem Fund (6):** «Prüfung mit `vonAppFenster` (Absender ist mainWindow und Herkunft stimmt), nicht nur
 `appSenderOrigin`. Nur wenn `zug === fahrt.zug` und diesem Zug beim Absenden Dateien zugeteilt wurden. Wartende Dateien ohne Zug sind über
 keinen Kanal der Seite erreichbar. Kein Argument ausser der Zugnummer, kein Pfad, kein Name als Schlüssel.» Dazu kommt aus Fund 8 der Platz
-in der Liste dieses Zugs, `zugDatei(zug, i)`: eine ganze Zahl von 0 bis zur Zahl seiner Dateien, sonst `null`. Dieselbe Datei darf vor
+in der Liste dieses Zugs, `zugDatei(zug, i)`: eine ganze Zahl von 0 bis n−1 bei n Dateien, sonst `null` (A7). Dieselbe Datei darf vor
 `faden` nochmals geholt werden, nach `faden` gibt es `null`.
 
 ## Firmengrenze (5)
@@ -64,7 +77,20 @@ Eine Datei, die in Firma A abgelegt wurde, geht nie an einen Bot von Firma B. Da
 2. **Seite an Hülle:** `zuege(...)` meldet `besitzerJetzt()` (`person|firma`, `lib/konto/wechsel.ts`) und bei jedem Wechsel neu. Die Hülle
    merkt ihn beim Ablegen und vergleicht beim Zuteilen und bei jedem `zugDatei`. Fehlt er, gilt der alte Weg.
 3. **Seite:** Der Auftrag trägt den Besitzer vom Ablegen. Stimmt er nicht mit `besitzerJetzt()` überein, holt die Seite nichts, speichert
-   keinen Satz und meldet `ende` mit Fehler. Die Hülle verwirft dann, statt zurückzulegen.
+   keinen Satz und meldet `ende` mit `grund: 'besitzer'`. Sie prüft das vor jedem Holen und nochmals vor dem Speichern. Die Hülle verwirft
+   dann, statt zurückzulegen (A1).
+
+Wechselt die Firma mitten im Zug, liegt danach nichts von Firma A am Feld, weder Datei noch Satz (A5, eigener Test).
+
+## «Mail» mit allen Dateien (A6)
+Heute gibt das Fenster der Insel den Inhalt selbst mit. Neu hat es ihn nicht mehr:
+- `insel:mail` trägt `{ an, betreff, text, dateien: [Kennung] }`. Der Hauptprozess nimmt den Inhalt aus seinem Speicher, nur für *wartende*
+  Dateien, nach derselben Prüfung des Besitzers, und schickt ihn mit der Sitzung der App an `POST /api/mail/send`. Kein Pfad, nichts auf der
+  Platte. Die Seite der App ist nicht beteiligt.
+- Eine Kennung, die fehlt oder verfallen ist: Es geht keine Mail hinaus, nie eine mit weniger Dateien als angezeigt.
+- Diese Anfrage fasst 4.5 MB, die Dateien als Text sind ein Drittel grösser. Über 3 MB zusammen sagt die Insel vor dem Senden: «Zusammen
+  4.2 MB, per Mail gehen von hier höchstens 3 MB.»
+- Erst nach dem Ja des Servers sind die Dateien weg. Der alte Weg mit einer Datei bleibt, wie er ist (17).
 
 ## Neue Hülle, ältere oder ladende Seite (3)
 - **Reihenfolge:** Das Web ist zuerst live, dann kommt die Hülle.
@@ -80,15 +106,24 @@ Eine Datei, die in Firma A abgelegt wurde, geht nie an einen Bot von Firma B. Da
 ## Brücke v13
 | Richtung | Neu |
 |---|---|
-| Seite → Hülle | `zuege({ zug, stopp, dateien: true, besitzer })`, `besitzerMelden(besitzer)` bei jedem Wechsel |
-| Auftrag | `dateien: [{ name, type, size }]`, `besitzer`. Nie Inhalt, nie Pfad, nie Kennung für andere Kanäle |
+| Seite → Hülle | `zuege({ zug, stopp, dateien: true, besitzer, dateienWeg })`, `besitzerMelden(besitzer)` bei jedem Wechsel |
+| Auftrag | `dateien: [{ name, type, size }]`, `besitzer`, `versuch`. Nie Inhalt, nie Pfad |
 | Seite → Hülle | `zugDatei(zug, i)` → `{ name, type, daten, kennung }` oder `null` |
+| Hülle → Seite | `dateienWeg(kennungen)`: Diese Dateien fragt niemand mehr, die Seite räumt auf (A9) |
 | Meldung | `{ art: 'dateiNein', name, satz, i }`: Diese Datei nimmt der Chat nicht (4) |
-| Meldung | `{ art: 'hochgeladen', i }`: Lebenszeichen für die Frist |
+| Meldung | `{ art: 'laedt', i }`: Lebenszeichen, auch während einer Datei (A8) |
+| Meldung | `{ art: 'speichert' }`: ab jetzt kann der Satz im Chat stehen (A2) |
+| Meldung | `{ art: 'ende', …, grund: 'besitzer' }`: verwerfen statt zurücklegen (A1). Ohne `grund` wie bisher |
 
-`dateiNein` (4): Die Seite prüft **alle** Dateien, bevor sie etwas hochlädt oder den Satz speichert: `chatAnhangLesen` (Art, Grösse),
-`dateiAblehnung` (`AUSFUEHRBAR` samt `lnk`) und `istProgramm` (die ersten Bytes). Bei einem Nein sendet sie nichts und meldet jede abgelehnte
-Datei. Die Insel nimmt diese Kapseln weg und zeigt den Satz, Frage und übrige Dateien bleiben. Es gibt keine zweite Typenliste in der Hülle.
+**Format (A1):** `daten` ist ein `ArrayBuffer`, genau so lang wie `size`, eine Kopie und kein `Buffer` von Node. `name` ist der Name ohne Ordner,
+höchstens 200 Zeichen. `type` ist der Typ des Browsers und darf leer sein; was die Datei ist, entscheidet die Seite. `kennung` ist eine UUID, sie
+bleibt über mehrere Züge gleich. `besitzer` ist `person|firma`, die Hülle vergleicht ihn nur.
+
+`dateiNein` (4): Die Seite prüft **alle** Dateien, bevor sie etwas hochlädt oder den Satz speichert: Art und Grösse (`chatDateiArt`,
+`dateiAblehnung` mit `AUSFUEHRBAR` samt `lnk`) und `istProgramm` (die ersten Bytes). Bei einem Nein sendet sie nichts und meldet jede
+abgelehnte Datei. Die Insel nimmt diese Kapseln weg und zeigt den Satz, Frage und übrige Dateien bleiben. Es gibt keine zweite Typenliste in der
+Hülle. **Lehnt erst der Server eine Datei ab** (Inhalt passt nicht zur Art, Ordner voll), meldet die Seite ebenso `dateiNein` mit seinem Satz
+und dem Namen (A9).
 
 ## Web
 **Zuerst der Sendeweg (1).** Heute steckt er in `ChatWorkspace.tsx`, `chatAnhangLesen` liest nur. `fensterAnfrage` allein meldet über 3 MB
@@ -96,25 +131,44 @@ Datei. Die Insel nimmt diese Kapseln weg und zeigt den Satz, Frage und übrige D
 
 `anhaengeSenden({ faden, dateien, zugang, signal, fortschritt, schonDa })` → `{ zeilen, anfrage, gescheitert, hinweise }`
 
-Darin steht, was heute an drei Stellen im Chat steht, in derselben Reihenfolge und mit denselben Entscheiden: «Mein Ordner/eingang/»
-(`fuerOrdner`, `inOrdnerEingang`), Aufteilen ab 3 MB (`anhaengeAufteilen`), `dateiDirektHochladen` über `uploadSchlange`, Bilder über
-`/api/chat/upload`, die Zeilen für die Nachricht und `toChatAttachments` für den Rest. Texte im Feld, Entwurf und Leiste bleiben im Chat.
-`ChatWorkspace` und `zug.ts` rufen beide die eine Funktion. Der Umzug ist ein eigener Commit ohne Änderung am Verhalten, die vorhandenen
-Tests des Chats bleiben dabei unverändert grün.
+Darin steht, was heute an drei Stellen im Chat steht, mit denselben Entscheiden: «Mein Ordner/eingang/» (`fuerOrdner`, `inOrdnerEingang`),
+Aufteilen ab 3 MB (`anhaengeAufteilen`), `dateiDirektHochladen` über `uploadSchlange`, Bilder über `/api/chat/upload`, die Zeilen für die
+Nachricht und `toChatAttachments` für den Rest. Texte im Feld, Entwurf und Leiste bleiben im Chat. `ChatWorkspace` und `zug.ts` rufen beide
+die eine Funktion. Der Umzug ist ein eigener Commit ohne Änderung am Verhalten, die vorhandenen Tests des Chats bleiben dabei unverändert grün.
 
-**Der Zug mit Dateien** (`zug.ts`): Besitzer prüfen → Dateien nacheinander holen → alle prüfen (`dateiNein`) → Faden öffnen →
-`anhaengeSenden` → Satz mit den Zeilen speichern → `faden` melden → Anfrage. Der Satz wird also erst nach den Uploads gespeichert.
-Scheitert ein Upload, geht an der Insel nichts ab. Der Chat sendet dann ohne diese Datei; an der Insel käme so eine Antwort ohne sie.
+**Nie alle Dateien zugleich in der Seite (A3).** Ein Eintrag in `dateien` ist `{ name, type, size, kennung, holen() }`. Der Chat hat seine
+Dateien schon, dort gibt `holen()` sie sofort. An der Insel holt es sie von der Hülle:
+1. *Prüfen:* eine Datei nach der anderen holen, Art, Grösse und erste Bytes ansehen, loslassen.
+2. *Hochladen:* jede nochmals holen, hochladen, loslassen. Es liegen höchstens zwei zugleich in der Seite, dazu die höchstens 3 MB, die in der
+   Anfrage selbst mitgehen. Bilder werden beim Holen verkleinert.
 
-**Nichts doppelt beim zweiten Versuch (2).** So ist es heute:
-- Direkter Upload: Der Server erkennt gleichen Namen und gleichen Inhalt im selben Faden und legt keine zweite Datei an
-  (`uploadAbschliessen`, `sha256`).
+**Der Zug mit Dateien** (`zug.ts`): Besitzer → alle prüfen (`dateiNein`) → Faden öffnen → `anhaengeSenden` → Besitzer → `speichert` → Satz mit
+Zeilen und `versuch` speichern → `faden` → Anfrage. Scheitert ein Upload, geht an der Insel nichts ab. (Der Chat sendet dann ohne diese Datei;
+an der Insel käme so eine Antwort ohne sie. Angenommen vom Chief.)
+
+**Fortschritt während einer Datei (A8).** `dateiDirektHochladen` nimmt neu `fortschritt` und `signal`. Mit ihnen geht die Datei über den
+fortsetzbaren Weg, den «Dateien» schon benutzt (`fortsetzbarHochladen`); er meldet Bytes und lässt sich stoppen. Der Chat ruft es wie bisher
+ohne beide. Ob der Speicher der Chat-Dateien diesen Weg annimmt, prüft Betrieb auf Staging, vorher wird nichts eingeschaltet.
+
+**Der Faden (A4).** `botFadenOeffnen` gibt den einen laufenden Faden dieses Bots, auch beim zweiten Versuch. Ein leerer ist keiner zu viel: Er
+ist der Faden, den der Bot ohnehin hat, und die nächste Frage nimmt ihn. Geöffnet wird erst, wenn alle Dateien geprüft sind.
+
+**Nichts doppelt beim zweiten Versuch (2, A4).** So ist es heute:
+- Direkter Upload: Der Server erkennt gleichen Namen und gleichen Inhalt im selben Faden (`uploadAbschliessen`, `sha256`).
 - «Mein Ordner/eingang/»: Der Browser merkt sich das `File`-Objekt. Die Insel gibt beim zweiten Mal ein neues, der Ordner bekäme «… (2)».
 - Bilder: Jeder Versuch legt ein neues ab.
 
-Darum merkt sich die Seite je Faden und Kennung der Hülle die fertige Zeile (`schonDa`, nur Text, höchstens 40 Einträge) und lädt nicht nochmals
-hoch. Eine Datei ohne Satz steht nicht im Faden, erst die Nachricht nennt sie. **Rest:** Lädt die Seite zwischen den Versuchen neu, kann in
-«eingang/» eine zweite Kopie liegen.
+Darum merkt sich die Seite je Kennung, was schon wo liegt (`schonDa`: Zeile, Weg, Faden; nie Inhalt, höchstens 40 Einträge):
+- «Mein Ordner» und Bilder gehören der Person, nicht dem Faden: Der Eintrag gilt auch, wenn sie inzwischen «Neuer Chat» oder einen anderen Bot
+  gewählt hat, sofern der Server für den neuen Faden denselben Ort nennt.
+- Der direkte Upload gehört zum Faden. In einem anderen wird neu hochgeladen und die Datei im alten weggeräumt.
+
+**Aufräumen nach einem gescheiterten Zug (A9).** Solange die Dateien am Feld liegen, bleibt das Hochgeladene für den nächsten Versuch. Nimmt die
+Person sie weg oder verfallen sie, meldet die Hülle `dateienWeg`, und die Seite legt sie in den Papierkorb: im Faden über `DELETE
+/api/chat/dateien/[id]`, sonst sähe der Bot dort später eine Datei, zu der niemand gefragt hat; in «eingang/» über den Weg der Seite «Dateien».
+Bei anderem Konto oder anderer Firma räumt niemand auf, denn die Seite gehört dann schon zur neuen Sitzung.
+**Reste, hingenommen:** Nach einem Neuladen kann in «eingang/» eine Kopie liegen. Ein Bild ohne Nachricht bleibt in der Ablage der Bilder, dafür
+gibt es keinen Weg zum Löschen. Beides sieht nur die Person selbst.
 
 **Vertraulich und «Nur Schweiz» (13):** Alle Entscheide bleiben, wo sie sind: `zugangBeimSenden` im Browser, `ordnerEingangOffen` und
 `dateiSchreibrecht` auf dem Server, je Faden. Keine neue Route, keine Migration, kein neuer Dienst.
@@ -136,26 +190,34 @@ hoch. Eine Datei ohne Satz steht nicht im Faden, erst die Nachricht nennt sie. *
 
 ## Tests, jeder vorher rot
 **Hülle** (`insel/dateien.test.js`, Probe `steuern/probe/datei-lauf.cjs` auf dem unsichtbaren Desktop):
-- `zugDatei` von fremdem Absender, falscher Herkunft oder anderem Fenster: `null`. Falsche Zugnummer, falscher Platz: `null`. Nach `faden`:
+- `zugDatei` von fremdem Absender, falscher Herkunft oder anderem Fenster: `null`. Falsche Zugnummer, Platz −1, n und 0.5: `null`. Nach `faden`:
   `null`. Wartende Dateien: über keinen Kanal der Seite abholbar.
 - Der Auftrag trägt nur Name, Art, Grösse und Besitzer.
-- Verfall: 10 Minuten, `lock-screen`, `suspend`, 401, anderes Konto, **andere Firma** (Cookie und Meldung der Seite je einzeln),
-  `did-navigate`, Insel aus, Fenster weg, Beenden.
+- Verfall nach 10 Minuten. Verworfen, je einmal *wartend* und *zugeteilt*: `lock-screen`, `suspend`, 401, anderes Konto, **andere Firma**
+  (Cookie, Meldung der Seite und `grund: 'besitzer'` je einzeln), `did-navigate`, Insel aus, Fenster weg, Beenden.
+- **Firmenwechsel mitten im Zug, danach Fehler, Stopp und Frist: Am Feld liegt nichts von Firma A.**
+- Zurückgelegtes behält Besitzer und Zeit: 9 Minuten alt, Zug scheitert, nach einer weiteren Minute ist es weg.
+- `seiteWeg`, Frist und Fehler nach `speichert`: zurück mit demselben `versuch`. Stopp nach `speichert`: nichts kommt zurück. Anderer Bot: neuer Schlüssel.
 - Ein laufender Zug bekommt später abgelegte Dateien nicht. Esc bei laufendem Zug lässt sie liegen, das zweite nimmt sie weg.
 - Die 21. Datei, eine mit 10 MB + 1 Byte zwischen kleinen, ein Ordner, eine leere Datei, `.lnk` auf Datei, Ordner und `.exe`.
-- Scheitern, Stopp und `seiteWeg` vor `faden` legen Satz und Dateien zurück. Die Frist mit und ohne Lebenszeichen.
+- Scheitern, Stopp und `seiteWeg` vor `faden` legen Satz und Dateien zurück. Die Frist mit und ohne
+  Lebenszeichen, auch eine einzige Datei, die 3 Minuten lang Fortschritt meldet.
 - `dateiNein` nimmt nur diese Datei weg. Senden, während gelesen wird, wartet.
 - «Zeigen» und ein Diktat in ein anderes Programm nehmen nie Dateien mit.
 - Eine Seite ohne `dateien` nimmt den alten Weg und sendet keinen Satz. Das Merkmal ist weg nach `zugSeiteWeg`.
 - Kein Dateiname im Log: Der Test liest die Ausgabe des ganzen Laufs mit. Nichts davon auf der Platte.
-- «Mail» trägt alle Dateien.
+- «Mail»: alle Dateien aus dem Speicher; fremde oder verfallene Kennung, anderer Besitzer und mehr als 3 MB senden nichts.
 
 **Web** (Jest):
 - Ein Zug mit 4 MB geht durch und nimmt den direkten Upload.
 - Eine abgelehnte Art und ein umbenanntes Programm: nichts gesendet, nichts hochgeladen, `dateiNein` mit Name und Satz.
 - Der Satz wird erst nach den Uploads gespeichert. Stopp während des Uploads: kein Satz, keine Anfrage.
-- Zweiter Versuch: keine zweite Datei, kein zweites Bild, kein «(2)» in «eingang/».
-- Anderer Besitzer: nichts geholt, nichts gesendet. **Datei aus Firma A nie an den Bot von Firma B.**
+- Zweiter Versuch: keine zweite Datei, kein zweites Bild, kein «(2)» in «eingang/», auch nach «Neuer Chat». **Fehler zwischen Speichern und
+  `faden`: nach dem zweiten Versuch steht der Satz einmal im Chat.**
+- 20 Dateien zu 10 MB: nie mehr als zwei zugleich gehalten (der Test zählt geholte und losgelassene).
+- `dateienWeg` legt das Hochgeladene in den Papierkorb. Eine Ablehnung des Servers nennt die Datei.
+- Der Chat ruft `dateiDirektHochladen` weiter ohne Fortschritt.
+- Anderer Besitzer, vor dem Holen und erst vor dem Speichern: nichts gesendet, `grund: 'besitzer'`. **Datei aus Firma A nie an den Bot von Firma B.**
 - Konto «Nur Schweiz» und markierter Faden: dieselben Aufrufe wie aus dem Chat.
 - Brücke ohne `zugDatei`: unverändert. Kein Name in einem Ereignis für Sentry.
 
@@ -163,4 +225,5 @@ hoch. Eine Datei ohne Satz steht nicht im Faden, erst die Nachricht nennt sie. *
 1. Hülle: Ansicht und Bilder. **Fertig, nicht eingeschaltet** (`dateienHier` setzt niemand).
 2. Hülle: `insel/dateien.js`, Brücke v13, Firmengrenze, Verfall, alter Weg, Tests und Probe. Diff an Chief.
 3. Web, Zweig `insel-datei` von `origin/dev`: zuerst der Umzug des Sendewegs als eigener Commit, dann der Zug mit Dateien. Diff an Chief vor dem Push.
-4. Beides zusammen, von Betrieb auf Staging, auch mit verstecktem App-Fenster (Bilder verkleinern im Hintergrund). Web live, danach die Hülle.
+4. Beides zusammen, von Betrieb auf Staging, auch mit verstecktem App-Fenster (Bilder verkleinern im Hintergrund). Web live, danach
+   die Hülle. Vor dem Einschalten der Hülle: `.lnk` mit echter Maus, nur mit dem Ja der Person.
