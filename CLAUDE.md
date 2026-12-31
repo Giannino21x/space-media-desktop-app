@@ -268,8 +268,9 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
   die genauere Stelle (`wurfLenkung`): nur mit mindestens 150 ms Rest und nie seitlich schneller, als sie fliegt, sonst bleibt der erste Ort. Probe: `node steuern/probe/nebenan.cjs --sekunden 60 steuern/probe/marke-lauf.cjs <100|125|150>` (höchstens eine Zeilenhöhe daneben).
   WPF meldet Textstellen über UI Automation ohne die Skalierung von Windows, sie zählen darum nicht. Fremde Programme: `node steuern/probe/start.cjs`
   (prüft nur den Rechner; `--trocken` = alles unsichtbar; `--los` = beide Läufe mit echter Maus und Taste, nur mit dem Ja der Person: Er wartet, bis SPACE,
-  Editor, Word und Excel zu sind, neues Outlook und Teams offen stehen, 10 Min. niemand da war und kein Spiel oder Vollbild läuft; ihre erste Eingabe
-  bricht ab, danach wartet er wieder. In Outlook und Teams je ein Klick auf ein Textfeld, nie eine Taste).
+  Editor, Word und Excel zu sind, neues Outlook und Teams offen stehen, 10 Min. niemand da war, kein Spiel oder Vollbild und kein Anruf läuft (Mikrofon oder Kamera in Gebrauch, Ton von Teams); ihre erste Eingabe
+  bricht ab, danach wartet er wieder. In Outlook und Teams je ein Klick auf ein Textfeld, nie eine Taste.
+  Nach 10 Min. endet jeder Lauf hart; beendet wird nur, was er selbst gestartet hat (`eigene.json`). Den Editor misst er nicht: unter Windows 11 holt er die Tabs der Person zurück).
 - **Die Insel liest Antworten vor (`insel/vorlesen.js`, Standard aus):** nur auf den Knopf «Vorlesen» an der Antwort oder mit dem Schalter `vorlesen`
   im Blatt unter «Insel» (nicht unter «Bot am Computer»: die Gruppe fehlt ohne `inselSteuernFrei`). `sprechtext.js` macht aus der Antwort Sätze,
   `POST /api/voice/tts` (PCM, App-Session) den Ton, `ui/ton.js` spielt ihn ohne Lücke; höchstens ein Satz ist voraus geholt. `stimmen.js` = Stimme je

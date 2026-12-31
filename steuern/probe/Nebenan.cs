@@ -2,8 +2,9 @@
 // cannot take them from the person at the computer. The desktop goes with the last process on it.
 // nebenan.exe <seconds> <output file> <program> [arguments]: ends with the exit code of the program, 124 = time is up.
 // nebenan.exe wo: the name of the desktop it runs on.
-// nebenan.exe lage <program> …: is the person away? Milliseconds since her last input, what Windows says about full screen, then
-//   per program how many of its windows stand open on the screen. Numbers only, no title. Started and guarded by nebenan.cjs.
+// nebenan.exe lage <program> …: is the person away? Milliseconds since her last input, what Windows says about full screen, how much
+//   speaks for a call (programs that hold the microphone or the camera, sound of Teams; -1 = Windows did not say), then per program how many of its windows
+//   stand open on the screen. Numbers only, no name, no title; nothing is listened to. Started and guarded by nebenan.cjs.
 using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -40,6 +41,73 @@ static class Nebenan {
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rand r);
   [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
 
+  // ---- a call ----
+
+  [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Geraete { }
+  [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IGeraete { void EnumAudioEndpoints(int richtung, int welche, out IListe l); }
+  [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IListe { void GetCount(out int n); void Item(int i, out IGeraet g); }
+  [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IGeraet { void Activate(ref Guid art, int wo, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
+  [ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ISitzungen { void Leer1(); void Leer2(); void GetSessionEnumerator(out ISitzungsliste l); }
+  [ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ISitzungsliste { void GetCount(out int n); void GetSession(int i, [MarshalAs(UnmanagedType.IUnknown)] out object s); }
+  [ComImport, Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ISitzung { void GetState(out int z); void L1(); void L2(); void L3(); void L4(); void L5(); void L6(); void L7(); void L8(); void L9(); void L10(); [PreserveSig] int GetProcessId(out int pid); }
+
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Eintrag { public int Groesse, U1, Pid; public IntPtr U2; public int U3, U4, Eltern, U5, U6; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Datei; }
+  [DllImport("kernel32.dll")] static extern IntPtr CreateToolhelp32Snapshot(uint was, uint pid);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32FirstW(IntPtr h, ref Eintrag e);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32NextW(IntPtr h, ref Eintrag e);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+
+  /// Programs that hold the microphone or the camera right now: Windows keeps start and end of each use
+  static int Halten(Microsoft.Win32.RegistryKey k) {
+    int n = 0;
+    if (k == null) return 0;
+    object von = k.GetValue("LastUsedTimeStart"), bis = k.GetValue("LastUsedTimeStop");
+    if (von is long && bis is long && (long)von > 0 && (long)bis == 0) {
+      // A program that crashed never wrote its end: a desktop program counts only while it runs
+      string exe = k.Name.Contains("\\NonPackaged\\") ? System.IO.Path.GetFileNameWithoutExtension(k.Name.Substring(k.Name.LastIndexOf('#') + 1)) : null;
+      if (exe == null || Process.GetProcessesByName(exe).Length > 0) n++;
+    }
+    foreach (var name in k.GetSubKeyNames()) using (var u = k.OpenSubKey(name)) n += Halten(u);
+    return n;
+  }
+  /// Sound going out of Teams, or of a program it started: in a call there is one all the time, also with the microphone off
+  static int TeamsTon() {
+    var eltern = new System.Collections.Generic.Dictionary<int, Eintrag>();
+    var h = CreateToolhelp32Snapshot(2, 0);
+    var e = new Eintrag { Groesse = Marshal.SizeOf(typeof(Eintrag)) };
+    for (bool da = Process32FirstW(h, ref e); da; da = Process32NextW(h, ref e)) eltern[e.Pid] = e;
+    CloseHandle(h);
+    int n = 0, zahl;
+    IListe geraete;
+    ((IGeraete)new Geraete()).EnumAudioEndpoints(0 /* out */, 1 /* active */, out geraete);
+    geraete.GetCount(out zahl);
+    for (int i = 0; i < zahl; i++) {
+      IGeraet g; object o; ISitzungsliste l; int m;
+      var art = typeof(ISitzungen).GUID;
+      geraete.Item(i, out g);
+      g.Activate(ref art, 23, IntPtr.Zero, out o);
+      ((ISitzungen)o).GetSessionEnumerator(out l);
+      l.GetCount(out m);
+      for (int j = 0; j < m; j++) {
+        object s; int zustand, pid;
+        l.GetSession(j, out s);
+        ((ISitzung)s).GetState(out zustand);
+        ((ISitzung)s).GetProcessId(out pid);
+        if (zustand != 1) continue;
+        for (int tiefe = 0; tiefe < 8 && eltern.TryGetValue(pid, out e); tiefe++, pid = e.Eltern) if (e.Datei.Equals("ms-teams.exe", StringComparison.OrdinalIgnoreCase)) { n++; break; }
+      }
+    }
+    return n;
+  }
+  static int Anruf() {
+    try {
+      int n = TeamsTon();
+      foreach (var was in new[] { "microphone", "webcam" })
+        using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\" + was)) n += Halten(k);
+      return n;
+    } catch (Exception) { return -1; }
+  }
+
   static int Offen(string programm) {
     int n = 0;
     var pids = new System.Collections.Generic.HashSet<int>();
@@ -58,7 +126,7 @@ static class Nebenan {
       var e = new Letzte { Groesse = 8 };
       int zustand;
       if (!GetLastInputInfo(ref e) || SHQueryUserNotificationState(out zustand) != 0) return 3;
-      var zeile = new StringBuilder().Append(unchecked((uint)Environment.TickCount - e.Zeit)).Append(' ').Append(zustand);
+      var zeile = new StringBuilder().Append(unchecked((uint)Environment.TickCount - e.Zeit)).Append(' ').Append(zustand).Append(' ').Append(Anruf());
       for (int i = 1; i < a.Length; i++) zeile.Append(' ').Append(Offen(a[i]));
       Console.WriteLine(zeile);
       return 0;

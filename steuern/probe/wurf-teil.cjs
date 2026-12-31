@@ -15,17 +15,13 @@ const warten = (ms) => new Promise((r) => setTimeout(r, ms));
 const bis = async (f, ms) => { for (const ende = Date.now() + ms; Date.now() < ende; await warten(20)) if (await f()) return true; return false; };
 const ZEILE = 'Die Offerte Muster ist bis Freitag gueltig. ';
 
-/** Notepad and Word as they are, for the browsers a page with a text field; Excel has no caret until one types */
+/** Word as it is, for the browsers a page with a text field; Excel has no caret until one types */
 function schreibbar(programme, ordner, zeichen) {
   const absatz = ZEILE.repeat(4).trim();
-  const text = path.join(ordner, `${zeichen}-wurf.txt`);
   const web = path.join(ordner, `${zeichen}-wurf.html`);
-  fs.writeFileSync(text, `${ZEILE.trim()}\r\n`.repeat(60));
   fs.writeFileSync(web, `<!doctype html><meta charset="utf-8"><title>${zeichen}</title><style>body{margin:0}textarea{display:block;width:100vw;height:100vh;box-sizing:border-box;border:0;padding:16px;font:18px sans-serif}</style><textarea>${`${absatz}\n`.repeat(20)}</textarea>`);
-  return [
-    { name: 'Editor', prozess: 'notepad', exe: path.join(process.env.SystemRoot, 'System32', 'notepad.exe'), args: [text], alleine: true },
-    ...programme.filter((p) => p.name !== 'Excel').map((p) => ({ ...p, args: p.args.map((a) => (/^file:/.test(a) ? `file:///${web.replace(/\\/g, '/')}` : a)) })),
-  ];
+  // No Notepad: on Windows 11 it brings back the person's own tabs and would remember ours
+  return programme.filter((p) => p.name !== 'Excel').map((p) => ({ ...p, args: p.args.map((a) => (/^file:/.test(a) ? `file:///${web.replace(/\\/g, '/')}` : a)) }));
 }
 
 /** The pet alone, without the island → { werfen, ende, wurf: () => what the overlay was told and its window } */

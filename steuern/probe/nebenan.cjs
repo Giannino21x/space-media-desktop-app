@@ -31,12 +31,12 @@ const LAUF = path.join(__dirname, 'ein-lauf.cjs');
 const ECHT = '--echte-eingabe';
 const wo = () => { try { return ausfuehren(exe, ['wo'], { encoding: 'utf8' }).trim(); } catch { return ''; /* not built: not there */ } };
 
-/** Is the person away, and do her windows stand as the run needs them? → { ruheMs, zustand, offen: number[] }, null = Windows did not say */
+/** Is the person away, and do her windows stand as the run needs them? → { ruheMs, zustand, anruf, offen: number[] }, null = Windows did not say */
 function lageDerPerson(programme) {
   bauen('nebenan.exe', ['Nebenan.cs']);
   try {
-    const [ruheMs, zustand, ...offen] = ausfuehren(exe, ['lage', ...programme], { encoding: 'utf8' }).trim().split(' ').map(Number);
-    return Number.isFinite(ruheMs) && Number.isFinite(zustand) && offen.length === programme.length ? { ruheMs, zustand, offen } : null;
+    const [ruheMs, zustand, anruf, ...offen] = ausfuehren(exe, ['lage', ...programme], { encoding: 'utf8' }).trim().split(' ').map(Number);
+    return Number.isFinite(ruheMs) && Number.isFinite(zustand) && Number.isFinite(anruf) && offen.length === programme.length ? { ruheMs, zustand, anruf, offen } : null;
   } catch { return null; }
 }
 

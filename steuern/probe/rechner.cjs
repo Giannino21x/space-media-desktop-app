@@ -52,14 +52,38 @@ const GAESTE = [['das neue Outlook', 'olk'], ['Teams', 'ms-teams']];
 // SHQueryUserNotificationState: 5 = an ordinary desktop, 6 = the first hour of a new account. Everything else is a full screen, a game, a talk or nobody there
 const DESKTOP = [5, 6];
 
-/** Why the run may not start now, [] = it may. Pure. `lage`: nebenan.cjs lageDerPerson(GAESTE), null = Windows did not say */
-function nochNicht(lage) {
+/** Why the run may not start now, [] = it may. Pure. `lage`: nebenan.cjs lageDerPerson(GAESTE), null = Windows did not say.
+ *  `weiter`: a run of ours has just ended, so the last input was its own */
+function nochNicht(lage, { weiter = false } = {}) {
   if (!lage) return ['Windows sagt nicht, ob jemand am Computer ist'];
   const gruende = [];
-  if (!(lage.ruheMs >= RUHE_MS)) gruende.push('keine zehn Minuten ohne Maus und Tastatur');
+  if (!weiter && !(lage.ruheMs >= RUHE_MS)) gruende.push('keine zehn Minuten ohne Maus und Tastatur');
   if (!DESKTOP.includes(lage.zustand)) gruende.push('ein Spiel, ein Vollbild oder ein gesperrter Bildschirm');
+  if (lage.anruf !== 0) gruende.push(lage.anruf > 0 ? 'ein Anruf oder eine Besprechung: Mikrofon, Kamera oder Ton von Teams ist in Gebrauch' : 'Windows sagt nicht, ob ein Anruf läuft');
   GAESTE.forEach(([name], i) => { if (!(lage.offen[i] > 0)) gruende.push(`${name} steht nicht offen auf dem Bildschirm`); });
   return gruende;
+}
+
+/**
+ * The hard end of a run that hangs: every process it noted as its own (ein-lauf.cjs eigene.json), by number and name.
+ * Word and Excel stay when more than the one test file is open in them: that would be the person's.
+ * @param {Array<{ pid: number, name: string, art: 'electron'|'programm'|'buero' }>} liste
+ * @param {Record<string, number>} fenster   how many windows Word and Excel show, by file name in small letters
+ * @returns {string[]} what stayed open
+ */
+function eigenesBeenden(liste, fenster = {}) {
+  const blieb = [];
+  for (const { pid, name, art } of [...liste].reverse()) {
+    if (art === 'buero' && !(fenster[name.toLowerCase()] <= 1)) { blieb.push(name); continue; }
+    still(() => ausfuehren('taskkill', ['/F', ...(art === 'programm' ? ['/T'] : []), '/FI', `PID eq ${pid}`, '/FI', `IMAGENAME eq ${name}`], { stdio: 'ignore' }));
+  }
+  return blieb;
+}
+
+/** Of a run only what it found and its pictures stay: no profiles of the browsers, no test files */
+function aufraeumen(ordner, bleibt = ['ergebnis.json', 'bilder']) {
+  for (const n of still(() => fs.readdirSync(ordner)) || []) if (!bleibt.includes(n)) still(() => fs.rmSync(path.join(ordner, n), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  return (still(() => fs.readdirSync(ordner)) || []).filter((n) => !bleibt.includes(n));
 }
 
 function nachsehen(bildschirme) {
@@ -72,4 +96,4 @@ function nachsehen(bildschirme) {
   };
 }
 
-module.exports = { GAESTE, RUHE_MS, beurteilen, nochNicht, nachsehen, programmPfad, prozesse };
+module.exports = { GAESTE, aufraeumen, eigenesBeenden, RUHE_MS, beurteilen, nochNicht, nachsehen, programmPfad, prozesse };

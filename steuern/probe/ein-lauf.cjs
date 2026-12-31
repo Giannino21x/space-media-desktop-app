@@ -15,12 +15,12 @@
 //        desktop, nothing real: hand, Word, Excel and calculator are pretended, Chrome is read for real
 // Then film.cjs makes the film from <new folder>.
 //
-// <new folder> wurf   another, shorter run instead: where the dictated text goes (wurf-teil.cjs), in Notepad, Word, Chrome and
+// <new folder> wurf   another, shorter run instead: where the dictated text goes (wurf-teil.cjs), in Word, Chrome and
 //        Edge with files of our own. After that one click each into the message that stands open in new Outlook and Teams:
 //        only what kind of place they tell, no key, no picture, no title.
 const { bauen, nurLauf } = require('./nebenan.cjs');
 const { trocken } = nurLauf();
-const { starten } = require('./starten.cjs');
+const { ausfuehren, starten } = require('./starten.cjs');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -33,7 +33,7 @@ const { createHelfer, helferPfad } = require('../helfer');
 const { FELD_MUSTER } = require('../regeln');
 const { createSteuernHost, eigenePids } = require('../steuern');
 const { papier } = require('./papier.cjs');
-const { programmPfad } = require('./rechner.cjs');
+const { programmPfad, prozesse } = require('./rechner.cjs');
 const wurfTeil = require('./wurf-teil.cjs');
 
 // Since when nobody but this run may have touched mouse or keyboard (start.cjs). Without it there is no real input
@@ -59,6 +59,14 @@ app.on('browser-window-created', (_e, f) => { f.__titel = f.getTitle(); });
 const start = Date.now();
 const warten = (ms) => new Promise((r) => setTimeout(r, ms));
 const bis = async (f, ms = 4000) => { for (const ende = Date.now() + ms; Date.now() < ende;) { const w = await f(); if (w) return w; await warten(20); } return null; };
+
+// Every process of this run, from the moment it starts: whatever happens, only these are ended (at the end here, and by start.cjs if this hangs)
+const eigene = [];
+function merkePid(pid, name, art) { eigene.push({ pid, name, art }); fs.writeFileSync(path.join(ordner, 'eigene.json'), JSON.stringify(eigene)); }
+function eigen(art, programm, args, o) { const kind = starten(programm, args, o); if (kind.pid) merkePid(kind.pid, path.basename(programm), art); return kind; }
+merkePid(process.pid, path.basename(process.execPath), 'electron');
+const alleNamens = (name) => prozesse(ausfuehren('tasklist', ['/fo', 'csv', '/nh', '/fi', `IMAGENAME eq ${name}`], { encoding: 'utf8' })).map((p) => p.pid);
+
 const ergebnis = { trocken, belege: [], fehlt: [], messung: {}, nichtGemessen: {} };
 const beleg = (satz, ok) => { (ok ? ergebnis.belege : ergebnis.fehlt).push(satz); console.log(`${((Date.now() - start) / 1000).toFixed(1).padStart(5)} s  ${ok ? 'ok   ' : 'FEHLT'} ${satz}`); return !!ok; };
 /** For what the next step stands on: without it nothing more is pressed */
@@ -74,7 +82,7 @@ let vorneWechsel = 0;
 function handStarten() {
   const netz = path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'WPF');
   const exe = bauen('hand.exe', ['Hand.cs'], ['/platform:x64', `/lib:${netz}`, '/r:UIAutomationClient.dll', '/r:UIAutomationTypes.dll', '/r:WindowsBase.dll', `/win32manifest:${path.join(__dirname, '..', 'helfer', 'SpaceComputer.manifest')}`]);
-  const kind = starten(exe, trocken ? ['trocken'] : [], { stdio: ['pipe', 'pipe', 'ignore'] });
+  const kind = eigen('programm', exe, trocken ? ['trocken'] : [], { stdio: ['pipe', 'pipe', 'ignore'] });
   const offen = new Map();
   let nr = 0;
   let zu = false;
@@ -209,6 +217,7 @@ function programme() {
   ];
 }
 
+const gestartet = []; // { prozess, alleine, kind } also those whose window never came
 /** Opens them side by side → the ones that came */
 async function oeffnen(liste, flaeche, fremde) {
   const offen = [];
@@ -218,7 +227,7 @@ async function oeffnen(liste, flaeche, fremde) {
     if (trocken && p.alleine) { nicht('nur im Lauf mit echter Eingabe'); return; }
     // Word and Excel hand a file to the one that is already open: that one belongs to the person
     if (p.alleine && (await hand.ruf('laeuft', p.prozess)) === '1') { nicht('die Person hat es selbst offen'); return; }
-    starten(p.exe, p.args, { stdio: 'ignore' });
+    gestartet.push({ ...p, kind: eigen(p.alleine ? 'buero' : 'programm', p.exe, p.args, { stdio: 'ignore' }) });
     const h = await bis(async () => (await hand.ruf('suchen', p.prozess, ZEICHEN)).split(' ').find(Boolean), 15_000);
     if (!h) { nicht('es ging in 15 s nicht auf'); return; }
     await hand.ruf('darf', h);
@@ -284,6 +293,7 @@ async function messen(test, flaeche, fremde) {
 // ---- the throw, in a run of its own ----
 
 async function wurfLauf(merken) {
+  ergebnis.nichtGemessen.Editor = 'er holt unter Windows 11 die eigenen Tabs der Person zurück';
   hand = merken.hand = handStarten();
   await niemandDa();
   await hand.ruf('prozesse', ...eigenePids());
@@ -325,7 +335,7 @@ async function lauf(merken) {
   await hand.ruf('prozesse', ...eigenePids());
   if (!trocken && (await hand.ruf('laeuft', 'SPACE Media Engine')) === '1') throw new Error('SPACE Media Engine läuft noch: im Infobereich «Beenden». Es wurde nichts gedrückt.');
 
-  const kind = merken.kind = starten(bauen('testfenster.exe', ['Testfenster.cs']), ['zeigen', 'vorne'], { stdio: ['pipe', 'pipe', 'ignore'] });
+  const kind = merken.kind = eigen('programm', bauen('testfenster.exe', ['Testfenster.cs']), ['zeigen', 'vorne'], { stdio: ['pipe', 'pipe', 'ignore'] });
   const griffe = await new Promise((ja, nein) => {
     const alle = [];
     setTimeout(() => nein(new Error('Die Testfenster kamen nicht.')), 10_000).unref();
@@ -349,11 +359,15 @@ async function lauf(merken) {
   if (!trocken) {
     const alleRechner = async () => `${await hand.ruf('suchen', 'CalculatorApp')} ${await hand.ruf('suchen', 'win32calc')}`.split(' ');
     const vorher = new Set(await alleRechner());
-    starten('calc.exe', [], { stdio: 'ignore' });
+    const alteRechner = alleNamens('CalculatorApp.exe');
+    merken.rechner = async () => (await alleRechner()).find((h) => h && !vorher.has(h)); // until it is found
+    eigen('programm', 'calc.exe', [], { stdio: 'ignore' });
     rechner = await bis(async () => (await alleRechner()).find((h) => h && !vorher.has(h)), 20_000);
     muss('ein eigener Rechner ist offen', rechner);
     await hand.ruf('darf', rechner);
     merken.fremde.push(rechner);
+    merken.rechner = null;
+    for (const pid of alleNamens('CalculatorApp.exe')) if (!alteRechner.includes(pid)) merkePid(pid, 'CalculatorApp.exe', 'programm'); // Windows starts it, not we
     const rechts = screen.dipToScreenPoint({ x: buehne.x + 740, y: buehne.y + 200 });
     await hand.ruf('legen', rechner, rechts.x, rechts.y, Math.round(340 * d.scaleFactor), Math.round(540 * d.scaleFactor));
   }
@@ -363,7 +377,7 @@ async function lauf(merken) {
   if (rechner && !trocken && !(await hand.ruf('suchen', 'CalculatorApp')).split(' ').includes(String(rechner))) {
     const datei = path.join(ordner, `${ZEICHEN}-tippen.txt`);
     fs.writeFileSync(datei, '');
-    merken.editor = starten('notepad.exe', [datei], { stdio: 'ignore' });
+    merken.editor = eigen('programm', 'notepad.exe', [datei], { stdio: 'ignore' });
     editor = await bis(async () => (await hand.ruf('suchen', 'notepad', ZEICHEN)).split(' ').find(Boolean), 15_000);
     muss('ein eigener Editor ist offen', editor);
     await hand.ruf('darf', editor);
@@ -599,6 +613,22 @@ async function lauf(merken) {
   beleg('nichts Gelesenes im Protokoll', !/Offerte|Betreff|GEHEIM|Löschen|gleich/i.test(JSON.stringify([log, zuege.map((z) => ({ ...z, text: '' }))])));
 }
 
+/** What this run started and the lines above did not know yet: a window that came late, a program that never showed one */
+async function eigenesZu(merken) {
+  const { ruf } = merken.hand;
+  const zu = async (h) => { await ruf('darf', h); await ruf('schliessen', h).catch(() => {}); };
+  if (merken.rechner) { const h = await bis(merken.rechner, 5000); if (h) await zu(h); }
+  const lebt = (k) => k.exitCode === null && k.signalCode === null;
+  const unsere = async (p) => (await ruf('suchen', p.prozess, ZEICHEN)).split(' ').filter(Boolean);
+  for (const p of gestartet) for (const h of await unsere(p)) await zu(h);
+  await bis(() => gestartet.every((p) => !lebt(p.kind)), 3000);
+  for (const p of gestartet.filter((x) => lebt(x.kind))) {
+    // Word and Excel: only when nothing of the person's is open in them. The browsers run with a profile of this run
+    if (p.alleine && (await ruf('suchen', p.prozess))) { (ergebnis.offenGeblieben = ergebnis.offenGeblieben || []).push(p.name); continue; }
+    try { ausfuehren('taskkill', ['/F', '/T', '/PID', String(p.kind.pid)], { stdio: 'ignore' }); } catch { /* gone by itself */ }
+  }
+}
+
 app.whenReady().then(async () => {
   const merken = { fremde: [] };
   let uhr;
@@ -614,14 +644,15 @@ app.whenReady().then(async () => {
     ergebnis.abbruch = err.message;
     if (/^Die Person|^Hand: person/.test(err.message)) ergebnis.person = true;
     console.error(`Abbruch: ${err.message}`);
-    if (merken.hand) console.error(`         vorne steht: ${await Promise.race([merken.hand.ruf('wer').catch(() => '?'), warten(500).then(() => '?')])}`);
   }
   clearTimeout(uhr);
   // First everything that could still press a key, then pictures and windows
   const still = (f) => { try { return f(); } catch { return null; } };
   if (merken.host) still(() => merken.host.shutdown());
+  if (ergebnis.abbruch && merken.hand) console.error(`         vorne steht: ${await Promise.race([merken.hand.ruf('wer').catch(() => '?'), warten(500).then(() => '?')])}`);
   // What this run opened, no other window. One that is gone already says no
   if (merken.hand) await Promise.race([Promise.all(merken.fremde.map((h) => merken.hand.ruf('schliessen', h).catch(() => {}))), warten(800)]);
+  if (merken.hand) await Promise.race([eigenesZu(merken), warten(12_000)]).catch((err) => console.error(`Aufräumen: ${err.message}`));
   if (merken.hand) still(() => merken.hand.ende());
   ergebnis.handWeg = Date.now(); // what comes after this is not from the run
   if (merken.kamera) await merken.kamera.aus();

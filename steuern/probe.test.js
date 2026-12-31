@@ -141,7 +141,7 @@ test('a computer is looked at before a run with real input: what is open or miss
 test('the run starts only when nobody has been there for ten minutes and her windows stand as agreed', () => {
   const { nochNicht, RUHE_MS, GAESTE } = require('./probe/rechner.cjs');
   assert.equal(RUHE_MS, 600_000);
-  const gut = { ruheMs: RUHE_MS, zustand: 5, offen: GAESTE.map(() => 1) };
+  const gut = { ruheMs: RUHE_MS, zustand: 5, anruf: 0, offen: GAESTE.map(() => 1) };
   assert.deepEqual(nochNicht(gut), []);
   assert.match(nochNicht({ ...gut, ruheMs: RUHE_MS - 1 })[0], /zehn Minuten/);
   assert.match(nochNicht({ ...gut, ruheMs: NaN })[0], /zehn Minuten/);
@@ -149,13 +149,65 @@ test('the run starts only when nobody has been there for ten minutes and her win
   assert.deepEqual(nochNicht({ ...gut, offen: [0, 1] }), ['das neue Outlook steht nicht offen auf dem Bildschirm']);
   assert.deepEqual(nochNicht({ ...gut, offen: [1, 0] }), ['Teams steht nicht offen auf dem Bildschirm']);
   assert.equal(nochNicht(null).length, 1);
+  for (const anruf of [1, 3]) assert.match(nochNicht({ ...gut, anruf })[0], /Anruf oder eine Besprechung/);
+  for (const anruf of [-1, NaN, undefined]) assert.match(nochNicht({ ...gut, anruf })[0], /sagt nicht, ob ein Anruf/);
+  // Between the two runs only her last input does not count, everything else does
+  assert.deepEqual(nochNicht({ ...gut, ruheMs: 0 }, { weiter: true }), []);
+  assert.equal(nochNicht({ ...gut, ruheMs: 0, anruf: 1 }, { weiter: true }).length, 1);
+});
+
+test('a run that hangs: what it noted as its own ends, by number and name; her Word stays', async () => {
+  const { spawn } = require('node:child_process');
+  const { eigenesBeenden } = require('./probe/rechner.cjs');
+  if (process.platform !== 'win32') return;
+  const name = path.basename(process.execPath);
+  const kinder = ['a', 'b', 'c'].map(() => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { windowsHide: true, stdio: 'ignore' }));
+  const ende = kinder.map((k) => new Promise((ja) => { k.on('exit', ja); }));
+  try {
+    const [a, b, c] = kinder;
+    assert.deepEqual(eigenesBeenden([{ pid: a.pid, name, art: 'programm' }, { pid: b.pid, name: 'anders.exe', art: 'programm' }, { pid: c.pid, name, art: 'buero' }], { [name.toLowerCase()]: 2 }), [name]);
+    await ende[0];
+    assert.deepEqual([b.exitCode, c.exitCode], [null, null], 'another name under that number, and a Word with more than our file');
+    assert.deepEqual(eigenesBeenden([{ pid: c.pid, name, art: 'buero' }], {}), [name], 'nobody knows how much is open');
+    assert.deepEqual(eigenesBeenden([{ pid: c.pid, name, art: 'buero' }], { [name.toLowerCase()]: 1 }), []);
+    await ende[2];
+  } finally { for (const k of kinder) k.kill(); }
+});
+
+test('of a run only its result and its pictures stay', () => {
+  const { aufraeumen } = require('./probe/rechner.cjs');
+  const o = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'space-aufraeumen-'));
+  try {
+    for (const d of ['bilder', 'profil/tief', 'chrome']) fs.mkdirSync(path.join(o, d), { recursive: true });
+    for (const d of ['ergebnis.json', 'eigene.json', 'film.json', 'x.rtf', 'bilder/1.png', 'profil/tief/y']) fs.writeFileSync(path.join(o, d), '');
+    assert.deepEqual(aufraeumen(o), []);
+    assert.deepEqual(fs.readdirSync(o).sort(), ['bilder', 'ergebnis.json']);
+    assert.deepEqual(fs.readdirSync(path.join(o, 'bilder')), ['1.png']);
+    assert.deepEqual(aufraeumen(path.join(o, 'fehlt')), []);
+  } finally { fs.rmSync(o, { recursive: true, force: true }); }
+});
+
+test('the end of a run: first what could still press a key, every start is noted, no Notepad on Windows 11', () => {
+  const ein = skripte.find(([n]) => n === 'ein-lauf.cjs')[1];
+  assert.ok(ein.indexOf('merken.host.shutdown()') > 0 && ein.indexOf('merken.host.shutdown()') < ein.indexOf("ruf('wer')"));
+  assert.equal(ein.split("ruf('wer')").length, 2);
+  assert.equal(ein.split(/[^.\w]starten\(/).length, 2, 'only `eigen` starts something');
+  assert.doesNotMatch(skripte.find(([n]) => n === 'wurf-teil.cjs')[1], /notepad\.exe|'notepad'/i);
+});
+
+test('GitHub runs the whole chain through start.cjs only, and never with real input', () => {
+  const ordner = path.join(__dirname, '../.github/workflows');
+  const alle = fs.readdirSync(ordner).map((n) => fs.readFileSync(path.join(ordner, n), 'utf8')).join('\n');
+  assert.doesNotMatch(alle, /--echte-eingabe|ein-lauf\.cjs|--los/);
+  assert.match(alle, /start\.cjs --trocken\s+exit \$LASTEXITCODE/);
 });
 
 /** start.cjs --los with everything played: `lagen` = what Windows says at each look, `laeufe` = how each run ends → { gestartet, zeilen, code } */
-async function losSpielen({ lagen, laeufe = [], halt = () => [] }) {
+async function losSpielen({ lagen, laeufe = [], halt = () => [], nachher = null }) {
   const vm = require('node:vm');
   const pfad = require.resolve('./probe/start.cjs');
   const { nochNicht, GAESTE } = require('./probe/rechner.cjs');
+  const beendet = []; const geputzt = [];
   const gestartet = []; const zeilen = []; const dateien = new Map();
   let uhr = 1_700_000_000_000;
   let aus = false;
@@ -167,38 +219,49 @@ async function losSpielen({ lagen, laeufe = [], halt = () => [] }) {
       ausfuehren() {},
       abwarten(_p, args, o) {
         if (args.some((x) => /bildschirme/.test(x))) return { stdout: 'BILDSCHIRME []' };
-        if (!args.some((x) => /ein-lauf/.test(x))) return { status: 0 };
+        return { status: 0 };
+      },
+      starten(_p, args, o) {
         const e = laeufe.shift();
         gestartet.push({ echt: args.includes('--echte-eingabe'), wurf: args.at(-1) === 'wurf', seit: Number(o.env.SPACE_LAUF_RUHIG_SEIT), um: uhr });
         uhr += 60_000;
         dateien.set(args.find((x) => /-\d+$/.test(x)), JSON.stringify({ sekunden: 60, handWeg: uhr - 500, ...e }));
-        return { status: e.ok ? 0 : 1 };
+        return { on: (_n, f) => { if (!e.haengt) setImmediate(f, e.ok ? 0 : 1); }, kill: () => beendet.push('kind') };
       },
     },
     'node:fs': { mkdtempSync: () => 'X', writeFileSync() {}, readFileSync: (p) => dateien.get(path.dirname(p)) },
-    './rechner.cjs': { GAESTE, nochNicht, beurteilen: () => ({ halt: halt(), fehlt: [] }), nachsehen: () => ({ windows: '11', bildschirme: [] }) },
-    './nebenan.cjs': { lageDerPerson: () => (lagen.length > 1 ? lagen.shift() : lagen[0]) },
+    './rechner.cjs': { GAESTE, nochNicht, aufraeumen: (z) => { geputzt.push(path.basename(z)); return []; }, eigenesBeenden: () => { beendet.push('eigenes'); return []; }, beurteilen: () => ({ halt: halt(), fehlt: [] }), nachsehen: () => ({ windows: '11', bildschirme: [] }) },
+    './nebenan.cjs': { lageDerPerson: () => (nachher && gestartet.length ? nachher : lagen.length > 1 ? lagen.shift() : lagen[0]) },
   };
   const ruf = (n) => teile[n] || require(n);
   ruf.resolve = () => '';
   vm.runInNewContext(`(async () => {${fs.readFileSync(pfad, 'utf8')}\n})()`, {
     require: ruf, __dirname: ordner, Date: Datum,
     process: { platform: 'win32', argv: ['node', 'start.cjs', '--los', '--stunden', '1'], execPath: 'node', env: {}, exit(c) { aus = true; fertig(c); } },
-    console: { log: (z) => zeilen.push(z), error: (z) => zeilen.push(z) }, setTimeout: (f, ms) => { uhr += ms; if (!aus) setImmediate(f); }, // after the end nothing goes on
+    console: { log: (z) => zeilen.push(z), error: (z) => zeilen.push(z) }, clearTimeout() {}, setTimeout: (f, ms) => { if (ms === 600_000) { setTimeout(f, 50); return; } uhr += ms; if (!aus) setImmediate(f); }, // after the end nothing goes on
   });
-  return { code: await code, gestartet, zeilen };
+  return { code: await code, gestartet, zeilen, beendet, geputzt };
 }
-const DA = { ruheMs: 5_000, zustand: 5, offen: [1, 1] };
-const FORT = { ruheMs: 700_000, zustand: 5, offen: [1, 1] };
+const DA = { ruheMs: 5_000, zustand: 5, anruf: 0, offen: [1, 1] };
+const FORT = { ruheMs: 700_000, zustand: 5, anruf: 0, offen: [1, 1] };
 
 test('start.cjs --los waits for that, and looks once more right before it starts', async () => {
-  const a = await losSpielen({ lagen: [DA, FORT, DA, FORT, FORT], laeufe: [{ ok: true }, { ok: true }] });
+  const a = await losSpielen({ lagen: [DA, FORT, DA, FORT, FORT, DA], laeufe: [{ ok: true }, { ok: true }] });
   assert.equal(a.code, 0);
   assert.deepEqual(a.gestartet.map((g) => [g.echt, g.wurf]), [[true, false], [true, true]]);
   assert.ok(a.gestartet[0].um - 1_700_000_000_000 >= 60_000, 'waited twice');
   assert.equal(a.gestartet[0].seit, a.gestartet[0].um);
   assert.equal(a.gestartet[1].seit, a.gestartet[1].um - 500, 'the second one counts from when the hand of the first let go');
   assert.equal(a.zeilen.filter((z) => /Wartet/.test(z)).length, 1, 'the same reason is said once');
+  assert.deepEqual(a.geputzt, ['wurf-2', 'zeigen-und-steuern-1']);
+});
+
+test('a run that never ends is ended after ten minutes with everything of its own; a call that begins between the two stops the second', async () => {
+  const a = await losSpielen({ lagen: [FORT], laeufe: [{ haengt: true, sekunden: 0 }] });
+  assert.deepEqual([a.code, a.beendet, a.gestartet.length], [1, ['eigenes', 'kind'], 1]);
+  assert.deepEqual(a.geputzt, ['zeigen-und-steuern-1']);
+  const b = await losSpielen({ lagen: [FORT], laeufe: [{ ok: true }], nachher: { ...DA, anruf: 1 } });
+  assert.deepEqual([b.code, b.gestartet.length], [1, 1]);
 });
 
 test('her input ends a run, it waits again and does only what is missing', async () => {

@@ -7,7 +7,7 @@
 //                                            the throw). It closes and opens nothing of hers. Her first own input ends a run at
 //                                            once; it then waits again and does what is still missing.
 //   node steuern/probe/start.cjs --trocken   the same chain on the invisible desktop, nothing real
-const { abwarten, ausfuehren } = require('./starten.cjs');
+const { abwarten, ausfuehren, starten } = require('./starten.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -18,16 +18,18 @@ const trocken = !los && process.argv.includes('--trocken');
 const nach = process.argv.indexOf('--stunden');
 const stunden = nach < 0 ? 12 : Number(process.argv[nach + 1]);
 const NOCHMALS_MS = 30_000;
+const LAUF_MS = 10 * 60_000; // a run takes two minutes; one that hangs is ended with everything of its own
 const enden = (satz) => { console.error(satz); process.exit(1); };
 const warten = (ms) => new Promise((ja) => { setTimeout(ja, ms); });
 
 if (process.platform !== 'win32') enden('Das ist kein Windows.');
 if (!(stunden > 0 && stunden <= 48)) enden('--stunden: eine Zahl bis 48.');
 try { require.resolve('electron'); } catch { enden('Zuerst im Ordner des Zweigs: npm ci'); }
-const { GAESTE, beurteilen, nachsehen, nochNicht } = require('./rechner.cjs');
+const { GAESTE, aufraeumen, beurteilen, eigenesBeenden, nachsehen, nochNicht } = require('./rechner.cjs');
 const { lageDerPerson } = require('./nebenan.cjs');
 
-const person = () => nochNicht(lageDerPerson(GAESTE.map(([, prozess]) => prozess)));
+const person = (o) => nochNicht(lageDerPerson(GAESTE.map(([, prozess]) => prozess)), o);
+const lesen = (datei) => { try { return JSON.parse(fs.readFileSync(datei, 'utf8')); } catch { return null; } };
 /** Displays and programs → { lage, halt, fehlt } */
 function ansehen() {
   const seh = abwarten(process.execPath, [hier('nebenan.cjs'), '--sekunden', '20', hier('bildschirme.cjs')], { encoding: 'utf8' });
@@ -45,15 +47,28 @@ function sagen({ lage, halt, fehlt }) {
 let ordner = null;
 let nummer = 0;
 let ruhigSeit = 0;
-function lauf(name, ...mehr) {
+/** Of a run only its result and its pictures stay (`film.json` until the film is made) */
+function weg(ziel) { const rest = aufraeumen(ziel); if (rest.length) console.log(`Liess sich nicht löschen: ${rest.join(', ')} in ${ziel}`); }
+async function lauf(name, ...mehr) {
   const ziel = path.join(ordner, `${name}-${++nummer}`);
   console.log(`\n=== ${name}, ${new Date().toLocaleTimeString('de-CH')}`);
   const art = los ? ['--echte-eingabe'] : ['--sekunden', '120'];
-  const r = abwarten(process.execPath, [hier('nebenan.cjs'), ...art, hier('ein-lauf.cjs'), ziel, ...mehr], { stdio: 'inherit', env: { ...process.env, SPACE_LAUF_RUHIG_SEIT: String(ruhigSeit) } });
-  let e = {};
-  try { e = JSON.parse(fs.readFileSync(path.join(ziel, 'ergebnis.json'), 'utf8')); } catch { /* it never got that far */ }
+  const kind = starten(process.execPath, [hier('nebenan.cjs'), ...art, hier('ein-lauf.cjs'), ziel, ...mehr], { stdio: 'inherit', env: { ...process.env, SPACE_LAUF_RUHIG_SEIT: String(ruhigSeit) } });
+  let uhr;
+  const status = await Promise.race([new Promise((ja) => { kind.on('exit', ja); }), new Promise((ja) => { uhr = setTimeout(() => ja('haengt'), LAUF_MS); })]);
+  clearTimeout(uhr);
+  if (status === 'haengt') {
+    const buero = lageDerPerson(['winword', 'excel']);
+    const blieb = eigenesBeenden(lesen(path.join(ziel, 'eigene.json')) || [], buero ? { 'winword.exe': buero.offen[0], 'excel.exe': buero.offen[1] } : {});
+    kind.kill();
+    console.log(`Nach zehn Minuten abgebrochen, alles Eigene beendet.${blieb.length ? ` Offen geblieben: ${blieb.join(', ')}` : ''}`);
+    await warten(2000);
+  }
+  const e = lesen(path.join(ziel, 'ergebnis.json')) || {}; // {}: it never got that far
+  if (e.offenGeblieben) console.log(`Offen geblieben: ${e.offenGeblieben.join(', ')}`);
   ruhigSeit = e.handWeg || 0;
-  return { ok: r.status === 0, person: e.person === true, da: !!e.sekunden, ziel };
+  if (name !== 'zeigen-und-steuern' || e.person) weg(ziel);
+  return { ok: status === 0, person: e.person === true, da: !!e.sekunden, ziel };
 }
 
 (async () => {
@@ -89,14 +104,14 @@ function lauf(name, ...mehr) {
       zuletzt = '';
       sagen(a);
     }
-    if (a.lage) fs.writeFileSync(path.join(ordner, 'rechner.json'), JSON.stringify({ windows: a.lage.windows, bildschirme: a.lage.bildschirme, fehlt: a.fehlt }, null, 2));
     if (!eins) {
-      const r = lauf('zeigen-und-steuern');
+      const r = await lauf('zeigen-und-steuern');
       if (los && r.person) { console.log('Jemand ist am Computer. Es wartet wieder.'); continue; }
       eins = r;
       if (!r.da) break;
+      if (los && person({ weiter: true }).length) { console.log('Der Computer steht nicht mehr so da. Es wartet wieder.'); continue; }
     }
-    const r = lauf('wurf', 'wurf');
+    const r = await lauf('wurf', 'wurf');
     if (los && r.person) { console.log('Jemand ist am Computer. Es wartet wieder.'); continue; }
     zwei = r;
     break;
@@ -105,6 +120,7 @@ function lauf(name, ...mehr) {
     const film = abwarten(process.execPath, [hier('film.cjs'), eins.ziel, path.join(ordner, 'film.mp4')], { stdio: 'inherit' });
     if (film.status !== 0) console.log('Der Film ging nicht, die Bilder sind da.');
   }
+  weg(eins.ziel);
   const gut = eins.ok && !!zwei && zwei.ok;
   console.log(`\n${gut ? 'Beide Läufe belegt.' : 'Nicht alles belegt, siehe oben.'} Ergebnis, Bilder und Film: ${ordner}`);
   process.exit(gut ? 0 : 1);
