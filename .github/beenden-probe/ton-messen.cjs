@@ -32,10 +32,16 @@ if (require.main === module) {
     if (hoch > 300) { if (still > 0.06 * RATE) stellen++; still = 0; } else still += FENSTER / 2;
     if (hoch > 8800) doppelt += 5;
   }
+  // At full loudness but broken for 15 ms and more: the last block of a piece plays on, also after the end of an answer (165 ms there)
+  let bruch = 0; let folge = 0; const k = 2 * Math.cos(0.06);
+  for (let i = FENSTER / 2; i + FENSTER / 2 < proben.length; i += FENSTER / 2) {
+    let n = 0; for (let j = i; j < i + FENSTER / 2; j++) if (Math.abs(proben[j + 1] + proben[j - 1] - k * proben[j]) > 700) n++;
+    folge = n ? folge + 1 : 0; if (folge === 3) bruch += 15; else if (folge > 3) bruch += 5;
+  }
   const erst = s[0];
   const lang = s.filter((x) => x.bis - x.ab > 2.8);
-  const ok = !!erst && erst.bis - erst.ab > 2.8 && lang.every((x) => x.luecke < 0.02) && lang.length >= 16 && stellen >= 8 && !doppelt;
-  console.log(`${ok ? 'ok  ' : 'FEHLT'} an der Tonkarte: ${stellen} Stellen mit Ton, davon ${lang.length} ganze Lesungen, ${doppelt} ms doppelt übereinander, die erste Antwort klingt ${erst ? (erst.bis - erst.ab).toFixed(2) : 0} s am Stück`);
+  const ok = !!erst && erst.bis - erst.ab > 2.8 && lang.every((x) => x.luecke < 0.02) && lang.length >= 16 && stellen >= 8 && !doppelt && !bruch;
+  console.log(`${ok ? 'ok  ' : 'FEHLT'} an der Tonkarte: ${stellen} Stellen mit Ton, davon ${lang.length} ganze Lesungen, ${doppelt} ms doppelt übereinander, ${bruch} ms zerbrochen, die erste Antwort klingt ${erst ? (erst.bis - erst.ab).toFixed(2) : 0} s am Stück`);
   process.exit(ok ? 0 : 1);
 }
 module.exports = { stuecke };
