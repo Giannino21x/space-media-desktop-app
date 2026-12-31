@@ -12264,8 +12264,8 @@ extension RundgangUITests {
         warte(0.8)
     }
 
-    /// Eine Datei öffnen, messen, schliessen. nil = in 30 s nichts Lesbares
-    private func oeMiss(_ weg: String, _ datei: String, _ art: String, _ nr: Int, _ fehler: inout [String]) -> Int? {
+    /// Eine Datei öffnen, messen, schliessen. nil = bis zur Grenze nichts Lesbares
+    private func oeMiss(_ weg: String, _ datei: String, _ art: String, _ nr: Int, _ fehler: inout [String], grenze: Int = 30) -> Int? {
         let kopf: String = "DATEI \(weg) \(datei) \(art) \(nr)", foto: String = "\(weg)-\(art)-\(oeKurz(datei))"
         let zeile = label("label == %@", "\(datei) öffnen")
         let el: XCUIElement = app.descendants(matching: .any).matching(zeile).firstMatch
@@ -12293,7 +12293,7 @@ extension RundgangUITests {
             let offen: [String] = w["of"] as? [String] ?? [], lang: [String] = w["lg"] as? [String] ?? []
             dazu = " nach5s=leer offen=[\(offen.isEmpty ? "keine" : offen.joined(separator: ", "))] laengste=[\(lang.joined(separator: ", "))]"
             if let prozent = w["pz"] as? String { dazu += " fortschritt=[\(prozent)]" }
-            _ = warteBis(25) { w = self.oe(); return self.oeZahl(w, "ms") >= 0 }
+            _ = warteBis(TimeInterval(grenze - 5)) { w = self.oe(); return self.oeZahl(w, "ms") >= 0 }
         }
         let ms: Int = oeZahl(w, "ms"), wie: String = w["wie"] as? String ?? ""
         let satz: Bool = wie.hasPrefix("satz")
@@ -12309,7 +12309,7 @@ extension RundgangUITests {
         if oeZahl(w, "un") == 1 { teile.append("inhalt=ungeprueft") }
         let gut: Bool = ms >= 0 && !satz
         ausgeben("\(kopf) \(gut ? String(ms) : "leer") \(teile.joined(separator: " "))\(dazu)")
-        if !gut { fehler.append("\(datei) \(art) \(nr): \(satz ? "statt der Datei steht ein Satz (\(wie.dropFirst(5)))" : "nach 30 s nichts Lesbares")") }
+        if !gut { fehler.append("\(datei) \(art) \(nr): \(satz ? "statt der Datei steht ein Satz (\(wie.dropFirst(5)))" : "nach \(grenze) s nichts Lesbares")") }
         oeSchliessen()
         return gut ? ms : nil
     }
@@ -12396,7 +12396,8 @@ extension RundgangUITests {
         return ((try? String(contentsOfFile: datei + ".steht", encoding: .utf8)) ?? "keine Antwort").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// o3: schlechtes Netz, jede Datei einmal. Eine grosse Datei kann hier in 30 s nicht da sein: kein Fehler, nur ein Hinweis
+    /// o3: schlechtes Netz, jede Datei einmal. Der Scan (4 bis 5 MB) braucht bei 700 kbit/s mindestens 45 bis 60 s, seine Grenze ist
+    /// darum 120 s. Kommt eine Datei bis zur Grenze nicht: kein Fehler, nur ein Hinweis
     private func oeSchlechtesNetz() throws {
         try mitArgumenten(["-RundgangOeffnen"]) {
             var fehler: [String] = [], teile: [String] = [], leer: [String] = []
@@ -12408,7 +12409,7 @@ extension RundgangUITests {
             guard an.hasPrefix("gedrosselt") else { throw Abbruch(grund: "das Netz liess sich nicht drosseln: \(an)") }
             teile.append(an)
             for datei in dateien {
-                let ms: Int? = self.oeMiss("o3", datei, "netz", 1, &leer)
+                let ms: Int? = self.oeMiss("o3", datei, "netz", 1, &leer, grenze: datei == "probe-scan.pdf" ? 120 : 30)
                 teile.append(self.oeZeile(datei, "netz", ms.map { [$0] } ?? [], 1))
             }
             frei = self.oeNetz(false)
