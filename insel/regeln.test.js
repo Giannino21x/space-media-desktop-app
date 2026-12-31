@@ -84,6 +84,19 @@ test('island state from the app answers', () => {
   assert.equal(inselLage({ profil: { access: { plan: 'spacebot' } } }).steno, false);
 });
 
+test('Steno im Meeting: die Uhr läuft nur, solange er aufnimmt', () => {
+  const start = '2026-12-31T09:00:00.000Z';
+  const uhr = (x) => inselLage({ profil: {}, laufend: { laufend: [{ id: 'steno:b1', bot: 'Steno', art: 'meeting', meetingId: 'm1', start, ...x }] } }).laufend[0].start;
+  assert.equal(uhr({ titel: 'Im Meeting: Jour fixe', nimmtAuf: false }), null, 'im Meeting, nimmt noch nicht auf');
+  assert.equal(uhr({ titel: 'Nimmt auf: Jour fixe', nimmtAuf: true }), start);
+  assert.equal(uhr({ titel: 'Pausiert: Jour fixe', nimmtAuf: true, pausiert: true }), null, 'in der Pause');
+  // A server from before `nimmtAuf`
+  assert.equal(uhr({ titel: 'Wartet im Warteraum: Jour fixe' }), null);
+  assert.equal(uhr({ titel: 'Nimmt auf: Jour fixe' }), start);
+  // Work of a bot counts as ever
+  assert.equal(inselLage({ profil: {}, laufend: { laufend: [{ id: 'r1', titel: 'Offerte', bot: 'Postino', start }] } }).laufend[0].start, start);
+});
+
 test('a bot brings his face: the file with every pixel of this screen, only from the app\'s own portraits', () => {
   // as GET /api/team?gesicht=18 answers it
   const NORMA = '/images/bots/norma-icon-18.webp?v=22&g=18 18w, /images/bots/norma-icon-23.webp?v=22&g=18 23w, /images/bots/norma-icon-27.webp?v=22&g=18 27w, /images/bots/norma-icon-36.webp?v=22&g=18 36w';
