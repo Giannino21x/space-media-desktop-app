@@ -65,7 +65,7 @@ test('the door to staging: own host and origin outside, localhost inside, stream
 
 test('every probe with a window asks first whether it runs on the invisible desktop', () => {
   for (const [name, text] of skripte) {
-    if (['starten.cjs', 'nebenan.cjs', 'geraete.cjs', 'papier.cjs', 'film.cjs', 'staging-tuer.cjs', 'rechner.cjs', 'start.cjs', 'vor-dem-bau.cjs'].includes(name)) continue;
+    if (['starten.cjs', 'nebenan.cjs', 'geraete.cjs', 'papier.cjs', 'film.cjs', 'staging-tuer.cjs', 'rechner.cjs', 'start.cjs', 'vor-dem-bau.cjs', 'karte-lauf.cjs'].includes(name)) continue;
     const frage = text.indexOf(name === 'ein-lauf.cjs' ? 'nurLauf();' : ['blinken.cjs', 'wurf-teil.cjs'].includes(name) ? 'nurGeprueft();' : 'nurNebenan();');
     assert.ok(frage > 0, name);
     for (const tun of ["require('electron')", 'starten(', "require('../helfer')"]) { const n = text.indexOf(tun); assert.ok(n < 0 || n > frage, `${name}: ${tun}`); }
@@ -150,4 +150,32 @@ test('before a build: a probe that finds something, stops early or says nothing 
   assert.equal(skripte.find(([n]) => n === 'vor-dem-bau.cjs')[1].split('abwarten(process.execPath, [path.join(__dirname, \'nebenan.cjs\')').length, 2);
   for (const p of PROBEN) assert.ok(fs.existsSync(path.join(ordner, p.skript)), p.skript);
   assert.equal(require('../package.json').scripts.proben, 'node steuern/probe/vor-dem-bau.cjs');
+});
+
+test('the probe of the graphics card: the app\'s folder stays as it is, nothing is loaded, and the slow build is told apart', { skip: process.platform !== 'win32' && 'junctions' }, async () => {
+  const { fehlt, pruefen, stand } = require('./probe/karte-lauf.cjs');
+  const { spawn } = require('node:child_process');
+  const ordner = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'space-karte-test-'));
+  const server = path.join(ordner, 'schein.js');
+  fs.writeFileSync(server, `const a = process.argv; const cpu = a[a.indexOf('--n-gpu-layers') + 1] === '0';
+    if (!cpu && process.env.KARTE_WEG) { console.error('ggml_vulkan: Failed VK_ERROR_INCOMPATIBLE_DRIVER'); process.exit(1); }
+    require('http').createServer((q, r) => { q.resume(); r.end(JSON.stringify(q.url === '/health' ? {} : { choices: [{ message: { content: 'Ein Helm.' } }] })); }).listen(Number(a[a.indexOf('--port') + 1]), '127.0.0.1');`);
+  const modelle = { omni: { art: 'omni', name: 'klein', kann: { sehen: true, hoeren: true }, dateien: [{ datei: 'm.gguf', bytes: 10, rolle: 'modell', url: 'x' }, { datei: 'p.gguf', bytes: 5, rolle: 'projektor', url: 'x' }] } };
+  const llama = { tag: 'b1', varianten: { vulkan: {}, cpu: {} } };
+  const legen = (n, inhalt) => { const p = path.join(ordner, 'lokal', n); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, inhalt); };
+  try {
+    legen('modelle/m.gguf', '0123456789'); legen('lokal.json', '{"beschleunigung":"cpu","eigen":1}'); legen('bin/b1-cpu/llama-server.exe', 'x');
+    assert.deepEqual(fehlt(ordner, { modelle, llama }), ['Modell p.gguf', 'llama.cpp b1 (vulkan)']);
+    legen('modelle/p.gguf', '01234'); legen('bin/b1-vulkan/llama-server.exe', 'x');
+    assert.deepEqual(fehlt(ordner, { modelle, llama }), []);
+    const vorher = stand(ordner);
+    const o = { ordner, modelle, llama, bild: 'data:image/png;base64,AAAA', speicher: () => 9, server: (_exe, args, q) => spawn(process.execPath, [server, ...args], { ...q, windowsHide: true }) };
+    assert.deepEqual((await pruefen(o)).gut.filter(([, ok]) => !ok), []);
+    assert.deepEqual((await pruefen({ ...o, speicher: () => null })).gut.filter(([, ok]) => !ok).length, 1, 'not to be read is not «on the card»');
+    process.env.KARTE_WEG = '1';
+    const langsam = (await pruefen({ ...o, speicher: () => 0 })).gut.filter(([, ok]) => !ok).map(([satz]) => satz);
+    assert.equal(langsam.length, 3);
+    assert.match(langsam[0], /b1-vulkan, dann b1-cpu/);
+    assert.equal(stand(ordner), vorher);
+  } finally { delete process.env.KARTE_WEG; fs.rmSync(ordner, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 });
