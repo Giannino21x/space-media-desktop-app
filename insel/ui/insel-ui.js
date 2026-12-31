@@ -109,6 +109,31 @@
     const schrumpft = h < geo.h - 0.5 || w < geo.w - 0.5;
     geo.ziel = { w, h, r };
     geo.zeit = schrumpft || reduziert ? { start: performance.now(), von: { w: geo.w, h: geo.h, r: geo.r }, dauer: reduziert ? 120 : 340 } : null;
+    if (!geoLaeuft && !fensterKommt) { geoLaeuft = true; requestAnimationFrame(geoBild); }
+  }
+
+  // From the strip to the panel the window moves its left edge, and until the next picture it shows the last one there. So the
+  // handle goes first, then the window grows, and only then the island is drawn (steuern/probe/fenster-ruhig-lauf.cjs)
+  let fensterKommt = false;
+  let fensterGerufen = false;
+  const imStreifen = () => window.innerHeight < 80;
+  function fensterHolen() {
+    if (!imStreifen()) { fensterDa(); api.ansicht(st.modus); return; }
+    // Another view while it is still growing: main hears that one too
+    if (fensterKommt) { if (fensterGerufen) api.ansicht(st.modus); return; }
+    fensterKommt = true;
+    fensterGerufen = false;
+    const rufen = () => { if (fensterGerufen || !fensterKommt) return; fensterGerufen = true; api.ansicht(st.modus); uhr('fensterDa', 200, fensterDa); };
+    requestAnimationFrame(() => requestAnimationFrame(rufen));
+    // A covered window draws nothing: it does not wait for that
+    uhr('fensterRufen', 60, rufen);
+  }
+  function fensterDa() {
+    uhr('fensterRufen', null);
+    uhr('fensterDa', null);
+    if (!fensterKommt) return;
+    fensterKommt = false;
+    if (geo.zeit) geo.zeit.start = performance.now();
     if (!geoLaeuft) { geoLaeuft = true; requestAnimationFrame(geoBild); }
   }
 
@@ -303,7 +328,8 @@
     if (st.modus === neu) return;
     const vorher = st.modus;
     st.modus = neu;
-    zoomSetzen();
+    // Going away it keeps its size: the strip's own zoom comes with the strip
+    if (neu !== 'versteckt') zoomSetzen();
     insel.dataset.modus = neu;
     if (neu === 'versteckt') {
       geoZiel(184, 0, 14);
@@ -312,12 +338,12 @@
       minisStoppen();
       fokusAus();
       // let the 340 ms retract finish, then the window becomes the wake strip
-      uhr('einklappen', 420, () => { if (st.modus === 'versteckt') { gemeldetRect = null; api.ansicht('versteckt'); } });
+      uhr('einklappen', 420, () => { if (st.modus === 'versteckt') { zoomSetzen(); fensterDa(); api.ansicht('versteckt'); } });
       return;
     }
     uhr('einklappen', null);
     delete document.documentElement.dataset.streifen;
-    api.ansicht(neu);
+    fensterHolen();
     gemeldetRect = null;
     if (neu === 'kompakt') {
       kompaktZeichnen();
@@ -1763,7 +1789,8 @@
   }
   // The handle shows only while the window is the strip (after the 420 ms retract)
   function griffPruefen() {
-    const streifen = st.modus === 'versteckt' && window.innerHeight < 80;
+    if (!imStreifen()) fensterDa();
+    const streifen = st.modus === 'versteckt' && imStreifen();
     if (streifen) document.documentElement.dataset.streifen = 'oben';
     else delete document.documentElement.dataset.streifen;
   }
