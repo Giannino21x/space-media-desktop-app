@@ -19,7 +19,7 @@ trap ende EXIT
 version() { /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null || true; }
 warten_version() { local bis=$((SECONDS + 300)); while [ $SECONDS -lt $bis ]; do [ "$(version)" = "$neu" ] && return 0; sleep 1; done; return 1; }
 
-curl -fsSL -o "$arbeit/alt.zip" "https://github.com/Giannino21x/space-media-desktop-app/releases/download/v$alt/SPACE-Media-Engine-$alt-$arch.zip"
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$arbeit/alt.zip" "https://github.com/Giannino21x/space-media-desktop-app/releases/download/v$alt/SPACE-Media-Engine-$alt-$arch.zip"
 ditto -xk "$arbeit/alt.zip" "$arbeit/alt"
 ditto -xk "$kandidat/SPACE-Media-Engine-$neu-$arch.zip" "$arbeit/neu"
 altapp="$arbeit/alt/SPACE Media Engine.app"; neuapp="$arbeit/neu/SPACE Media Engine.app"

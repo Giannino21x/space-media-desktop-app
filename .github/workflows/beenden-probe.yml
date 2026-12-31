@@ -1,37 +1,18 @@
 name: beenden-probe
-
-# The Windows check of a release candidate before it goes out: .github/beenden-probe/windows.ps1, four parts side by side.
-# It takes the files of a run of windows-release.yml. Mac: quitting only (mac.sh); the Mac candidate and its update are
-# checked in release-kandidat.yml. GitHub's machines only, publishes nothing, started by hand only:
-#   gh workflow run beenden-probe.yml --ref <release branch> -f lauf=<run id of windows-release.yml>
-# «anmelden» signs in with Apple's review account, reading only, as the iPhone round does.
-
-# A red step makes no red run: GitHub would mail the person whose login starts it, at every attempt. Whoever starts it
-# reads the jobs (`gh run view <id> --json jobs`): a job keeps its own conclusion.
+# Probe only: the Mac check of the release candidate again, on the files of a run of release-kandidat.yml (lauf)
 on:
   workflow_dispatch:
     inputs:
-      lauf:
-        description: Lauf von windows-release.yml, dessen Dateien geprüft werden
-        required: true
-      nur:
-        description: leer = alles, «ziehen» = nur Kopf und Insel ziehen, «paket» = nur Insel und Computer steuern
-        default: ''
-
+      lauf: { required: true }
+      nur: { default: '' }
 permissions:
   contents: read
   actions: read
-
 jobs:
-  windows:
-    if: inputs.nur == ''
-    runs-on: windows-latest
+  pruefen:
     continue-on-error: true
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        teil: [beenden, abgemeldet, anmelden, update]
+    runs-on: macos-15-intel
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,158 +20,11 @@ jobs:
           node-version: 22
       - uses: actions/download-artifact@v4
         with:
-          pattern: windows-installer-*
-          merge-multiple: true
-          path: ${{ runner.temp }}/kandidat
+          name: mac-signiert-1.0.25
+          path: kandidat
           run-id: ${{ inputs.lauf }}
           github-token: ${{ github.token }}
-      - if: matrix.teil == 'update' # builds the next version
-        run: npm ci --no-audit --no-fund
-      - shell: pwsh
-        env:
-          PROBE_EMAIL: ${{ matrix.teil == 'anmelden' && secrets.APP_REVIEW_EMAIL || '' }}
-          PROBE_PASSWORT: ${{ matrix.teil == 'anmelden' && secrets.APP_REVIEW_PASSWORT || '' }}
-        run: pwsh .github/beenden-probe/windows.ps1 "$env:RUNNER_TEMP\beenden" "$env:RUNNER_TEMP\bilder" "$env:RUNNER_TEMP\kandidat" "${{ matrix.teil }}"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: bilder-windows-${{ matrix.teil }}
-          path: ${{ runner.temp }}/bilder
-          retention-days: 14
-
-  # the pet and the island dragged in their real windows; the version before it is the counter-check and may be red
-  ziehen:
-    if: inputs.nur != 'paket'
-    runs-on: windows-latest
-    continue-on-error: true
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        skala: ['1', '1.25', '1.5']
-    defaults:
-      run:
-        shell: pwsh
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          ref: v1.0.24
-          path: davor
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm ci --no-audit --no-fund
-      - run: .github/ziehen/bildschirm.ps1
-      - name: Gegenprobe mit der Version davor
-        run: |
-          $env:HUELLE = "$PWD\davor"
-          npx electron --force-device-scale-factor=${{ matrix.skala }} tests/pet-ziehen.cjs
-          npx electron --force-device-scale-factor=${{ matrix.skala }} .github/ziehen/insel.cjs
-          exit 0
-      - name: Kopf ziehen
-        run: npx electron --force-device-scale-factor=${{ matrix.skala }} tests/pet-ziehen.cjs
-      - name: Insel ziehen
-        if: always()
-        run: npx electron --force-device-scale-factor=${{ matrix.skala }} .github/ziehen/insel.cjs
-      - name: Tests
-        if: always() && matrix.skala == '1'
-        run: npm test
-      - name: Gegenprobe der Tests mit der Version davor
-        if: always() && matrix.skala == '1'
-        working-directory: davor
-        run: |
-          foreach ($i in 1..2) { node --test dateien.test.js | Select-String '^(not ok|# (pass|fail))' }
-          cd ..; foreach ($i in 1..2) { node --test dateien.test.js | Select-String '^(not ok|# (pass|fail))' }
-          exit 0
-
-  # the island and «Computer steuern» of the installed package, with real mouse and keys (nobody sits at GitHub's machine)
-  paket:
-    if: inputs.nur != 'ziehen'
-    runs-on: ${{ matrix.maschine }}
-    continue-on-error: true
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { maschine: windows-latest, skala: '1', stufe: 0, prozent: '100' }
-          - { maschine: windows-latest, skala: '1.25', stufe: 1, prozent: '125' }
-          - { maschine: windows-latest, skala: '1.5', stufe: 2, prozent: '150' }
-          - { maschine: windows-11-arm, skala: '1.25', stufe: 1, prozent: '125' }
-    defaults:
-      run:
-        shell: pwsh
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          architecture: x64
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: windows-installer-*
-          merge-multiple: true
-          path: ${{ runner.temp }}/kandidat
-          run-id: ${{ inputs.lauf }}
-          github-token: ${{ github.token }}
-      - run: npm ci --no-audit --no-fund
-      - name: Dateien aus dem Paket
-        run: pwsh .github/beenden-probe/paket.ps1 "$env:RUNNER_TEMP\kandidat"
-      - run: .github/ziehen/bildschirm.ps1
-      - name: Nichts ist abgeschnitten
-        if: always()
-        run: node steuern/probe/nebenan.cjs --sekunden 200 steuern/probe/insel-ganz.cjs "$env:RUNNER_TEMP\insel-ganz" ${{ matrix.prozent }}
-      - name: Buchstaben gleich nach dem Öffnen
-        if: always()
-        run: node steuern/probe/nebenan.cjs steuern/probe/tippen-lauf.cjs
-      - name: Abgelehnter Zug, Fragen, Schalter
-        if: always()
-        run: node steuern/probe/nebenan.cjs --sekunden 120 steuern/probe/insel-lauf.cjs
-      - name: Computer steuern und Zeigen nur mit Freigabe des Servers
-        if: always()
-        run: node steuern/probe/nebenan.cjs --sekunden 200 steuern/probe/sperre-lauf.cjs "$env:LOCALAPPDATA\Programs\space-media\resources\app.asar"
-      - name: Fenster lesen und füllen
-        if: always()
-        run: node steuern/probe/nebenan.cjs steuern/probe/faelle-lauf.cjs fenster
-      - name: Der ganze Ablauf mit echter Maus und Tastatur, mit der Rückfrage vor «Clear»
-        if: always()
-        run: |
-          # The scale of Windows itself: with Chromium's switch the frame of «Auf etwas zeigen» ends before the screen does
-          .github/ziehen/skala.ps1 ${{ matrix.stufe }}
-          # new consoles in the old window: Windows Terminal would come to the front
-          New-Item 'HKCU:\Console\%%Startup' -Force | Out-Null
-          'DelegationConsole', 'DelegationTerminal' | ForEach-Object { Set-ItemProperty 'HKCU:\Console\%%Startup' $_ '{B23D10C0-E52E-411E-9D5B-C09FDF709C7D}' }
-          # a fresh Windows 11 still shows its set-up page over everything
-          Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker, SearchHost, StartMenuExperienceHost -ErrorAction SilentlyContinue | Stop-Process -Force
-          Start-Sleep 3; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 6 }
-          (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
-          Add-Type -AssemblyName System.Windows.Forms
-          1..2 | ForEach-Object { [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1 }
-          node steuern/probe/nebenan.cjs --echte-eingabe steuern/probe/ein-lauf.cjs "$env:RUNNER_TEMP\comet-echt"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: bilder-paket-${{ matrix.maschine }}-${{ matrix.prozent }}
-          path: |
-            ${{ runner.temp }}/insel-ganz
-            ${{ runner.temp }}/comet-echt/ergebnis.json
-            ${{ runner.temp }}/comet-echt/bilder
-          retention-days: 14
-
-  mac:
-    if: inputs.nur == ''
-    runs-on: macos-15
-    continue-on-error: true
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm ci --no-audit --no-fund
-      # the last line counts, not only the exit code: bash 3.2 of the Mac can leave a broken script with 0
       - run: |
           set -o pipefail
-          bash .github/beenden-probe/mac.sh "$RUNNER_TEMP/beenden" 2>&1 | tee "$RUNNER_TEMP/lauf.txt"
-          grep -qx 'BEENDEN MAC BESTANDEN' "$RUNNER_TEMP/lauf.txt"
+          bash .github/kandidat/mac-pruefen.sh "$PWD/kandidat" "$RUNNER_TEMP/arbeit" "1.0.25" 2>&1 | tee "$RUNNER_TEMP/lauf.txt"
+          grep -qx 'KANDIDAT MAC BESTANDEN' "$RUNNER_TEMP/lauf.txt"
