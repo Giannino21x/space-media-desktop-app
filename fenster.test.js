@@ -124,13 +124,14 @@ function appFenster(url) {
       async executeJavaScript(code) {
         if (!f.geht) throw new Error('no page');
         const u = new URL(f.url); const s = speicher[u.origin] ||= {};
-        vm.runInNewContext(code, { location: { origin: u.origin, pathname: u.pathname, search: u.search }, sessionStorage: { setItem: (k, v) => { s[k] = v; } }, Event, window: { next: { router: { push: (p) => pfade.push(p) } }, dispatchEvent: (e) => ereignisse.push(e.type) } });
+        return vm.runInNewContext(code, { location: { origin: u.origin, pathname: u.pathname, search: u.search }, sessionStorage: { setItem: (k, v) => { s[k] = v; }, getItem: (k) => s[k] ?? null }, Event, window: { next: { router: { push: (p) => pfade.push(p) } }, dispatchEvent: (e) => ereignisse.push(e.type) } });
       },
     },
     async loadURL(z) { geladen.push(z); await null; f.url = z; },
   };
   const satz = (o = APP[0]) => { const w = speicher[o] && speicher[o]['space-sagen-start']; if (!w) return null; assert.equal(JSON.parse(w).botId, 'bot-7'); return JSON.parse(w).text; };
-  return { f, geladen, pfade, ereignisse, satz, navigieren: createNavigieren({ fenster: () => f, adresse: APP[0] }) };
+  const senden = () => { delete speicher[APP[0]]['space-sagen-start']; }; // what the chat does when the sentence goes out
+  return { f, geladen, pfade, ereignisse, satz, senden, navigieren: createNavigieren({ fenster: () => f, adresse: APP[0], warteMs: 60 }) };
 }
 const SAGEN = { sagen: { botId: 'bot-7', text: 'Was steht «heute» an?' } };
 
@@ -157,7 +158,7 @@ test('the window stands at the old address, elsewhere or nowhere: the right one 
   }
 });
 
-test('the page does not answer: loaded, the sentence still comes along; a later path wins; no window, nothing', async () => {
+test('the page does not answer: loaded, the sentence still comes along; no window, nothing', async () => {
   const a = appFenster(`${APP[0]}/x`);
   const laden = a.f.loadURL;
   a.f.geht = false;
@@ -165,10 +166,6 @@ test('the page does not answer: loaded, the sentence still comes along; a later 
   await a.navigieren('/chat?sagen=1', SAGEN);
   assert.deepEqual([a.geladen.at(-1), a.satz()], [`${APP[0]}/chat?sagen=1`, SAGEN.sagen.text]);
   const b = appFenster(`${APP[1]}/x`);
-  await Promise.all([b.navigieren('/chat?sagen=1', SAGEN), b.navigieren('/settings')]);
-  assert.equal(b.geladen.at(-1), `${APP[0]}/settings`);
-  assert.ok(!b.geladen.includes(`${APP[0]}/chat?sagen=1`));
-  assert.equal(b.satz(), null, 'the sentence of the one before waits nowhere');
   // The small file leads somewhere else: nothing is left there
   const c = appFenster('');
   const dorthin = c.f.loadURL;
@@ -179,4 +176,52 @@ test('the page does not answer: loaded, the sentence still comes along; a later 
   const n = b.geladen.length;
   await b.navigieren('/chat');
   assert.equal(b.geladen.length, n);
+});
+
+test('only a path of the app, whatever it is glued to', async () => {
+  for (const pfad of ['@boese.tld', '.boese.tld', ':80@boese.tld/x', '//boese.tld', '/\\boese.tld', '/\t/boese.tld', 'https://boese.tld/', 'javascript:1', '', null, undefined]) {
+    for (const url of ['', `${APP[0]}/x`]) {
+      const a = appFenster(url);
+      await a.navigieren(pfad, SAGEN);
+      assert.deepEqual([a.geladen, a.pfade, a.satz()], [[], [], null], String(pfad));
+    }
+  }
+  const a = appFenster('');
+  await a.navigieren('/@boese.tld?x=1');
+  assert.deepEqual(a.geladen, [`${APP[0]}/@boese.tld?x=1`]);
+});
+
+test('a jump while a sentence is on its way waits until the chat has sent it, from either address', { timeout: 5000 }, async () => {
+  for (const url of [`${APP[1]}/x`, `${APP[0]}/x`]) {
+    const a = appFenster(url);
+    const wege = [];
+    const laden = a.f.loadURL;
+    a.f.loadURL = (z) => { wege.push(new URL(z).pathname); return laden(z); };
+    a.pfade.push = (p) => { wege.push(p); return 0; };
+    const zwei = { sagen: { botId: 'bot-7', text: 'Zwei' } };
+    const alle = [a.navigieren('/chat?sagen=1', SAGEN), a.navigieren('/team'), a.navigieren('/chat?sagen=1', zwei), a.navigieren('/heute'), a.navigieren('/settings')];
+    await alle[0];
+    assert.equal(a.satz(), SAGEN.sagen.text, url);
+    const bis = wege.length;
+    await new Promise((ja) => { setTimeout(ja, 20); });
+    assert.equal(wege.length, bis, 'nobody goes on while it waits');
+    a.senden();
+    await alle[2];
+    assert.equal(a.satz(), 'Zwei');
+    a.senden();
+    await Promise.all(alle);
+    assert.equal(wege.at(-1), '/settings');
+    assert.ok(!wege.includes('/team') && !wege.includes('/heute'), 'without a sentence the last one wins');
+  }
+});
+
+test('a chat that never takes the sentence, or never loads, holds the next jump only for a while', { timeout: 5000 }, async () => {
+  for (const haengt of [false, true]) {
+    const a = appFenster(`${APP[1]}/x`);
+    const laden = a.f.loadURL;
+    a.f.loadURL = (z) => (haengt && z.endsWith('sagen=1') ? new Promise(() => {}) : laden(z));
+    a.navigieren('/chat?sagen=1', SAGEN);
+    await a.navigieren('/settings');
+    assert.ok(a.pfade.includes('/settings') || a.geladen.includes(`${APP[0]}/settings`));
+  }
 });

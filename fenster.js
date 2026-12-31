@@ -56,18 +56,29 @@ function appModelId(isPackaged) {
  * The app's old one may be signed in as somebody else, and a file or a sentence from the island is never handed to that page.
  * `sagen`: a sentence for the chat. It waits in the page's sessionStorage, which each address has for itself: from another
  * page a small file of the right address is opened first, to put it there.
+ * The chat takes it from there when it sends it. Until then, at most `warteMs`, a later jump waits, so no sentence is lost on the
+ * way; among jumps without one the last wins.
  */
-function createNavigieren({ fenster, adresse }) {
+function createNavigieren({ fenster, adresse, warteMs = 10_000 }) {
   const { origin } = new URL(adresse);
   let nummer = 0;
+  let kette = Promise.resolve(); // over when the last sentence is with the chat
   const legen = (sagen) => `if (location.origin === ${JSON.stringify(origin)}) sessionStorage.setItem('space-sagen-start', ${JSON.stringify(sagen)})`;
-  return async function navigieren(pfad, opts) {
+  const pause = (ms) => new Promise((ja) => { setTimeout(ja, ms); });
+
+  /** The chat has taken the sentence, or the window shows a page that never will */
+  async function angekommen(f) {
+    for (const ende = Date.now() + warteMs; Date.now() < ende && !f.isDestroyed(); await pause(Math.min(100, warteMs))) {
+      if (await f.webContents.executeJavaScript(`location.origin !== ${JSON.stringify(origin)} || !sessionStorage.getItem('space-sagen-start')`).catch(() => false)) return;
+    }
+  }
+
+  /** → { laden } the page on its way, null = nothing to wait for */
+  async function springen(ziel, satz, gilt) {
     const f = fenster();
-    if (!f || f.isDestroyed()) return;
+    if (!f || f.isDestroyed() || !gilt()) return null;
     const wc = f.webContents;
-    const diese = ++nummer; // the last one wins
-    const gilt = () => diese === nummer && !f.isDestroyed();
-    const sagen = opts && opts.sagen ? JSON.stringify({ ...opts.sagen, at: Date.now() }) : null;
+    const sagen = satz ? JSON.stringify({ ...satz, at: Date.now() }) : null;
     let dort = false;
     try { dort = new URL(wc.getURL()).origin === origin; } catch { /* no page yet */ }
     if (dort) {
@@ -76,18 +87,32 @@ function createNavigieren({ fenster, adresse }) {
         if (location.pathname + location.search === p) { window.dispatchEvent(new Event('insel:datei')); return; }
         if (window.next && window.next.router && typeof window.next.router.push === 'function') window.next.router.push(p);
         else location.assign(p);
-      })(${JSON.stringify(pfad)})`).then(() => true, () => false);
-      if (ok || !gilt()) return;
+      })(${JSON.stringify(ziel.pathname + ziel.search)})`).then(() => true, () => false);
+      if (f.isDestroyed() || !gilt()) return null;
+      if (ok) return { f };
     }
     if (sagen) {
       try {
         await f.loadURL(`${origin}/favicon.ico`);
-        if (!gilt()) return;
+        if (f.isDestroyed()) return null;
         await wc.executeJavaScript(legen(sagen));
       } catch { /* no net: the chat page says so itself */ }
-      if (!gilt()) return;
+      if (f.isDestroyed()) return null;
     }
-    await f.loadURL(origin + pfad).catch(() => { /* a redirect, or no net: the window shows it */ });
+    return { f, laden: f.loadURL(ziel.href).catch(() => { /* a redirect, or no net: the window shows it */ }) };
+  }
+
+  return async function navigieren(pfad, opts) {
+    // Never glued together: «https://app…» + «@boese.tld» would be another host
+    let ziel = null;
+    try { ziel = new URL(pfad, origin); } catch { /* no path */ }
+    if (!ziel || !String(pfad).startsWith('/') || ziel.origin !== origin) return;
+    const satz = (opts && opts.sagen) || null;
+    const diese = ++nummer;
+    const lauf = kette.then(() => springen(ziel, satz, () => !!satz || diese === nummer));
+    if (satz) kette = lauf.then((r) => r && Promise.race([Promise.resolve(r.laden).then(() => angekommen(r.f)), pause(warteMs)])).catch(() => {});
+    const r = await lauf;
+    if (r) await r.laden;
   };
 }
 

@@ -34,6 +34,15 @@ app.whenReady().then(async () => {
   await js("window.next = { router: { push: (p) => { window.weg = p; } } }; 0");
   await navigieren('/settings', { sagen: { botId: null, text: 'Zwei' } });
   pruefen('auf der richtigen lädt nichts neu', (await js('window.weg')) === '/settings' && f.webContents.getURL() === `${recht}/chat`);
+  // Two at once from the old address: the second waits until the page has taken the sentence
+  await f.loadURL(`${alt}/chat`);
+  const beide = [navigieren('/chat?sagen=1', { sagen: { botId: null, text: 'Drei' } }), navigieren('/heute')];
+  await beide[0];
+  pruefen('ein zweiter Sprung nimmt dem Satz den Chat nicht weg', (await satz()) === 'Drei' && f.webContents.getURL() === `${recht}/chat?sagen=1`);
+  await js("sessionStorage.removeItem('space-sagen-start')");
+  await beide[1];
+  await new Promise((ja) => { setTimeout(ja, 300); });
+  pruefen('danach geht er selbst los', f.webContents.getURL() === `${recht}/heute`);
   dienst.closeAllConnections(); dienst.close();
   console.log(fehler ? `${fehler} offen` : 'Alles belegt.');
   app.exit(fehler ? 1 : 0);
