@@ -23,9 +23,19 @@ if (require.main === module) {
   const proben = new Int16Array(b.buffer.slice(b.byteOffset + d, b.byteOffset + d + ((b.length - d) & ~1)));
   const s = stuecke(proben);
   for (const x of s) console.log(`  ${x.ab.toFixed(2)} bis ${x.bis.toFixed(2)} s, Lücke ${Math.round(x.luecke * 1000)} ms`);
+  // Counted by loudness, not by the tone: one stopped after 20 ms is too short to have a frequency
+  let stellen = 0; let still = 1e9;
+  // The tone has 8000: louder means two pieces sound over each other (31.12.2026: 45 ms at the end of the first sentence)
+  let doppelt = 0;
+  for (let i = 0; i + FENSTER / 2 <= proben.length; i += FENSTER / 2) {
+    let hoch = 0; for (let j = i; j < i + FENSTER / 2; j++) hoch = Math.max(hoch, Math.abs(proben[j]));
+    if (hoch > 300) { if (still > 0.06 * RATE) stellen++; still = 0; } else still += FENSTER / 2;
+    if (hoch > 8800) doppelt += 5;
+  }
   const erst = s[0];
-  const ok = !!erst && erst.bis - erst.ab > 2.8 && erst.luecke < 0.02 && s.length >= 8;
-  console.log(`${ok ? 'ok  ' : 'FEHLT'} an der Tonkarte: ${s.length} Stellen mit Ton, die erste Antwort klingt ${erst ? (erst.bis - erst.ab).toFixed(2) : 0} s am Stück`);
+  const lang = s.filter((x) => x.bis - x.ab > 2.8);
+  const ok = !!erst && erst.bis - erst.ab > 2.8 && lang.every((x) => x.luecke < 0.02) && lang.length >= 16 && stellen >= 8 && !doppelt;
+  console.log(`${ok ? 'ok  ' : 'FEHLT'} an der Tonkarte: ${stellen} Stellen mit Ton, davon ${lang.length} ganze Lesungen, ${doppelt} ms doppelt übereinander, die erste Antwort klingt ${erst ? (erst.bis - erst.ab).toFixed(2) : 0} s am Stück`);
   process.exit(ok ? 0 : 1);
 }
 module.exports = { stuecke };

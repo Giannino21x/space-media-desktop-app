@@ -10,9 +10,10 @@ $liste = (& ffmpeg -hide_banner -list_devices true -f dshow -i dummy 2>&1 | Out-
 $geraet = [regex]::Match($liste, '"([^"]*CABLE Output[^"]*)"').Groups[1].Value
 if (-not $geraet) { Write-Host 'NEIN: keine Tonkarte zum Aufnehmen'; exit 1 }
 $wav = Join-Path $Ordner 'aufnahme.wav'
-$auf = Start-Process ffmpeg -PassThru -NoNewWindow -RedirectStandardError (Join-Path $Ordner 'ffmpeg.txt') -ArgumentList '-hide_banner', '-nostdin', '-y', '-f', 'dshow', '-i', "`"audio=$geraet`"", '-t', '110', '-ac', '1', '-ar', '24000', "`"$wav`""
+$auf = Start-Process ffmpeg -PassThru -NoNewWindow -RedirectStandardError (Join-Path $Ordner 'ffmpeg.txt') -ArgumentList '-hide_banner', '-nostdin', '-y', '-f', 'dshow', '-i', "`"audio=$geraet`"", '-t', '200', '-ac', '1', '-ar', '24000', "`"$wav`""
 Start-Sleep 3
-node steuern/probe/nebenan.cjs --sekunden 100 steuern/probe/vorlesen-lauf.cjs (Join-Path $Ordner 'bilder')
+$env:TON_MAL = 7
+node steuern/probe/nebenan.cjs --sekunden 190 steuern/probe/vorlesen-lauf.cjs (Join-Path $Ordner 'bilder')
 $r = $LASTEXITCODE
 $auf.WaitForExit()
 git checkout -q -- $g

@@ -202,6 +202,19 @@ app.whenReady().then(async () => {
   pruefen('jedes Wort einmal', anfragen.filter((a) => a.text).map((a) => a.text).join(' ') === ANTWORT);
   await zu();
 
+  // Only where the sound card is recorded (.github/beenden-probe/ton.ps1): by itself and by the button, each several times
+  const mal = Number(process.env.TON_MAL) || 0; let ganz = 0;
+  for (let k = 0; k < mal; k++) {
+    await leer(); const y = await fragen();
+    for (let i = 40; i < ANTWORT.length; i += 25) { teil(y, ANTWORT.slice(0, i)); await warten(60); }
+    teil(y, ANTWORT); ende(y);
+    if (await bis(spielt, 2000) && await bis(() => sichtbar('z-lesen'), 9000)) ganz++;
+    await warten(300); await leer(); await klick('z-lesen');
+    if (await bis(spielt, 2000) && await bis(() => sichtbar('z-lesen'), 9000)) ganz++;
+    await zu();
+  }
+  if (mal) pruefen(`${mal}-mal von selbst und ${mal}-mal mit dem Knopf bis zum Ende`, ganz === 2 * mal);
+
   console.log('--- was sie sonst tut, macht auch still');
   for (const [name, tun] of [
     ['Diktat-Taste', async () => { const t = Date.now(); uIOhook.emit('keydown', { keycode: UiohookKey.CtrlRight }); setTimeout(() => uIOhook.emit('keyup', { keycode: UiohookKey.CtrlRight }), 60); return t; }],
