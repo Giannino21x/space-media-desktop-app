@@ -100,6 +100,10 @@
   const zuKurve = bezier(0.45, 0, 0.2, 1);
   const OMEGA = (2 * Math.PI) / 0.5;
   const ZETA = 0.72;
+  // Sideways nothing goes beyond its place and back: the width moves both edges, so its spring made the whole notice swing
+  // left and right (steuern/probe/ruhig-lauf.cjs). Critically damped, and a little stiffer so it arrives as early
+  const QUER = new Set(['w', 'x']);
+  const federn = (k, weg, tempo) => (QUER.has(k) ? -OMEGA * OMEGA * 1.7 * weg - 2 * Math.sqrt(1.7) * OMEGA * tempo : -OMEGA * OMEGA * weg - 2 * ZETA * OMEGA * tempo);
 
   function geoZiel(w, h, r) {
     const schrumpft = h < geo.h - 0.5 || w < geo.w - 0.5;
@@ -125,7 +129,7 @@
       for (let i = 0; i < schritte; i++) {
         for (const k of ['w', 'h', 'r']) {
           const v = 'v' + k;
-          const a = -OMEGA * OMEGA * (geo[k] - geo.ziel[k]) - 2 * ZETA * OMEGA * geo[v];
+          const a = federn(k, geo[k] - geo.ziel[k], geo[v]);
           geo[v] += a * h;
           geo[k] += geo[v] * h;
         }
@@ -180,7 +184,7 @@
     for (let i = 0; i < schritte; i++) {
       for (const k of ['x', 'y', 'd']) {
         const v = 'v' + k;
-        const a = -OMEGA * OMEGA * (fg[k] - fg.ziel[k]) - 2 * ZETA * OMEGA * fg[v];
+        const a = federn(k, fg[k] - fg.ziel[k], fg[v]);
         fg[v] += a * h;
         fg[k] += fg[v] * h;
       }

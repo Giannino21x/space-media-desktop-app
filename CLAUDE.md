@@ -245,7 +245,10 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
 - **Diktat-Karte (seit 30.12.2026, `ui/live-zeile.js` und `.css`, dieselbe für Pet und Pille):** oben klein, wer zuhört, darunter das Gesprochene
   in bis zu drei Zeilen, danach rollt es. Der Text wird immer von Anfang an gesetzt und hängt unten: das Ende ist nie abgeschnitten, volle
   Zeilen brechen nie neu um. Was seit dem letzten Stück gleich blieb, ist fest, der Rest leiser (nur Farbe). Probe:
-  `steuern/probe/diktat-zeile.cjs <Ordner> <100|125|150>`, sie prüft auch die übrigen Texte von Pet und Pille.
+  `steuern/probe/diktat-zeile.cjs <Ordner> <100|125|150>`, sie prüft auch die übrigen Texte von Pet und Pille. Wiederholt der Dienst nach seinem
+  eigenen Abschluss den alten Zwischentext, steht er nicht zweimal da (`letztesStueck` in live.js).
+- **An der Insel schwingt nichts seitlich (seit 31.12.2026):** Breite der Insel und Ort des Gesichts gehen ohne Überschwingen an ihren Platz (`federn` in
+  insel-ui.js), nur die Höhe federt. Probe: `node steuern/probe/nebenan.cjs steuern/probe/ruhig-lauf.cjs <100|125|150>` misst Ränder, Text und Gesicht in jedem Bild.
 - **Der Wurf endet an der Schreibmarke (seit 30.12.2026, `insel/marke.js`, Helfer-Befehl `schreibmarke`):** Reihenfolge: Marke von
   Windows, vom Programm gemeldete Marke, UI Automation, sonst Rand des Felds, sonst Mitte des Fensters; ist gar nichts bekannt, gibt es
   keinen Wurf. Höchstens 150 ms, das Einfügen wartet nie darauf. Chrome, Edge und Electron werden dafür nie über UI Automation gefragt:
