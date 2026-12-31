@@ -783,7 +783,7 @@ static NSString *const kSchreiben =
     "return {t:t.slice(0,90),l:re(e),ab:ab,z:z(0,t.length),tg:k>0?z(0,k+1):0,uh:k>0?z(k+2,t.length):0}}\n"
     "W.lies=function(){var r={f:F};['se','hi','zu','ko','ge','nf','le','ti','sp','st','bt'].forEach(function(k){r[k]=W[k]});\n"
     "r.kb=document.documentElement.dataset.kbOpen==='true'?1:0;r.vh=innerHeight;r.dt=Math.round(parseFloat(document.documentElement.style.getPropertyValue('--m2-dt'))||0);\n"
-    "var a=document.activeElement,af=a&&a.id||'';r.fo=!a||a===document.body?'':a.classList.contains('mc-textarea')?'text':/-an$/.test(af)?'an':/-cc$/.test(af)?'cc':/-bcc$/.test(af)?'bcc':/-betreff$/.test(af)?'betreff':a.closest('.mc-bot')?'bot':a.tagName.toLowerCase();r.fw=a&&typeof a.value==='string'?a.value.slice(-40):'';\n"
+    "var a=document.activeElement,af=a&&a.id||'';r.fo=!a||a===document.body?'':a.classList.contains('mc-textarea')?'text':/-an$/.test(af)?'an':/-cc$/.test(af)?'cc':/-bcc$/.test(af)?'bcc':/-betreff$/.test(af)?'betreff':a.closest('.mc-bot')?'bot':a.tagName.toLowerCase();r.fw=a&&typeof a.value==='string'?a.value.slice(-120):'';\n"
     "var M=[].slice.call(document.querySelectorAll('[role=menu]')).filter(re).pop();if(M){r.me=re(M);r.mn=M.querySelectorAll('[role^=menuitem]').length;r.mr=M.scrollHeight>M.clientHeight+2?1:0}\n"
     "var f=flaeche();if(!f)return r;r.bl=1;r.ti2=(eins('.m2-blatt__titel',f)||{}).textContent||'';r.ko2=re(eins('.m2-blatt__zug',f));\n"
     "var t=eins('.mc-textarea',f);if(!t)return r;r.da=1;r.te=re(t);r.tl=t.value.length;r.tz=t.value?t.value.split('\\n').length:0;r.ta=t.value.slice(0,40);r.tu=t.value.slice(-24);r.sm=marke(t);r.br=t.dataset.botSchreibt==='true'?1:0;\n"

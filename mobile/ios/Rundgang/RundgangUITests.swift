@@ -7160,7 +7160,7 @@ extension RundgangUITests {
         let el = feld(name)
         guard el.waitForExistence(timeout: 8) else { throw Abbruch(grund: "Feld «\(name)» fehlt") }
         if snText("fo") != kurz { try tippe(el, "Feld «\(name)»") }
-        guard warteBis(8, { self.snText("fo") == kurz && self.app.keyboards.firstMatch.exists }) else { throw Abbruch(grund: "die Schreibmarke steht nicht im Feld «\(name)» (sondern «\(snText("fo"))»)") }
+        guard warteBis(8, { self.snText("fo") == kurz && self.app.keyboards.firstMatch.exists }) else { throw Abbruch(grund: snText("fo") == kurz ? "die Schreibmarke steht im Feld «\(name)», aber die Tastatur fehlt" : "die Schreibmarke steht nicht im Feld «\(name)» (sondern «\(snText("fo"))»)") }
         return el
     }
 
@@ -7188,8 +7188,17 @@ extension RundgangUITests {
     private func snSchreibe(_ text: String) throws {
         // Jedes Mal neu gemessen: mit CC, BCC und Tastatur liegt der Text erst unter Postinos Feld, der Tipp traf daneben (Lauf 52603283882)
         for versuch in 1...3 where snText("fo") != "text" {
-            guard let lage = snLage("te") else { throw Abbruch(grund: "Textfeld «Nachricht» fehlt") }
-            let y: Int = min(lage[0] + 22, snTastatur() - 120)
+            guard var lage = snLage("te") else { throw Abbruch(grund: "Textfeld «Nachricht» fehlt") }
+            // Quer liegt der Text unter der Kante des Blatts (Probe 52862329218: der Tipp traf «Blindkopie»): zuerst rollen, wie eine Person
+            let rand: CGRect = app.windows.firstMatch.frame
+            let grenze: Int = snTastatur() - (rand.width > rand.height ? 64 : 120)
+            for _ in 0..<4 where lage[0] + 14 > grenze {
+                let weit: Int = min(lage[0] + 40 - grenze, rand.width > rand.height ? 70 : 200)
+                ruZug(x: CGFloat(lage[2]) + 200, y: CGFloat(grenze - 8), dx: 0, dy: -CGFloat(max(weit, 30)), tempo: 300, halten: 0.3)
+                guard let neu = snLage("te") else { break }
+                lage = neu
+            }
+            let y: Int = min(lage[0] + 22, grenze)
             app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: CGFloat(lage[2]) + 60, dy: CGFloat(y))).tap()
             if warteBis(4, { self.snText("fo") == "text" }) { break }
             bild("text-tipp-\(versuch)-daneben")
@@ -7214,7 +7223,9 @@ extension RundgangUITests {
 
     /// Die Schreibmarke steht zwischen Kopf und Fuss des Blatts
     private func snMarke(_ wo: String, _ teile: inout [String]) -> String? {
-        let marke: Int = snZahl("sm"), fuss: Int = snLage("fu")?[0] ?? -1, kopf: Int = snLage("ko2")?[1] ?? 0
+        let marke: Int = snZahl("sm"), kopf: Int = snLage("ko2")?[1] ?? 0
+        // Quer stehen die Knöpfe im Kopf, einen Fuss gibt es nicht: dann endet das Blatt an der Vorschlagsleiste der Tastatur
+        let fuss: Int = snLage("fu").map { $0[0] }.flatMap { $0 > kopf ? $0 : nil } ?? snTastatur() - 44
         teile.append("\(wo): Schreibmarke bis \(marke), Fuss ab \(fuss)")
         return marke > fuss + 1 || marke < kopf ? "\(wo): die Schreibmarke ist nicht zu sehen (\(marke), Blatt zeigt \(kopf) bis \(fuss))" : nil
     }
@@ -7261,13 +7272,14 @@ extension RundgangUITests {
     }
 
     /// Menü ohne Wahl schliessen: Tipp auf eine freie Stelle, dann weiter tippen
-    private func snMenueZuUndWeiter(_ wo: String, _ punkt: CGVector, _ wort: String) -> String? {
+    private func snMenueZuUndWeiter(_ wo: String, _ punkt: CGVector, _ wort: String, nach davor: String? = nil) -> String? {
         app.coordinate(withNormalizedOffset: .zero).withOffset(punkt).tap()
         guard warteBis(6, { self.snLage("me") == nil }) else { return "\(wo): ein Tipp daneben schliesst die Liste nicht" }
         warte(0.5)
         guard warteBis(4, { self.app.keyboards.firstMatch.exists }) else { return "\(wo): nach dem Schliessen kommt die Tastatur nicht zurück" }
         app.typeText(wort)
-        return warteBis(6, { self.snText("fw").hasSuffix(wort) }) ? nil : "\(wo): weiter tippen geht nicht, im Feld steht «\(snText("fw"))»"
+        // Mit «nach»: das Getippte steht gleich hinter dem, was sie vorher schrieb, auch wenn danach noch Text folgt
+        return warteBis(6, { davor.map { self.snText("fw").contains($0 + wort) } ?? self.snText("fw").hasSuffix(wort) }) ? nil : "\(wo): weiter tippen geht nicht, im Feld steht «\(snText("fw"))»"
     }
 
     // MARK: Neue Mail
@@ -7872,7 +7884,7 @@ extension RundgangUITests {
             mehr.tap()
             fehler += self.snMenue("To-do", &teile)
             self.bild("39-todo-menue")
-            if let f = self.snMenueZuUndWeiter("To-do", self.snNebenListe(), "er") { fehler.append(f) }
+            if let f = self.snMenueZuUndWeiter("To-do", self.snNebenListe(), "er", nach: " neu") { fehler.append(f) }
             self.warte(1)
             self.bild("39-todo-weiter")
             // Tipp mitten in den Titel, in dem sie schreibt: nur die Liste geht zu, die Schreibmarke bleibt hinter dem Getippten
@@ -8682,8 +8694,18 @@ extension RundgangUITests {
                 if self.app.keyboards.firstMatch.exists, let f = self.kmTastatur("Personen", &teile) { fehler.append(f) }
                 teile.append("mit Person: \(self.kmText("sz").suffix(110))")
                 if !self.kmText("sz").contains("Einladung an") { fehler.append("der Satz zur Einladung fehlt") }
-                self.treffbar(self.label("label CONTAINS %@", "entfernen"))?.tap()
-                if !self.warteBis(5, { self.kmZahl("pn") == 0 }) { fehler.append("die Person lässt sich nicht entfernen") }
+                // Probe 52862329218: der Tipp auf «×» schloss nur die Tastatur, die Person blieb. Ein zweiter zeigt, ob sie überhaupt weggeht
+                let offen: Bool = self.app.keyboards.firstMatch.exists
+                if let kreuz = self.treffbar(self.label("label ENDSWITH %@", " entfernen")) {
+                    kreuz.tap()
+                    if !self.warteBis(5, { self.kmZahl("pn") == 0 }) {
+                        self.bild("k3-person-bleibt")
+                        let zu: Bool = !self.app.keyboards.firstMatch.exists
+                        self.treffbar(self.label("label ENDSWITH %@", " entfernen"))?.tap()
+                        let weg: Bool = self.warteBis(5) { self.kmZahl("pn") == 0 }
+                        fehler.append("der erste Tipp auf «×» entfernt die Person nicht (Tastatur vorher \(offen ? "offen" : "zu"), danach \(zu ? "zu" : "offen")), der zweite \(weg ? "schon" : "auch nicht")")
+                    } else { teile.append("«×» entfernt die Person, Tastatur vorher \(offen ? "offen" : "zu")") }
+                } else { fehler.append("«×» an der Person fehlt oder ist nicht tippbar") }
                 self.warte(1)
                 self.bild("k3-person-weg")
             }
@@ -9574,10 +9596,15 @@ extension RundgangUITests {
             if self.tbZahl("br") != 0 { fehler.append("\(self.tbZahl("br")) Felder sind abgeschnitten oder ragen aus dem Bild") }
             // Zum Anfang der Tabelle: dort steht «Tabelle vergrössern»
             let frei = { () -> Bool in (self.tbLage("gr").map { $0[0] > 130 && $0[1] < 640 }) ?? false }
-            for _ in 0..<(gross ? 40 : 20) where !frei() { self.ruZug(x: 200, y: 260, dx: 0, dy: 330, tempo: 1200, halten: 0) }
+            // Ohne Schwung und in beide Richtungen: mit Schwung sprang die Stelle durchs Bild bis zum Anfang des Chats (Probe 52862329218)
+            for _ in 0..<(gross ? 45 : 25) where !frei() {
+                let oben: Int = self.tbLage("gr")?[0] ?? -999
+                let weg: CGFloat = CGFloat(max(-330, min(330, 300 - oben)))
+                self.ruZug(x: 200, y: weg > 0 ? 240 : 580, dx: 0, dy: abs(weg) < 60 ? (weg < 0 ? -60 : 60) : weg, tempo: 900, halten: 0.25)
+            }
             self.warte(1)
             self.bild("\(bilder)-karten")
-            guard frei(), let g = self.tbLage("gr") else { throw Abbruch(grund: "«Tabelle vergrössern» kommt nicht ins Bild") }
+            guard frei(), let g = self.tbLage("gr") else { throw Abbruch(grund: "«Tabelle vergrössern» kommt nicht ins Bild (zuletzt \(self.tbLage("gr").map { "bei \($0[0])" } ?? "nicht in der Seite"), \(self.tbZahl("ze")) Zeilen)") }
             let film: Bool = gross || self.rrFilmAn("b2-tabelle")
             defer { if !gross { self.rrFilmAus("b2-tabelle") } }
             if !film { teile.append("Film lief nicht an") }
@@ -10281,6 +10308,13 @@ extension RundgangUITests {
             guard self.warteBis(8, { self.snZahl("da") != 1 }) else { throw Abbruch(grund: "«Verwerfen» schliesst das Blatt nicht (\((fehler + teile).joined(separator: "; ")))") }
             self.warte(1)
             try self.snNeu()
+            // Probe 52862329218: beim zweiten Mal stand die Schreibmarke in «An», aber die Tastatur kam nicht. Festhalten, dann wie eine Person tippen
+            if self.snText("fo") == "an", !self.app.keyboards.firstMatch.exists {
+                self.bild("m7-rest-ohne-tastatur")
+                try self.tippe(self.feld("An"), "Feld «An»")
+                let da: Bool = self.app.keyboards.firstMatch.waitForExistence(timeout: 6)
+                fehler.append("«Neue Mail» geht nach «Verwerfen» ohne Tastatur auf, obwohl «An» gewählt ist; ein Tipp ins Feld öffnet sie \(da ? "" : "auch nicht")".trimmingCharacters(in: .whitespaces))
+            }
             _ = try self.snInsFeld("An", "an")
             self.app.typeText("Bruno Unfer")
             self.warte(1)
