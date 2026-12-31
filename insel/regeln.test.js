@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   HALTEN_MIN_MS, DOPPEL_MS, MAX_AUFNAHME_MS,
-  diktatTaste, inselRahmen, pillenRahmen, imRechteck, inselLage, multipart, diktatFehler,
+  diktatTaste, inselRahmen, streifenUnter, pillenRahmen, imRechteck, inselLage, multipart, diktatFehler,
 } = require('./regeln');
 const { GESICHT_PX, gesichtDatei, teamFuerInsel } = require('./regeln');
 
@@ -390,10 +390,20 @@ test('the island sits where it was dragged, on screen', () => {
   assert.equal(inselRahmen(b, 720, 320, 0).x, 0);
   assert.equal(inselRahmen(b, 720, 320, 1).x, 4096 - 720);
   assert.equal(inselRahmen(b, 720, 320, 0.25).x, 1024 - 360);
-  // the strip and the panel share the centre
-  const panel = inselRahmen(b, 720, 320, 0.3);
-  const streifen = inselRahmen(b, 300, 10, 0.3);
-  assert.equal(panel.x + 360, streifen.x + 150);
+  // the strip and the panel share the centre, on every screen, in every size, also where the edge holds the panel
+  for (const width of [682, 683, 719, 720, 819, 1279, 1280, 1920, 4096]) {
+    for (const breite of [612, 720, 864]) {
+      for (const a of [0, 0.1, 0.3, 0.5, 0.93, 1]) {
+        const panel = inselRahmen({ x: -50, y: 7, width, height: 700 }, breite, 320, a);
+        const streifen = streifenUnter(panel, 300, 10);
+        assert.equal(streifen.x + 150, panel.x + breite / 2, `${width} ${breite} ${a}`);
+        assert.deepEqual([streifen.y, streifen.width, streifen.height], [7, 300, 10]);
+        assert.ok(streifen.x >= -50 && streifen.x + 300 <= -50 + width, 'the handle is on the screen');
+      }
+    }
+  }
+  // a screen narrower than the window: in the middle, not pushed to one side
+  assert.equal(inselRahmen({ x: 0, y: 0, width: 682, height: 512 }, 720, 400).x, -19);
 });
 
 test('a press that moves less than the threshold is a click; more is a drag, clamped', () => {

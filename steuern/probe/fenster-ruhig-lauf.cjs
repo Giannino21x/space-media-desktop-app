@@ -2,24 +2,30 @@
 // is on the screen while that happens. The real host in a real window: the main process notes every change of the window,
 // the page every frame. A window that has already moved shows the last picture of the page until the next one is drawn: for
 // every moment the place on the desktop is the window's place then plus the place in the picture shown then.
-// node steuern/probe/nebenan.cjs --sekunden 60 steuern/probe/fenster-ruhig-lauf.cjs [<100|125|150>]
+// On several screens, one after the other: all cases on 1920 × 1080, then on each of the others the ones that open and fold
+// it. Also exactly where «gross» begins (1280 DIP) and one below. The screens are said to the host: with a forced scale
+// Electron divides the width of the real one by it twice (3840 px at 125 % → 2457, it is 3072), and small ones are rare.
+// node steuern/probe/nebenan.cjs --sekunden 90 steuern/probe/fenster-ruhig-lauf.cjs [<100|125|150>]
 // SPACE_RUHIG_STAND=<folder> looks at another version (a folder with insel/ inside this repo).
 require('./nebenan.cjs').nurNebenan();
 const { app, BrowserWindow, screen } = require('electron');
 const fs = require('node:fs');
 const http = require('node:http');
+const { groesseFaktor } = require('../../insel/regeln');
 const os = require('node:os');
 const path = require('node:path');
 
-const prozent = process.argv[process.argv.findIndex((a) => a.endsWith('fenster-ruhig-lauf.cjs')) + 1] || '125';
+const [prozent = '125'] = process.argv.slice(process.argv.findIndex((a) => a.endsWith('fenster-ruhig-lauf.cjs')) + 1);
+const skala = Number(prozent) / 100;
+const SCHIRME = [[1920, 1080], [1024, 768], [1366, 768], [3840, 2160], [1280 * skala, 800 * skala], [1279 * skala, 800 * skala]].map((g) => g.map(Math.ceil));
 const daten = fs.mkdtempSync(path.join(os.tmpdir(), 'space-fenster-ruhig-'));
 app.setPath('userData', daten);
 app.commandLine.appendSwitch('force-device-scale-factor', String(Number(prozent) / 100));
 app.on('window-all-closed', () => {});
 const warten = (ms) => new Promise((r) => setTimeout(r, ms));
 const bis = async (f, ms = 5000) => { for (const ende = Date.now() + ms; Date.now() < ende;) { if (await f()) return true; await warten(20); } return false; };
-let fehler = 0;
-const pruefen = (satz, ok) => { if (!ok) fehler++; console.log(`${ok ? 'ok  ' : 'FEHLT'} ${prozent} % ${satz}`); };
+let fehler = 0; let wo = '';
+const pruefen = (satz, ok) => { if (!ok) fehler++; console.log(`${ok ? 'ok  ' : 'FEHLT'} ${prozent} %, ${wo}: ${satz}`); };
 const ERLAUBT = 0.5; // px, as in ruhig-lauf.cjs
 
 /** In the page: every frame, what is drawn (the handle of the strip or the island) and where its middle is */
@@ -60,6 +66,17 @@ app.whenReady().then(async () => {
     r.writeHead(d ? 200 : 404, { 'content-type': 'application/json' }).end(JSON.stringify(d || {}));
   });
   await new Promise((ja) => dienst.listen(0, '127.0.0.1', ja));
+  const eigener = screen.getPrimaryDisplay();
+  let schirm = null;
+  screen.getPrimaryDisplay = () => schirm;
+  screen.getAllDisplays = () => [schirm];
+  const aufSchirm = ([b, h]) => {
+    const [width, height] = [b, h].map((v) => Math.floor(v / skala));
+    schirm = { ...eigener, bounds: { x: 0, y: 0, width, height }, workArea: { x: 0, y: 0, width, height: height - 48 } };
+    wo = `${b} × ${h}`;
+    screen.emit('display-metrics-changed', {}, schirm, ['bounds']);
+  };
+  aufSchirm(SCHIRME[0]);
   screen.getCursorScreenPoint = () => ({ x: 5, y: 700 }); // never her real pointer
   fs.writeFileSync(path.join(daten, 'insel.json'), JSON.stringify({ an: true, diktat: false, pet: false, begruesst: true, toene: false, steuern: false, steuernBestaetigt: false }));
   const fenster = []; let gewechselt = 0;
@@ -94,7 +111,16 @@ app.whenReady().then(async () => {
     'schnell an, aus, an, aus': [schalten(true), 250, schalten(false), 250, schalten(true), 250, schalten(false), 1300, 'zu'],
     'grosse Insel: an und wieder zu': [() => js("window.spaceInsel.einstellung('inselGroesse', 'gross')"), 200, schalten(true), 1300, 'zu'],
   };
-  for (const [name, taten] of Object.entries(FAELLE)) {
+  const KURZ = ['an, die Insel war zu', 'aus, gleich danach, und wieder zu', 'grosse Insel: an und wieder zu'];
+  const laeufe = SCHIRME.flatMap((s, n) => Object.entries(FAELLE).filter(([name]) => !n || KURZ.includes(name)).map(([name, taten], i) => [i ? null : s, name, taten]));
+  for (const [neuerSchirm, name, taten] of laeufe) {
+    if (neuerSchirm) {
+      await js("window.spaceInsel.einstellung('inselGroesse', 'normal'); 0");
+      await insel.einstellungSetzen('steuern', false);
+      await warten(300); await zu();
+      aufSchirm(neuerSchirm);
+      await warten(200);
+    }
     fenster.splice(0, fenster.length - 1);
     await js(`(${schauen})(); 0`);
     for (const t of taten) { if (t === 'zu') await zu(); else if (typeof t === 'number') await warten(t); else await t(); }
@@ -109,12 +135,12 @@ app.whenReady().then(async () => {
     // As long as it is seen it keeps its size (the zoom of «Grösse»), also while it folds
     const gross = bilder.filter((b) => b.gross).map((b) => b.gross);
     const andere = gross.filter((g, n) => n && Math.abs(g - gross[n - 1]) > 0.02).length;
-    if (name.startsWith('grosse')) pruefen(`die Insel ist wirklich gross (${gross[0]})`, gross[0] > 1.1);
+    if (name.startsWith('grosse')) { const soll = groesseFaktor({ inselGroesse: 'gross' }, schirm.workArea.width); pruefen(`die Insel ist ${soll > 1 ? 'gross' : 'normal, für «gross» fehlt der Platz'}`, Math.abs(gross[0] - soll) < 0.02); }
     const wechsel = fenster.filter((f, n) => n && f.width !== fenster[n - 1].width).length;
     gewechselt += wechsel;
-    pruefen(`${name} (${bilder.length} Bilder, Fenster ${wechsel} Mal gewechselt): ${daneben.length ? `${[...new Set(daneben.map((o) => o.was))].join(' und ')} ${daneben.length} Mal daneben, höchstens ${Math.round(weit * 10) / 10} px` : `bleibt auf ${Math.round(weit * 10) / 10} px am Platz`}${ab ? `, ${ab} Mal unten abgeschnitten` : ''}${andere ? `, wechselt ${andere} Mal auf einmal die Grösse` : ''}`, bilder.length > 30 && !daneben.length && !ab && !andere);
+    pruefen(`${name} (${bilder.length} Bilder, Fenster ${wechsel} Mal gewechselt): ${daneben.length ? `${[...new Set(daneben.map((o) => o.was))].join(' und ')} ${daneben.length} Mal daneben, höchstens ${Math.round(weit * 10) / 10} px` : `bleibt auf ${Math.round(weit * 10) / 10} px am Platz`}${ab ? `, ${ab} Mal unten abgeschnitten` : ''}${andere ? `, wechselt ${andere} Mal auf einmal die Grösse` : ''}`, bilder.length > 30 && wechsel > 0 && !daneben.length && !ab && !andere);
   }
-  pruefen(`das Fenster hat wirklich gewechselt (${gewechselt} Mal), der Server wurde gefragt (${zahl})`, gewechselt >= 10 && zahl >= 3);
+  pruefen(`das Fenster hat wirklich gewechselt (${gewechselt} Mal), der Server wurde gefragt (${zahl})`, gewechselt >= 2 * laeufe.length - 2 && zahl >= 3);
   insel.shutdown();
   await bis(() => !BrowserWindow.getAllWindows().length);
   dienst.closeAllConnections(); dienst.close();

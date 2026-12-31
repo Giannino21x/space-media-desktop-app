@@ -24,7 +24,7 @@ const path = require('path');
 const { BrowserWindow, screen, ipcMain, clipboard, nativeImage, session, nativeTheme, powerMonitor } = require('electron');
 const { hookNehmen } = require('./hook');
 const {
-  diktatTaste, inselRahmen, pillenRahmen, imRechteck, inselLage, multipart, formular, notizErgebnis, liveWeg, liveErgebnis, LIVE_SCHLUSS_MS, diktatFehler, aufraeumen, einstellungPruefen, tasteVon, LETZTES_MS, nochDa, inselZiehen, inselAnteil, inselAufbau, inselAnteilFuer, groesseFaktor, aussehenWirksam, lageFuerInsel, freigabenAbfragen,
+  diktatTaste, inselRahmen, streifenUnter, pillenRahmen, imRechteck, inselLage, multipart, formular, notizErgebnis, liveWeg, liveErgebnis, LIVE_SCHLUSS_MS, diktatFehler, aufraeumen, einstellungPruefen, tasteVon, LETZTES_MS, nochDa, inselZiehen, inselAnteil, inselAufbau, inselAnteilFuer, groesseFaktor, aussehenWirksam, lageFuerInsel, freigabenAbfragen,
   petFarbe,
 } = require('./regeln');
 const { GESICHT_PX, gesichtDatei, teamFuerInsel, meetingAus } = require('./regeln');
@@ -289,8 +289,10 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   function aussehenJetzt() { return aussehenWirksam(einstellungen, nativeTheme.shouldUseDarkColors); }
   /** The share of the width the island's centre sits at: dragged on this set-up, else the middle (inselAnteilFuer). */
   function anteil() { return inselAnteilFuer(einstellungen.inselLage, inselAufbau(anzeige())); }
-  function panelRahmen() { const f = faktor(); const d = inselSchirm(); return inselRahmen(d.bounds, Math.round(PANEL.breite * f), Math.round(PANEL.hoehe * f), d.id === anzeige().id ? anteil() : 0.5); }
-  function streifenRahmen() { return inselRahmen(anzeige().bounds, STREIFEN.breite, STREIFEN.hoehe, anteil()); }
+  function panelAuf(d) { const f = groesseFaktor(einstellungen, d.workArea.width); return inselRahmen(d.bounds, Math.round(PANEL.breite * f), Math.round(PANEL.hoehe * f), d.id === anzeige().id ? anteil() : 0.5); }
+  function panelRahmen() { return panelAuf(inselSchirm()); }
+  // Where the panel will be on her screen, not a share of the width of its own: at the edge the two had different middles
+  function streifenRahmen() { return streifenUnter(panelAuf(anzeige()), STREIFEN.breite, STREIFEN.hoehe); }
 
   function inselAnlegen() {
     if (insel && !insel.isDestroyed()) return;
@@ -1537,7 +1539,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     if (keys.includes('an') && vorher.an !== einstellungen.an) { if (einstellungen.an) starten(); else stoppen(); }
     // S7: a new size takes effect at once (the page zooms itself); what the island shows is filtered again; the look
     // goes to the pet as well
-    if (keys.includes('inselGroesse') && insel && !insel.isDestroyed() && !eingeklappt) insel.setBounds(panelRahmen());
+    if (keys.includes('inselGroesse') && insel && !insel.isDestroyed()) { if (eingeklappt) streifenSetzen(); else insel.setBounds(panelRahmen()); }
     // «Zurück in die Mitte» (or a new spot): the window follows at once
     if (keys.includes('inselLage') && insel && !insel.isDestroyed()) { if (eingeklappt) streifenSetzen(); else insel.setBounds(panelRahmen()); }
     if (keys.some((k) => k === 'zeigtLaeufe' || k === 'zeigtFreigaben')) { lageSenden(); if (keys.includes('zeigtFreigaben')) lagePlanen(true); }
