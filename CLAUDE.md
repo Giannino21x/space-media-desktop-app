@@ -269,6 +269,8 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
   Dasselbe gilt, solange Steno in einem Online-Meeting ist: das liest die Hülle aus ihrer eigenen Liste (`GET /api/runs/laufend`, `meetingAus`, `createMeeting`),
   auch bei geschlossenem App-Fenster, bis 20 s später. Liste nicht lesbar, `stenoUnbekannt: true` darin oder älter als 60 s = nicht von selbst, leere Liste = kein Meeting. Nie ein offenes Mikrofon dabei, nie Text oder Ton in Log oder auf der Platte. Ob es geht, sagt
   `tts`/`ttsGrund` aus `GET /api/voice/status`. Probe: `steuern/probe/vorlesen-lauf.cjs` (ohne Lautsprecher).
+  Jedes Tonstück bekommt sein Ende gesagt (`stop`, nicht als drittes Argument von `start`): Ohne das verrechnet Chromium 152 das Ende rund jedes zehnten Stücks und wiederholt
+  dessen letzten Block rund 45 ms über dem nächsten. Zeiten und Längen sehen dabei richtig aus, darum misst `ton-lauf.cjs` (in `npm run proben`) den Ton selbst.
 - **Kein Buchstabe geht verloren (seit 30.12.2026):** ein Feld der Insel nimmt die Tastatur in dem Moment, in dem es aufgeht (`fokusAn`,
   bei «Zeigen» gibt sie schon der Hauptprozess, `tippen` in zug.js), nie nach einer Animation. Probe: `steuern/probe/tippen-lauf.cjs`.
 - **Ein Zug endet nie still (seit 30.12.2026):** `insel/grund.js` macht aus dem Fehler der Seite einen Satz mit dem, was hilft

@@ -7,14 +7,14 @@
   /** @param {{ gehoert: (m: { nr: number, satz: number }) => void, Kontext?: typeof AudioContext }} o */
   function erstellen({ gehoert, Kontext = window.AudioContext }) {
     let c = null;
-    let r = null; // { nr, laut, ab, satz, rest, quellen }
+    let r = null; // { nr, laut, ab, rest, quellen: source → where it ends }
 
     function still() {
       if (!r) return;
       const { laut, quellen } = r;
       r = null;
       laut.gain.setTargetAtTime(0, c.currentTime, LEISE_S / 4);
-      for (const q of quellen) { q.onended = null; q.stop(c.currentTime + LEISE_S); }
+      for (const [q, ende] of quellen) { q.onended = null; q.stop(Math.min(ende, c.currentTime + LEISE_S)); }
     }
 
     function stueck(m) {
@@ -25,7 +25,7 @@
         if (c.state === 'suspended') void c.resume();
         const laut = c.createGain();
         laut.connect(c.destination);
-        r = { nr: m.nr, laut, ab: 0, rest: null, quellen: new Set() };
+        r = { nr: m.nr, laut, ab: 0, rest: null, quellen: new Map() };
       }
       const jetzt = r;
       if (m.ende) {
@@ -35,7 +35,7 @@
         q.buffer = c.createBuffer(1, 1, m.rate || 24000);
         q.connect(jetzt.laut);
         q.onended = () => { jetzt.quellen.delete(q); if (r === jetzt) gehoert({ nr: m.nr, satz: m.satz }); };
-        jetzt.quellen.add(q);
+        jetzt.quellen.set(q, Infinity);
         q.start(Math.max(jetzt.ab, c.currentTime));
         return;
       }
@@ -53,11 +53,14 @@
       q.buffer = puffer;
       q.connect(jetzt.laut);
       q.onended = () => jetzt.quellen.delete(q);
-      jetzt.quellen.add(q);
       // Late: a short breath, then on
       if (jetzt.ab < c.currentTime) jetzt.ab = c.currentTime + VORLAUF_S;
       q.start(jetzt.ab);
       jetzt.ab += puffer.duration;
+      // Its end is said aloud: by itself Chromium (152) misses it for about every tenth piece by a rounding error and repeats
+      // the last 128 samples for some 45 ms over the next one. Not as a third argument of start: at 44.1 kHz a sample is lost
+      q.stop(jetzt.ab);
+      jetzt.quellen.set(q, jetzt.ab);
     }
 
     return { stueck, get laeuft() { return !!r; }, get kontext() { return c; } };

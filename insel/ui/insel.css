@@ -631,9 +631,9 @@ html[data-streifen] .griff { opacity: 1; transition: opacity 0.25s, height 0.15s
   color: var(--dim);
   font-variant-numeric: tabular-nums;
   opacity: 0;
-  transition: opacity 0.25s;
+  transition: opacity 0.12s; /* gone before «… ist bereit.» comes 150 ms later: never two texts at once */
 }
-.balken-text.an { opacity: 1; }
+.balken-text.an { opacity: 1; transition-duration: 0.25s; }
 .balken-text #d-name { min-width: 0; overflow-wrap: anywhere; line-height: 16px; }
 .balken-text .rechts { flex: none; }
 .balken-text .rechts { position: relative; display: inline-flex; align-items: center; justify-content: flex-end; min-width: 40px; height: 16px; }
