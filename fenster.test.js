@@ -168,6 +168,13 @@ test('the page does not answer: loaded, the sentence still comes along; a later 
   await Promise.all([b.navigieren('/chat?sagen=1', SAGEN), b.navigieren('/settings')]);
   assert.equal(b.geladen.at(-1), `${APP[0]}/settings`);
   assert.ok(!b.geladen.includes(`${APP[0]}/chat?sagen=1`));
+  assert.equal(b.satz(), null, 'the sentence of the one before waits nowhere');
+  // The small file leads somewhere else: nothing is left there
+  const c = appFenster('');
+  const dorthin = c.f.loadURL;
+  c.f.loadURL = async (z) => { await dorthin(z); if (z.endsWith('.ico')) c.f.url = `${APP[1]}/login`; };
+  await c.navigieren('/chat?sagen=1', SAGEN);
+  assert.equal(c.satz(APP[1]), null);
   b.f.weg = true;
   const n = b.geladen.length;
   await b.navigieren('/chat');
