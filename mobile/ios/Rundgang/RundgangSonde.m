@@ -1295,12 +1295,16 @@ static NSString *const kOeffnen =
     "document.addEventListener('click',function(e){var k=e.target.closest&&e.target.closest('[aria-label]'),m=k&&/^(probe-[a-z-]+\\.[a-z]+) (\\u00f6ffnen|bearbeiten)$/.exec(k.getAttribute('aria-label'));if(!m)return;var t=jetzt(),a=los>t-1500&&los<=t?los:e.timeStamp>t-5000&&e.timeStamp<=t?e.timeStamp:t;hoch=0;akt={n:++nr,d:m[1],t:a,ms:-1,wie:'',ha:0,ws:0,un:0,tk:Math.round(t-a)}},true);\n"
     "D.lies=function(){var r={n:nr,to:Math.round(performance.timeOrigin),zu:document.querySelector('.dv-fenster-inhalt')&&fenster()?0:1};\n"
     "r.ze=[].map.call(document.querySelectorAll('.dt-ansicht [aria-label]'),function(e){var m=/^(probe-[a-z-]+\\.[a-z]+) (\\u00f6ffnen|bearbeiten)$/.exec(e.getAttribute('aria-label'));return m?m[1]:''}).filter(function(x,i,l){return x&&l.indexOf(x)===i});\n"
+    // Wo jede Zeile steht, und ob in der Seite nichts darüber liegt; die Leiste unten ist von iOS und steht hier nicht drin
+    "r.zp={};[].forEach.call(document.querySelectorAll('.dt-ansicht [aria-label]'),function(e){var m=/^(probe-[a-z-]+\\.[a-z]+) (\\u00f6ffnen|bearbeiten)$/.exec(e.getAttribute('aria-label')),b=e.getBoundingClientRect();if(!m||r.zp[m[1]]||b.height<4||b.width<4)return;var h=document.elementFromPoint(b.left+b.width*.4,b.top+b.height/2);r.zp[m[1]]=[b.top,b.bottom,b.left,b.right].map(Math.round).concat([h&&(e.contains(h)||h.contains(e))?1:0])});\n"
     "if(!akt)return r;var t=jetzt(),z=function(x){return Math.round(x-akt.t)};\n"
     "['d','ms','wie','ha','ws','un','tk'].forEach(function(k){r[k]=akt[k]});\n"
     "var l=performance.getEntriesByType('resource').filter(function(e){return e.startTime>=akt.t-5});\n"
     "var h=l.filter(function(e){return new URL(e.name,location.href).origin===location.origin&&/^\\/api\\/firmen-ablage/.test(new URL(e.name,location.href).pathname)})[0];\n"
     "if(h)r.an={s:z(h.startTime),a:h.responseStart?z(h.responseStart):-1,e:z(h.responseEnd),kb:Math.round((h.encodedBodySize||h.transferSize||0)/1024),c:h.responseStatus||0};\n"
-    "r.of=laufend.filter(function(e){return e.t>=akt.t-5&&!e.weg&&!l.some(function(x){return x.startTime>=e.t-5&&x.startTime<=e.t+3000&&kurz(x.name)===e.p})}).map(function(e){return e.p+' seit '+Math.round(t-e.t)+' ms'+(e.a?', Antwort begann nach '+Math.round(e.a-e.t)+' ms':', ohne Antwort')});\n"
+    // Jede fertige Anfrage zählt nur für einen Aufruf: sonst deckte die erste die noch laufende zweite auf demselben Pfad (Lauf 52899898586, o3 Scan)
+    "var weg=[];l.sort(function(a,b){return a.startTime-b.startTime});r.ab=l.filter(function(e){return kurz(e.name)==='/api/firmen-ablage'}).slice(0,4).map(function(e){return z(e.startTime)+'-'+z(e.responseEnd)});\n"
+    "r.of=laufend.filter(function(e){if(e.t<akt.t-5||e.weg)return false;var k=-1;l.some(function(x,i){if(weg.indexOf(i)<0&&x.startTime>=e.t-5&&x.startTime<=e.t+3000&&kurz(x.name)===e.p){k=i;return true}});if(k>=0)weg.push(k);return k<0}).map(function(e){return e.p+' seit '+Math.round(t-e.t)+' ms'+(e.a?', Antwort begann nach '+Math.round(e.a-e.t)+' ms':', ohne Antwort')});\n"
     "var w=fenster();if(w)[].forEach.call(w.querySelectorAll('img'),function(b){if(!b.complete)r.of.push('Bild '+kurz(b.src)+' ohne Ende')});\n"
     "r.of=r.of.slice(0,6);var q=document.querySelector('.dv-prozent');if(q)r.pz=q.textContent.trim().slice(0,6);\n"
     "r.lg=l.slice().sort(function(a,b){return b.duration-a.duration}).slice(0,3).map(function(e){return kurz(e.name)+' '+z(e.startTime)+' bis '+z(e.responseEnd)+' ms'});return r}})()";
