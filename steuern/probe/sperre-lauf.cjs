@@ -4,6 +4,7 @@
 // Keys and mouse are events of the hook, never real input.
 //   node steuern/probe/nebenan.cjs steuern/probe/sperre-lauf.cjs [<…>/resources/app.asar]
 // With a path the code comes from that finished package, without from this folder. The helper is made of paper.
+// Alone: Ctrl+Alt+Z belongs to one program at a time, another probe with an island beside it takes it away.
 require('./nebenan.cjs').nurNebenan();
 const { app, BrowserWindow, globalShortcut, session } = require('electron');
 const fs = require('node:fs');
@@ -177,8 +178,7 @@ app.whenReady().then(async () => {
   await anmelden('a');
   pruefen('intern: der Server erlaubt es', await bis(() => w.insel.steuernFrei));
   pruefen('intern: der Schalter steht im Blatt und im Menü', (await w.blatt()).namen.includes('Computer steuern') && w.tray().includes('Computer steuern') && w.insel.einstellungenFuerApp().steuern === true);
-  // The pet hears of it a moment later
-  pruefen('intern: «Auf etwas zeigen» ist da, mit Schalter, Kurzbefehl und Rahmen', await bis(async () => (await w.blatt()).namen.includes('Auf etwas zeigen') && w.insel.einstellungenFuerApp().zeigen === true && globalShortcut.isRegistered(KURZBEFEHL) && !!w.fenster('SPACE Zeigen') && !(await w.pet("document.querySelector('[data-aktion=\"zeigen\"]').hidden"))));
+  pruefen('intern: «Auf etwas zeigen» ist da, mit Schalter, Kurzbefehl und Rahmen', (await w.blatt()).namen.includes('Auf etwas zeigen') && w.insel.einstellungenFuerApp().zeigen === true && globalShortcut.isRegistered(KURZBEFEHL) && !!w.fenster('SPACE Zeigen') && !(await w.pet("document.querySelector('[data-aktion=\"zeigen\"]').hidden")));
   /** She points at something and asks about it → the turn as the app's page gets it */
   const zeigenUndFragen = async () => {
     const n = w.zuege.length;

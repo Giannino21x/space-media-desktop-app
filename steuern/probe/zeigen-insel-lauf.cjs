@@ -23,6 +23,8 @@ app.on('window-all-closed', () => {});
 const warten = (ms) => new Promise((r) => setTimeout(r, ms));
 let fehler = 0;
 const pruefen = (satz, ok) => { console.log(`${ok ? 'ok  ' : 'FEHLT'} ${satz}`); if (!ok) fehler++; };
+// Her sentence waits for what she pointed at to be read; the helper gives up after 5 s (helfer.js FRIST_MS)
+const LESEN_MS = 6000;
 const bis = async (f, ms = 4000) => { for (const ende = Date.now() + ms; Date.now() < ende;) { if (await f()) return true; await warten(20); } return false; };
 
 app.whenReady().then(async () => {
@@ -34,7 +36,12 @@ app.whenReady().then(async () => {
       setTimeout(() => nein(new Error('Testfenster kamen nicht')), 10_000).unref();
       readline.createInterface({ input: kind.stdout }).on('line', (z) => { if (z.startsWith('aktiviert ')) aktiviert++; if (z.startsWith('fenster ') && alle.push(z.slice(8)) === 2) ja(alle); });
     });
-    const helferBauen = () => createHelfer({ pfad: helferPfad(), eigene: eigenePids, nurFenster: griffe, nurMuster: true });
+    // What the helper refused while reading, in its own fixed words: a red line below then says why
+    const absagen = [];
+    const helferBauen = () => {
+      const h = createHelfer({ pfad: helferPfad(), eigene: eigenePids, nurFenster: griffe, nurMuster: true });
+      return { ...h, beenden: () => h.beenden(), ruf: (befehl, ...a) => { const ab = Date.now(); return h.ruf(befehl, ...a).catch((err) => { absagen.push(`${befehl}: ${err.grund || 'fehler'} nach ${Date.now() - ab} ms`); throw err; }); } };
+    };
     const h = helferBauen();
     const f = (await h.ruf('fenster')).find((w) => w.id.startsWith(`${griffe[0]}:`));
     h.beenden();
@@ -63,8 +70,10 @@ app.whenReady().then(async () => {
     const insel = createInselHost({ steuern: () => steuern, helferBauen, appUrl: `http://127.0.0.1:${dienst.address().port}`, appPartition: 'probe', userDataDir: daten, isDev: true, zeigen() { gesendet.push('APP VORNE'); }, navigieren: (p, d) => gesendet.push(d.sagen), dateiZumChat() {}, log: (z) => log.push(z), appFokussiert: () => false,
       seite: { da: () => seiteDa, kommt: () => seiteKommt, zug: (a) => zuege.push(a), stopp: (n) => stopps.push(n) } });
     insel.starten();
-    await warten(1500);
     const fenster = (t) => BrowserWindow.getAllWindows().find((w) => w.getTitle() === t);
+    // Pointing is there once the server has said yes and the pages have loaded
+    await bis(() => globalShortcut.isRegistered('Control+Alt+Z') && ['SPACE Insel', 'SPACE Pet', 'SPACE Zeigen'].every((t) => fenster(t) && !fenster(t).webContents.isLoading()), 15_000);
+    await warten(700);
     const js = (code) => fenster('SPACE Insel').webContents.executeJavaScript(code);
     const text = (id) => js(`document.getElementById('${id}').textContent`);
     const maske = fenster('SPACE Zeigen');
@@ -96,7 +105,7 @@ app.whenReady().then(async () => {
     await foto(fenster('SPACE Insel'), 'insel-tippt');
     pruefen('der Rahmen ist weg', !maske.isVisible());
     await js("(() => { const e = document.getElementById('z-eingabe'); e.value = 'Was bedeutet das?'; e.dispatchEvent(new Event('input')); document.getElementById('z-form').requestSubmit(); })()");
-    pruefen('der Satz geht raus, das App-Fenster bleibt hinten', await bis(() => gesendet.length === 1, 2000) && gesendet[0].text === 'Was bedeutet das?');
+    pruefen('der Satz geht raus, das App-Fenster bleibt hinten', await bis(() => gesendet.length === 1, LESEN_MS) && gesendet[0].text === 'Was bedeutet das?');
     pruefen('nichts Gelesenes in Satz und Protokoll', !/Offerte|Betreff|GEHEIM/.test(JSON.stringify([gesendet, log])));
     await bis(async () => (await js("document.getElementById('insel').dataset.modus")) !== 'zug', 3000);
 
@@ -120,7 +129,8 @@ app.whenReady().then(async () => {
     seiteDa = true;
     insel.seiteDa();
     let cloudSatz = false; // while she points
-    const frag = async (worte) => {
+    let laengste = 0;
+    const frag = async (worte, gehtHinaus = true) => {
       maus = ort(100, 62);
       fenster('SPACE Pet').webContents.executeJavaScript("window.spaceInsel.petTaste('zeigen')");
       await bis(async () => (await text('z-schild')) === 'Feld in Testfenster', 2500);
@@ -129,7 +139,10 @@ app.whenReady().then(async () => {
       await bis(async () => (await js("!document.getElementById('z-form').hidden")) === true, 1500);
       const vorher = zuege.length;
       await js(`(() => { const e = document.getElementById('z-eingabe'); e.value = ${JSON.stringify(worte)}; e.dispatchEvent(new Event('input')); document.getElementById('z-form').requestSubmit(); })()`);
-      await bis(() => zuege.length > vorher, 2500);
+      const ab = Date.now();
+      if (!gehtHinaus) { await bis(() => zuege.length > vorher, 2500); return null; }
+      if (!(await bis(() => zuege.length > vorher, LESEN_MS))) throw new Error(`«${worte}» ging in ${LESEN_MS} ms nicht hinaus`);
+      laengste = Math.max(laengste, Date.now() - ab);
       return zuege.at(-1);
     };
     const eins = await frag('Was heisst das?');
@@ -270,13 +283,14 @@ app.whenReady().then(async () => {
     pruefen('lädt die Seite neu, bleibt der Weg ins Gespräch stehen', await bis(async () => (await text('z-antwort')) === 'Die Antwort steht im Chat' && (await js("!document.getElementById('z-chat').hidden")), 1500));
     const zahl = zuege.length;
     const spaet = frag('Bist du da?');
-    await warten(1800);
+    await bis(async () => (await text('z-gefragt')) === 'Bist du da?' && (await text('z-satz')) === 'Überlegt', LESEN_MS);
+    await warten(400);
     pruefen('ein neuer Satz wartet auf die Seite, statt den Chat zu öffnen', zuege.length === zahl && (await text('z-satz')) === 'Überlegt' && gesendet.length === 1);
     seiteDa = true;
     insel.seiteDa();
     pruefen('und geht hinaus, sobald sie da ist, einmal', (await spaet).text === 'Bist du da?' && (insel.seiteDa(), zuege.length === zahl + 1));
     seiteDa = false;
-    const nie = frag('Nie');
+    const nie = frag('Nie', false);
     await bis(async () => (await text('z-gefragt')) === 'Nie', 3000);
     taste('keydown', UiohookKey.Escape);
     seiteDa = true;
@@ -324,6 +338,8 @@ app.whenReady().then(async () => {
     insel.zugVonSeite({ zug: fuenf.zug, art: 'ende', faden, imChat: false });
     pruefen('danach sagt die Insel nicht, es sei hier geblieben', await bis(async () => (await js("document.getElementById('z-dazu').hidden")) === true && (await text('z-antwort')) === 'Das ist der Betreff.', 1500));
     pruefen('nichts Gelesenes im Protokoll', !/Offerte|Betreff|GEHEIM/.test(JSON.stringify([zuege, log])));
+    if (absagen.length) console.log(`     der Helfer sagte ab: ${absagen.join(', ')}`);
+    console.log(`     der Satz wartete höchstens ${laengste} ms auf das Lesen`);
     pruefen('das Testfenster wurde auch dabei nie aktiv', aktiviert === 0);
     const dateien = fs.readdirSync(daten, { recursive: true }).map((d) => path.join(daten, d)).filter((d) => fs.statSync(d).isFile());
     const drin = dateien.filter((d) => { try { const b = fs.readFileSync(d); return ['Das ist der Betreff', 'Was heisst das?'].some((w) => b.includes(w) || b.includes(Buffer.from(w, 'utf16le'))); } catch { return false; } });
