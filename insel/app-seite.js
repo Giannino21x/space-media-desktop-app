@@ -12,17 +12,22 @@ const BEREIT_MS = 2 * 60_000; // a file for the chat waits so long for the page
  * @param {object} o.ipcMain
  * @param {() => object|null} o.fenster                   the app window
  * @param {(event: object) => string|null} o.herkunft     the app's origin the call comes from, else null
+ * @param {string} o.adresse                              the address the island asks (insel.js appUrl). Its account and firm are the
+ *   only ones known here: a page of another address, the app's old one too, may belong to somebody else and is not heard
  * @param {() => object|null} o.insel                     the island's host
  * @param {boolean} [o.mitDateien]                        files go along with a question at all
  */
-function createAppSeite({ ipcMain, fenster, herkunft, insel, mitDateien = false, jetzt = Date.now, warten = setTimeout, ohne = clearTimeout }) {
+function createAppSeite({ ipcMain, fenster, herkunft, adresse, insel, mitDateien = false, jetzt = Date.now, warten = setTimeout, ohne = clearTimeout }) {
   let nimmt = false;
   let nahm = false;      // it took them once: after a reload it will again
   let kannDateien = false;
+  let sagtWem = false;   // it says whose it is, also after it said that it takes no more turns
+  let wort = false;      // and that word still stands
   let geladen = -Infinity;
 
   const lebt = () => { const f = fenster(); return !!f && !f.isDestroyed(); };
-  const vonIhr = (event) => !!insel() && lebt() && event.sender === fenster().webContents && vomHauptrahmen(event) && !!herkunft(event);
+  const unsere = new URL(adresse).origin;
+  const vonIhr = (event) => !!insel() && lebt() && event.sender === fenster().webContents && vomHauptrahmen(event) && herkunft(event) === unsere;
   const tuer = createTuer(ipcMain, vonIhr);
   const anSie = (kanal, daten) => { if (nimmt && lebt()) fenster().webContents.send(kanal, daten); };
   const wem = (wert) => (typeof wert === 'string' && wert ? wert.slice(0, 200) : null);
@@ -31,11 +36,13 @@ function createAppSeite({ ipcMain, fenster, herkunft, insel, mitDateien = false,
     nimmt = an === true;
     nahm = nahm || nimmt;
     kannDateien = nimmt && mitDateien && !!kann && kann.dateien === true;
-    if (nimmt) insel().besitzer(kannDateien ? wem(kann.besitzer) : null);
+    wort = nimmt;
+    // Without turns the owner stays, for the one that still runs; the next word about it is heard all the same
+    if (nimmt) { sagtWem = kannDateien; insel().besitzer(kannDateien ? wem(kann.besitzer) : null); }
     insel().seiteDa();
     wecken();
   });
-  tuer.on('insel:besitzer', (_event, wert) => { if (kannDateien) { insel().besitzer(wem(wert)); insel().seiteDa(); wecken(); } });
+  tuer.on('insel:besitzer', (_event, wert) => { if (sagtWem) { wort = true; insel().besitzer(wem(wert)); insel().seiteDa(); wecken(); } });
   tuer.on('insel:zug-meldung', (_event, m) => insel().zugVonSeite(m));
   // Also for a page that just said it takes no more turns: the one it runs goes on. Which file it gets is decided by the
   // turn's number, the place in its list and the owner (insel.js zugDatei, dateien.js holen), not here
@@ -49,9 +56,11 @@ function createAppSeite({ ipcMain, fenster, herkunft, insel, mitDateien = false,
   function wecken() { for (const f of [...wartende]) f(); }
   /** → one was waiting */
   function bereitWeg() { const war = bereit !== null; if (war) ohne(bereit.uhr); bereit = null; wecken(); return war; }
+  /** null: a page that is about to say whose it is, or has taken that word back */
+  const darfSie = () => { const darf = insel().darfChatDatei(); return darf && mitDateien && !wort ? null : darf; };
   function herausgeben() {
     if (!bereit) return null;
-    const darf = insel().darfChatDatei();
+    const darf = darfSie();
     const { datei, wer } = bereit;
     bereitWeg();
     if (darf && wer === insel().wer()) return { name: datei.name, type: datei.type, daten: datei.daten };
@@ -60,11 +69,11 @@ function createAppSeite({ ipcMain, fenster, herkunft, insel, mitDateien = false,
   }
   let seitenNr = 0;
   tuer.handle('insel:datei-nehmen', () => {
-    if (!bereit || insel().darfChatDatei() !== null) return herausgeben();
+    if (!bereit || darfSie() !== null) return herausgeben();
     const seine = seitenNr;
     return new Promise((ja) => {
       const uhr = warten(() => schluss(), FRISCH_MS);
-      const f = () => { if (!bereit || seine !== seitenNr || insel().darfChatDatei() !== null) schluss(); };
+      const f = () => { if (!bereit || seine !== seitenNr || darfSie() !== null) schluss(); };
       function schluss() { wartende.delete(f); ohne(uhr); ja(seine === seitenNr ? herausgeben() : null); }
       wartende.add(f);
     });
@@ -73,6 +82,8 @@ function createAppSeite({ ipcMain, fenster, herkunft, insel, mitDateien = false,
   function weg(wie) {
     nimmt = false;
     kannDateien = false;
+    sagtWem = false;
+    wort = false;
     seitenNr++;
     if (insel()) insel().seiteWeg(wie);
     wecken();

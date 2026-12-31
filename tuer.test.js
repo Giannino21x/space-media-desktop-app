@@ -92,36 +92,123 @@ test('main.js: who may call is asked of the frame, not of the page', () => {
   assert.equal(lesen('main.js').split('appSenderOrigin =').length, 2);
 });
 
-test('main.js as it runs: every bridge refuses a frame, another address and a page that is gone, and hears the app\'s own page', async (t) => {
+/** main.js as it runs, with everything started that a bridge leads to: each part only notes that it was reached.
+ *  → { kanaele, erreicht: what was reached since the last look, eigen: a call of the app window's page, teile } */
+function mainLaufen(t, offeneTuer) {
   const Module = require('module');
   const { kanaele, ipcMain } = attrappe();
-  // Everything else of Electron: may be called and does nothing
-  const nichts = new Proxy(function () {}, { get: (_z, k) => (k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : nichts), apply: () => nichts, construct: () => nichts });
-  const app = new Proxy({ isPackaged: false, requestSingleInstanceLock: () => true, getPath: () => require('os').tmpdir(), getName: () => 'x', getVersion: () => '0.0.0', on() {}, whenReady: () => new Promise(() => {}) }, { get: (z, k) => (k in z ? z[k] : nichts) });
-  const electron = new Proxy({ ipcMain, app }, { get: (z, k) => (k in z ? z[k] : nichts) });
-  let neustarts = 0;
+  const spur = [];
+  const erreicht = () => spur.splice(0);
+  // Everything of Electron that is not named here: may be called, notes it, gives itself
+  const nichts = new Proxy(function () {}, { get: (_z, k) => (k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : nichts), apply: () => { spur.push('electron'); return nichts; }, construct: () => nichts });
+  const sonst = (z) => new Proxy(z, { get: (o, k) => (k in o ? o[k] : nichts) });
+  const teil = (name, antworten = {}) => new Proxy({}, { get: (_z, k) => (...a) => { spur.push(`${name}.${String(k)}`); return k in antworten ? antworten[k](...a) : undefined; } });
+  const rahmen = { url: 'https://app.space-media.ch/chat' };
+  const seite = sonst({ id: 1, mainFrame: rahmen, isDestroyed: () => false, isCrashed: () => false });
+  const fenster = sonst({ webContents: seite, isDestroyed: () => false });
+  const beiApp = new Map();
+  const app = sonst({ isPackaged: false, requestSingleInstanceLock: () => true, getPath: () => require('os').tmpdir(), getName: () => 'x', getVersion: () => '0.0.0', on: (k, f) => beiApp.set(k, f) });
+  const electron = sonst({ ipcMain, app, BrowserWindow: Object.assign(function () { return fenster; }, { fromWebContents: () => fenster }) });
+  const teile = {};
+  const statt = {
+    './connector': { createConnectorHost: () => teil('connector') },
+    './laufzeit': { createLaufzeitHost: () => teil('laufzeit') },
+    './dateien': { createDateienHost: () => teil('dateien', { standardFreigeben: async () => {}, freigaben: () => [], beobachten: () => () => spur.push('dateien.nicht mehr') }) },
+    './lokal': { createLokalHost: () => teil('lokal') },
+    './ton': { tonWache: () => teil('ton') },
+    './insel/aufnahme': { createAufnahme: () => teil('aufnahme') },
+    './insel/insel': { createInselHost: (o) => { teile.insel = o; return teil('insel', { wer: () => 'x', darfChatDatei: () => true }); } },
+    './steuern/steuern': { createSteuernHost: () => teil('steuern') },
+    ...(offeneTuer ? { './tuer': { createTuer: (ipc) => createTuer(ipc, () => true) } } : {}),
+  };
+  const datei = require.resolve('./main.js');
   const laden = Module._load;
-  Module._load = function (name, ...rest) { return name === 'electron' ? electron : name === 'electron-updater' ? { autoUpdater: new Proxy({ quitAndInstall: () => { neustarts++; } }, { get: (z, k) => (k in z ? z[k] : nichts) }) } : laden.call(this, name, ...rest); };
-  t.after(() => { Module._load = laden; });
-  delete require.cache[require.resolve('./main.js')];
-  require('./main.js');
-  for (const k of ['seite-aufnahme', 'restart-for-update', 'set-badge-count', 'connector:koppeln', 'dateien:lesen', 'lokal:stand', 'insel:app-einstellung', 'insel:datei-nehmen']) assert.ok(kanaele.has(k), k);
-  const von = (url) => { const rahmen = { url }; return { sender: { mainFrame: rahmen }, senderFrame: rahmen }; };
-  const eigen = von('https://app.space-media.ch/chat');
-  const antwort = async (k, event) => { try { return await kanaele.get(k)(event, {}); } catch (err) { return err.message; } };
-  const nein = /^(undefined|null|"SPACE Connector ist hier nicht verfügbar\."|\{"ok":false,.*\})$/;
+  const plattform = Object.getOwnPropertyDescriptor(process, 'platform');
+  const auf = (p) => Object.defineProperty(process, 'platform', { ...plattform, value: p });
+  const zurueck = () => { Module._load = laden; Object.defineProperty(process, 'platform', plattform); delete require.cache[require.resolve('./insel/app-seite')]; };
+  t.after(zurueck);
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  Module._load = function (name, eltern, ...rest) {
+    if (name === 'electron') return electron;
+    if (name === 'electron-updater') return { autoUpdater: nichts };
+    const echt = laden.call(this, name, eltern, ...rest);
+    return eltern && [datei, require.resolve('./insel/app-seite')].includes(eltern.filename) && statt[name.replace('../tuer', './tuer')] ? { ...echt, ...statt[name.replace('../tuer', './tuer')] } : echt;
+  };
+  auf('win32'); // the island is there only on Windows
+  delete require.cache[require.resolve('./insel/app-seite')];
+  // Files with a question are not switched on yet: here they are, or their bridge would lead nowhere
+  const quelle = lesen('main.js');
+  assert.equal(quelle.split('const DATEIEN_AN = false;').length, 2);
+  const m = new Module(datei, module);
+  m.filename = datei;
+  m.paths = module.paths;
+  m._compile(quelle.replace('const DATEIEN_AN = false;', 'const DATEIEN_AN = true;'), datei);
+  beiApp.get('ready')();
+  return { kanaele, erreicht, rahmen, eigen: { sender: seite, senderFrame: rahmen }, teile, auf };
+}
+
+const NEIN = /^(undefined|null|"SPACE Connector ist hier nicht verfügbar\."|\{"ok":false,.*\})$/;
+const DORT = 'https://space-media-app.vercel.app/chat';
+/** Bridges only the page of the island's own address may use, not the app's old one */
+const NUR_HIER = ['insel:zuege', 'insel:besitzer', 'insel:zug-meldung', 'insel:zug-datei', 'insel:datei-nehmen'];
+
+/** Calls every bridge as somebody else, then as the app's page → { offen: bridges that let somebody else in, stumm: that do not hear the page } */
+async function alleRufen(m) {
+  const { kanaele, erreicht, eigen, rahmen } = m;
+  let n = 100000;
+  const antwort = async (k, event) => {
+    const args = k === 'insel:zuege' ? [true, { dateien: true, besitzer: 'p1|f' }] : [{ abo: 'a', schluessel: 'an', color: `#${n++}` }];
+    let r;
+    try { r = await kanaele.get(k)(event, ...args); } catch (err) { r = err.message; }
+    await new Promise((ja) => { setImmediate(ja); });
+    return String(JSON.stringify(r));
+  };
+  const vorher = {
+    'insel:besitzer': () => antwort('insel:zuege', eigen),
+    'insel:datei-nehmen': async () => { await antwort('insel:zuege', eigen); m.teile.insel.dateiZumChat({ name: 'a', type: '', daten: 1 }); },
+    'dateien:beobachten-ende': () => antwort('dateien:beobachten', eigen),
+    'dateien:beobachten': () => antwort('dateien:beobachten-ende', eigen),
+    'set-badge-count': () => m.auf('darwin'), // only there it shows
+  };
+  const offen = new Set();
+  const stumm = [];
   for (const k of kanaele.keys()) {
-    for (const fremd of [{ ...eigen, senderFrame: { url: eigen.senderFrame.url } }, { ...eigen, senderFrame: null }, von('https://app.space-media.ch.evil.com/'), von('http://localhost:3000/')]) {
-      assert.match(String(JSON.stringify(await antwort(k, fremd))), nein, k);
+    m.auf('win32');
+    const bereit = vorher[k] || (() => {});
+    const fremde = [
+      ['a frame in the page', () => ({ ...eigen, senderFrame: { url: rahmen.url } })],
+      ['a page that is gone', () => ({ ...eigen, senderFrame: null })],
+      ...['https://app.space-media.ch.evil.com/', 'http://localhost:3000/', ...(NUR_HIER.includes(k) ? [DORT] : [])].map((url) => [url, () => { rahmen.url = url; return eigen; }]),
+    ];
+    for (const [, wer] of fremde) {
+      await bereit();
+      erreicht();
+      const r = await antwort(k, wer());
+      rahmen.url = 'https://app.space-media.ch/chat';
+      if (erreicht().length || !NEIN.test(r)) offen.add(k);
     }
+    await bereit();
+    erreicht();
+    await antwort(k, eigen);
+    if (!erreicht().length) stumm.push(k);
+    if (NUR_HIER.includes(k)) continue;
+    await bereit();
+    erreicht();
+    rahmen.url = DORT;
+    await antwort(k, eigen);
+    rahmen.url = 'https://app.space-media.ch/chat';
+    if (!erreicht().length) stumm.push(`${k} from the old address`);
   }
-  await new Promise((ja) => { setImmediate(ja); });
-  assert.equal(neustarts, 0);
-  await antwort('restart-for-update', eigen);
-  await new Promise((ja) => { setImmediate(ja); });
-  assert.equal(neustarts, 1, 'the page of the app is heard');
-  // Not started here, so each says that it is not there: but the call came as far as that
-  assert.equal(await antwort('insel:app-einstellungen', eigen), null);
-  assert.match(await antwort('connector:status', eigen), /nicht verfügbar/);
-  assert.equal((await antwort('dateien:freigaben', eigen)).ok, false);
+  return { offen: [...offen], stumm };
+}
+
+test('main.js as it runs: every bridge refuses a frame, another address and a page that is gone, and hears the app\'s own page', async (t) => {
+  const m = mainLaufen(t);
+  for (const k of ['titlebar-theme', 'seite-aufnahme', 'restart-for-update', 'set-badge-count', 'connector:koppeln', 'dateien:lesen', 'lokal:stand', 'insel:app-einstellung', ...NUR_HIER]) assert.ok(m.kanaele.has(k), k);
+  assert.deepEqual(await alleRufen(m), { offen: [], stumm: [] });
+});
+
+test('and that test sees it: with a door that lets everybody in, each single bridge is found', async (t) => {
+  const m = mainLaufen(t, true);
+  assert.deepEqual((await alleRufen(m)).offen, [...m.kanaele.keys()]);
 });

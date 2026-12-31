@@ -84,6 +84,9 @@ Eine Datei, die in Firma A abgelegt wurde, geht nie an einen Bot von Firma B. Da
    **Nach einem 401** gibt es keinen Besitzer, bis die Seite sich meldet oder der Server die Person wieder kennt
    (`GET /api/runs/laufend` gelingt). Dann zählt die letzte Meldung der Seite wieder, wenn sie zu den Cookies passt. Die Hülle fragt die Seite
    dafür nicht: Die Seite meldet jeden Wechsel, eine Antwort wäre dieselbe Meldung. Nach dem Neuladen zählt keine frühere Meldung.
+   Ist noch eine Sitzung da, fragt die Insel nach 20 s einmal nach, danach alle 5 Minuten: Ein einzelnes falsches 401 sperrt nicht lange.
+   **Gehört wird nur die Seite auf der Adresse, mit deren Sitzung die Insel fragt.** Auf der alten Adresse kann jemand anderes angemeldet sein.
+   Nimmt die Seite keine Züge mehr an, bleibt der Besitzer für den laufenden Zug; was sie danach über ihn sagt, zählt weiter.
 3. **Seite:** Der Auftrag trägt den Besitzer vom Ablegen. Stimmt er nicht mit `besitzerJetzt()` überein, holt die Seite nichts, speichert
    keinen Satz und meldet `ende` mit `grund: 'besitzer'`. Sie prüft das vor jedem Holen und nochmals vor dem Speichern. Die Hülle verwirft
    dann, statt zurückzulegen (A1).

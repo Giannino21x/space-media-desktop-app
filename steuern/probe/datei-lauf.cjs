@@ -71,7 +71,7 @@ app.whenReady().then(async () => {
   let insel = null;
   const appFenster = new BrowserWindow({ show: false, webPreferences: { preload: path.join(__dirname, '..', '..', 'preload.js'), contextIsolation: true, nodeIntegration: false, partition: 'probe', backgroundThrottling: false } });
   const herkunft = (e) => { try { return new URL(e.senderFrame.url).origin === adresse ? adresse : null; } catch { return null; } };
-  const seite = createAppSeite({ ipcMain, fenster: () => appFenster, herkunft, insel: () => insel, mitDateien: true });
+  const seite = createAppSeite({ ipcMain, fenster: () => appFenster, herkunft, adresse, insel: () => insel, mitDateien: true });
   insel = createInselHost({
     steuern: () => null, appUrl: adresse, appPartition: 'probe', userDataDir: daten, isDev: true, zeigen() { wege.push('App vorne'); }, navigieren: (p) => wege.push(p),
     dateiZumChat: (d) => chat.push([d.name, d.daten.length]), seite: { keineAufnahme: () => true, ...seite }, log: (z) => log.push(z), appFokussiert: () => false,

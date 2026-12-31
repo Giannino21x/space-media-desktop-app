@@ -62,6 +62,7 @@ const PILLE_POLL_MS = 33;
 const LAGE_MS = 20_000;
 const LAGE_OFFEN_MS = 6_000;
 const LAGE_ABGEMELDET_MS = 5 * 60_000; // nobody signed in (401): a sign-in wakes the island at once
+const LAGE_NACHFRAGE_MS = 20_000;       // a 401 although there is a session: asked once more, it may have been a single one
 const ANMELDUNG_WARTE_MS = 300;        // a long session is stored in several cookies: ask once, when all are there
 // Supabase's session cookie (long ones in parts «.0», «.1»), not its «-code-verifier»
 const SITZUNGS_COOKIE = /^sb-.+-auth-token(\.\d+)?$/;
@@ -137,7 +138,8 @@ const ANTWORT_ANFANG = 240; // of the last answer, for the overview
 function createInselHost({ steuern = () => null, geraet = () => null, seite: appSeite, helferBauen, appUrl, appPartition, userDataDir, isDev, zeigen, navigieren, dateiZumChat, log, testText, demo, beiLage, beiEinstellungen, appFokussiert, lokalKi, liveTest }) {
   // One session holds cookies of other addresses too, the app's old one among them: those with the same name are not hers here
   const { hostname } = new URL(appUrl);
-  const unserCookie = ({ domain }) => { const d = String(domain || hostname).replace(/^\./, ''); return hostname === d || hostname.endsWith(`.${d}`); };
+  // hostOnly: set for that one address, never sent to one below it
+  const unserCookie = ({ domain, hostOnly }) => { const d = String(domain || hostname).replace(/^\./, ''); return hostname === d || (hostOnly !== true && hostname.endsWith(`.${d}`)); };
   const seite = { da: () => false, kommt: () => false, dateien: () => false, mitDateien: false, zug() {}, stopp() {}, dateienWeg() {}, bereitWeg() {}, ...appSeite }; // the app's page: takes turns, is about to
   const datei = path.join(userDataDir, 'insel.json');
   let einstellungen = { ...STANDARD };
@@ -608,6 +610,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   }
   let lageLaeuft = false;
   let abgemeldet = false;  // the last round got a 401 on /api/profile
+  let nachgefragt = false; // and after the first of them in a row it was asked again soon
   const meeting = createMeeting({ beginnt: () => vorlesen.still() });
   let anmeldungen = 0;     // counts sign-ins: a 401 asked for before one says nothing any more
   async function lageHolen() {
@@ -672,7 +675,9 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     if (beendet) return;
     lageTimer = setTimeout(async () => {
       await lageHolen();
-      lagePlanen(false);
+      const bald = abgemeldet && !nachgefragt && frei.konto !== null;
+      nachgefragt = abgemeldet;
+      lagePlanen(bald, LAGE_NACHFRAGE_MS);
     }, sofort ? warteMs : abgemeldet ? LAGE_ABGEMELDET_MS : ansicht === 'offen' ? LAGE_OFFEN_MS : LAGE_MS);
   }
 
@@ -1772,11 +1777,13 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     zugDatei,
     /** Account and company as the session's cookies name them, null when nobody is signed in; only compared, for the file that waits for the chat */
     wer: () => (frei.konto === null ? null : JSON.stringify([frei.konto, firma])),
-    /** May the page have the file that waits for the chat? null: it has loaded and not said yet whose it is. With files switched on
+    /** May the page have the file that waits for the chat? null: it has loaded and not said yet whose it is,
+     *  which also ends a doubt. With files switched on
      *  the same owner counts as for them, else only what the cookies and the server say, as the page is not asked then */
     darfChatDatei() {
-      if (frei.konto === null || zweifel) return false;
-      if (!seite.mitDateien || dateien.besitzer !== null) return true;
+      if (frei.konto === null) return false;
+      if (!seite.mitDateien) return !zweifel;
+      if (dateien.besitzer !== null) return true;
       return genannt ? false : null;
     },
     chatDateiFort,

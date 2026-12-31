@@ -77,7 +77,7 @@ async function aufbau(t, { kann = { dateien: true, besitzer: ICH }, mitDateien =
   const ev = (mehr) => ({ sender: appWc, senderFrame: appWc.mainFrame, ...mehr });
   let abgestuerzt = false; let laedt = false; let insel = null;
   const appFenster = { webContents: appWc, isDestroyed: () => false };
-  const appSeite = createAppSeite({ ipcMain, fenster: () => appFenster, herkunft: (e) => (e.fremd ? null : 'https://app.test'), insel: () => insel, mitDateien });
+  const appSeite = createAppSeite({ ipcMain, fenster: () => appFenster, herkunft: (e) => (e.fremd ? null : e.alteAdresse ? 'https://alt.vercel.app' : 'https://app.test'), adresse: 'https://app.test/', insel: () => insel, mitDateien });
   insel = createInselHost({
     appUrl: 'https://app.test', appPartition: 'persist:test', userDataDir: ordner, log: (z) => log.push(z), seite: { keineAufnahme: () => true, ...appSeite },
     zeigen: () => wege.push('App vorne'), navigieren: (p) => wege.push(p), dateiZumChat: (d) => { chatDateien.push(d); appSeite.bereitlegen(d); }, beiEinstellungen() {}, appFokussiert: () => false,
@@ -107,7 +107,7 @@ async function aufbau(t, { kann = { dateien: true, besitzer: ICH }, mitDateien =
     absturz() { abgestuerzt = true; appSeite.abgestuerzt(); }, set laedt(v) { laedt = v; },
     stopps: () => zurSeite.filter(([k]) => k === 'insel:zug-stopp').map(([, n]) => n),
     aufgeraeumt: () => zurSeite.filter(([k]) => k === 'insel:dateien-weg').flatMap(([, k]) => k),
-    cookie: async (name, value, entfernt = false, domain = 'app.test') => { if (entfernt) glas.delete(name); else glas.set(name, value); cookies.emit('changed', {}, { name, value, domain }, entfernt ? 'expired' : 'explicit', entfernt); await ruhe(); },
+    cookie: async (name, value, entfernt = false, domain = 'app.test', mehr = {}) => { if (entfernt) glas.delete(name); else glas.set(name, value); cookies.emit('changed', {}, { name, value, domain, ...mehr }, entfernt ? 'expired' : 'explicit', entfernt); await ruhe(); },
   };
 }
 
@@ -509,7 +509,7 @@ test('main.js: the page that navigated and the one that crashed are told apart, 
   assert.match(main, /'did-navigate', \(\) => \{ appSeite\.navigiert\(\);/);
   assert.match(main, /'render-process-gone', appSeite\.abgestuerzt\)/);
   assert.match(main, /const DATEIEN_AN = false;/);
-  assert.match(main, /herkunft: appSenderOrigin, insel: \(\) => insel, mitDateien: DATEIEN_AN \}/);
+  assert.match(main, /herkunft: appSenderOrigin, adresse: HAUPT_URL, insel: \(\) => insel, mitDateien: DATEIEN_AN \}/);
 });
 
 const EINST = (a) => a.zurInsel.filter(([k]) => k === 'insel:einstellungen').at(-1)[1];
@@ -861,6 +861,96 @@ test('after a 401 neither files nor the one for the chat, until the server knows
   }
 });
 
+test('the app\'s old address in the window: its page may be somebody else\'s and gets nothing, takes no turn and names nobody', async (t) => {
+  for (const mitDateien of [false, true]) {
+    const a = await aufbau(t, { mitDateien });
+    const dort = { alteAdresse: true };
+    await alt(a);
+    assert.equal(nehmen(a, dort), null);
+    assert.equal(nehmen(a).name, 'Lohn.pdf', 'the page of the right one still does');
+    if (mitDateien) {
+      await a.dazu('a.pdf');
+      await a.fragen();
+      assert.equal(a.holen(a.auftrag().zug, 0, dort), null);
+      a.hoerer.get('insel:besitzer')(a.ev(dort), 'p2|firmaB');
+      assert.ok(a.holen(a.auftrag().zug, 0));
+    }
+    a.appSeite.navigiert();
+    a.hoerer.get('insel:zuege')(a.ev(dort), true, { dateien: true, besitzer: ICH });
+    assert.equal(a.appSeite.da(), false);
+    t.mock.timers.reset();
+  }
+});
+
+test('one false 401 from /api/profile: asked again after 20 s, once, and the file for the chat goes again', async (t) => {
+  for (const mitDateien of [false, true]) {
+    const lage = {};
+    const a = await aufbau(t, { mitDateien, server: (p) => lage[p] });
+    const fragen = () => a.gesendet.filter((g) => g.pfad === '/api/profile').length;
+    lage['/api/profile'] = [401, {}];
+    a.insel.neuLaden();
+    await a.vor(1000);
+    const bisher = fragen();
+    delete lage['/api/profile'];
+    await a.vor(20_000);
+    assert.equal(fragen(), bisher + 1);
+    await alt(a);
+    assert.equal(nehmen(a).name, 'Lohn.pdf');
+    // It stays: once soon, then the slow pace, and after a good answer the next one is again a first one
+    lage['/api/profile'] = [401, {}];
+    a.insel.neuLaden();
+    await a.vor(1000);
+    const dann = fragen();
+    await a.vor(4 * MIN);
+    assert.equal(fragen(), dann + 1);
+    t.mock.timers.reset();
+  }
+});
+
+test('a page that takes no more turns is still heard about whose it is, and the file for the chat waits for that word', async (t) => {
+  const a = await aufbau(t);
+  await a.dazu('a.pdf');
+  await alt(a);
+  a.vonSeite('insel:zuege', false);
+  assert.deepEqual(await a.namen(), ['a.pdf'], 'the owner stays for what runs');
+  const r = Promise.resolve(nehmen(a));
+  a.vonSeite('insel:besitzer', 'p1|firmaB');
+  assert.deepEqual(await a.namen(), []);
+  await a.vor(9000);
+  assert.equal(await r, null);
+  t.mock.timers.reset();
+  const b = await aufbau(t);
+  await alt(b);
+  b.vonSeite('insel:zuege', false);
+  const s = Promise.resolve(nehmen(b));
+  await b.vor(1000);
+  b.vonSeite('insel:besitzer', ICH);
+  await b.vor(9000);
+  assert.equal((await s).name, 'Lohn.pdf');
+  // One that never said so, or takes no files, is not heard about it
+  b.vonSeite('insel:zuege', true, { dateien: false });
+  b.vonSeite('insel:zuege', false);
+  b.vonSeite('insel:besitzer', ICH);
+  assert.equal((await b.dazu('b.pdf')).ok, false);
+  await alt(b);
+  const u = Promise.resolve(nehmen(b));
+  await b.vor(9000);
+  assert.equal(await u, null);
+});
+
+test('a page that loads while the server is in doubt about her waits too, and her word ends the doubt', async (t) => {
+  const lage = { '/api/runs/laufend': [401, {}] };
+  const a = await aufbau(t, { server: (p) => lage[p] });
+  await a.vor(30_000);
+  await alt(a);
+  a.appSeite.navigiert();
+  const r = Promise.resolve(nehmen(a));
+  await a.vor(1000);
+  a.vonSeite('insel:zuege', true, { dateien: true, besitzer: ICH });
+  await a.vor(9000);
+  assert.equal((await r).name, 'Lohn.pdf');
+});
+
 test('a cookie of the same name from another address changes nothing', async (t) => {
   const a = await aufbau(t, { fremde: [{ name: 'sme-firma', value: 'p9.x', domain: 'alt.vercel.app' }, { name: 'sb-x-auth-token', value: sitzung('p9'), domain: 'alt.vercel.app' }] });
   await a.dazu('a.pdf');
@@ -872,7 +962,10 @@ test('a cookie of the same name from another address changes nothing', async (t)
   }
   assert.deepEqual(await a.namen(), ['a.pdf']);
   assert.equal(nehmen(a).name, 'Lohn.pdf');
-  await a.cookie('sme-firma', 'p1.firmaB', false, '.test');
+  await a.cookie('sme-firma', 'p1.firmaB', false, 'test', { hostOnly: true });
+  await a.cookie('sb-x-auth-token', '', true, 'test', { hostOnly: true });
+  assert.equal((await a.dazu('b.pdf')).ok, true, 'one for the address above alone never reaches the app');
+  await a.cookie('sme-firma', 'p1.firmaB', false, '.test', { hostOnly: false });
   assert.deepEqual(await a.namen(), [], 'one for the whole domain is ours');
 });
 
@@ -946,7 +1039,7 @@ test('the file for the chat, somebody else there and nobody told the shell: the 
   const wc = { mainFrame: {} };
   let wer = '["p1","p1.firmaA"]';
   let gesagt = 0;
-  const seite = createAppSeite({ ipcMain: { on() {}, handle: (k, f) => handler.set(k, f) }, fenster: () => ({ webContents: wc, isDestroyed: () => false }), herkunft: () => 'https://app.test', insel: () => ({ wer: () => wer, darfChatDatei: () => true, chatDateiFort() { gesagt++; } }), warten: () => 1, ohne() {} });
+  const seite = createAppSeite({ ipcMain: { on() {}, handle: (k, f) => handler.set(k, f) }, fenster: () => ({ webContents: wc, isDestroyed: () => false }), herkunft: () => 'https://app.test', adresse: 'https://app.test', insel: () => ({ wer: () => wer, darfChatDatei: () => true, chatDateiFort() { gesagt++; } }), warten: () => 1, ohne() {} });
   const hol = () => handler.get('insel:datei-nehmen')({ sender: wc, senderFrame: wc.mainFrame });
   seite.bereitlegen({ name: 'a', type: '', daten: 1 });
   wer = '["p1","p1.firmaB"]';

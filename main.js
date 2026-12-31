@@ -515,11 +515,14 @@ function appNavigieren(pfad, opts) {
   });
 }
 
+// Where the app window starts, and whose session the island asks with
+const HAUPT_URL = isDev ? (process.env.SPACE_DEV_URL || 'http://localhost:3000') : APP_URL;
+
 // Turns of the island run in the app window's page while it says it takes them; only that window, never one it opened.
 // Files with a question at the island (insel/dateien.js) are built and not switched on: until then the page's `dateien` counts
 // for nothing, and a dropped file goes into the chat as before.
 const DATEIEN_AN = false;
-const appSeite = createAppSeite({ ipcMain, fenster: () => mainWindow, herkunft: appSenderOrigin, insel: () => insel, mitDateien: DATEIEN_AN });
+const appSeite = createAppSeite({ ipcMain, fenster: () => mainWindow, herkunft: appSenderOrigin, adresse: HAUPT_URL, insel: () => insel, mitDateien: DATEIEN_AN });
 // Any window of the app: while one records, the island reads nothing aloud by itself
 const aufnahme = createAufnahme({
   haupt: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.id : null),
@@ -793,7 +796,7 @@ app.on('ready', () => {
       seite: { keineAufnahme: () => aufnahme.keine, ...appSeite },
       helferBauen: () => createHelfer({ pfad: helferPfad({ verpackt: app.isPackaged, ressourcen: process.resourcesPath }), eigene: eigenePids }),
       lokalKi: lokal,
-      appUrl: isDev ? (process.env.SPACE_DEV_URL || 'http://localhost:3000') : APP_URL,
+      appUrl: HAUPT_URL,
       appPartition: 'persist:spaceapp',
       userDataDir: app.getPath('userData'),
       isDev,
