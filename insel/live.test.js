@@ -259,6 +259,30 @@ test('Commits des Dienstes vor unserem (lange Diktate) bleiben vorn im Schlusste
   assert.equal(await p, 'Erster Teil. zweiter Teil.');
 });
 
+test('wiederholt der Dienst nach seinem Commit den alten Zwischentext, steht nichts doppelt in der Zeile', async () => {
+  const { live, offen } = aufbau();
+  const teile = [];
+  const s = live.sitzung('d1', { onTeil: (t) => teile.push(t) });
+  await s.verbinden();
+  offen[0].start();
+  const teil = (text) => offen[0].sag({ message_type: 'partial_transcript', text });
+  teil('schreib Frau Brunner die Offerte');
+  offen[0].sag({ message_type: 'committed_transcript', text: 'Schreib Frau Brunner die Offerte.' });
+  teil('schreib Frau Brunner die Offerte'); // the same words again (every ~0.4 s, measured 14.12.2026)
+  teil('schreib Frau Brunner');             // an older one, late
+  assert.deepEqual(new Set(teile.slice(1)), new Set(['Schreib Frau Brunner die Offerte.']));
+  // What she says next is there at once, also when it begins like the piece before
+  teil('schreib Frau Meier');
+  assert.equal(teile.at(-1), 'Schreib Frau Brunner die Offerte. schreib Frau Meier');
+  teil('und zwar heute');
+  assert.equal(teile.at(-1), 'Schreib Frau Brunner die Offerte. und zwar heute');
+  // The final text never comes from a partial: said twice stays twice
+  s.festhalten();
+  const p = s.schluss(800);
+  offen[0].sag({ message_type: 'committed_transcript', text: 'Schreib Frau Brunner die Offerte.' });
+  assert.equal(await p, 'Schreib Frau Brunner die Offerte. Schreib Frau Brunner die Offerte.');
+});
+
 test('audio vor pcm-ende: warteAufEnde wartet auf den letzten Ton, höchstens die Frist; aufgeben meldet onWeg', async () => {
   const { live, offen } = aufbau();
   let weg = 0;

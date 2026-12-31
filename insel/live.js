@@ -24,6 +24,9 @@ const FEHLER_ARTEN = /error|exceeded|rate_limited|commit_throttled|unaccepted_te
 const KEYTERMS_MAX = 100;
 const KEYTERMS_ZEICHEN = 1000;
 
+/** The words alone: the service writes a piece it has finished with capitals and stops, its partials often without */
+const nurWoerter = (t) => (t.toLocaleLowerCase('de').match(/[\p{L}\p{N}]+/gu) || []).join(' ');
+
 /**
  * The socket address from the token answer. Only wss on *.elevenlabs.io with the realtime path; for tests (unpackaged
  * only, `testErlaubt`) also ws://127.0.0.1. Throws on anything else. Never log the result. Pure.
@@ -85,6 +88,7 @@ function createLive(d) {
     let offenSeit = 0; // when the service started the session (its 90-s limit counts from about here)
     // commits the service made on its own before ours (long takes): kept, they lead the final text
     let zwischen = '';
+    let letztesStueck = ''; // the words of the newest of them
     // the pill's «all sound sent» (pille:pcm-ende) — it may come after pille:audio; whoever waits gets it
     let endeDa = false;
     const endeWarter = new Set();
@@ -139,11 +143,15 @@ function createLive(d) {
         for (const pcm of wartend) schicken(pcm);
         log(`live ${id}: offen`);
       } else if (m.message_type === 'partial_transcript' && typeof m.text === 'string') {
-        if ((zustand === 'offen' || zustand === 'festgehalten') && onTeil) onTeil(mit(m.text).slice(0, 12_000));
+        // The service repeats its last partial (web repo lib/voice/live-diktat.ts, measured 14.12.2026). One that comes after
+        // the piece it became is no new speech: her words would stand there twice
+        const alt = letztesStueck && `${letztesStueck} `.startsWith(`${nurWoerter(m.text)} `);
+        if ((zustand === 'offen' || zustand === 'festgehalten') && onTeil) onTeil((alt ? zwischen : mit(m.text)).slice(0, 12_000));
       } else if (m.message_type === 'committed_transcript' && typeof m.text === 'string') {
         if (zustand === 'offen') {
           // the service committed on its own (not asked): keep it, it is the start of the final text
           zwischen = mit(m.text).slice(0, 12_000);
+          letztesStueck = nurWoerter(m.text);
           if (onTeil) onTeil(zwischen);
           return;
         }
