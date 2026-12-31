@@ -313,7 +313,8 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
   Hashes aus den Asset-Digests (`gh api repos/ggml-org/llama.cpp/releases/tags/<tag>`). Aus dem Zip kommen nur Server + DLLs
   (`benoetigteDatei`). Modelldateien: Grösse immer geprüft, sha256 gegen `lfs.oid` der Hugging-Face-Tree-API (best effort),
   `.teil` mit Range fortgesetzt. Vulkan zuerst (NVIDIA/AMD/Intel ohne Hersteller-Runtime); stirbt der Server vor `/health`
-  ohne Modell-Fehler → einmal CPU-Build, gemerkt in `<userData>/lokal/lokal.json`. Kaputte Modelldatei → «beschädigt — bitte
+  ohne Modell-Fehler → einmal CPU-Build, gemerkt in `<userData>/lokal/lokal.json` mit dem Stand von llama.cpp (`geprueft`). Fehlt der Stand
+  (bis 1.0.25 genügte ein besetzter Port) oder ist er alt, prüft der nächste Start die Grafikkarte einmal neu, ohne Download. Kaputte Modelldatei → «beschädigt — bitte
   entfernen», kein Build-Wechsel. Server: ein Slot, `--api-key` zufällig, `--no-webui`, `--reasoning off`, Kontext 4096, stoppt
   nach 15 Min. Ruhe, `stand()` wärmt vor (wie das Handy), PID in `server.json` → ein Waisenprozess nach Absturz wird beim
   nächsten Start beendet (nur wenn die PID noch `llama-server.exe` heisst). Anfragen: OpenAI-API `POST /v1/chat/completions`,
