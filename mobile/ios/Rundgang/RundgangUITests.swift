@@ -3596,7 +3596,7 @@ extension RundgangUITests {
             ("v3", "voiceover-freigaben", { try self.voFreigaben() }), ("l1", "karten-langsames-netz", { try self.neKarten() }),
             ("c1", "figuren-fehler", { try self.clFiguren("fehler") }), ("c1", "figuren-rest", { try self.clFiguren("rest") }),
             ("o1", "dateien-kalt-warm", { try self.oeKaltWarm() }), ("o2", "dateien-hintergrund", { try self.oeHintergrund() }),
-            ("o3", "dateien-netz", { try self.oeSchlechtesNetz() }),
+            ("o3", "dateien-netz", { try self.oeSchlechtesNetz() }), ("o4", "dateien-schaerfe", { try self.saSchaerfe() }),
             ("a1", "antwort-druck", { try self.ldMenue() }), ("a2", "antwort-text", { try self.ldText() }),
             ("q1", "rollen-seiten", { try self.roSeiten() }), ("q2", "rollen-einstellungen", { try self.roEinstellungen() }),
             ("q2", "rollen-blaetter", { try self.roBlaetter() }), ("q3", "rollen-mail", { try self.roMail() }),
@@ -12450,6 +12450,167 @@ extension RundgangUITests {
             if !frei.hasPrefix("frei") { fehler.append("das Netz liess sich nicht freigeben: \(frei)") }
             if fehler.isEmpty, !leer.isEmpty { throw Hinweis(grund: leer.joined(separator: ", ") + " (\(teile.joined(separator: "; ")))") }
             try self.ruUrteil(fehler + leer, teile)
+        }
+    }
+}
+
+// MARK: Schärfe eines PDF nach dem Vergrössern (31.12.2026, Weg o4)
+
+/// Zwei erfundene PDF in «Mein Ordner», nur öffnen und schliessen. Beide Zeiten kommen aus der Seite (kSchaerfe in RundgangSonde.m); in den
+/// ersten 3 s nach der Geste fragt der Test die App nichts. Knöpfe zum Zoomen gibt es am Handy nicht (PdfSeiten.tsx), an ihrer Stelle zählt
+/// das zweimalige Tippen. Je Messung eine Zeile: DATEI o4 <datei> <finger|doppeltipp|finger-300|finger-mitte> <nr> <ms|unscharf> …
+extension RundgangUITests {
+    private func sa() -> [String: Any] { sonde()["sa"] as? [String: Any] ?? [:] }
+    private func saAkt(_ w: [String: Any]) -> [String: Any] { w["a"] as? [String: Any] ?? [:] }
+
+    private func saDoppeltipp() {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 201, dy: 430)).doubleTap()
+    }
+
+    /// Zwei Finger bis etwa `ziel` Prozent. `gewinn` gleicht aus, dass XCUITest den Abstand der Finger nicht genau trifft
+    private func saFinger(_ ziel: Double, _ gewinn: Double) {
+        let jetzt: Double = Double(max(oeZahl(sa(), "z"), 50))
+        let faktor: Double = max(1.15, 1 + (ziel / jetzt - 1) * gewinn)
+        web.pinch(withScale: CGFloat(faktor), velocity: 2.5)
+    }
+
+    private func saScharf(_ frist: TimeInterval) -> Bool { warteBis(frist) { self.oeZahl(self.sa(), "f") == 1 } }
+
+    /// Zurück auf die Ansicht vom Öffnen: zweimal tippen; gelingt es nicht, mit zwei Fingern
+    private func saZurueck(_ start: Int) -> Bool {
+        for nr in 0..<3 {
+            let z: Int = oeZahl(sa(), "z")
+            if abs(z - start) <= 3 { break }
+            if nr < 2, Double(z) > Double(start) * 1.1 { saDoppeltipp() } else if z > start { web.pinch(withScale: CGFloat(Double(start) / Double(z)), velocity: -2.5) } else { saFinger(Double(start), 1) }
+            warte(1.5)
+        }
+        return saScharf(25) && abs(oeZahl(sa(), "z") - start) <= 8
+    }
+
+    /// Eine Vergrösserung messen. `foto`: ein Bild gleich danach und eines am Schluss, der Wert zählt dann nicht
+    private func saMiss(_ datei: String, _ art: String, _ nr: Int, foto: String? = nil, _ fehler: inout [String], _ geste: () -> Void) -> (ms: Int, zoom: Int)? {
+        let kopf: String = "DATEI o4 \(datei) \(art) \(nr)", wo: String = "\(datei) \(art) \(nr)"
+        guard saScharf(25) else {
+            ausgeben("\(kopf) unscharf grund=schon-vorher")
+            fehler.append("\(wo): schon vor dem Vergrössern nicht scharf")
+            bild("o4-\(oeKurz(datei))-\(art)-\(nr)-vorher-unscharf")
+            return nil
+        }
+        warte(0.8)
+        let vorher: Int = oeZahl(sa(), "n")
+        geste()
+        var fotoZeit: Double = 0
+        if let foto { fotoZeit = Date().timeIntervalSince1970 * 1000; bild("\(foto)-gleich") }
+        warte(3)
+        var w: [String: Any] = sa()
+        guard oeZahl(w, "n") > vorher else {
+            ausgeben("\(kopf) unscharf grund=geste-kam-nicht-an")
+            fehler.append("\(wo): die Geste änderte die Grösse nicht")
+            return nil
+        }
+        _ = warteBis(17) { w = self.sa(); return self.oeZahl(self.saAkt(w), "ms") >= 0 && self.oeZahl(self.saAkt(w), "al") >= 0 }
+        let a: [String: Any] = saAkt(w)
+        let ms: Int = oeZahl(a, "ms"), zoom: Int = oeZahl(a, "z"), gewechselt: Int = oeZahl(a, "gw"), inhalt: Int = oeZahl(a, "ef")
+        let punkte: String = "\(oeZahl(a, "cb"))x\(oeZahl(a, "ch"))", platz: String = "\(oeZahl(a, "pb"))x\(oeZahl(a, "ph"))"
+        let mp: Double = Double(oeZahl(a, "pb") * oeZahl(a, "ph") / 100_000) / 10
+        var teile: [String] = ["zoom=\(zoom)%", "seite=\(oeZahl(a, "s"))", "punkte=\(punkte)", "platz=\(platz)", "megapixel=\(mp)", "alle-seiten=\(oeZahl(a, "al"))", "neue-zeichnung=\(gewechselt)"]
+        if gewechselt >= 0, inhalt > gewechselt { teile.append("leer=\(inhalt - gewechselt)") } else { teile.append("leer=0") }
+        teile.append("geste=\(oeZahl(a, "ge")) halt=\(oeZahl(a, "ha"))")
+        if oeZahl(a, "g") == 1 { teile.append("gedeckelt=ja") }
+        if fotoZeit > 0 { teile.append("bild-gleich=\(Int(fotoZeit) - oeZahl(w, "to") - oeZahl(a, "t"))") }
+        ausgeben("\(kopf) \(ms >= 0 ? String(ms) : "unscharf") \(teile.joined(separator: " "))")
+        if let foto { bild("\(foto)-danach") }
+        guard ms >= 0 else {
+            bild("o4-\(oeKurz(datei))-\(art)-\(nr)-bleibt-unscharf")
+            fehler.append("\(wo): bleibt unscharf (\(punkte) Punkte auf \(platz))")
+            return nil
+        }
+        return (ms, zoom)
+    }
+
+    private func saDatei(_ datei: String, _ fehler: inout [String], _ teile: inout [String]) throws {
+        let kurz: String = oeKurz(datei), zeile = label("label == %@", "\(datei) öffnen")
+        let el: XCUIElement = app.descendants(matching: .any).matching(zeile).firstMatch
+        if el.waitForExistence(timeout: 20) { sichtbarMachen(el) }
+        guard let ziel = warteAufTreffer(5, zeile) else {
+            bild("o4-\(kurz)-ohne-zeile")
+            fehler.append("\(datei) steht nicht unter «Dateien»")
+            return
+        }
+        ziel.tap()
+        warte(2)
+        defer { oeSchliessen() }
+        guard warteBis(40, { self.oeZahl(self.sa(), "sz") > 0 }), saScharf(25) else {
+            bild("o4-\(kurz)-offen")
+            fehler.append("\(datei): Seite 1 wird nach dem Öffnen nicht scharf")
+            return
+        }
+        // Die Ansicht wächst nach dem Öffnen vielleicht noch auf den Druck: erst danach gilt die Grösse
+        warte(3)
+        _ = saScharf(20)
+        bild("o4-\(kurz)-offen")
+        let start: Int = oeZahl(sa(), "z")
+        teile.append("\(datei): \(oeZahl(sa(), "sz")) Seiten, offen bei \(start) %\(oeZahl(sa(), "kn") > 0 ? "" : ", keine Knöpfe zum Zoomen")")
+        var gewinn: Double = 1
+        let lerne = { (soll: Double, ist: Int) in
+            let hin: Double = Double(ist) / Double(start) - 1
+            if hin > 0.05 { gewinn = min(4, max(0.25, gewinn * (soll / Double(start) - 1) / hin)) }
+        }
+        for art in ["finger", "doppeltipp"] {
+            var werte: [Int] = [], stufen: [Int] = []
+            // Der sechste Durchgang ist für die Bilder: die Aufnahme hält die Seite auf, sein Wert zählt nicht
+            for nr in 1...6 {
+                let foto: String? = nr == 6 && art == "finger" ? "o4-\(kurz)" : nil
+                if nr == 6, foto == nil { break }
+                let m = saMiss(datei, foto == nil ? art : "\(art)-bild", foto == nil ? nr : 1, foto: foto, &fehler) {
+                    if art == "finger" { self.saFinger(200, gewinn) } else { self.saDoppeltipp() }
+                }
+                if let m {
+                    if art == "finger" { lerne(200, m.zoom) }
+                    if foto == nil { werte.append(m.ms); stufen.append(m.zoom) }
+                }
+                if !saZurueck(start) { fehler.append("\(datei) \(art) \(nr): zurück auf \(start) % gelang nicht (\(oeZahl(sa(), "z")) %)") }
+            }
+            saSumme("\(datei) \(art)", werte, stufen, 5, &teile)
+        }
+        // Über 12 Megapixel (ab rund 252 %) wird die Seite direkt neu gezeichnet; ab rund 297 % deckelt die App bei 16,7 Megapixel
+        for nr in 1...3 {
+            let m = saMiss(datei, "finger-300", nr, &fehler) { self.saFinger(285, gewinn) }
+            let zoom: Int = m?.zoom ?? oeZahl(saAkt(sa()), "z")
+            if let m { saSumme("\(datei) finger-300 (\(m.zoom) %)", [m.ms], [m.zoom], 1, &teile) }
+            bild("o4-\(kurz)-300")
+            lerne(285, zoom)
+            _ = saZurueck(start)
+            if zoom >= 256 { break }
+            if nr == 3 { fehler.append("\(datei): 256 % und mehr nicht erreicht, der direkte Weg ist nicht gemessen") }
+        }
+        guard datei == "probe-sechzig-seiten.pdf" else { return }
+        for _ in 0..<45 {
+            let s: Int = oeZahl(sa(), "s")
+            if (28...33).contains(s) { break }
+            let weit: Bool = abs(30 - s) > 6
+            if s < 28 { roSchwung(660, 230, tempo: weit ? 3500 : 900) } else { roSchwung(230, 660, tempo: weit ? 3500 : 900) }
+            warte(weit ? 1.4 : 1)
+        }
+        let mitte: Int = oeZahl(sa(), "s")
+        if !(28...33).contains(mitte) { fehler.append("\(datei): beim Rollen Seite 30 nicht erreicht (Seite \(mitte))") }
+        if let m = saMiss(datei, "finger-mitte", 1, &fehler, { self.saFinger(200, gewinn) }) { saSumme("\(datei) Seite \(mitte)", [m.ms], [m.zoom], 1, &teile) }
+        bild("o4-\(kurz)-mitte")
+    }
+
+    private func saSumme(_ wo: String, _ werte: [Int], _ stufen: [Int], _ von: Int, _ teile: inout [String]) {
+        guard !werte.isEmpty else { teile.append("\(wo): nie scharf (0 von \(von))"); return }
+        let s: [Int] = werte.sorted(), median: Int = s[s.count / 2], schlecht: Int = s[s.count - 1]
+        teile.append("\(wo): Median \(median) ms, schlechtester \(schlecht) ms, \(s.count) von \(von), bei \(stufen.min() ?? 0) bis \(stufen.max() ?? 0) %\(schlecht > 1000 ? ", über 1 s: kann besser" : "")")
+        ausgeben("DATEI o4 summe [\(wo)] median=\(median) schlechtester=\(schlecht) anzahl=\(s.count)")
+    }
+
+    private func saSchaerfe() throws {
+        try mitArgumenten(["-RundgangSchaerfe"]) {
+            var fehler: [String] = [], teile: [String] = []
+            try self.neuStarten("/dateien")
+            for datei in ["probe-drei-seiten.pdf", "probe-sechzig-seiten.pdf"] { try self.saDatei(datei, &fehler, &teile) }
+            try self.ruUrteil(fehler, teile)
         }
     }
 }
