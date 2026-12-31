@@ -270,7 +270,7 @@ workflows:
   android-release-workflow:
     name: Android (Release AAB → Play Store)
     instance_type: mac_mini_m2
-    max_build_duration: 60
+    max_build_duration: 10
     triggering:
       events:
         - tag
