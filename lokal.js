@@ -15,6 +15,7 @@
 
 const crypto = require('crypto');
 const fs = require('fs');
+const net = require('net');
 const os = require('os');
 const path = require('path');
 const readline = require('readline');
@@ -46,6 +47,7 @@ const schlafen = (ms) => new Promise((res) => setTimeout(res, ms));
  * @param o.spawnServer  tests: replaces spawning llama-server.exe
  * @param o.prozessName  tests: image name of a PID (default: tasklist), for the orphan check at start
  * @param o.leerlaufMs   tests: idle time before the server stops
+ * @param o.zufall       tests: what picks the port (default: Math.random)
  * @param o.modelle, o.llama  tests: a small catalogue / release table instead of the real ones
  */
 function createLokalHost(o) {
@@ -272,10 +274,27 @@ function createLokalHost(o) {
     standMelden();
   }
 
+  /** A port nobody listens on. A taken one would end the server at once, and that would read as a broken graphics driver: the slow build for good. */
+  async function freierPort() {
+    let port = 0;
+    for (let n = 0; n < 20; n++) {
+      port = R.portVorschlag((o.zufall || Math.random)());
+      const frei = await new Promise((ja) => {
+        const s = net.createServer();
+        s.once('error', () => ja(false));
+        s.listen(port, '127.0.0.1', () => s.close(() => ja(true)));
+      });
+      if (frei) break;
+    }
+    return port;
+  }
+
   /** Start llama-server for the model with one variant and wait until /health answers. */
   async function serverStarten(m, variante) {
     const exe = o.serverExe || await binSichern(variante, download || { bytes: {}, zip: null, abbruch: new AbortController() });
-    const port = R.portVorschlag(Math.random());
+    const port = await freierPort();
+    // The app may have ended meanwhile: nothing starts after that
+    if (beendet) throw new LokalFehler('server');
     const schluessel = crypto.randomBytes(16).toString('hex');
     const args = R.serverArgs({
       modell: pfadVon(m, 'modell'),

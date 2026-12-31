@@ -13,7 +13,7 @@ const path = require('path');
 const zlib = require('zlib');
 const { spawn } = require('child_process');
 const { createLokalHost } = require('./lokal');
-const { MELDUNG } = require('./lokal-regeln');
+const { MELDUNG, portVorschlag } = require('./lokal-regeln');
 const { pcmZuWav } = require('./lokal-wav');
 
 // ── stand-ins ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -150,6 +150,7 @@ async function welt(opts = {}) {
     herunterladen: (url, init) => fetch(url.replace(/^https:\/\/[^/]+/, basis), init),
     onStand: () => { staende++; },
     log: opts.log,
+    zufall: opts.zufall,
     spawnServer: (exe, args, o) => {
       assert.ok(exe.endsWith(path.join('b11960-' + (args.includes('0') && args.includes('--no-mmproj-offload') ? 'cpu' : 'vulkan'), 'llama-server.exe')), exe);
       assert.ok(fs.existsSync(exe), 'the server binary was unpacked');
@@ -321,6 +322,24 @@ test('after the idle time the server stops; the next question starts it again', 
     assert.match(f.antwort, /text:nochmals/);
     assert.equal(w.kinder.length, 2);
   } finally { await w.ende(); }
+});
+
+test('the port it wanted is taken by another program: it takes the next one, and the graphics card stays in use', async () => {
+  // Any port in the range the host picks from
+  const fremd = http.createServer((_req, res) => { res.writeHead(404); res.end(); });
+  let port = 0;
+  while (!port) {
+    const p = portVorschlag(Math.random());
+    if (await new Promise((ja) => { fremd.once('error', () => ja(false)); fremd.listen(p, '127.0.0.1', () => ja(true)); })) port = p;
+  }
+  const wunsch = [(port - 20_000 + 0.5) / 40_000];
+  const w = await welt({ zufall: () => (wunsch.length ? wunsch.shift() : Math.random()) });
+  try {
+    await w.host.laden('omni');
+    assert.equal(w.host.laeuft, true);
+    assert.equal(w.kinder.length, 1);
+    assert.equal(w.host.beschleunigung, 'vulkan');
+  } finally { await w.ende(); await new Promise((r) => fremd.close(r)); }
 });
 
 test('an orphaned llama-server from a hard-killed app is ended at the next start — only if the PID is still that exe', async () => {
