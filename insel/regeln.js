@@ -229,11 +229,13 @@ function teamFuerInsel(team, bild = () => null) {
 
 /**
  * Is Steno in an online meeting of hers (Teams, Zoom, Meet)? From the answer of GET /api/runs/laufend: true or false, null when
- * it could not be read. The waiting room and a pause count: she is in the call all the same.
+ * it could not be read, by us or by the server (`stenoUnbekannt`; an older server does not say so). The waiting room and a pause count: she is in the call all the same.
  */
 function meetingAus(antwort) {
   const laeufe = antwort && antwort.ok && antwort.daten && antwort.daten.laufend;
-  return Array.isArray(laeufe) ? laeufe.some((l) => !!l && (l.art === 'meeting' || !!l.meetingId)) : null;
+  if (!Array.isArray(laeufe)) return null;
+  if (laeufe.some((l) => !!l && (l.art === 'meeting' || !!l.meetingId))) return true;
+  return antwort.daten.stenoUnbekannt ? null : false;
 }
 
 function inselLage({ laufend, freigaben, team, bild, profil, sprache, jetzt, jetztMs = Date.now() } = {}) {

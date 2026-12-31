@@ -177,6 +177,8 @@ app.whenReady().then(async () => {
   await stumm('Steno im Meeting');
   await runde(null);
   await stumm('die Liste ist nicht zu lesen');
+  await runde({ laufend: [] }); await runde({ laufend: [], stenoUnbekannt: true });
+  await stumm('der Server konnte die Steno-Sitzungen nicht lesen');
   await runde({ laufend: [] });
   await leer(); z = await fragen('h'); teil(z, ANTWORT);
   pruefen('wieder eine Antwort, kein Meeting: es liest wieder von selbst', await bis(spielt, 2000));

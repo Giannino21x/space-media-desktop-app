@@ -57,6 +57,8 @@ test('Steno im Online-Meeting steht in der Liste der Hülle; leer heisst nein, n
   assert.equal(meetingAus(ok({ laufend: [{ ...steno, pausiert: true }] })), true, 'auch in der Pause');
   assert.equal(meetingAus(ok({ laufend: [{ id: 'r1', titel: 'Meeting: vorbereiten' }] })), false, 'ein Titel zählt nicht');
   assert.equal(meetingAus(ok({ laufend: [] })), false);
+  assert.equal(meetingAus(ok({ laufend: [{ id: 'r1' }], stenoUnbekannt: true })), null, 'der Server konnte die Sitzungen nicht lesen');
+  assert.equal(meetingAus(ok({ laufend: [steno], stenoUnbekannt: true })), true);
   for (const nichts of [undefined, null, ok(null), ok({}), ok({ laufend: null }), { ok: false, status: 500, daten: { laufend: [] } }, { ok: false, status: 401, daten: null }]) {
     assert.equal(meetingAus(nichts), null);
   }

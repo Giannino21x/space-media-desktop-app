@@ -261,7 +261,7 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
   Sperren, Abmelden, Schalter aus, Aufnahme der App. Von selbst liest sie nur, solange die App-Seite sicher nicht aufnimmt (`insel/aufnahme.js`,
   Brücke v12 `aufnahme`, Web `desktopInselAufnahme`): keine Meldung, ältere Seite, Neuladen = nicht von selbst, der Knopf geht immer.
   Dasselbe gilt, solange Steno in einem Online-Meeting ist: das liest die Hülle aus ihrer eigenen Liste (`GET /api/runs/laufend`, `meetingAus`, `createMeeting`),
-  auch bei geschlossenem App-Fenster, bis 20 s später. Liste nicht lesbar oder älter als 60 s = nicht von selbst, leere Liste = kein Meeting. Nie ein offenes Mikrofon dabei, nie Text oder Ton in Log oder auf der Platte. Ob es geht, sagt
+  auch bei geschlossenem App-Fenster, bis 20 s später. Liste nicht lesbar, `stenoUnbekannt: true` darin oder älter als 60 s = nicht von selbst, leere Liste = kein Meeting. Nie ein offenes Mikrofon dabei, nie Text oder Ton in Log oder auf der Platte. Ob es geht, sagt
   `tts`/`ttsGrund` aus `GET /api/voice/status`. Probe: `steuern/probe/vorlesen-lauf.cjs` (ohne Lautsprecher).
 - **Kein Buchstabe geht verloren (seit 30.12.2026):** ein Feld der Insel nimmt die Tastatur in dem Moment, in dem es aufgeht (`fokusAn`,
   bei «Zeigen» gibt sie schon der Hauptprozess, `tippen` in zug.js), nie nach einer Animation. Probe: `steuern/probe/tippen-lauf.cjs`.
