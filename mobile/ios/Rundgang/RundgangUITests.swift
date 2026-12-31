@@ -3112,8 +3112,30 @@ final class RundgangUITests: XCTestCase {
             .sorted(by: { $0.frame.minY < $1.frame.minY })
     }
 
+    /// Ein Eingabefeld, das halb unter der Uhr oder der Tastatur liegt, vor dem Tipp ins Bild rollen; steht als Zeile in der Übersicht
+    private func feldGanzInsBild(_ el: XCUIElement, _ was: String) {
+        let arten: [XCUIElement.ElementType] = [.textField, .secureTextField, .textView, .searchField]
+        guard el.exists, arten.contains(el.elementType) else { return }
+        let fenster: CGRect = app.windows.firstMatch.frame
+        let oben: CGFloat = fenster.height > fenster.width ? 54 : 0
+        let ganz = { () -> Bool in
+            guard el.exists else { return true }
+            let f: CGRect = el.frame
+            guard !f.isEmpty, f.minY.isFinite, f.maxY.isFinite else { return true }
+            let tastatur = self.app.keyboards.firstMatch
+            let unten: CGFloat = tastatur.exists ? tastatur.frame.minY : fenster.maxY
+            // Höher als der freie Platz: ganz sichtbar geht nicht
+            return f.height > unten - oben || (f.minY >= oben - 1 && f.maxY <= unten + 1)
+        }
+        guard !ganz() else { return }
+        let vorher = Int(el.frame.minY.rounded())
+        insBild(el, frei: 0)
+        beobachtung("feld-im-bild", "\(was) lag bei \(vorher) pt nicht ganz im Bild, \(ganz() ? "nach dem Rollen ganz sichtbar" : "auch nach dem Rollen nicht ganz sichtbar")")
+    }
+
     private func tippe(_ el: XCUIElement, _ was: String, sekunden: TimeInterval = 10) throws {
         guard el.waitForExistence(timeout: sekunden) else { throw Abbruch(grund: "\(was) nicht gefunden") }
+        feldGanzInsBild(el, was)
         let tastatur = app.keyboards.firstMatch
         if tastatur.exists, tastatur.frame.contains(CGPoint(x: el.frame.midX, y: el.frame.midY)) {
             throw Abbruch(grund: "\(was) liegt unter der Tastatur")
@@ -3530,7 +3552,11 @@ extension RundgangUITests {
 
     private func releaseLauf(email: String, passwort: String) {
         if soll("18") { weg("18", "anmeldung-tastatur") { try self.rrAnmeldungTastatur() } }
-        if !nurWege.isEmpty, soll("q4") { weg("q4", "rollen-anmeldung") { try self.roAnmeldung() } }
+        if !nurWege.isEmpty, soll("q4") {
+            weg("q4", "rollen-anmeldung") { try self.roAnmeldung() }
+            // q4 rollt die Anmeldeseite: ohne Neustart lag das Feld danach unter der Uhr (Lauf 52906867114)
+            try? starten()
+        }
         weg("00", "anmelden") { try self.p73Anmelden(email: email, passwort: passwort) }
         // Auf iOS 27 stand die Seite nach dem ersten Start einmal 272 s nicht (Lauf 52372475041): einmal nochmals anmelden,
         // sonst scheitert jeder Weg an «abgemeldet», ohne etwas über die App zu sagen
@@ -10801,24 +10827,66 @@ extension RundgangUITests {
         }
     }
 
-    /// q4: Anmeldung bei offener Tastatur, hoch und quer; vor dem Anmelden, das Feld bleibt leer
+    private func roAuth() -> [String: Any] { ro()["au"] as? [String: Any] ?? [:] }
+
+    /// Tastatur zu mit einem Tipp auf leere Fläche am Rand. Ein Tipp in die Mitte traf nach dem Rollen «Weiter» (Lauf 52906867114)
+    private func roTastaturWeg(quer: Bool, _ wo: String, _ hinweise: inout [String]) {
+        let tastatur = app.keyboards.firstMatch
+        guard tastatur.exists else { return }
+        let f: CGRect = app.windows.firstMatch.frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: quer ? f.width * 0.12 : 8, dy: (tastatur.frame.minY - 54) * 0.6)).tap()
+        if !warteBis(3, { !self.app.keyboards.firstMatch.exists }) {
+            hinweise.append("\(wo): ein Tipp neben das Feld schliesst die Tastatur nicht")
+            rrTastaturZu()
+        }
+        warte(2)
+    }
+
+    /// Wo die Anmeldeseite ohne Tastatur steht. `ruhe`: Oberkante des Inhalts gleich nach dem Start; passt er ganz ins Bild und steht
+    /// trotzdem höher, hat die Tastatur die Seite hochgeschoben zurückgelassen
+    private func roStand(_ kurz: String, _ wo: String, ruhe: Int?, eingabe: XCUIElement, _ fehler: inout [String], _ teile: inout [String]) throws {
+        _ = try rrAnmeldeBild(kurz, eingabe)
+        let a: [String: Any] = roAuth()
+        guard !a.isEmpty else { throw Abbruch(grund: "\(wo): die Sonde findet die Anmeldeseite nicht") }
+        if app.keyboards.firstMatch.exists { throw Abbruch(grund: "\(wo): die Tastatur geht nicht zu") }
+        let y1: Int = roZahl(a, "y1"), y2: Int = roZahl(a, "y2"), ih: Int = roZahl(a, "ih")
+        var satz: String = "\(wo): Inhalt von \(y1) bis \(y2) px bei \(ih) px Höhe, Seite gerollt \(roZahl(a, "st")) von \(roZahl(a, "sm")) px, Fenster \(roZahl(a, "wy")) px"
+        satz += ", Abstand unten \(roZahl(a, "pb")) px, Tastatur laut Seite \(a["kb"] as? String ?? "?"), verdeckt laut Seite \(a["ob"] as? String ?? "?") (Bild \(kurz))"
+        if let ruhe {
+            let passt: Bool = ruhe + y2 - y1 <= ih
+            if passt, y1 < ruhe - 16 {
+                fehler.append("\(wo): die Seite bleibt \(ruhe - y1) px hochgeschoben, obwohl alles auf den Bildschirm passt (Bild \(kurz))")
+            } else { satz += passt ? ", steht wie vor der Tastatur" : ", passt nicht ganz auf den Bildschirm" }
+        }
+        teile.append(satz)
+    }
+
+    /// q4: Anmeldung bei offener Tastatur, hoch und quer; vor dem Anmelden, das Feld bleibt leer. Nach jeder Lage: wo die Seite ohne
+    /// Tastatur steht. Quer beginnt mit einem Neustart, damit der Stand aus dem Hochformat nicht mitkommt
     private func roAnmeldung() throws {
         defer { XCUIDevice.shared.orientation = .portrait; warte(2) }
         try mitArgumenten(["-RundgangRoll"]) {
             try self.starten()
             self.systemDialogeWeg()
-            var fehler: [String] = [], hinweise: [String] = [], teile: [String] = []
+            var fehler: [String] = [], hinweise: [String] = [], teile: [String] = [], ruheHoch: Int?
             for (kurz, wo, quer) in [("q4-hoch", "Anmeldung hoch", false), ("q4-quer", "Anmeldung quer", true)] {
-                if quer { self.rrTastaturZu(); try self.weQuer(true) }
+                if quer { try self.starten(); self.systemDialogeWeg(); try self.weQuer(true) }
                 let eingabe: XCUIElement = self.feld(Name.email)
                 guard self.pfad() == "/login", eingabe.waitForExistence(timeout: 25) else { throw Abbruch(grund: "Anmeldeseite erscheint nicht") }
+                self.warte(2)
+                self.roTastaturWeg(quer: quer, wo, &hinweise)
+                try self.roStand("\(kurz)-anfang", "\(wo), vor der Tastatur", ruhe: nil, eingabe: eingabe, &fehler, &teile)
+                let ruhe: Int = self.roZahl(self.roAuth(), "y1")
+                if !quer { ruheHoch = ruhe }
                 try self.tippe(eingabe, "Feld E-Mail")
                 try self.warteAufTastatur("Feld E-Mail")
                 self.warte(1.5)
                 try self.roStelle(kurz, wo, eingabe: eingabe, &fehler, &hinweise, &teile)
+                self.roTastaturWeg(quer: quer, wo, &hinweise)
+                try self.roStand("\(kurz)-tastatur-zu", "\(wo), Tastatur zu", ruhe: ruhe, eingabe: eingabe, &fehler, &teile)
             }
-            self.rrTastaturZu()
             try self.weQuer(false)
+            try self.roStand("q4-zurueck-hoch", "Anmeldung zurück im Hochformat", ruhe: ruheHoch, eingabe: self.feld(Name.email), &fehler, &teile)
             try self.roUrteil(fehler, hinweise, teile)
         }
     }
