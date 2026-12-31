@@ -12297,26 +12297,71 @@ extension RundgangUITests {
         warte(0.8)
     }
 
-    /// Eine Datei öffnen, messen, schliessen. nil = bis zur Grenze nichts Lesbares
-    private func oeMiss(_ weg: String, _ datei: String, _ art: String, _ nr: Int, _ fehler: inout [String], grenze: Int = 30) -> Int? {
+    /// Steht die Liste nicht mehr da (etwa «Chat» nach einem Tipp daneben), geht der Weg selbst zurück. Zurück kommt der Vermerk für die Zeile
+    private func oeZurueck(_ datei: String) -> String {
+        let da = { () -> Bool in self.pfad() == "/dateien" && (self.oe()["zp"] as? [String: Any])?[datei] != nil }
+        if warteBis(6, da) { return "" }
+        let von: String = pfad(), seite: Int = oeZahl(oe(), "to")
+        do { try rrGehe("/dateien") } catch { return " liste=nicht-erreicht-von-\(von)" }
+        _ = warteBis(20, da)
+        warte(1)
+        return " liste=neu-geoeffnet-von-\(von)\(oeZahl(oe(), "to") == seite ? "" : "-mit-neuer-seite")"
+    }
+
+    /// Die Zeile ganz über die Leiste von iOS rollen, warten bis sie steht, dann ihre Mitte antippen. Zurück kommt der Grund, wenn es nicht geht
+    private func oeTippe(_ datei: String) -> String? {
+        let zeile = { () -> [Int]? in
+            guard let l = (self.oe()["zp"] as? [String: Any])?[datei] as? [NSNumber], l.count == 5 else { return nil }
+            return l.map { $0.intValue }
+        }
+        let hoehe: CGFloat = app.windows.firstMatch.frame.height, leiste = app.tabBars.firstMatch
+        let rand: Int = Int(leiste.exists && leiste.frame.minY > hoehe * 0.6 ? leiste.frame.minY : hoehe - 100) - 16
+        var letzte: [Int] = []
+        for _ in 0..<14 {
+            guard let l = zeile() else { return "zeile-fehlt" }
+            // Zweimal derselbe Ort: die Liste rückt nach dem Laden noch
+            if l == letzte, l[1] <= rand, l[0] >= 130, l[4] == 1 {
+                kmTippe(Array(l.prefix(4)))
+                return nil
+            }
+            if l == letzte {
+                let weg: Int = l[1] > rand ? max(-330, rand - 40 - l[1]) : l[0] < 130 ? min(330, 200 - l[0]) : -60
+                ruZug(x: 380, y: weg < 0 ? 600 : 260, dx: 0, dy: CGFloat(abs(weg) < 40 ? (weg < 0 ? -40 : 40) : weg), tempo: 500, halten: 0.3)
+                letzte = []
+            } else { letzte = l }
+            warte(0.7)
+        }
+        return "zeile-nicht-frei"
+    }
+
+    /// Eine Datei öffnen, messen, schliessen. ms nil = bis zur Grenze nichts Lesbares. Kommt der Test gar nicht bis zum Öffnen, ist das sein Fehler
+    /// und nicht der der App: die Zeile sagt «fehler=test», der Durchgang zählt nicht und wird einmal wiederholt
+    private func oeMiss(_ weg: String, _ datei: String, _ art: String, _ nr: Int, _ fehler: inout [String], _ test: inout [String], grenze: Int = 30) -> (ms: Int?, gilt: Bool) {
+        for versuch in 1...2 {
+            var grund: String?
+            let ms: Int? = oeEinmal(weg, datei, art, nr, versuch, &fehler, &grund, grenze: grenze)
+            guard let grund else { return (ms, true) }
+            if versuch == 2 { test.append("\(datei) \(art) \(nr): \(grund)") }
+        }
+        return (nil, false)
+    }
+
+    private func oeEinmal(_ weg: String, _ datei: String, _ art: String, _ nr: Int, _ versuch: Int, _ fehler: inout [String], _ grund: inout String?, grenze: Int) -> Int? {
         let kopf: String = "DATEI \(weg) \(datei) \(art) \(nr)", foto: String = "\(weg)-\(art)-\(oeKurz(datei))"
-        let zeile = label("label == %@", "\(datei) öffnen")
-        let el: XCUIElement = app.descendants(matching: .any).matching(zeile).firstMatch
-        if el.waitForExistence(timeout: 10) { sichtbarMachen(el) }
-        guard let ziel = warteAufTreffer(5, zeile) else {
-            ausgeben("\(kopf) leer grund=zeile-fehlt")
+        let vermerk: String = oeZurueck(datei) + (versuch == 2 ? " wiederholt=ja" : "")
+        let vorher: Int = oeZahl(oe(), "n")
+        if let g = oeTippe(datei) {
+            ausgeben("\(kopf) leer grund=\(g) fehler=test\(vermerk)")
             bild("\(foto)-ohne-zeile")
-            fehler.append("\(datei) \(art) \(nr): Zeile fehlt")
+            grund = g
             return nil
         }
-        let vorher: Int = oeZahl(oe(), "n")
-        ziel.tap()
         warte(5)
         var w: [String: Any] = oe()
         guard oeZahl(w, "n") > vorher, w["d"] as? String == datei else {
-            ausgeben("\(kopf) leer grund=tipp-kam-nicht-an")
+            ausgeben("\(kopf) leer grund=tipp-kam-nicht-an fehler=test pfad=\(pfad())\(vermerk)")
             bild("\(foto)-ohne-tipp")
-            fehler.append("\(datei) \(art) \(nr): der Tipp kam nicht in der Seite an")
+            grund = "der Tipp kam nicht in der Seite an"
             oeSchliessen()
             return nil
         }
@@ -12337,11 +12382,12 @@ extension RundgangUITests {
         if let a = w["an"] as? [String: Any] {
             teile.append("anfrage=\(oeZahl(a, "s")) antwort=\(oeZahl(a, "a")) geladen=\(oeZahl(a, "e")) kb=\(oeZahl(a, "kb")) status=\(oeZahl(a, "c"))")
         }
+        if let l = w["ab"] as? [String], l.count > 1 { teile.append("ablage=[\(l.joined(separator: ", "))]") }
         teile.append("halt=\(oeZahl(w, "ha"))")
         if oeZahl(w, "ws") > 0 { teile.append("einfarbig-seit=\(oeZahl(w, "ws"))") }
         if oeZahl(w, "un") == 1 { teile.append("inhalt=ungeprueft") }
         let gut: Bool = ms >= 0 && !satz
-        ausgeben("\(kopf) \(gut ? String(ms) : "leer") \(teile.joined(separator: " "))\(dazu)")
+        ausgeben("\(kopf) \(gut ? String(ms) : "leer") \(teile.joined(separator: " "))\(dazu)\(vermerk)")
         if !gut { fehler.append("\(datei) \(art) \(nr): \(satz ? "statt der Datei steht ein Satz (\(wie.dropFirst(5)))" : "nach \(grenze) s nichts Lesbares")") }
         oeSchliessen()
         return gut ? ms : nil
@@ -12349,14 +12395,20 @@ extension RundgangUITests {
 
     /// «probe-klein.pdf kalt 812 (700 bis 1200), 5 von 5»
     private func oeZeile(_ datei: String, _ art: String, _ werte: [Int], _ von: Int) -> String {
-        guard !werte.isEmpty else { return "\(datei) \(art) nie (0 von \(von))" }
+        guard !werte.isEmpty else { return von == 0 ? "\(datei) \(art) nicht gemessen (Fehler des Tests)" : "\(datei) \(art) nie (0 von \(von))" }
         let s: [Int] = werte.sorted()
         return "\(datei) \(art) \(s[s.count / 2]) ms (\(s[0]) bis \(s[s.count - 1])), \(s.count) von \(von)"
     }
 
+    /// Fehler der App und Fehler des Tests getrennt
+    private func oeUrteil(_ fehler: [String], _ test: [String], _ teile: [String]) throws {
+        try ruUrteil(fehler + (test.isEmpty ? [] : ["Fehler des Tests, nicht der App: \(test.joined(separator: ", "))"]), teile)
+    }
+
     private func oeStart(_ fehler: inout [String]) throws -> [String] {
         try neuStarten("/dateien")
-        let da: [String] = oeListe()
+        var da: [String] = oeListe()
+        if !Set(da).isSuperset(of: Self.oeDateien) { try rrGehe("/dateien"); da = oeListe() }
         let fehlt: [String] = Self.oeDateien.filter { !da.contains($0) }
         if !fehlt.isEmpty {
             bild("o-liste-unvollstaendig")
@@ -12370,39 +12422,43 @@ extension RundgangUITests {
     private func oeKaltWarm() throws {
         try mitArgumenten(["-RundgangOeffnen"]) {
             let ab: Date = Date()
-            var fehler: [String] = [], teile: [String] = [], werte: [String: [Int]] = [:]
-            let dateien: [String] = try self.oeStart(&fehler)
+            var fehler: [String] = [], test: [String] = [], teile: [String] = [], werte: [String: [Int]] = [:], anzahl: [String: Int] = [:]
+            let dateien: [String] = try self.oeStart(&test)
             self.bild("o1-liste")
             for nr in 1...5 {
                 for datei in dateien {
                     // Die Grenze von 65 Minuten gilt für den ganzen Lauf: o2 und o3 brauchen danach noch rund 18
-                    if Date().timeIntervalSince(ab) > 1800 { fehler.append("Zeit um vor \(datei) kalt \(nr)"); break }
+                    if Date().timeIntervalSince(ab) > 1800 { test.append("Zeit um vor \(datei) kalt \(nr)"); break }
                     do { try self.neuStarten("/dateien") } catch let a as Abbruch {
                         self.ausgeben("DATEI o1 \(datei) kalt \(nr) leer grund=start")
-                        fehler.append("\(datei) kalt \(nr): \(a.grund)")
+                        test.append("\(datei) kalt \(nr): \(a.grund)")
                         continue
                     }
                     _ = self.oeListe()
                     self.warte(1)
-                    if let ms = self.oeMiss("o1", datei, "kalt", nr, &fehler) { werte["\(datei) kalt", default: []].append(ms) }
+                    let m = self.oeMiss("o1", datei, "kalt", nr, &fehler, &test)
+                    if m.gilt { anzahl["\(datei) kalt", default: 0] += 1 }
+                    if let ms = m.ms { werte["\(datei) kalt", default: []].append(ms) }
                 }
             }
             for nr in 1...5 {
                 for datei in dateien {
-                    if Date().timeIntervalSince(ab) > 2300 { fehler.append("Zeit um vor \(datei) warm \(nr)"); break }
-                    if let ms = self.oeMiss("o1", datei, "warm", nr, &fehler) { werte["\(datei) warm", default: []].append(ms) }
+                    if Date().timeIntervalSince(ab) > 2300 { test.append("Zeit um vor \(datei) warm \(nr)"); break }
+                    let m = self.oeMiss("o1", datei, "warm", nr, &fehler, &test)
+                    if m.gilt { anzahl["\(datei) warm", default: 0] += 1 }
+                    if let ms = m.ms { werte["\(datei) warm", default: []].append(ms) }
                 }
             }
-            for art in ["kalt", "warm"] { teile += dateien.map { self.oeZeile($0, art, werte["\($0) \(art)"] ?? [], 5) } }
-            try self.ruUrteil(fehler, teile)
+            for art in ["kalt", "warm"] { teile += dateien.map { self.oeZeile($0, art, werte["\($0) \(art)"] ?? [], anzahl["\($0) \(art)"] ?? 0) } }
+            try self.oeUrteil(fehler, test, teile)
         }
     }
 
     /// o2: 10 Minuten im Hintergrund, dann jede Datei einmal
     private func oeHintergrund() throws {
         try mitArgumenten(["-RundgangOeffnen"]) {
-            var fehler: [String] = [], teile: [String] = []
-            let dateien: [String] = try self.oeStart(&fehler)
+            var fehler: [String] = [], test: [String] = [], teile: [String] = []
+            let dateien: [String] = try self.oeStart(&test)
             let geladen: Int = self.oeZahl(self.oe(), "to")
             XCUIDevice.shared.press(.home)
             self.warte(600)
@@ -12414,10 +12470,10 @@ extension RundgangUITests {
             _ = self.oeListe()
             teile.append("Liste \(Int(Date().timeIntervalSince(ab))) s nach der Rückkehr da, Seite \(self.oeZahl(self.oe(), "to") == geladen ? "nicht neu geladen" : "neu geladen")")
             for datei in dateien {
-                let ms: Int? = self.oeMiss("o2", datei, "hintergrund", 1, &fehler)
-                teile.append(self.oeZeile(datei, "hintergrund", ms.map { [$0] } ?? [], 1))
+                let m = self.oeMiss("o2", datei, "hintergrund", 1, &fehler, &test)
+                teile.append(self.oeZeile(datei, "hintergrund", m.ms.map { [$0] } ?? [], m.gilt ? 1 : 0))
             }
-            try self.ruUrteil(fehler, teile)
+            try self.oeUrteil(fehler, test, teile)
         }
     }
 
@@ -12433,8 +12489,8 @@ extension RundgangUITests {
     /// darum 120 s. Kommt eine Datei bis zur Grenze nicht: kein Fehler, nur ein Hinweis
     private func oeSchlechtesNetz() throws {
         try mitArgumenten(["-RundgangOeffnen"]) {
-            var fehler: [String] = [], teile: [String] = [], leer: [String] = []
-            let dateien: [String] = try self.oeStart(&fehler)
+            var fehler: [String] = [], test: [String] = [], teile: [String] = [], leer: [String] = []
+            let dateien: [String] = try self.oeStart(&test)
             self.warte(3)
             let an: String = self.oeNetz(true)
             var frei: String = ""
@@ -12442,14 +12498,14 @@ extension RundgangUITests {
             guard an.hasPrefix("gedrosselt") else { throw Abbruch(grund: "das Netz liess sich nicht drosseln: \(an)") }
             teile.append(an)
             for datei in dateien {
-                let ms: Int? = self.oeMiss("o3", datei, "netz", 1, &leer, grenze: datei == "probe-scan.pdf" ? 120 : 30)
-                teile.append(self.oeZeile(datei, "netz", ms.map { [$0] } ?? [], 1))
+                let m = self.oeMiss("o3", datei, "netz", 1, &leer, &test, grenze: datei == "probe-scan.pdf" ? 120 : 30)
+                teile.append(self.oeZeile(datei, "netz", m.ms.map { [$0] } ?? [], m.gilt ? 1 : 0))
             }
             frei = self.oeNetz(false)
             teile.append(frei)
             if !frei.hasPrefix("frei") { fehler.append("das Netz liess sich nicht freigeben: \(frei)") }
-            if fehler.isEmpty, !leer.isEmpty { throw Hinweis(grund: leer.joined(separator: ", ") + " (\(teile.joined(separator: "; ")))") }
-            try self.ruUrteil(fehler + leer, teile)
+            if fehler.isEmpty, test.isEmpty, !leer.isEmpty { throw Hinweis(grund: leer.joined(separator: ", ") + " (\(teile.joined(separator: "; ")))") }
+            try self.oeUrteil(fehler + leer, test, teile)
         }
     }
 }
@@ -12504,8 +12560,8 @@ extension RundgangUITests {
         warte(3)
         var w: [String: Any] = sa()
         guard oeZahl(w, "n") > vorher else {
-            ausgeben("\(kopf) unscharf grund=geste-kam-nicht-an")
-            fehler.append("\(wo): die Geste änderte die Grösse nicht")
+            ausgeben("\(kopf) unscharf grund=geste-kam-nicht-an fehler=test")
+            fehler.append("\(wo): die Geste änderte die Grösse nicht (Fehler des Tests)")
             return nil
         }
         _ = warteBis(17) { w = self.sa(); return self.oeZahl(self.saAkt(w), "ms") >= 0 && self.oeZahl(self.saAkt(w), "al") >= 0 }
@@ -12528,16 +12584,22 @@ extension RundgangUITests {
         return (ms, zoom)
     }
 
-    private func saDatei(_ datei: String, _ fehler: inout [String], _ teile: inout [String]) throws {
-        let kurz: String = oeKurz(datei), zeile = label("label == %@", "\(datei) öffnen")
-        let el: XCUIElement = app.descendants(matching: .any).matching(zeile).firstMatch
-        if el.waitForExistence(timeout: 20) { sichtbarMachen(el) }
-        guard let ziel = warteAufTreffer(5, zeile) else {
-            bild("o4-\(kurz)-ohne-zeile")
-            fehler.append("\(datei) steht nicht unter «Dateien»")
-            return
+    private func saDatei(_ datei: String, _ fehler: inout [String], _ test: inout [String], _ teile: inout [String]) throws {
+        let kurz: String = oeKurz(datei)
+        var offen: Bool = false
+        for versuch in 1...2 where !offen {
+            let vermerk: String = oeZurueck(datei)
+            let vorher: Int = oeZahl(oe(), "n")
+            let grund: String? = oeTippe(datei)
+            if grund == nil { offen = warteBis(8) { self.oeZahl(self.oe(), "n") > vorher } }
+            if offen {
+                if !vermerk.isEmpty || versuch == 2 { teile.append("\(datei): geöffnet im \(versuch). Versuch\(vermerk)") }
+            } else {
+                ausgeben("DATEI o4 \(datei) oeffnen \(versuch) leer grund=\(grund ?? "tipp-kam-nicht-an") fehler=test pfad=\(pfad())\(vermerk)")
+                bild("o4-\(kurz)-ohne-zeile")
+            }
         }
-        ziel.tap()
+        guard offen else { test.append("\(datei) liess sich nicht antippen"); return }
         warte(2)
         defer { oeSchliessen() }
         guard warteBis(40, { self.oeZahl(self.sa(), "sz") > 0 }), saScharf(25) else {
@@ -12607,10 +12669,10 @@ extension RundgangUITests {
 
     private func saSchaerfe() throws {
         try mitArgumenten(["-RundgangSchaerfe"]) {
-            var fehler: [String] = [], teile: [String] = []
+            var fehler: [String] = [], test: [String] = [], teile: [String] = []
             try self.neuStarten("/dateien")
-            for datei in ["probe-drei-seiten.pdf", "probe-sechzig-seiten.pdf"] { try self.saDatei(datei, &fehler, &teile) }
-            try self.ruUrteil(fehler, teile)
+            for datei in ["probe-drei-seiten.pdf", "probe-sechzig-seiten.pdf"] { try self.saDatei(datei, &fehler, &test, &teile) }
+            try self.oeUrteil(fehler, test, teile)
         }
     }
 }
