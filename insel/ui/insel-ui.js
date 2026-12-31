@@ -1139,6 +1139,9 @@
         zeigen.setAttribute('aria-describedby', satz.id);
         liste.append(satz);
       }
+      // Where the server has no voice for her AI option its reason stands there instead of the switch
+      if (st.lage && st.lage.vorlesen === true) liste.append(zeile('Vorlesen', '', schalter('Vorlesen', e.vorlesen === true, (an) => setzen('vorlesen', an)), null));
+      else if (st.lage && st.lage.vorlesenGrund) liste.append(zeile('Vorlesen', st.lage.vorlesenGrund, document.createElement('span'), null));
       // Missing where the server does not allow it (insel/frei.js)
       if (e.steuernFrei === true) liste.append(zeile('Computer steuern', 'Dein Bot klickt und tippt hier, du siehst zu. Esc stoppt',
         schalter('Computer steuern', e.steuern === true, (an) => setzen('steuern', an)), null));
@@ -1803,6 +1806,7 @@
   api.onDiktat(diktatNeu);
   if (api.onZug) api.onZug(zugNeu);
   if (api.onStand) api.onStand(standZeigen);
+  if (api.onTon) { const stimme = window.SpaceTon.erstellen({ gehoert: (m) => api.gehoert(m) }); api.onTon(stimme.stueck); }
   // The key while a turn is on: no second one starts, the face says it was heard
   if (api.onAbsage) api.onAbsage(() => gesichtKlein.hupf(0.14));
   api.onPegel((p) => { gesichtKlein.pegel(p); gesichtGross.pegel(p); });

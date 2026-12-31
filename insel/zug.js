@@ -31,8 +31,10 @@ const ESC_HIER = new Set(['zeigt', 'tippt', 'denkt', 'antwortet']);
  * @param {() => void} [o.kiWahl]                  show the choice of the AI in the app window
  * @param {() => void} [o.ruht]                    no turn and no answer on the island any more
  * @param {() => string|null} [o.bot]       the name of the bot the island's turn went to
+ * @param {(stand: object) => boolean} [o.lesbar]  this answer can be read aloud
+ * @param {(stand: object) => void} [o.gezeigt]    this is on the island now
  */
-function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden, pet, steuern, tippen = () => {}, wirkung = () => {}, imChat = () => {}, kiWahl = () => {}, ruht = () => {}, bot = () => null, log = () => {} }) {
+function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden, pet, steuern, tippen = () => {}, wirkung = () => {}, imChat = () => {}, kiWahl = () => {}, ruht = () => {}, bot = () => null, lesbar = () => false, gezeigt = () => {}, log = () => {} }) {
   let gleitet = 0;   // the newest glide wins
   let drin = null;
   let vorher = 'ruhe';
@@ -40,7 +42,7 @@ function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden,
   const lebt = () => { const f = fenster(); return !!f && !f.isDestroyed(); };
   const warten = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  const ansichtVon = ({ daneben, ...s }) => ({ ...s, gesicht: gesichtFuer(s), bot: s.gesendet || s.zustand === 'antwortet' ? bot() : null });
+  const ansichtVon = ({ daneben, ...s }) => ({ ...s, gesicht: gesichtFuer(s), bot: s.gesendet || s.zustand === 'antwortet' ? bot() : null, lesbar: s.zustand === 'antwortet' && !s.laeuft && !s.fehler && lesbar(s) });
   const buehne = createBuehne({
     zeichnen: (s) => {
       log(`zug: ${s.zustand}${s.fehler ? ' (nicht geklappt)' : ''}`);
@@ -48,6 +50,7 @@ function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden,
       // Not first when the page asks for it: until then her keys would go to the window she pointed at
       if (s.zustand === 'tippt' && vorher !== 'tippt') tippen();
       vorher = s.zustand;
+      gezeigt(s);
       pet({ an: s.zustand !== 'ruhe', gesicht: gesichtFuer(s) });
       if (s.zustand === 'ruhe' || s.zustand === 'meldung') ruht();
     },

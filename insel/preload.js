@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld('spaceInsel', {
   petName: (name) => ipcRenderer.invoke('pet:name', name),
   petBlatt: () => ipcRenderer.invoke('pet:blatt'),
   petNochmals: () => ipcRenderer.invoke('pet:nochmals'),
+  gehoert: (m) => ipcRenderer.invoke('insel:gehoert', m),
   // main → windows
   onLage: abo('insel:lage'),
   onEinstellungen: abo('insel:einstellungen'),
@@ -70,6 +71,7 @@ contextBridge.exposeInMainWorld('spaceInsel', {
   onAbsage: abo('insel:absage'),
   onLetzteAntwort: abo('insel:letzte-antwort'),
   onStand: abo('insel:stand'),
+  onTon: abo('insel:ton'),
   onPegel: abo('insel:pegel'),
   onPilleZeiger: abo('pille:zeiger'),
   onPilleStart: abo('pille:start'),

@@ -245,6 +245,9 @@ function inselLage({ laufend, freigaben, team, bild, profil, sprache, jetzt, jet
     diktatDienst,
     // The server takes what she points at for a turn in the cloud (abgeben.js)
     zeigenCloud: !!sprache && sprache.inselZeigen === true,
+    // The bot's voice (vorlesen.js): true, or false with the server's reason; null = not known yet
+    vorlesen: sprache && typeof sprache.tts === 'boolean' ? sprache.tts : null,
+    vorlesenGrund: sprache && sprache.tts === false && typeof sprache.ttsGrund === 'string' ? sprache.ttsGrund.slice(0, 160) : '',
     steuernCloud: !!sprache && sprache.inselSteuern === true,
     name: (profil && typeof profil.nickname === 'string' && profil.nickname.trim()) || null,
     laufend: laeufe.map((l) => ({ id: String(l.id), titel: String(l.titel || 'Auftrag'), bot: l.bot || null, start: l.start || null })),
@@ -528,7 +531,7 @@ function aufraeumen(text) {
 // The dictation key is stored as `diktat` (one source: «Strg rechts» = on, «Aus» = off), so a step back to 1.0.15
 // keeps working. `hoverOeffnen` is still accepted (the app page of 1.0.15 sends it) but nothing reads it any more.
 const TASTEN = ['strgRechts', 'aus'];
-const SCHALTER_EINSTELLUNGEN = ['an', 'diktat', 'toene', 'hoverOeffnen', 'begruesst', 'pet', 'lokalDiktat', 'zeigtLaeufe', 'zeigtFreigaben', 'zeigen'];
+const SCHALTER_EINSTELLUNGEN = ['an', 'diktat', 'toene', 'hoverOeffnen', 'begruesst', 'pet', 'lokalDiktat', 'zeigtLaeufe', 'zeigtFreigaben', 'zeigen', 'vorlesen'];
 /** One change → the patch to store, or null when the key or the value is not allowed. */
 function einstellungPruefen(schluessel, wert) {
   if (schluessel === 'taste') return TASTEN.includes(wert) ? { diktat: wert !== 'aus' } : null;

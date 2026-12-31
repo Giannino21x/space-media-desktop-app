@@ -62,6 +62,7 @@ const VOM_ZUG = new Set(['teil', 'schritt', 'zugEnde', 'abgegeben', 'handelt', '
  *         from the turn      teil { zug, text }, schritt { zug, satz }, zugEnde { zug, fehler?, ki?, faden?, nachricht?, imChat?, hinweis? }, abgegeben { zug, satz, faden? } (the answer comes elsewhere; with `faden` the island can open it)
  *         from the steering  handelt { satz }, fragt { frage }, frageWeg, pause, steuernEnde { satz? }
  *         nochmals { antwort, gefragt, faden, nachricht, imChat } the last answer again, from the overview (insel.js keeps it)
+ *         liest { an, satz? } the answer is being read aloud; `satz`: why it could not
  *         takt { zeit }
  * Every event carries `zeit`. A turn of the island has a number: what still comes from an older one is ignored. A turn
  * that steers but began in the chat window has none.
@@ -174,7 +175,8 @@ function uebergang(s, e) {
         stand: {
           zustand: 'antwortet', laeuft: false, zug: s.zug, antwort, gefragt: s.gefragt,
           // Why it did not work stays until she has seen it: she looks at the window she pointed at, not up here
-          bis: fehler ? null : e.zeit + ANTWORT_MS,
+          bis: fehler || e.liest ? null : e.zeit + ANTWORT_MS,
+          ...(e.liest && !fehler ? { liest: true } : {}),
           ...(fehler ? { fehler: true, ...(e.ki ? { ki: true } : {}) } : {}), ...wo, ...(e.hinweis ? { hinweis: e.hinweis } : {}),
         },
         // Only what the bot really said can be had again
@@ -209,7 +211,10 @@ function uebergang(s, e) {
       return s.zustand === 'antwortet' && !s.laeuft ? nur({ ...RUHE, zug: s.zug }) : nur(s);
     case 'drin': // the pointer rests on the island: a finished answer waits
       if (s.zustand !== 'antwortet' || s.laeuft || s.fehler) return nur(s);
-      return nur({ ...s, bis: e.an ? null : e.zeit + ANTWORT_MS });
+      return nur({ ...s, drin: e.an === true, bis: e.an || s.liest ? null : e.zeit + ANTWORT_MS });
+    case 'liest': // read aloud (vorlesen.js): what is being said does not fold
+      if (s.zustand !== 'antwortet' || s.laeuft) return nur(s);
+      return nur({ ...s, liest: e.an === true, bis: s.fehler || e.an || s.drin ? null : e.zeit + ANTWORT_MS, leseHinweis: e.satz || '' });
     case 'takt':
       return s.bis && e.zeit >= s.bis ? nur({ ...RUHE, zug: s.zug }) : nur(s);
     default:

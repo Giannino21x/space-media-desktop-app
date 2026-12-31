@@ -60,12 +60,15 @@
       $('z-art').hidden = art !== 'gut' && art !== 'fehler';
       $('z-chat').hidden = !s.faden;
       $('z-chat').classList.toggle('haupt', s.imChat === true);
-      $('z-dazu').textContent = s.hinweis || '';
-      $('z-dazu').hidden = !s.hinweis;
+      const dazu = [s.hinweis, s.leseHinweis].filter(Boolean).join(' ');
+      $('z-dazu').textContent = dazu;
+      $('z-dazu').hidden = !dazu;
       $('z-hilft').hidden = s.ki !== true;
       $('z-weiter').hidden = s.zustand !== 'pause';
       const laeuft = MIT_STOPP.has(s.zustand) || (s.zustand === 'antwortet' && s.laeuft);
-      $('z-stopp').hidden = !laeuft;
+      // While a finished answer is read aloud, Stopp and Esc end the voice; the answer stays
+      $('z-stopp').hidden = !laeuft && !s.liest;
+      $('z-lesen').hidden = !s.lesbar || s.liest === true;
       // With Shift and Ctrl held, Esc belongs to Windows
       $('z-stopp').lastChild.textContent = s.zustand === 'zeigt' && s.hoert ? 'Rechtsklick' : 'Esc';
       $('z-zu').hidden = laeuft || s.zustand !== 'antwortet';
@@ -105,7 +108,8 @@
     /** The row (a long sentence makes it higher) plus whatever is below it */
     function messen() { hoehe($('z-zeile').offsetHeight + (teil ? $('z-koerper').offsetHeight : 0)); }
 
-    $('z-stopp').addEventListener('click', () => taste('stopp'));
+    $('z-stopp').addEventListener('click', () => taste(s.liest ? 'still' : 'stopp'));
+    $('z-lesen').addEventListener('click', () => taste('lesen'));
     $('z-zu').addEventListener('click', () => taste('zu'));
     $('z-ki').addEventListener('click', () => taste('ki'));
     $('z-chat').addEventListener('click', () => taste('chat'));

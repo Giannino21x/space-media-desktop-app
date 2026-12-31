@@ -21,7 +21,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { BrowserWindow, screen, ipcMain, clipboard, nativeImage, session, nativeTheme } = require('electron');
+const { BrowserWindow, screen, ipcMain, clipboard, nativeImage, session, nativeTheme, powerMonitor } = require('electron');
 const { hookNehmen } = require('./hook');
 const {
   diktatTaste, inselRahmen, pillenRahmen, imRechteck, inselLage, multipart, formular, notizErgebnis, liveWeg, liveErgebnis, LIVE_SCHLUSS_MS, diktatFehler, aufraeumen, einstellungPruefen, tasteVon, LETZTES_MS, nochDa, inselZiehen, inselAnteil, inselAufbau, inselAnteilFuer, groesseFaktor, aussehenWirksam, lageFuerInsel, freigabenAbfragen,
@@ -38,9 +38,12 @@ const { createFrei } = require('./frei');
 const { createAbgeben } = require('./abgeben');
 const { createSchritte } = require('./schritte');
 const { createStand } = require('./stand');
+const { createVorlesen, GEHT_NICHT } = require('./vorlesen');
+const { lesbar } = require('./sprechtext');
+const { stimmeDesBots } = require('./stimmen');
 const { huelleVon, neuerWert } = require('./huelle');
 const { blank } = require('./ui/gliederung');
-const { laeuftNoch } = require('./zustand');
+const { laeuftNoch, zugLaeuft } = require('./zustand');
 const { createLive } = require('./live');
 
 // 400 high since S7: the sheet «Anpassen» has up to five rows plus the group switch (transparent, click-through outside)
@@ -60,6 +63,7 @@ const ANMELDUNG_WARTE_MS = 300;        // a long session is stored in several co
 const SITZUNGS_COOKIE = /^sb-.+-auth-token(\.\d+)?$/;
 const EINFUEGEN_WARTE_MS = 40;
 const ZURUECK_MS = 700;
+const TON_FRIST_MS = 15_000; // until the voice's first bytes; the very first call of a voice takes up to 13 s
 
 const STANDARD = {
   an: true, diktat: true, toene: true, hoverOeffnen: false, begruesst: false,
@@ -70,6 +74,8 @@ const STANDARD = {
   // pointing at something and asking (zeigen.js); zeigenGesehen: she sent such a turn once, the first-time hint is over
   // zeigenCloudGesehen: the same for the sentence that it leaves this computer in a turn in the cloud (abgeben.js)
   zeigen: true, zeigenGesehen: false, zeigenCloudGesehen: false,
+  // the bot reads its answers aloud (vorlesen.js): off until the person switches it on
+  vorlesen: false,
   // «Computer steuern» (steuern/steuern.js): off until the person switches it on
   steuern: false,
   // the person confirmed the first switching on at the island or in the tray (never a page of the app: `steuernWaehlen`)
@@ -254,6 +260,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
         nodeIntegration: false,
         sandbox: true,
         backgroundThrottling: false,
+        autoplayPolicy: 'no-user-gesture-required', // the bot's voice after a question that was spoken
         spellcheck: false,
       },
       ...extra,
@@ -639,6 +646,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   // The app signs in without a page load (router.push), so did-navigate → neuLaden misses it: the session cookie tells.
   const cookieGeaendert = (_e, cookie, grund, entfernt) => {
     frei.cookie(cookie, grund, entfernt);
+    if (entfernt && grund !== 'overwrite' && SITZUNGS_COOKIE.test(cookie.name)) vorlesen.still(); // signed out
     if (entfernt || !cookie.value || !SITZUNGS_COOKIE.test(cookie.name)) return;
     anmeldungen++;
     if (abgemeldet) lagePlanen(true, ANMELDUNG_WARTE_MS);
@@ -702,6 +710,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     log(`diktat: ${aktion}`);
     switch (aktion) {
       case 'aufnahmeStart':
+        vorlesen.still(); // she speaks
         aufnahme = { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, zweck: naechsterZweck || 'diktat', live: null };
         naechsterZweck = null;
         if (liveFuer(aufnahme.zweck)) aufnahme.live = liveNeu(aufnahme.id);
@@ -770,6 +779,8 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
         }
         if (Date.now() < eigeneTastenBis) return; // the Ctrl+V we just sent
         if (e.keycode === UiohookKey.Escape) {
+          // The first Esc silences a finished answer, the next one folds it; a turn that still runs stops with its voice
+          if (vorlesen.still() && !zugLaeuft(zug.stand())) return;
           if (zeige.eingabe('esc') || zug.esc()) return;
           // Esc while the text is being written: nothing gets pasted
           if (taste.zustand === 'ruhe' && transkription) { transkription.abgebrochen = true; return; }
@@ -1040,7 +1051,10 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     pet: (z) => pet.zug(z),
     tippen: () => tastatur(true),
     steuern,
+    lesbar: (s) => !!lage && lage.vorlesen === true && lesbar(s.antwort),
+    gezeigt: (s) => vorlesen.zeigt(s),
     wirkung: (w) => {
+      if (w.art === 'senden' || w.art === 'stoppen') vorlesen.still();
       if (w.art === 'merken') { antwortMerken({ text: w.antwort, zeit: Date.now(), gefragt: w.gefragt, faden: w.faden || null, nachricht: w.nachricht || null, imChat: w.imChat === true, bot: fahrt ? fahrt.bot : null }); return; }
       if (w.art === 'stoppen' && w.zug !== null) { if (wartend) nichtWarten(); else seite.stopp(w.zug); }
       zeige.wirkung(w);
@@ -1051,6 +1065,42 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     bot: () => (fahrt && fahrt.bot ? fahrt.bot.name || null : null),
     log,
   });
+  // Reading answers aloud: the app's own route, with the app's session; the server decides by the person's AI option
+  const vorlesen = createVorlesen({
+    holen: tonHolen,
+    senden: (m) => senden(insel, 'insel:ton', m),
+    liest: (an, satz) => zug.anzeige.melden({ art: 'liest', an, satz }),
+    log,
+  });
+  async function tonHolen(text, stimme, signal) {
+    const frist = new AbortController();
+    const uhr = setTimeout(() => frist.abort(), TON_FRIST_MS);
+    try {
+      const res = await appSession.fetch(`${appUrl}/api/voice/tts`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, cache: 'no-store',
+        body: JSON.stringify({ text, voice: stimme, format: 'pcm' }), signal: AbortSignal.any([signal, frist.signal]),
+      });
+      const rate = /^audio\/pcm;\s*rate=(\d{4,5})$/.exec(res.headers.get('content-type') || '');
+      if (res.ok && res.body && rate) return { rate: Number(rate[1]), stuecke: res.body };
+      const d = res.ok ? null : await res.json().catch(() => null);
+      const satz = d && (d.error || d.message);
+      throw Object.assign(new Error('kein Ton'), { status: res.status, satz: typeof satz === 'string' && satz ? satz.slice(0, 200) : GEHT_NICHT });
+    } finally { clearTimeout(uhr); }
+  }
+  const liestSelbst = () => einstellungen.vorlesen === true && !!lage && lage.vorlesen === true;
+  /** The voice of the bot who answers, as in the chat */
+  function stimme() {
+    const bots = (stamm && stamm.team && Array.isArray(stamm.team.bots) && stamm.team.bots) || [];
+    const wer = fahrt && fahrt.bot;
+    return stimmeDesBots(wer ? bots.find((b) => b && String(b.id) === wer.id) : bots.find((b) => b && b.isDefault));
+  }
+  /** What the bot has written so far, while her switch is on. Never into her own dictation */
+  function mitlesen(opts) {
+    const s = zug.stand();
+    if (liestSelbst() && !aufnahme && s.antwort && !s.fehler) vorlesen.strom(s.zug, s.antwort, stimme(), opts);
+  }
+  const gesperrt = () => vorlesen.still();
+  for (const e of ['lock-screen', 'suspend']) if (powerMonitor) powerMonitor.on(e, gesperrt);
   const marke = createMarke({ helferBauen, log });
   const zeige = createZeigen({
     fensterOptionen,
@@ -1089,7 +1139,12 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     api, host: steuern, log, verkleinern: bildVerkleinern,
     laeuft: (nummer) => laeuftNoch(zug.stand(), nummer),
   });
-  kanal('insel:zug', 'insel', (_e, input) => { if (!input) return; if (input.was === 'nochmals') antwortNochmals(); else zug.taste(input.was, input); });
+  kanal('insel:zug', 'insel', (_e, input) => { if (!input) return; if (input.was === 'nochmals') antwortNochmals();
+    else if (input.was === 'still') vorlesen.still();
+    else if (input.was === 'lesen') { const s = zug.stand(); if (zug.jetzt().lesbar) vorlesen.ganz(s.zug, s.antwort, stimme()); }
+    else zug.taste(input.was, input);
+  });
+  kanal('insel:gehoert', 'insel', (_e, m) => vorlesen.gehoert(m));
 
   kanal('insel:flaechen', 'insel', (_e, rects) => {
     flaechen = Array.isArray(rects)
@@ -1309,14 +1364,16 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     if (seite.da()) seite.zug(auftrag);
     else if (seite.kommt()) wartend = { auftrag, uhr: setTimeout(inDenChat, SEITE_WARTEN_MS) };
     else inDenChat();
+    // The way to the voice is open before the first sentence is there
+    if (liestSelbst()) appSession.fetch(`${appUrl}/api/voice/tts`, { method: 'HEAD' }).catch(() => { /* only a head start */ });
   }
   /** What the page reports of the turn it runs: { zug, art: 'faden' | 'teil' | 'schritt' | 'abholen' | 'schritte' | 'ende', … }; it comes from the network */
   function zugVonSeite(m) {
     if (!m || !fahrt || m.zug !== fahrt.zug) return;
     const wort = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
-    if (m.art === 'teil') zug.anzeige.melden({ art: 'teil', zug: m.zug, text: wort(m.md, 20_000) || wort(m.text, 20_000) });
+    if (m.art === 'teil') { zug.anzeige.melden({ art: 'teil', zug: m.zug, text: wort(m.md, 20_000) || wort(m.text, 20_000) }); mitlesen(); }
     else if (m.art === 'faden') { if (FADEN.test(String(m.faden))) fahrt.faden = m.faden; }
-    else if (m.art === 'schritt') zug.anzeige.melden({ art: 'schritt', zug: m.zug, satz: wort(m.satz, 120) });
+    else if (m.art === 'schritt') { zug.anzeige.melden({ art: 'schritt', zug: m.zug, satz: wort(m.satz, 120) }); mitlesen({ pause: true }); }
     else if (m.art === 'abholen') { if (fahrt.abgeben) void abgeben(m.zug, m, fahrt.wert); }
     else if (m.art === 'schritte') { if (fahrt.steuern && frei.ja) void schritte(m.zug, m, fahrt.wert); }
     else if (m.art === 'ende') {
@@ -1325,7 +1382,10 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
       const grund = grundFuer(m) || absageImText(zug.stand().antwort);
       const fehler = grund ? grund.satz.slice(0, 1000) : '';
       const ungesehen = zeige.ungesehen(m.zug);
-      zug.anzeige.melden({ art: 'zugEnde', zug: m.zug, fehler, ki: !!grund && grund.ki, imChat: m.imChat === true, faden: FADEN.test(String(m.faden)) ? m.faden : null, nachricht: FADEN.test(String(m.nachricht)) ? m.nachricht : null, hinweis: ungesehen && !fehler ? UNGESEHEN : '' });
+      // The end first: its last words may be the first ones said
+      const text = zug.stand().antwort;
+      zug.anzeige.melden({ art: 'zugEnde', zug: m.zug, liest: vorlesen.laeuft, fehler, ki: !!grund && grund.ki, imChat: m.imChat === true, faden: FADEN.test(String(m.faden)) ? m.faden : null, nachricht: FADEN.test(String(m.nachricht)) ? m.nachricht : null, hinweis: ungesehen && !fehler ? UNGESEHEN : '' });
+      if (text) mitlesen({ fertig: true });
     }
   }
 
@@ -1470,6 +1530,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     if (keys.some((k) => k === 'zeigtLaeufe' || k === 'zeigtFreigaben')) { lageSenden(); if (keys.includes('zeigtFreigaben')) lagePlanen(true); }
     if (keys.some((k) => k === 'inselAussehen' || k === 'appAussehen' || k === 'zeigen')) pet.zustand();
     if (keys.includes('zeigen') && einstellungen.an) zeige.schalten();
+    if (keys.includes('vorlesen') && !einstellungen.vorlesen) vorlesen.still();
     if (einstellungen.an && keys.some((k) => k === 'pet' || k === 'petName' || k === 'petVersteckt')) pet.einstellungen();
     senden(insel, 'insel:einstellungen', fuerFenster());
     senden(pille, 'insel:einstellungen', fuerFenster());
@@ -1502,6 +1563,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     hookStoppen();
     if (aufnahme) diktatAktion('abbrechen');
     zeige.aus();
+    vorlesen.still();
     zug.fensterWeg();
     pet.zerstoeren();
     for (const f of [insel, pille]) if (f && !f.isDestroyed()) f.destroy();
@@ -1527,6 +1589,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     zugVonSeite,
     /** The app's page is gone (reload, crash) while it ran a turn: the server finishes it, the answer is in the chat */
     seiteWeg() {
+      vorlesen.still();
       if (fahrt && !wartend) zug.anzeige.melden({ art: 'abgegeben', zug: fahrt.zug, satz: 'Die Antwort steht im Chat', faden: fahrt.faden });
       einstellungenSenden();
     },
@@ -1603,6 +1666,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
       frei.aus();
       nichtWarten();
       nativeTheme.removeListener('updated', themaGeaendert);
+      for (const e of ['lock-screen', 'suspend']) if (powerMonitor) powerMonitor.removeListener(e, gesperrt);
       appSession.cookies.removeListener('changed', cookieGeaendert);
       if (letztesTimer) clearTimeout(letztesTimer);
       clearTimeout(antwortTimer);
