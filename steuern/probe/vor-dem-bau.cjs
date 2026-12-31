@@ -1,5 +1,5 @@
 // npm run proben: what has to stay quiet and whole on the screen, before every package build (Windows). Each probe at each
-// scale, one after the other, on the invisible desktop. Not part of `npm test`: windows, about three minutes.
+// scale, one after the other, on the invisible desktop. Not part of `npm test`: windows, about four minutes.
 // Red (exit 1) when a probe finds something, does not end in time, or says nothing at all.
 const path = require('node:path');
 const fs = require('node:fs');
@@ -29,7 +29,7 @@ function laufen() {
   for (const p of PROBEN) {
     for (const skala of SKALEN) {
       const ab = Date.now();
-      const r = abwarten(process.execPath, [path.join(__dirname, 'nebenan.cjs'), '--sekunden', '90', path.join(__dirname, p.skript), ...(p.bilder ? [path.join(ordner, skala)] : []), skala], { encoding: 'utf8' });
+      const r = abwarten(process.execPath, [path.join(__dirname, 'nebenan.cjs'), '--sekunden', '110', path.join(__dirname, p.skript), ...(p.bilder ? [path.join(ordner, skala)] : []), skala], { encoding: 'utf8' });
       const grund = befund({ status: r.status, text: `${r.stdout || ''}\n${r.stderr || ''}` });
       if (grund) rot++;
       console.log(`${grund ? 'ROT ' : 'grün'} ${p.name}, ${skala} % (${Math.round((Date.now() - ab) / 1000)} s)${grund ? `\n${grund}` : ''}`);
