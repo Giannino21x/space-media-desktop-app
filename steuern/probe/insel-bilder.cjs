@@ -115,7 +115,7 @@ app.whenReady().then(async () => {
 
   // «Anpassen»: the sentence on the cloud stands at the switch, only where it applies, and is read whole
   for (const cloud of [false, true]) {
-    await js(`inselDemo.st.lage.zeigenCloud = ${cloud}; inselDemo.modus('offen'); inselDemo.ansicht('uebersicht'); inselDemo.ansicht('einstellungen'); document.querySelector('.einstellungen [aria-label="Bot am Computer"]').click()`);
+    await js(`Object.assign(inselDemo.st.einstellungen, { steuernFrei: true, zeigenFrei: true }); inselDemo.st.lage.zeigenCloud = ${cloud}; inselDemo.modus('offen'); inselDemo.ansicht('uebersicht'); inselDemo.ansicht('einstellungen'); document.querySelector('.einstellungen [aria-label="Bot am Computer"]').click()`);
     await warten(700);
     const satz = await js(`(() => {
       const p = document.getElementById('e-zeigen-cloud'); if (!p) return null;
