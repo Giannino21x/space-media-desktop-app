@@ -8549,11 +8549,22 @@ extension RundgangUITests {
         return fehler
     }
 
+    /// Liegt die Liste der Vorschläge über «Sichern», ist das ein Fund. Danach die Liste schliessen, damit das Sichern selbst doch geprüft wird
+    private func kmListeWeg(_ wo: String, _ fehler: inout [String]) {
+        guard kmZahl("sf") != 1, let q = kmLage("vq"), let s = kmLage("si") else { return }
+        if q[1] > s[0] { fehler.append("\(wo): die Liste der Vorschläge (\(q[0]) bis \(q[1])) liegt über «Sichern» (\(s[0]) bis \(s[1]))"); bild("k3-liste-\(wo.lowercased())") }
+        for _ in 0..<2 where kmZahl("sf") != 1 {
+            kmPunkt(kmBreite / 2, 107)
+            _ = warteBis(4) { self.kmZahl("sf") == 1 }
+        }
+        warte(0.8)
+    }
+
     /// «Sichern» nur im nachgestellten Kalender und nur, wenn nichts darüber liegt
     private func kmSichern(_ wo: String) -> String? {
         guard kmZahl("cr") >= 0 else { return "\(wo): nicht gesichert, der Kalender ist hier nicht nachgestellt" }
         guard let s = kmLage("si") else { return "\(wo): «Sichern» fehlt" }
-        if kmZahl("sf") != 1 { return "\(wo): «Sichern» ist verdeckt und wurde nicht getippt" }
+        guard kmZahl("sf") == 1 else { return "\(wo): «Sichern» ist verdeckt und wurde nicht getippt" }
         kmTippe(s)
         return nil
     }
@@ -8664,9 +8675,15 @@ extension RundgangUITests {
 
             // Personen (d): die Vorschläge stehen ganz da; (b) Adresse tippen und in «Ort» tippen: sie wird zur Person
             try self.kmPersonenFeld("Personen")
+            // Über dem leeren Feld steht seit dem 30.12.2026 keine Liste mehr (PeoplePicker, Wunsch von Giannino): erst nach dem Tippen
+            let leer: Int = (self.km()["vs"] as? [Any])?.count ?? 0
+            if leer > 0 { fehler.append("über dem leeren Feld «Personen» steht eine Liste mit \(leer) Vorschlägen") } else { teile.append("leeres Feld ohne Liste") }
+            self.app.typeText("anna")
+            if !self.warteBis(6, { !((self.km()["vs"] as? [Any])?.isEmpty ?? true) }) { fehler.append("nach «anna» erscheint kein Vorschlag") }
+            self.warte(1.2)
             self.bild("k3-vorschlaege")
-            fehler += self.kmVorschlaege("Vorschläge", mindestens: 3, &teile)
-            self.app.typeText("anna.beispiel@example.com")
+            fehler += self.kmVorschlaege("Vorschläge", mindestens: 1, &teile)
+            self.app.typeText(".beispiel@example.com")
             _ = self.warteBis(5) { self.kmText("pv") == "anna.beispiel@example.com" }
             self.warte(1)
             self.bild("k3-adresse")
@@ -8745,6 +8762,7 @@ extension RundgangUITests {
                 _ = self.warteBis(5) { self.kmText("pv") == "lena@muster" }
                 self.warte(1)
                 let vorher: Int = self.kmZahl("cr")
+                self.kmListeWeg("Rest", &fehler)
                 if let f = self.kmSichern("Rest") { self.bild("k3-satz"); fehler.append(f) } else {
                     _ = self.warteBis(5) { self.kmLage("ps") != nil || self.kmZahl("fo") == 0 }
                     self.warte(1.5)
@@ -8769,6 +8787,7 @@ extension RundgangUITests {
             _ = self.warteBis(5) { self.kmText("pv") == "lena@muster.test" }
             self.warte(1)
             let vorher: Int = self.kmZahl("cr")
+            self.kmListeWeg("Sichern", &fehler)
             if let f = self.kmSichern("Sichern") { fehler.append(f) } else {
                 if !self.warteBis(8, { self.kmZahl("cr") == vorher + 1 && self.kmZahl("fo") == 0 }) { fehler.append("«Sichern» schliesst nicht oder sendet nicht") }
                 let mit: [String] = (self.km()["le"] as? [String: Any])?["ad"] as? [String] ?? []
@@ -9597,17 +9616,19 @@ extension RundgangUITests {
             guard self.warteBis(10, { self.tbZahl("ze") >= 18 }) else { self.bild("\(bilder)-karten"); throw Abbruch(grund: "die Tabelle steht nicht in der Antwort (\(self.tbZahl("ze")) Zeilen)") }
             if self.tbZahl("ka") != 1 { fehler.append("keine Karte je Zeile") }
             if self.tbZahl("br") != 0 { fehler.append("\(self.tbZahl("br")) Felder sind abgeschnitten oder ragen aus dem Bild") }
-            // Zum Anfang der Tabelle: dort steht «Tabelle vergrössern»
-            let frei = { () -> Bool in (self.tbLage("gr").map { $0[0] > 130 && $0[1] < 640 }) ?? false }
-            // Ohne Schwung und in beide Richtungen: mit Schwung sprang die Stelle durchs Bild bis zum Anfang des Chats (Probe 52862329218)
+            // Am Handy steht seit 44f88c0f2 (30.12.2026) «Als Tabelle ansehen» unter einer Tabelle mit mehr als drei Spalten, vorher «Tabelle vergrössern» darüber
+            guard self.warteBis(6, { self.tbLage("gr") != nil }) else { self.bild("\(bilder)-karten"); throw Abbruch(grund: "weder «Als Tabelle ansehen» noch «Tabelle vergrössern» steht an der Tabelle (\(self.tbZahl("ze")) Zeilen, 5 Spalten)") }
+            let frei = { () -> Bool in self.tbZahl("gf") == 1 && (self.tbLage("gr").map { $0[0] > 130 } ?? false) }
             for _ in 0..<(gross ? 45 : 25) where !frei() {
-                let oben: Int = self.tbLage("gr")?[0] ?? -999
-                let weg: CGFloat = CGFloat(max(-330, min(330, 300 - oben)))
+                guard let oben: Int = self.tbLage("gr")?[0] else { break }
+                let weg: CGFloat = CGFloat(max(-330, min(330, 400 - oben)))
                 self.ruZug(x: 200, y: weg > 0 ? 240 : 580, dx: 0, dy: abs(weg) < 60 ? (weg < 0 ? -60 : 60) : weg, tempo: 900, halten: 0.25)
             }
             self.warte(1)
             self.bild("\(bilder)-karten")
-            guard frei(), let g = self.tbLage("gr") else { throw Abbruch(grund: "«Tabelle vergrössern» kommt nicht ins Bild (zuletzt \(self.tbLage("gr").map { "bei \($0[0])" } ?? "nicht in der Seite"), \(self.tbZahl("ze")) Zeilen)") }
+            let knopf: String = self.tb()["gn"] as? String ?? "?"
+            guard frei(), let g = self.tbLage("gr") else { throw Abbruch(grund: "«\(knopf)» kommt nicht frei ins Bild (zuletzt \(self.tbLage("gr").map { "bei \($0[0])" } ?? "nicht in der Seite"))") }
+            teile.append("Knopf «\(knopf)» bei \(g[0]) bis \(g[1])")
             let film: Bool = gross || self.rrFilmAn("b2-tabelle")
             defer { if !gross { self.rrFilmAus("b2-tabelle") } }
             if !film { teile.append("Film lief nicht an") }
@@ -10586,9 +10607,13 @@ extension RundgangUITests {
         var serie: [(zeit: Double, bild: XCUIScreenshot)] = []
         var m: [String: Any] = [:]
         // Ein Blatt auf halber Höhe nimmt den ersten Zug für sich: dann rollt erst der zweite
-        for _ in 1...2 {
+        // Bei offener Tastatur beginnt der dritte Zug weiter oben: dicht über ihr könnte sie den Finger für sich nehmen
+        let tastatur: Bool = app.keyboards.firstMatch.exists
+        var zug: Int = 0
+        for nr in 1...(tastatur ? 3 : 2) {
             serie = []
-            roSchwung(y1, y2)
+            zug = nr
+            if nr == 3 { roSchwung(y1 * 0.62, max(y1 * 0.12, 20), tempo: 900) } else { roSchwung(y1, y2) }
             for _ in 0..<5 {
                 let davor: Double = Date().timeIntervalSince1970
                 let aufnahme: XCUIScreenshot = XCUIScreen.main.screenshot()
@@ -10611,9 +10636,17 @@ extension RundgangUITests {
         var satz: String = "\(wo): \(rollt) px gerollt, davon \(schwung) px mit Schwung, grösste Lücke \(luecke) ms, \(mitten.count) von \(serie.count) Bildern mitten im Rollen, Roller \(roller)"
         if let ios = v["ios"] as? String, !ios.isEmpty { satz += ", overflow-scrolling \(ios)" }
         if rollt < 40 {
-            if platz <= 4 { hinweise.append("\(wo): der Inhalt passt ganz ins Bild, nichts zu rollen") } else { fehler.append("\(wo): rollt nicht (\(rollt) von \(platz) px)") }
+            if platz <= 4 { hinweise.append("\(wo): der Inhalt passt ganz ins Bild, nichts zu rollen") } else {
+                let hinten: [String] = v["hi"] as? [String] ?? [], finger: [String: Any] = m["fg"] as? [String: Any] ?? [:]
+                let wie: String = "nach \(zug) Zügen, Finger \(roZahl(finger, "tn"))× in der Seite, zuletzt auf \(finger["tg"] as? String ?? "?"), \(roZahl(finger, "mn")) Bewegungen, davon \(roZahl(finger, "dp")) aufgehalten"
+                // Leerer Platz am Ende ist kein Fehler, verdeckter Inhalt schon
+                if tastatur, hinten.isEmpty { hinweise.append("\(wo): rollt nicht (\(rollt) von \(platz) px), hinter der Tastatur liegt aber kein Inhalt; \(wie)") } else {
+                    fehler.append("\(wo): rollt nicht (\(rollt) von \(platz) px)\(hinten.isEmpty ? "" : ", hinter der Tastatur liegt «\(hinten.joined(separator: "», «"))»"); \(wie)")
+                }
+            }
         } else {
             if schwung < 20, platz > 300 { hinweise.append("\(wo): nach dem Loslassen kein Schwung") }
+            if zug == 3 { fehler.append("\(wo): zwei Züge dicht über der Tastatur rollen nicht, erst einer aus der Mitte") }
             if luecke >= 250 { hinweise.append("\(wo): das Rollen stockte \(luecke) ms, Serie ansehen") }
             if mitten.isEmpty { hinweise.append("\(wo): kein Bild der Serie fiel ins Rollen, im Film ansehen") }
         }
@@ -12472,8 +12505,16 @@ extension RundgangUITests {
         let gemessen: Bool = zahl("m") == 1
         if let grund = d["x"] as? String { if gemessen { fehler.append("\(wer): \(grund)") }; return }
         if zahl("fd") == 1 { if gemessen { fehler.append("\(wer): die Datei fehlt auf diesem Bau") }; return }
-        if zahl("da") == 0 { fehler.append("\(wer): spielt nicht an, das Standbild bleibt (ein Bild alle \(zahl("bt")) ms)"); return }
-        if zahl("ta") == 1 { teile.append("\(wer): erst mit gleichmässig gestellten Bildzeiten, die App hielt das Gerät für gedrosselt") }
+        let versuche: [[String: Any]] = d["s"] as? [[String: Any]] ?? []
+        // Wie weit die App kam: der letzte Versuch, dazu die anderen Figuren der Seite beim ersten
+        let weit: String = versuche.last.map { l in
+            let p: [String] = l["p"] as? [String] ?? [], a: [String] = versuche.first?["an"] as? [String] ?? []
+            return "Ablauf \(p.isEmpty ? "nichts geholt, nichts gestartet" : p.joined(separator: ", ")); andere Figuren \(a.isEmpty ? "keine" : a.joined(separator: ", "))"
+        } ?? ""
+        if zahl("da") == 0 { fehler.append("\(wer): spielt nach \(versuche.count) Versuchen nicht an, das Standbild bleibt (ein Bild alle \(zahl("bt")) ms); \(weit)"); return }
+        if zahl("v") == 3 { fehler.append("\(wer): spielt erst an, wenn die Figur neu eingehängt ist; \(weit)") }
+        if zahl("v") == 2 { teile.append("\(wer): spielt erst, wenn die übrige Seite ausgeblendet ist, dort hielt eine andere Figur den einzigen Platz; \(weit)") }
+        if zahl("v") == 1 { teile.append("\(wer): erst mit gleichmässig gestellten Bildzeiten, die App hielt das Gerät für gedrosselt") }
         if zahl("en") == 0 { fehler.append("\(wer): endet nicht") }
         guard gemessen else { return }
         let ende: Int = zahl("zz")
