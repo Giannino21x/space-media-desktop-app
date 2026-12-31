@@ -119,6 +119,9 @@ app.whenReady().then(async () => {
   pruefen('flüssig: keine Lücke zwischen den Sätzen', Math.max(...luecken) < 0.005);
   pruefen('jeder Satz einmal, als PCM, mit der Stimme des Chefs', anfragen.map((a) => a.text).join(' ') === ANTWORT && anfragen.every((a) => a.format === 'pcm' && a.voice === 'TkdZIL3wb66JqM3JPjal'));
 
+  // Probe 31.12.: the same reading by the button once more, now with the sound card already running
+  for (const mal of [2, 3]) { await warten(mal === 3 ? 12000 : 600); await klick('z-lesen'); await bis(() => sichtbar('z-stopp'), 3000); pruefen(`Lesung ${mal} bis zum Ende`, await bis(() => sichtbar('z-lesen'), 9000)); }
+  anfragen.length = 0;
   console.log('--- sofort still, die Antwort bleibt');
   for (const [name, tun] of [['Stopp', async () => { const t = Date.now(); await klick('z-stopp'); return t; }], ['Esc', async () => esc()]]) {
     await leer(); await klick('z-lesen'); await bis(spielt); await warten(150);
