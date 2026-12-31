@@ -1,0 +1,31 @@
+// The recording of the sound card: where the probe's tone (229 Hz) sounds, without gaps, and where it is quiet.
+const fs = require('node:fs');
+
+const RATE = 24000; const TON = 0.06 * RATE / (2 * Math.PI); const FENSTER = 240; // 10 ms
+
+/** → [{ ab, bis }] in seconds; a pause under 60 ms belongs to the piece and is counted in `luecke` */
+function stuecke(proben) {
+  const k = 2 * Math.cos(2 * Math.PI * TON / RATE); const aus = []; let jetzt = null;
+  for (let i = 0; i + FENSTER * 2 <= proben.length; i += FENSTER) {
+    let a = 0; let b = 0; let summe = 0;
+    for (let j = i; j < i + FENSTER * 2; j++) { const s = proben[j] + k * a - b; b = a; a = s; summe += proben[j] ** 2; }
+    const anteil = summe ? (a * a + b * b - k * a * b) / (summe * FENSTER) : 0; // 1 = nothing but this tone
+    const an = summe / (FENSTER * 2) > 300 ** 2 && anteil > 0.6;
+    const t = i / RATE;
+    if (an) { if (jetzt && t - jetzt.bis < 0.06) { jetzt.luecke = Math.max(jetzt.luecke, t - jetzt.bis - FENSTER / RATE); jetzt.bis = t; } else aus.push(jetzt = { ab: t, bis: t, luecke: 0 }); }
+  }
+  return aus.filter((s) => s.bis - s.ab > 0.05);
+}
+
+if (require.main === module) {
+  const b = fs.readFileSync(process.argv[2]);
+  const d = b.indexOf('data') + 8;
+  const proben = new Int16Array(b.buffer.slice(b.byteOffset + d, b.byteOffset + d + ((b.length - d) & ~1)));
+  const s = stuecke(proben);
+  for (const x of s) console.log(`  ${x.ab.toFixed(2)} bis ${x.bis.toFixed(2)} s, Lücke ${Math.round(x.luecke * 1000)} ms`);
+  const erst = s[0];
+  const ok = !!erst && erst.bis - erst.ab > 2.8 && erst.luecke < 0.02 && s.length >= 8;
+  console.log(`${ok ? 'ok  ' : 'FEHLT'} an der Tonkarte: ${s.length} Stellen mit Ton, die erste Antwort klingt ${erst ? (erst.bis - erst.ab).toFixed(2) : 0} s am Stück`);
+  process.exit(ok ? 0 : 1);
+}
+module.exports = { stuecke };

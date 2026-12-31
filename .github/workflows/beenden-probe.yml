@@ -15,7 +15,7 @@ on:
         description: Lauf von windows-release.yml, dessen Dateien geprüft werden
         required: true
       nur:
-        description: leer = alles, «ziehen» = nur Kopf und Insel ziehen, «paket» = nur Insel und Computer steuern
+        description: leer = alles, «ziehen» = nur Kopf und Insel ziehen, «paket» = nur Insel, Computer steuern und Ton, «ton» = nur Ton, «proben» = vor dem Bau
         default: ''
 
 permissions:
@@ -60,7 +60,7 @@ jobs:
 
   # the pet and the island dragged in their real windows; the version before it is the counter-check and may be red
   ziehen:
-    if: inputs.nur != 'paket'
+    if: inputs.nur == '' || inputs.nur == 'ziehen'
     runs-on: windows-latest
     continue-on-error: true
     timeout-minutes: 20
@@ -75,7 +75,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: v1.0.24
+          ref: v1.0.25
           path: davor
       - uses: actions/setup-node@v4
         with:
@@ -106,7 +106,7 @@ jobs:
 
   # the island and «Computer steuern» of the installed package, with real mouse and keys (nobody sits at GitHub's machine)
   paket:
-    if: inputs.nur != 'ziehen'
+    if: inputs.nur == '' || inputs.nur == 'paket'
     runs-on: ${{ matrix.maschine }}
     continue-on-error: true
     timeout-minutes: 30
@@ -176,6 +176,62 @@ jobs:
             ${{ runner.temp }}/insel-ganz
             ${{ runner.temp }}/comet-echt/ergebnis.json
             ${{ runner.temp }}/comet-echt/bilder
+          retention-days: 14
+
+  # `npm run proben` and the tests, before a package is built: gh workflow run … -f lauf=0 -f nur=proben
+  proben:
+    if: inputs.nur == 'proben'
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: node steuern/helfer/bauen.cjs
+      - run: npm run proben
+      - if: always()
+        run: npm test
+
+  # Reading aloud out of the installed package, heard at a sound card of its own (a virtual cable): the probe with its played
+  # server sends a tone of 229 Hz, what comes out of the cable is recorded and measured. No paid voice.
+  ton:
+    if: inputs.nur == '' || inputs.nur == 'paket' || inputs.nur == 'ton'
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: windows-installer-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/kandidat
+          run-id: ${{ inputs.lauf }}
+          github-token: ${{ github.token }}
+      - run: npm ci --no-audit --no-fund
+      - run: pwsh .github/beenden-probe/paket.ps1 "$env:RUNNER_TEMP\kandidat"
+      - name: Tonkarte und Aufnahme
+        run: |
+          git clone --depth 1 -q https://github.com/LABSN/sound-ci-helpers "$env:RUNNER_TEMP\sound"
+          & "$env:RUNNER_TEMP\sound\windows\setup_sound.ps1"
+          Get-CimInstance Win32_SoundDevice | Format-Table Name, Status | Out-String | Write-Host
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress | Select-Object -Last 2 }
+      - name: Vorlesen, mit echtem Ton
+        run: pwsh .github/beenden-probe/ton.ps1 "$env:RUNNER_TEMP\ton"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ton
+          path: ${{ runner.temp }}/ton
           retention-days: 14
 
   mac:
