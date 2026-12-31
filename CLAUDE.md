@@ -37,7 +37,7 @@ insel/             → Die Insel (Desktop, Windows): SPACE oben am Bildschirmran
                      der eigene Satz (`gefragt`) steht über dem Zug, die letzte Antwort 10 Min. in der Übersicht (`antwortMerken`), beides nur im Speicher;
                      zeigen während eines Zugs = Korrektur: der alte wartet in `daneben`, ihr Satz ersetzt ihn, ohne Satz läuft er weiter;
                      solange sie zeigt, steht die Steuerung still (`halten`/`loslassen`), eine Nachfrage nimmt das Gezeigte einmal mit;
-                     der Zug läuft in der Seite des App-Fensters, ohne dass sie wechselt (Brücke `spaceInselApp` v11: `zuege`,
+                     der Zug läuft in der Seite des App-Fensters, ohne dass sie wechselt (Brücke `spaceInselApp` v12: `zuege`,
                      `zugMelden`; Web `lib/insel/zug.ts`), das Gezeigte holt der Connector über seinen IPC-Kanal (`gezeigt`), in der
                      Cloud gibt es abgeben.js auf Anfrage des Servers selbst ab (`POST /api/gesehen`, nur nach dem Satz dazu an der Insel);
                      huelle.js = Wert je Zug: bleibt im Hauptprozess, die Seite bekommt nur den sha256, der Server gibt und nimmt nur mit dem Wert;
@@ -258,7 +258,8 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
   im Blatt unter «Insel» (nicht unter «Bot am Computer»: die Gruppe fehlt ohne `inselSteuernFrei`). `sprechtext.js` macht aus der Antwort Sätze,
   `POST /api/voice/tts` (PCM, App-Session) den Ton, `ui/ton.js` spielt ihn ohne Lücke; höchstens ein Satz ist voraus geholt. `stimmen.js` = Stimme je
   Bot, 1:1 wie `lib/team/sprecher.ts` im Web-Repo, beide zusammen ändern. Sofort still: Stopp, Esc (das zweite Esc schliesst), Diktat-Taste, neue Frage,
-  Sperren, Abmelden, Schalter aus. Nie ein offenes Mikrofon dabei, nie Text oder Ton in Log oder auf der Platte. Ob es geht, sagt
+  Sperren, Abmelden, Schalter aus, Aufnahme der App. Von selbst liest sie nur, solange die App-Seite sicher nicht aufnimmt (`insel/aufnahme.js`,
+  Brücke v12 `aufnahme`, Web `desktopInselAufnahme`): keine Meldung, ältere Seite, Neuladen = nicht von selbst, der Knopf geht immer. Nie ein offenes Mikrofon dabei, nie Text oder Ton in Log oder auf der Platte. Ob es geht, sagt
   `tts`/`ttsGrund` aus `GET /api/voice/status`. Probe: `steuern/probe/vorlesen-lauf.cjs` (ohne Lautsprecher).
 - **Kein Buchstabe geht verloren (seit 30.12.2026):** ein Feld der Insel nimmt die Tastatur in dem Moment, in dem es aufgeht (`fokusAn`,
   bei «Zeigen» gibt sie schon der Hauptprozess, `tippen` in zug.js), nie nach einer Animation. Probe: `steuern/probe/tippen-lauf.cjs`.

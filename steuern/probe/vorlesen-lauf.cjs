@@ -2,7 +2,7 @@
 // sends a tone, a little faster than it sounds, like the real one. Nobody hears anything (nebenan.cjs starts Electron mute).
 //   node steuern/probe/nebenan.cjs --sekunden 90 steuern/probe/vorlesen-lauf.cjs [<folder for pictures>]
 require('./nebenan.cjs').nurNebenan();
-const { app, BrowserWindow, powerMonitor, screen, session } = require('electron');
+const { app, ipcMain, BrowserWindow, powerMonitor, screen, session } = require('electron');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -61,7 +61,14 @@ app.whenReady().then(async () => {
   fs.writeFileSync(datei, JSON.stringify({ an: true, diktat: true, pet: false, begruesst: true, toene: false, lokalDiktat: false, zeigenGesehen: true }));
   const log = []; const zuege = []; const stopps = [];
   const { createInselHost } = require('../../insel/insel');
-  const insel = createInselHost({ appUrl, appPartition: 'probe', userDataDir: daten, isDev: true, zeigen() {}, navigieren() {}, dateiZumChat() {}, seite: { da: () => true, zug: (a) => zuege.push(a), stopp: (n) => stopps.push(n) }, log: (z) => log.push(z), appFokussiert: () => false });
+  const insel = createInselHost({ appUrl, appPartition: 'probe', userDataDir: daten, isDev: true, zeigen() {}, navigieren() {}, dateiZumChat() {}, seite: { keineAufnahme: () => aufnahme.keine, da: () => true, zug: (a) => zuege.push(a), stopp: (n) => stopps.push(n) }, log: (z) => log.push(z), appFokussiert: () => false });
+  // The app's page, played by a hidden window with the real preload: only it says whether the app records (as in main.js)
+  const seite = new BrowserWindow({ show: false, webPreferences: { preload: path.join(__dirname, '../../preload.js'), sandbox: true } });
+  const { createAufnahme } = require('../../insel/aufnahme');
+  const aufnahme = createAufnahme({ haupt: () => seite.webContents.id, beginnt: () => insel.appNimmtAuf() });
+  ipcMain.on('insel:aufnahme', (event, offen) => aufnahme.melden(event.sender, offen));
+  await seite.loadURL(`${appUrl}/api/profile`);
+  const meldet = async (offen) => { await seite.webContents.executeJavaScript(`spaceInselApp.aufnahme(${offen})`); return bis(() => aufnahme.keine === (offen === false), 1000); };
   insel.starten();
   const fenster = () => BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'SPACE Insel');
   await bis(() => fenster() && !fenster().webContents.isLoading());
@@ -133,6 +140,32 @@ app.whenReady().then(async () => {
   await foto('vorlesen-schalter');
   await js("document.querySelector('.einstellungen [aria-label=\"Vorlesen\"]').click()");
   pruefen('eingeschaltet und gespeichert', await bis(() => JSON.parse(fs.readFileSync(datei, 'utf8')).vorlesen === true, 1500));
+
+  console.log('--- nimmt die App auf, oder sagt sie nichts dazu: nicht von selbst, von Hand schon');
+  const stumm = async (wann) => {
+    await leer(); anfragen.length = 0;
+    z = await fragen('h'); teil(z, ANTWORT.slice(0, 80)); await warten(120); teil(z, ANTWORT); ende(z); await warten(500);
+    pruefen(`${wann}: nichts von selbst, auch keine Anfrage`, !(await spielt()) && !anfragen.length);
+    await klick('z-lesen');
+    pruefen(`${wann}: der Knopf liest trotzdem`, await bis(spielt, 1500));
+    esc(); await zu();
+  };
+  await stumm('ältere App-Seite ohne Meldung');
+  await meldet(true);
+  await stumm('die App nimmt auf');
+  await meldet(false);
+  await leer(); z = await fragen('h'); teil(z, ANTWORT); await bis(spielt); await warten(100);
+  const los = Date.now();
+  await meldet(true);
+  const ruhigNach = await still(los);
+  pruefen(`beginnt die App aufzunehmen: still nach ${ruhigNach} ms`, ruhigNach !== null && ruhigNach <= 100);
+  await meldet(false); await leer(); await warten(300); ende(z); await warten(400);
+  pruefen('nach der Aufnahme setzt dieselbe Antwort nicht wieder ein', !(await spielt()));
+  await zu();
+  await seite.loadURL(`${appUrl}/api/profile?neu`);
+  pruefen('lädt die Seite neu, gilt es als unbekannt', aufnahme.keine === false);
+  await meldet(false);
+
   await leer(); anfragen.length = 0;
   z = await fragen('h');
   pruefen('die Verbindung zur Stimme steht schon', await bis(() => anfragen.includes('HEAD'), 1000));
@@ -193,6 +226,7 @@ app.whenReady().then(async () => {
   await zu();
   pruefen('kein Wort der Antwort im Protokoll', !/GEHEIMWORT|Termine|Morgen/.test(log.join('\n')));
   pruefen('nichts davon auf der Platte', !fs.readdirSync(daten, { recursive: true }).some((n) => { try { return fs.readFileSync(path.join(daten, String(n))).includes('GEHEIMWORT'); } catch { return false; } }));
+  seite.destroy();
   insel.shutdown();
   pruefen('kein Fenster bleibt', await bis(() => !BrowserWindow.getAllWindows().length));
   dienst.closeAllConnections(); dienst.close();

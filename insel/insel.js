@@ -1093,7 +1093,8 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
       throw Object.assign(new Error('kein Ton'), { status: res.status, satz: typeof satz === 'string' && satz ? satz.slice(0, 200) : GEHT_NICHT });
     } finally { clearTimeout(uhr); }
   }
-  const liestSelbst = () => einstellungen.vorlesen === true && !!lage && lage.vorlesen === true;
+  /** By itself only while the app surely does not record (aufnahme.js); the button works always */
+  const liestSelbst = () => einstellungen.vorlesen === true && !!lage && lage.vorlesen === true && !!seite.keineAufnahme && seite.keineAufnahme() === true;
   /** The voice of the bot who answers, as in the chat */
   function stimme() {
     const bots = (stamm && stamm.team && Array.isArray(stamm.team.bots) && stamm.team.bots) || [];
@@ -1599,6 +1600,8 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
       if (fahrt && !wartend) zug.anzeige.melden({ art: 'abgegeben', zug: fahrt.zug, satz: 'Die Antwort steht im Chat', faden: fahrt.faden });
       einstellungenSenden();
     },
+    /** The app opened a microphone: the voice would stand in the recording */
+    appNimmtAuf() { vorlesen.still(); },
     /** The app's page takes turns from now on, or no longer: where an answer comes is written in the island */
     seiteDa() {
       if (wartend && seite.da()) { const { auftrag } = wartend; nichtWarten(); seite.zug(auftrag); }

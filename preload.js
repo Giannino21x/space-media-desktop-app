@@ -174,7 +174,7 @@ ipcRenderer.on('insel:datei-bereit', () => window.dispatchEvent(new Event('insel
 // does not allow them (insel/frei.js).
 // Web: lib/insel/desktop.ts.
 contextBridge.exposeInMainWorld('spaceInselApp', {
-  version: 11,
+  version: 12,
   einstellungen: () => ipcRenderer.invoke('insel:app-einstellungen'),
   // «Computer steuern»: without a click the page cannot even bring up the question. The protection is that only a click at the
   // island answers it (insel.js, steuernWaehlen), not this line
@@ -203,6 +203,8 @@ contextBridge.exposeInMainWorld('spaceInselApp', {
       ipcRenderer.removeListener('insel:zug-stopp', beiStopp);
     };
   },
+  // v12: a microphone of this page is open (true), none is (false), it no longer knows (null) → insel/aufnahme.js
+  aufnahme: (offen) => ipcRenderer.send('insel:aufnahme', typeof offen === 'boolean' ? offen : null),
   zugMelden: (meldung) => ipcRenderer.send('insel:zug-meldung', meldung),
   aktiverBot: (bot) => {
     if (!bot || typeof bot.id !== 'string') return;

@@ -12,6 +12,7 @@ const { appModelId, fensterWache } = require('./fenster');
 const { downloadWache } = require('./herunterladen');
 const { tonWache } = require('./ton');
 const { createInselHost } = require('./insel/insel');
+const { createAufnahme } = require('./insel/aufnahme');
 const { createSteuernHost, eigenePids } = require('./steuern/steuern');
 const { createHelfer, helferPfad } = require('./steuern/helfer');
 const { createPcFrage } = require('./pc-frage');
@@ -529,6 +530,12 @@ const vonAppFenster = (event) => !!insel && !!mainWindow && !mainWindow.isDestro
 const anZugSeite = (kanal, daten) => { if (zugSeite && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(kanal, daten); };
 ipcMain.on('insel:zuege', (event, an) => { if (!vonAppFenster(event)) return; zugSeite = an === true; zugSeiteWar = zugSeiteWar || zugSeite; insel.seiteDa(); });
 ipcMain.on('insel:zug-meldung', (event, m) => { if (vonAppFenster(event)) insel.zugVonSeite(m); });
+// Any window of the app: while one records, the island reads nothing aloud by itself
+const aufnahme = createAufnahme({
+  haupt: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.id : null),
+  beginnt: () => { if (insel) insel.appNimmtAuf(); },
+});
+ipcMain.on('insel:aufnahme', (event, offen) => { if (appSenderOrigin(event)) aufnahme.melden(event.sender, offen); });
 function zugSeiteWeg() {
   zugSeite = false;
   if (insel) insel.seiteWeg();
@@ -821,7 +828,7 @@ app.on('ready', () => {
     insel = createInselHost({
       steuern: () => steuern,
       geraet: async () => { const s = connector ? await connector.status() : null; return s && s.gekoppelt ? s.deviceId : null; },
-      seite: { da: () => zugSeite, kommt: zugSeiteKommt, zug: (auftrag) => anZugSeite('insel:zug-auftrag', auftrag), stopp: (nummer) => anZugSeite('insel:zug-stopp', nummer) },
+      seite: { keineAufnahme: () => aufnahme.keine, da: () => zugSeite, kommt: zugSeiteKommt, zug: (auftrag) => anZugSeite('insel:zug-auftrag', auftrag), stopp: (nummer) => anZugSeite('insel:zug-stopp', nummer) },
       helferBauen: () => createHelfer({ pfad: helferPfad({ verpackt: app.isPackaged, ressourcen: process.resourcesPath }), eigene: eigenePids }),
       lokalKi: lokal,
       appUrl: isDev ? (process.env.SPACE_DEV_URL || 'http://localhost:3000') : APP_URL,
