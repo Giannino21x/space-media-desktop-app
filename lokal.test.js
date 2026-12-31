@@ -90,7 +90,7 @@ async function welt(opts = {}) {
     '/zip/cpu.zip': zip,
   };
   const protokoll = []; // every request: { url, range }
-  const knopf = { langsam: false, falscheDatei: null };
+  const knopf = { langsam: false, haltBei: Infinity, falscheDatei: null };
   const srv = http.createServer((req, res) => {
     const url = req.url;
     protokoll.push({ url, range: req.headers.range || null });
@@ -113,6 +113,7 @@ async function welt(opts = {}) {
     let p = start;
     const takt = setInterval(() => {
       if (res.destroyed) return clearInterval(takt);
+      if (p >= knopf.haltBei) return; // stands still in the middle: how fast this computer is decides nothing
       const ende = Math.min(daten.length, p + 1000);
       res.write(daten.subarray(p, ende));
       p = ende;
@@ -141,7 +142,7 @@ async function welt(opts = {}) {
   };
   let staende = 0;
   const kinder = [];
-  const host = createLokalHost({
+  const starten = () => createLokalHost({
     userDataDir: tmp,
     platform: 'win32',
     modelle,
@@ -159,6 +160,7 @@ async function welt(opts = {}) {
       return kind;
     },
   });
+  let host = starten();
   const ende = async () => {
     host.shutdown();
     for (const k of kinder) { try { k.kill(); } catch { /* gone */ } }
@@ -166,7 +168,17 @@ async function welt(opts = {}) {
     await schlafen(100);
     fs.rmSync(tmp, { recursive: true, force: true });
   };
-  return { tmp, host, protokoll, knopf, ende, staende: () => staende, kinder, basis };
+  /** The app was updated and starts again with what lies in lokal.json */
+  const neuStarten = async (vulkanFail, lokalJson) => {
+    host.shutdown();
+    await Promise.all(kinder.map((k) => k.exitCode !== null || k.signalCode !== null || new Promise((r) => k.once('exit', r))));
+    if (lokalJson) fs.writeFileSync(path.join(tmp, 'lokal', 'lokal.json'), JSON.stringify(lokalJson));
+    opts.vulkanFail = vulkanFail;
+    kinder.length = 0;
+    protokoll.length = 0;
+    host = starten();
+  };
+  return { tmp, get host() { return host; }, neuStarten, gemerkt: () => JSON.parse(fs.readFileSync(path.join(tmp, 'lokal', 'lokal.json'), 'utf8')), protokoll, knopf, ende, staende: () => staende, kinder, basis };
 }
 
 const dataUrl = 'data:image/jpeg;base64,' + Buffer.from('fake jpeg').toString('base64');
@@ -245,6 +257,7 @@ test('abbrechen in the middle keeps the partial file; the next laden resumes wit
   const w = await welt();
   try {
     w.knopf.langsam = true;
+    w.knopf.haltBei = 8000;
     const lauf = w.host.laden('omni');
     const teil = path.join(w.tmp, 'lokal', 'modelle', 'test-Q4_0.gguf.teil');
     await bis(() => fs.existsSync(teil) && fs.statSync(teil).size >= 3000);
@@ -298,7 +311,7 @@ test('the Vulkan build dies → the CPU build takes over and is remembered', asy
   try {
     await w.host.laden('omni');
     assert.equal(w.host.beschleunigung, 'cpu');
-    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(w.tmp, 'lokal', 'lokal.json'), 'utf8')), { beschleunigung: 'cpu' });
+    assert.deepEqual(w.gemerkt(), { beschleunigung: 'cpu', geprueft: 'b11960' });
     assert.ok(fs.existsSync(path.join(w.tmp, 'lokal', 'bin', 'b11960-cpu', 'llama-server.exe')));
     assert.equal(w.kinder.length, 2);
     const f = await w.host.frage({ bild: dataUrl, text: 'x' });
@@ -306,6 +319,47 @@ test('the Vulkan build dies → the CPU build takes over and is remembered', asy
     const log = fs.readFileSync(path.join(w.tmp, 'lokal', 'lokal.log'), 'utf8');
     assert.match(log, /VK_ERROR_INCOMPATIBLE_DRIVER/);
     assert.match(log, /vulkan gescheitert .* → CPU-Build/);
+  } finally { await w.ende(); }
+});
+
+test('a PC an older version put on the slow build for good: after the update the graphics card gets one more try and stays', async () => {
+  const w = await welt({ vulkanFail: true });
+  try {
+    await w.host.laden('omni');
+    await w.neuStarten(false, { beschleunigung: 'cpu' });
+    assert.equal(w.host.bereit(), true, 'dictation on this PC works throughout');
+    assert.match((await w.host.frage({ bild: dataUrl, text: 'x' })).antwort, /bild:1/);
+    assert.equal(w.host.beschleunigung, 'vulkan');
+    assert.deepEqual(w.gemerkt(), { beschleunigung: 'vulkan' });
+    assert.equal(w.kinder.length, 1);
+    assert.deepEqual(w.protokoll, [], 'nothing was downloaded for it');
+  } finally { await w.ende(); }
+});
+
+test('the graphics card still fails: the answer comes from the slow build, and it is asked only this once', async () => {
+  const w = await welt({ vulkanFail: true });
+  try {
+    await w.host.laden('omni');
+    await w.neuStarten(true, { beschleunigung: 'cpu' });
+    assert.match((await w.host.frage({ bild: dataUrl, text: 'x' })).antwort, /bild:1/);
+    assert.equal(w.kinder.length, 2);
+    assert.deepEqual(w.gemerkt(), { beschleunigung: 'cpu', geprueft: 'b11960' });
+    assert.equal(w.host.bereit(), true);
+    await w.neuStarten(true);
+    await w.host.frage({ bild: dataUrl, text: 'x' });
+    assert.equal(w.kinder.length, 1, 'the slow build at once');
+  } finally { await w.ende(); }
+});
+
+test('the build for the graphics card is gone: no download in the middle of a question, the slow build answers', async () => {
+  const w = await welt({ vulkanFail: true });
+  try {
+    await w.host.laden('omni');
+    fs.rmSync(path.join(w.tmp, 'lokal', 'bin', 'b11960-vulkan'), { recursive: true });
+    await w.neuStarten(false, { beschleunigung: 'cpu' });
+    await w.host.frage({ bild: dataUrl, text: 'x' });
+    assert.equal(w.host.beschleunigung, 'cpu');
+    assert.deepEqual(w.protokoll, []);
   } finally { await w.ende(); }
 });
 
