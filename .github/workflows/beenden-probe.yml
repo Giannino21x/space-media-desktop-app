@@ -114,10 +114,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { maschine: windows-latest, skala: '1', prozent: '100' }
-          - { maschine: windows-latest, skala: '1.25', prozent: '125' }
-          - { maschine: windows-latest, skala: '1.5', prozent: '150' }
-          - { maschine: windows-11-arm, skala: '1.25', prozent: '125' }
+          - { maschine: windows-latest, skala: '1', stufe: 0, prozent: '100' }
+          - { maschine: windows-latest, skala: '1.25', stufe: 1, prozent: '125' }
+          - { maschine: windows-latest, skala: '1.5', stufe: 2, prozent: '150' }
+          - { maschine: windows-11-arm, skala: '1.25', stufe: 1, prozent: '125' }
     defaults:
       run:
         shell: pwsh
@@ -147,14 +147,17 @@ jobs:
       - name: Abgelehnter Zug, Fragen, Schalter
         if: always()
         run: node steuern/probe/nebenan.cjs --sekunden 120 steuern/probe/insel-lauf.cjs
+      - name: Computer steuern und Zeigen nur mit Freigabe des Servers
+        if: always()
+        run: node steuern/probe/nebenan.cjs --sekunden 200 steuern/probe/sperre-lauf.cjs "$env:LOCALAPPDATA\Programs\space-media\resources\app.asar"
       - name: Fenster lesen und füllen
         if: always()
         run: node steuern/probe/nebenan.cjs steuern/probe/faelle-lauf.cjs fenster
       - name: Der ganze Ablauf mit echter Maus und Tastatur, mit der Rückfrage vor «Clear»
         if: always()
-        env:
-          PROBE_SKALA: ${{ matrix.skala }}
         run: |
+          # The scale of Windows itself: with Chromium's switch the frame of «Auf etwas zeigen» ends before the screen does
+          .github/ziehen/skala.ps1 ${{ matrix.stufe }}
           # new consoles in the old window: Windows Terminal would come to the front
           New-Item 'HKCU:\Console\%%Startup' -Force | Out-Null
           'DelegationConsole', 'DelegationTerminal' | ForEach-Object { Set-ItemProperty 'HKCU:\Console\%%Startup' $_ '{B23D10C0-E52E-411E-9D5B-C09FDF709C7D}' }

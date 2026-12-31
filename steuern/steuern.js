@@ -251,11 +251,11 @@ function createSteuernHost({ frei = () => false, an, einschalten, anzeige, gezei
       return ablauf.aufruf(z, angaben, { fremd });
     },
     /**
-     * What the person pointed at when she asked, for the turn `id`: { ok, text, bild? }. Needs no switch: she showed it
-     * herself. If the turn then works at the computer, it starts at that place.
+     * What the person pointed at when she asked, for the turn `id`: { ok, text, bild? }. Needs no switch, she showed it
+     * herself, but the server's yes like everything here. If the turn then works at the computer, it starts at that place.
      */
     gezeigtes(id, kennung) {
-      const g = zu ? null : gezeigtes(kennung);
+      const g = zu || !frei() ? null : gezeigtes(kennung);
       if (!g) return { ok: false, text: '' };
       ablauf.beginntBei(id, g.ort);
       frisch.add(String(id));
