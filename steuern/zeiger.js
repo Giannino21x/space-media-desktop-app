@@ -6,7 +6,10 @@
 
 const { FELD_MUSTER, programmGesperrt } = require('./regeln');
 
+// The shell's own limit; past it the helper is ended. One question to a program cannot be broken off, so on a busy computer the
+// helper overruns the times below. The choice is read once, and without it her sentence goes out alone: it may take longer
 const UNTER_MS = 1500;
+const WAHL_MS = 3000;
 // How long the helper looks for the element: short while the frame follows the pointer, longer for the choice itself
 const FRIST_RAHMEN = 250;
 const FRIST_WAHL = 1000;
@@ -22,8 +25,8 @@ function createZeiger({ helfer, maske = () => [] }) {
   let still = false; // the choice is made or the gesture over
 
   /** → { erlaubt, programm, fenster, element: { id, rolle, x, y, breite, hoehe } | null } or null (nothing of others there) */
-  async function lesen({ x, y }, frist) {
-    const r = await helfer.ruf('unter', { x: Math.round(x), y: Math.round(y), maske: maske().join(','), feldMuster: FELD_MUSTER, frist }, UNTER_MS);
+  async function lesen({ x, y }, frist, grenze = UNTER_MS) {
+    const r = await helfer.ruf('unter', { x: Math.round(x), y: Math.round(y), maske: maske().join(','), feldMuster: FELD_MUSTER, frist }, grenze);
     if (!r) return null;
     const erlaubt = !programmGesperrt(r.fenster.programm) && !r.geschuetzt;
     return { erlaubt, programm: r.fenster.programm, fenster: r.fenster.id, element: erlaubt ? r.element : null };
@@ -65,7 +68,7 @@ function createZeiger({ helfer, maske = () => [] }) {
     const wo = bereich ? { x: bereich.x + bereich.breite / 2, y: bereich.y + bereich.hoehe / 2 } : punkt;
     for (let versuch = 0; ; versuch++) {
       try {
-        const u = await lesen(wo, FRIST_WAHL);
+        const u = await lesen(wo, FRIST_WAHL, WAHL_MS);
         if (!u) return { ok: false, grund: 'nichts' };
         // An area may touch a protected field: that one is black. Only a program we never show, or the field itself, is refused
         if (programmGesperrt(u.programm) || (!bereich && !u.erlaubt)) return { ok: false, grund: 'gesperrt' };
