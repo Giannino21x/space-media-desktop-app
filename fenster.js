@@ -56,8 +56,8 @@ function appModelId(isPackaged) {
  * The app's old one may be signed in as somebody else, and a file or a sentence from the island is never handed to that page.
  * `sagen`: a sentence for the chat. It waits in the page's sessionStorage, which each address has for itself: from another
  * page a small file of the right address is opened first, to put it there.
- * The chat takes it from there when it sends it. Until then, at most `warteMs`, a later jump waits, so no sentence is lost on the
- * way; among jumps without one the last wins.
+ * The chat takes it from there when it sends it. Until then a later jump waits, at most `warteMs` from the moment the
+ * jump with the sentence begins, whatever hangs; then that one gives way. Among jumps without a sentence the last wins.
  */
 function createNavigieren({ fenster, adresse, warteMs = 10_000 }) {
   const { origin } = new URL(adresse);
@@ -94,23 +94,28 @@ function createNavigieren({ fenster, adresse, warteMs = 10_000 }) {
     if (sagen) {
       try {
         await f.loadURL(`${origin}/favicon.ico`);
-        if (f.isDestroyed()) return null;
+        if (f.isDestroyed() || !gilt()) return null;
         await wc.executeJavaScript(legen(sagen));
       } catch { /* no net: the chat page says so itself */ }
-      if (f.isDestroyed()) return null;
+      if (f.isDestroyed() || !gilt()) return null;
     }
     return { f, laden: f.loadURL(ziel.href).catch(() => { /* a redirect, or no net: the window shows it */ }) };
   }
 
   return async function navigieren(pfad, opts) {
-    // Never glued together: «https://app…» + «@boese.tld» would be another host
+    // Never glued together: «https://app…» + «@boese.tld» would be another host. «/x/..//boese.tld» is one for the page's router
     let ziel = null;
     try { ziel = new URL(pfad, origin); } catch { /* no path */ }
-    if (!ziel || !String(pfad).startsWith('/') || ziel.origin !== origin) return;
+    if (!ziel || !/^\/[^\\]*$/.test(pfad) || ziel.origin !== origin || ziel.pathname.startsWith('//')) return;
     const satz = (opts && opts.sagen) || null;
     const diese = ++nummer;
-    const lauf = kette.then(() => springen(ziel, satz, () => !!satz || diese === nummer));
-    if (satz) kette = lauf.then((r) => r && Promise.race([Promise.resolve(r.laden).then(() => angekommen(r.f)), pause(warteMs)])).catch(() => {});
+    let vorbei = false;
+    const dran = kette;
+    const lauf = dran.then(() => springen(ziel, satz, () => diese === nummer || (!!satz && !vorbei)));
+    if (satz) {
+      const da = lauf.then(async (r) => { if (r) { await r.laden; await angekommen(r.f); } });
+      kette = Promise.race([da, dran.then(() => pause(warteMs)).then(() => { vorbei = true; })]).catch(() => {});
+    }
     const r = await lauf;
     if (r) await r.laden;
   };

@@ -179,7 +179,7 @@ test('the page does not answer: loaded, the sentence still comes along; no windo
 });
 
 test('only a path of the app, whatever it is glued to', async () => {
-  for (const pfad of ['@boese.tld', '.boese.tld', ':80@boese.tld/x', '//boese.tld', '/\\boese.tld', '/\t/boese.tld', 'https://boese.tld/', 'javascript:1', '', null, undefined]) {
+  for (const pfad of ['@boese.tld', '.boese.tld', ':80@boese.tld/x', '//boese.tld', '/x/..//boese.tld', '/.//boese.tld', '/x/%2e%2e//boese.tld', '/x/..\\/boese.tld', '/x\\y', '/\\boese.tld', '/\t/boese.tld', 'https://boese.tld/', 'javascript:1', '', null, undefined]) {
     for (const url of ['', `${APP[0]}/x`]) {
       const a = appFenster(url);
       await a.navigieren(pfad, SAGEN);
@@ -212,6 +212,27 @@ test('a jump while a sentence is on its way waits until the chat has sent it, fr
     await Promise.all(alle);
     assert.equal(wege.at(-1), '/settings');
     assert.ok(!wege.includes('/team') && !wege.includes('/heute'), 'without a sentence the last one wins');
+  }
+});
+
+test('whatever hangs on the way of a sentence, the next jump comes after a while, and the late one no longer disturbs it', { timeout: 5000 }, async () => {
+  for (const was of ['favicon', 'legen', 'seite']) {
+    const a = appFenster(was === 'seite' ? `${APP[0]}/x` : `${APP[1]}/x`);
+    const { loadURL } = a.f; const { executeJavaScript } = a.f.webContents;
+    let weiter;
+    const haengt = new Promise((ja) => { weiter = ja; });
+    let erstes = true;
+    if (was === 'favicon') a.f.loadURL = async (z) => { if (z.endsWith('.ico')) { await haengt; return; } await loadURL(z); };
+    else a.f.webContents.executeJavaScript = async (c) => { if (erstes) { erstes = false; await haengt; if (was === 'seite') throw new Error('gone'); return; } return executeJavaScript(c); };
+    const eins = a.navigieren('/chat?sagen=1', SAGEN);
+    await a.navigieren('/settings');
+    const da = () => [...a.geladen, ...a.pfade].filter((z) => !z.endsWith('.ico'));
+    assert.equal(da().length, 1, was);
+    assert.match(da()[0], /\/settings$/);
+    weiter();
+    await eins;
+    assert.equal(da().length, 1, `${was}: the late one goes nowhere`);
+    assert.equal(a.satz(), null);
   }
 });
 
