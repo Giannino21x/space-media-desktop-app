@@ -117,7 +117,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "if(window.__rgVO)r.vo=window.__rgVO;var LK=window.__rgKarten;if(LK)r.lk=LK.lies();var OE=window.__rgOeffnen;if(OE)r.oe=OE.lies();var SA=window.__rgSchaerfe;if(SA)r.sa=SA.lies();var WH=window.__rgWhats;if(WH)r.wh=WH.lies();var RO=window.__rgRoll;if(RO)r.ro=RO.lies();var FM=window.__rgFirma;if(FM)r.fm=FM.lies();var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SK=window.__rgSprach;if(SK)try{r.sk=SK.lies()}catch(x){r.sk={x:String(x).slice(0,80)}}if(!window.__rgBf){window.__rgBf=performance.now();requestAnimationFrame(function(){window.__rgBf=0})}r.bf=Math.round(performance.now()-window.__rgBf);if(window.__rgSteno)r.sg=window.__rgSteno.g;if(window.__rgTast)r.ta=window.__rgTast.lies();var NK=window.__rgKopf;if(NK)try{r.nk=NK.lies()}catch(x){r.nk={x:String(x).slice(0,80)}}var KT=window.__rgKante;if(KT)try{r.kt=KT.lies()}catch(x){r.kt={x:String(x).slice(0,80)}}var TB=window.__rgTabelle;if(TB)try{r.tb=TB.lies()}catch(x){r.tb={x:String(x).slice(0,80)}}var OZ=window.__rgOffen;if(OZ)try{r.oz=OZ.lies()}catch(x){}var KM=window.__rgTermin;if(KM)try{r.km=KM.lies()}catch(x){r.km={x:String(x).slice(0,80)}}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
+    "if(window.__rgVO)r.vo=window.__rgVO;var LK=window.__rgKarten;if(LK)r.lk=LK.lies();var OE=window.__rgOeffnen;if(OE)r.oe=OE.lies();var WH=window.__rgWhats;if(WH)r.wh=WH.lies();var RO=window.__rgRoll;if(RO)r.ro=RO.lies();var SF=window.__rgSf;if(SF)r.sf=SF.lies();var FM=window.__rgFirma;if(FM)r.fm=FM.lies();var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SK=window.__rgSprach;if(SK)try{r.sk=SK.lies()}catch(x){r.sk={x:String(x).slice(0,80)}}if(!window.__rgBf){window.__rgBf=performance.now();requestAnimationFrame(function(){window.__rgBf=0})}r.bf=Math.round(performance.now()-window.__rgBf);if(window.__rgSteno)r.sg=window.__rgSteno.g;if(window.__rgTast)r.ta=window.__rgTast.lies();var NK=window.__rgKopf;if(NK)try{r.nk=NK.lies()}catch(x){r.nk={x:String(x).slice(0,80)}}var KT=window.__rgKante;if(KT)try{r.kt=KT.lies()}catch(x){r.kt={x:String(x).slice(0,80)}}var TB=window.__rgTabelle;if(TB)try{r.tb=TB.lies()}catch(x){r.tb={x:String(x).slice(0,80)}}var OZ=window.__rgOffen;if(OZ)try{r.oz=OZ.lies()}catch(x){}var KM=window.__rgTermin;if(KM)try{r.km=KM.lies()}catch(x){r.km={x:String(x).slice(0,80)}}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -730,6 +730,29 @@ static NSString *const kWelle =
     "var de=eins('.mail-detail-container.visible');if(de){var le=eins('.mo-leiste');r.le=le&&re(le);r.ds=Math.round(de.scrollTop)}\n"
     "r.an=document.querySelectorAll('[data-test=mail-anhang]').length;r.rm=matchMedia('(prefers-reduced-motion: reduce)').matches?1:0;r.w=innerWidth;r.h=innerHeight;return r}})()\n";
 
+// Seite nach «Senden» (31.12.2026, -RundgangSendefigur): lief beim Tipp auf «Senden» in Postinos Karte das Video der Figur, wann danach kamen Finger,
+// Rollen und die nächste Mail an, und wie lange stand die Seite am Stück (g Zeitgeber, b Bilder, in ms). Alle Zeiten ab dem Tipp. Am Handy läuft ein
+// Clip nur 2 bis 4 s: «halten» stösst ihn bis zum Tipp immer wieder so an, wie es die Karte beim Berühren tut (mouseenter)
+static NSString *const kSendefigur =
+    @"(function(){if(window.__rgSf)return;var W=window.__rgSf={halt:0,n:0,pl:0},r=null,takt=Date.now(),bild=0,vers=0;\n"
+    "function karte(){return document.querySelector('.bk-bot--gross')}\n"
+    "function fig(){var k=karte();return k&&k.querySelector('.bot-figure')}\n"
+    "function vid(){var f=fig();return f&&f.querySelector('video')}\n"
+    "function spielt(){var f=fig(),v=vid();return f&&v&&f.dataset.playing==='true'&&!v.paused&&!v.ended?1:0}\n"
+    "function liste(){return document.querySelector('.mail-list-panel--handy-kopf')}\n"
+    "function offen(){return document.querySelector('.mail-detail-container.visible')?1:0}\n"
+    "function seit(){return Date.now()-r.t}\n"
+    "W.halten=function(){W.halt=1};\n"
+    "document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('button');if(!b||b.textContent.trim()!=='Senden'||!b.closest('.bk-bot--gross'))return;\n"
+    "var v=vid(),l=liste();W.halt=0;W.n++;takt=Date.now();bild=0;r={t:Date.now(),v:spielt(),vt:v?Math.round(v.currentTime*1000):-1,vd:v&&v.duration?Math.round(v.duration*1000):-1,g:0,b:0,f:-1,lt:-1,s:-1,o:-1,s0:l?l.scrollTop:0,ev:[]}},true);\n"
+    "['playing','pause','ended','emptied','error'].forEach(function(n){document.addEventListener(n,function(e){if(!e.target||e.target.tagName!=='VIDEO'||!e.target.closest('.bot-figure'))return;if(n==='playing')W.pl++;if(r&&seit()<12000&&r.ev.length<12)r.ev.push(seit()+' '+n)},true)});\n"
+    "addEventListener('touchstart',function(){if(!r)return;var l=liste();if(r.f<0)r.f=seit();r.lt=seit();if(r.s<0&&l)r.s0=l.scrollTop},{capture:true,passive:true});\n"
+    "document.addEventListener('scroll',function(e){if(r&&r.f>=0&&r.s<0&&e.target===liste()&&Math.abs(e.target.scrollTop-r.s0)>8)r.s=seit()},{capture:true,passive:true});\n"
+    "setInterval(function(){var t=Date.now();if(r&&t-r.t<12000&&t-takt>r.g)r.g=t-takt;takt=t;if(r&&r.o<0&&r.f>=0&&offen())r.o=seit();\n"
+    "if(W.halt&&!spielt()&&t-vers>400){vers=t;var k=karte();if(k)k.dispatchEvent(new MouseEvent('mouseenter'))}},50);\n"
+    "requestAnimationFrame(function b(){var t=Date.now();if(r&&bild&&t-r.t<12000&&t-bild>r.b)r.b=t-bild;bild=t;requestAnimationFrame(b)});\n"
+    "W.lies=function(){return {jz:Date.now(),n:W.n,sp:spielt(),pl:W.pl,ha:W.halt,fi:fig()?1:0,r:r}}})();\n";
+
 // Blatt «Mail schreiben» und Menü bei offener Tastatur (29.12.2026, -RundgangSchreiben:<Fall>): beantwortet Senden, Einplanen,
 // Zurücknehmen und den Bot selbst (se, hi, zu, ko zählen), hält Schreiben an To-dos und Freigaben zurück (ge); misst Blatt und Liste
 static NSString *const kSchreiben =
@@ -1280,12 +1303,7 @@ static NSString *const kOeffnen =
     "try{performance.setResourceTimingBufferSize(3000)}catch(e){}\n"
     "function jetzt(){return performance.now()}\n"
     "function kurz(u){try{var x=new URL(u,location.href);if(x.protocol==='blob:'||x.protocol==='data:')return x.protocol;if(x.origin!==location.origin)return 'fremde-adresse';return x.pathname.split('/').slice(0,7).map(function(s){return !s||(/^[a-z][a-z_-]{0,30}$/i.test(s))?s:'*'}).join('/')}catch(e){return '?'}}\n"
-    // Abrufe einer Datei: Art (ansehen=…), Status, gelesene Bytes, Ende und Server-Timing (nur recht und datei in ms); nie eine Adresse
-    "function art(u){try{var x=new URL(u,location.href),a=x.searchParams.get('ansehen');return x.origin===location.origin&&x.pathname==='/api/firmen-ablage'&&a!==null?(/^[a-z0-9]{1,12}$/.test(a)?a:'?'):''}catch(e){return ''}}\n"
-    "function dauer(s){return (String(s||'').match(/(recht|datei);dur=\\d+/g)||[]).map(function(k){return k.replace(';dur=',' ')}).join(' ')}\n"
-    "function lesen(e,r){e.sv=dauer(r.headers.get('server-timing'));e.so=+(r.headers.get('content-length')||r.headers.get('x-datei-bytes'))||0;e.by=0;if(!r.body){e.fe=jetzt();return}var b=r.body,g=b.getReader;b.getReader=function(){var l=g.apply(b,arguments),n=l.read;l.read=function(){return n.apply(l,arguments).then(function(v){if(v.value)e.by+=v.value.byteLength||0;if(v.done)e.fe=jetzt();return v})};e.rd=1;return l}}\n"
-    "function summe(){return laufend.reduce(function(s,e){return e.an&&e.t>=akt.t-5?s+(e.by||0):s},0)}\n"
-    "var echt=window.fetch;window.fetch=function(x,i){var e={an:art(typeof x==='string'?x:(x&&x.url)||String(x)),p:kurz(typeof x==='string'?x:(x&&x.url)||String(x)),t:jetzt(),a:0};laufend.push(e);if(laufend.length>200)laufend.shift();var q=D.abl,ab=q&&!q.at&&e.p==='/api/firmen-ablage'&&i&&typeof i.body==='string'&&/\"aktion\":\"ablegen\"/.test(i.body);return echt.apply(this,arguments).then(function(r){e.a=jetzt();e.c=r.status;if(e.an)try{lesen(e,r)}catch(f){}if(ab){q.at=Date.now();q.c=r.status;r.clone().json().then(function(j){var o=(j.angenommen||[])[0];q.ak=o?String(o.aktion):'abgelehnt'}).catch(function(){q.ak='unlesbar'})}return r},function(f){e.weg=1;throw f})};\n"
+    "var echt=window.fetch;window.fetch=function(x,i){var e={p:kurz(typeof x==='string'?x:(x&&x.url)||String(x)),t:jetzt(),a:0};laufend.push(e);if(laufend.length>200)laufend.shift();return echt.apply(this,arguments).then(function(r){e.a=jetzt();return r},function(f){e.weg=1;throw f})};\n"
     "function da(e){if(!e)return false;var b=e.getBoundingClientRect();return b.width>0&&b.height>0&&b.top<innerHeight*0.95&&b.bottom>0}\n"
     "function fenster(){return [].filter.call(document.querySelectorAll('.dv-fenster-inhalt,[role=\"dialog\"]'),da).pop()||null}\n"
     "function inhalt(e){try{var c=document.createElement('canvas');c.width=100;c.height=140;var g=c.getContext('2d',{willReadFrequently:true});g.fillStyle='#fff';g.fillRect(0,0,100,140);g.drawImage(e,0,0,100,140);var p=g.getImageData(0,0,100,140).data,a=255,z=0;for(var i=0;i<p.length;i+=4){var h=(p[i]*3+p[i+1]*6+p[i+2])/10;if(h<a)a=h;if(h>z)z=h}return z-a>16}catch(f){if(akt)akt.un=1;return true}}\n"
@@ -1299,67 +1317,21 @@ static NSString *const kOeffnen =
     "var g=[].filter.call(w.querySelectorAll('canvas,img'),function(e){var r=e.getBoundingClientRect();return da(e)&&r.width>120&&r.height>80&&(e.tagName==='CANVAS'?e.width>0:e.complete&&e.naturalWidth>0)})[0];if(g)return gefuellt(g)?'anders':'';\n"
     "var y=w.querySelector('td');return da(y)&&y.textContent.trim()?'anders':''}\n"
     "function gefuellt(e){var t=jetzt();if(t<hoch)return false;if(inhalt(e))return true;hoch=t+200;if(akt&&!akt.ws)akt.ws=Math.round(t-akt.t);return false}\n"
-    "var kanal=new MessageChannel();kanal.port1.onmessage=function(){var t=jetzt();if(akt&&akt.ms<0){if(zb>=akt.t&&t-zb>akt.ha)akt.ha=Math.round(t-zb);var f=fund();if(f){akt.ms=Math.round(t-akt.t);akt.wie=f;akt.vb=summe();akt.vo=laufend.some(function(e){return e.an&&e.t>=akt.t-5&&e.c===200&&e.rd&&!e.fe})?1:0}}zb=t};\n"
+    "var kanal=new MessageChannel();kanal.port1.onmessage=function(){var t=jetzt();if(akt&&akt.ms<0){if(zb>=akt.t&&t-zb>akt.ha)akt.ha=Math.round(t-zb);var f=fund();if(f){akt.ms=Math.round(t-akt.t);akt.wie=f}}zb=t};\n"
     "(function bild(){kanal.port2.postMessage(0);requestAnimationFrame(bild)})();\n"
     "var los=0;document.addEventListener('pointerup',function(e){los=e.timeStamp},true);\n"
-    "document.addEventListener('click',function(e){var k=e.target.closest&&e.target.closest('[aria-label]'),m=k&&/^(probe-[a-z-]+\\.[a-z]+) (\\u00f6ffnen|bearbeiten)$/.exec(k.getAttribute('aria-label'));if(!m)return;var t=jetzt(),a=los>t-1500&&los<=t?los:e.timeStamp>t-5000&&e.timeStamp<=t?e.timeStamp:t;hoch=0;akt={n:++nr,d:m[1],t:a,ms:-1,wie:'',ha:0,ws:0,un:0,tk:Math.round(t-a),na:D.abl&&D.abl.n===m[1]&&D.abl.at?Math.round(Date.now()-(t-a)-D.abl.at):-1}},true);\n"
-    // Weg o5: eine Word-Datei frisch ablegen, über dasselbe Feld wie eine Person. Inhalt ist probe-brief.docx mit einem eigenen Vermerk am Ende der
-    // Datei, damit sie nie als «unverändert» gilt. at: der Server hat sie, ab da entsteht ihr Druck; te: die Liste ist neu geladen
-    "D.ablegen=function(n){var q=D.abl={n:n,st:'holt',at:0,te:0,ak:''};function aus(f){q.st='fehler:'+String(f&&f.name||f).slice(0,40)}\n"
-    "echt.call(window,'/api/firmen-ablage?bereich=meine&pfad=probe-brief.docx&herunterladen=1').then(function(r){if(!r.ok)throw 'vorlage-'+r.status;return r.arrayBuffer()}).then(function(b){var a=new Uint8Array(b),e=a.length-22;while(e>=0&&!(a[e]===80&&a[e+1]===75&&a[e+2]===5&&a[e+3]===6))e--;if(e<0)throw 'vorlage-kein-docx';\n"
-    "var k='Rundgang '+Date.now()+' '+Math.floor(Math.random()*1e9),o=new Uint8Array(e+22+k.length),i;o.set(a.subarray(0,e+22));o[e+20]=k.length;o[e+21]=0;for(i=0;i<k.length;i++)o[e+22+i]=k.charCodeAt(i);\n"
-    "var f=[].filter.call(document.querySelectorAll('input[type=file][multiple]'),function(x){return x.closest('.dt-seite,.dt-ansicht')||location.pathname==='/dateien'})[0];if(!f)throw 'kein-feld';\n"
-    "var d=new DataTransfer();d.items.add(new File([o],n,{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));f.files=d.files;if(f.files.length!==1)throw 'feld-leer';q.st='laedt';f.dispatchEvent(new Event('change',{bubbles:true}));\n"
-    "var u=setInterval(function(){if(D.abl!==q){clearInterval(u);return}if(f.files.length===0&&(q.ak||!q.at)){clearInterval(u);q.te=Date.now();q.st=q.ak==='neu'||q.ak==='geaendert'?'fertig':'fehler:'+(q.ak||'nicht-abgelegt')}},50)}).catch(aus)};\n"
+    "document.addEventListener('click',function(e){var k=e.target.closest&&e.target.closest('[aria-label]'),m=k&&/^(probe-[a-z]+\\.[a-z]+) (\\u00f6ffnen|bearbeiten)$/.exec(k.getAttribute('aria-label'));if(!m)return;var t=jetzt(),a=los>t-1500&&los<=t?los:e.timeStamp>t-5000&&e.timeStamp<=t?e.timeStamp:t;hoch=0;akt={n:++nr,d:m[1],t:a,ms:-1,wie:'',ha:0,ws:0,un:0,tk:Math.round(t-a)}},true);\n"
     "D.lies=function(){var r={n:nr,to:Math.round(performance.timeOrigin),zu:document.querySelector('.dv-fenster-inhalt')&&fenster()?0:1};\n"
-    "r.ze=[].map.call(document.querySelectorAll('.dt-ansicht [aria-label]'),function(e){var m=/^(probe-[a-z-]+\\.[a-z]+) (\\u00f6ffnen|bearbeiten)$/.exec(e.getAttribute('aria-label'));return m?m[1]:''}).filter(function(x,i,l){return x&&l.indexOf(x)===i});\n"
-    // Wo jede Zeile steht, und ob in der Seite nichts darüber liegt; die Leiste unten ist von iOS und steht hier nicht drin
-    "r.zp={};[].forEach.call(document.querySelectorAll('.dt-ansicht [aria-label]'),function(e){var m=/^(probe-[a-z-]+\\.[a-z]+) (\\u00f6ffnen|bearbeiten)$/.exec(e.getAttribute('aria-label')),b=e.getBoundingClientRect();if(!m||r.zp[m[1]]||b.height<4||b.width<4)return;var h=document.elementFromPoint(b.left+b.width*.4,b.top+b.height/2);r.zp[m[1]]=[b.top,b.bottom,b.left,b.right].map(Math.round).concat([h&&(e.contains(h)||h.contains(e))?1:0])});\n"
-    "if(D.abl)r.abl={n:D.abl.n,st:D.abl.st,ak:D.abl.ak,s:D.abl.at?Math.round((Date.now()-D.abl.at)/100)/10:-1,li:D.abl.te?D.abl.te-D.abl.at:-1};\n"
+    "r.ze=[].map.call(document.querySelectorAll('.dt-ansicht [aria-label]'),function(e){var m=/^(probe-[a-z]+\\.[a-z]+) (\\u00f6ffnen|bearbeiten)$/.exec(e.getAttribute('aria-label'));return m?m[1]:''}).filter(function(x,i,l){return x&&l.indexOf(x)===i});\n"
     "if(!akt)return r;var t=jetzt(),z=function(x){return Math.round(x-akt.t)};\n"
-    "['d','ms','wie','ha','ws','un','tk','na'].forEach(function(k){r[k]=akt[k]});\n"
+    "['d','ms','wie','ha','ws','un','tk'].forEach(function(k){r[k]=akt[k]});\n"
     "var l=performance.getEntriesByType('resource').filter(function(e){return e.startTime>=akt.t-5});\n"
     "var h=l.filter(function(e){return new URL(e.name,location.href).origin===location.origin&&/^\\/api\\/firmen-ablage/.test(new URL(e.name,location.href).pathname)})[0];\n"
     "if(h)r.an={s:z(h.startTime),a:h.responseStart?z(h.responseStart):-1,e:z(h.responseEnd),kb:Math.round((h.encodedBodySize||h.transferSize||0)/1024),c:h.responseStatus||0};\n"
-    // Jede fertige Anfrage zählt nur für einen Aufruf: sonst deckte die erste die noch laufende zweite auf demselben Pfad (Lauf 52899898586, o3 Scan)
-    "var weg=[];l.sort(function(a,b){return a.startTime-b.startTime});r.ab=l.filter(function(e){return kurz(e.name)==='/api/firmen-ablage'}).slice(0,4).map(function(e){return z(e.startTime)+'-'+z(e.responseEnd)});\n"
-    "r.zl=laufend.filter(function(e){return e.an&&e.t>=akt.t-5}).slice(0,12).map(function(e){return e.an+':'+(e.weg?'abgerissen':e.c||'offen')+' '+(e.rd?e.by:e.c===304?0:e.so||0)+' B'+(e.rd?'':e.c===304?'':' laut Kopf')+' '+z(e.t)+'-'+(e.fe?z(e.fe):e.a?z(e.a)+'+':'')+(e.sv?' '+e.sv:'')});\n"
-    "l.forEach(function(e){var k=art(e.name);if(k&&e.initiatorType!=='fetch'&&e.initiatorType!=='xmlhttprequest'&&r.zl.length<12)r.zl.push(k+':'+(e.responseStatus||'?')+' '+(e.encodedBodySize||0)+' B '+z(e.startTime)+'-'+z(e.responseEnd)+' als Bild '+[].map.call(e.serverTiming||[],function(s){return /^(recht|datei)$/.test(s.name)?s.name+' '+Math.round(s.duration):''}).join(' ').trim())});\n"
-    "r.vb=akt.vb;r.vo=akt.vo;\n"
-    "r.of=laufend.filter(function(e){if(e.t<akt.t-5||e.weg)return false;var k=-1;l.some(function(x,i){if(weg.indexOf(i)<0&&x.startTime>=e.t-5&&x.startTime<=e.t+3000&&kurz(x.name)===e.p){k=i;return true}});if(k>=0)weg.push(k);return k<0}).map(function(e){return e.p+' seit '+Math.round(t-e.t)+' ms'+(e.a?', Antwort begann nach '+Math.round(e.a-e.t)+' ms':', ohne Antwort')});\n"
+    "r.of=laufend.filter(function(e){return e.t>=akt.t-5&&!e.weg&&!l.some(function(x){return x.startTime>=e.t-5&&x.startTime<=e.t+3000&&kurz(x.name)===e.p})}).map(function(e){return e.p+' seit '+Math.round(t-e.t)+' ms'+(e.a?', Antwort begann nach '+Math.round(e.a-e.t)+' ms':', ohne Antwort')});\n"
     "var w=fenster();if(w)[].forEach.call(w.querySelectorAll('img'),function(b){if(!b.complete)r.of.push('Bild '+kurz(b.src)+' ohne Ende')});\n"
     "r.of=r.of.slice(0,6);var q=document.querySelector('.dv-prozent');if(q)r.pz=q.textContent.trim().slice(0,6);\n"
     "r.lg=l.slice().sort(function(a,b){return b.duration-a.duration}).slice(0,3).map(function(e){return kurz(e.name)+' '+z(e.startTime)+' bis '+z(e.responseEnd)+' ms'});return r}})()";
-
-// Schärfe nach dem Vergrössern eines PDF (Weg o4, 31.12.2026, -RundgangSchaerfe). Beginn t: erstes Bild ohne Finger, in dem die Seite ihre
-// Grösse für mindestens zwei weitere Bilder behält. Ende ms: die Leinwand hat je Richtung so viele Punkte wie ihr Platz mal
-// devicePixelRatio (höchstens 1 daneben), und auf sie wird seit 1,2 s nichts mehr gemalt; gezählt wird bis zum Bild nach dem letzten Strich.
-// gw Leinwand gewechselt, ef erster Inhalt darauf (dazwischen leer), al alle sichtbaren Seiten scharf, g über 16,7 Megapixel gedeckelt
-static NSString *const kSchaerfe =
-    @"(function(){if(window.__rgSchaerfe)return;var D=window.__rgSchaerfe={},ruf=new WeakMap(),akt=null,nr=0,fin=0,vw=0,vs=0,zb=0,GRENZE=16777216;\n"
-    "function jetzt(){return performance.now()}\n"
-    "['fill','stroke','fillText','strokeText','drawImage','putImageData','fillRect'].forEach(function(n){var P=CanvasRenderingContext2D.prototype,o=P[n];P[n]=function(){var c=this.canvas,e=ruf.get(c);if(!e||e.b!==c.width||e.h!==c.height){e={b:c.width,h:c.height,e:0,l:0};ruf.set(c,e)}e.l=jetzt();if(!e.e&&n!=='fillRect')e.e=e.l;return o.apply(this,arguments)}});\n"
-    "['touchstart','touchend','touchcancel'].forEach(function(n){document.addEventListener(n,function(v){fin=v.touches.length},{capture:true,passive:true})});\n"
-    "function seiten(f){var r=f.getBoundingClientRect(),l=[];[].forEach.call(f.querySelectorAll('.dv-seite'),function(p){var b=p.getBoundingClientRect(),h=Math.min(b.bottom,r.bottom,innerHeight)-Math.max(b.top,r.top,0),w=Math.min(b.right,r.right)-Math.max(b.left,r.left);if(h>0&&w>0)l.push({p:p,s:+p.dataset.seite,b:b,a:h*w/(r.width*r.height)})});return l.sort(function(x,y){return y.a-x.a})}\n"
-    "function mass(q){var c=q.p.querySelector('canvas'),d=devicePixelRatio,pb=q.b.width*d,ph=q.b.height*d,voll=pb*ph>GRENZE,o={c:c,pb:pb,ph:ph,g:voll?1:0};\n"
-    "o.ok=!c||c.width<2?false:voll?c.width>=Math.floor(pb*Math.sqrt(GRENZE/(pb*ph)))-2:Math.abs(c.width-pb)<=1&&Math.abs(c.height-ph)<=1;return o}\n"
-    "function folge(q,t){var k=akt.k[q.s]||(akt.k[q.s]={pa:-1,le:0,lf:0,gw:-1,ef:-1,c0:akt.c[q.s]}),m=mass(q),e=m.c&&ruf.get(m.c);k.m=m;\n"
-    "if(k.gw<0&&m.c&&k.c0!==undefined&&m.c.width!==k.c0)k.gw=t;\n"
-    "if(e&&e.b===m.c.width&&e.h===m.c.height){if(e.l>k.le){k.le=e.l;k.lf=t}if(k.ef<0&&k.gw>=0&&e.e)k.ef=t}\n"
-    "if(!m.ok)k.pa=-1;else if(k.pa<0)k.pa=t;\n"
-    "k.da=m.ok&&e&&e.e&&t-Math.max(k.lf,k.pa)>1200?Math.max(k.lf>=akt.t?k.lf:0,k.pa):-1;return k}\n"
-    "function neu(t,l){akt={n:++nr,von:vw,g0:t,t:t,z:0,st:0,ms:-1,al:-1,ha:0,k:{},c:{}};l.forEach(function(q){var c=q.p.querySelector('canvas');akt.c[q.s]=c?c.width:0})}\n"
-    "(function bild(){requestAnimationFrame(bild);var t=jetzt(),f=document.querySelector('.dv-flaeche');if(!f){akt=null;vw=0;zb=t;return}\n"
-    "var l=seiten(f);if(!l.length){zb=t;return}var q=akt&&!akt.st?l.filter(function(x){return x.s===akt.s})[0]||l[0]:l[0],w=q.b.width;\n"
-    "if(vw&&Math.abs(w-vw)>.5&&(!akt||akt.st)){if(akt&&akt.ms<0)akt.ab=1;neu(t,l);akt.s=q.s;akt.w=0}\n"
-    "if(akt&&!akt.st){if(fin>0||Math.abs(w-akt.w)>.05){akt.w=w;akt.t=t;akt.z=0}else if(++akt.z>=2){akt.st=1;akt.s=l[0].s;akt.hs=l.filter(function(x){return x.a>.05}).map(function(x){return x.s})}}\n"
-    "if(akt&&(akt.ms<0||akt.al<0)){if(akt.z>0&&t-zb>akt.ha&&akt.ms<0)akt.ha=t-zb;l.forEach(function(x){folge(x,t)});\n"
-    "if(akt.st){var h=akt.k[akt.s];if(h&&h.da>=0&&akt.ms<0)akt.ms=Math.max(0,h.da-akt.t);var a=akt.hs.map(function(s){return akt.k[s]?akt.k[s].da:-1});if(akt.al<0&&a.every(function(x){return x>=0}))akt.al=Math.max(0,Math.max.apply(null,a)-akt.t)}}\n"
-    "vw=w;zb=t})();\n"
-    "D.lies=function(){var f=document.querySelector('.dv-flaeche'),r={n:nr,to:Math.round(performance.timeOrigin),sz:0,f:0,fi:fin},R=Math.round;if(!f)return r;var l=seiten(f),p=f.clientWidth-16;r.sz=f.querySelectorAll('.dv-seite').length;if(!l.length)return r;\n"
-    "var m=mass(l[0]),e=m.c&&ruf.get(m.c);r.s=l[0].s;r.z=R(l[0].b.width/p*100);r.f=m.ok&&e&&jetzt()-e.l>700&&!fin?1:0;r.kn=[].filter.call(document.querySelectorAll('.dv-zoom button'),function(k){return k.getBoundingClientRect().width>0}).length;\n"
-    "if(akt){var k=akt.k[akt.s]||{},g=k.m||{},x=function(v){return v>=0?R(v-akt.t):-1};r.a={n:akt.n,st:akt.st,s:akt.s,ms:R(akt.ms),al:R(akt.al),ab:akt.ab||0,t:R(akt.t),ge:R(akt.t-akt.g0),ha:R(akt.ha),z:R(akt.w/p*100),\n"
-    "gw:x(k.gw),ef:x(k.ef),pa:x(k.pa),lf:k.lf>0?x(k.lf):-1,g:g.g||0,cb:g.c?g.c.width:0,ch:g.c?g.c.height:0,pb:R(g.pb||0),ph:R(g.ph||0)}}return r}})()";
 
 // Tabelle und Knöpfe in den Zeilen einer Antwort, dazu Titel und «‹» oben (30.12.2026, -RundgangTabelle)
 static NSString *const kTabelle =
@@ -1559,7 +1531,6 @@ static BOOL mitGross = NO;
 static BOOL mitEntscheid = NO;
 static BOOL mitKarten = NO;
 static BOOL mitOeffnen = NO;
-static BOOL mitSchaerfe = NO;
 static NSString *clipTeil = nil;
 static BOOL mitDruck = NO;
 static BOOL mitZug = NO;
@@ -1577,6 +1548,7 @@ static BOOL mitTast = NO;
 static BOOL offenSitzungen = NO;
 static BOOL mitConto = NO;
 static NSString *welleFall = nil;
+static BOOL mitSendefigur = NO;
 static NSString *schreibFall = nil;
 static NSString *kopfFall = nil;
 static NSString *sprachFall = nil;
@@ -1667,8 +1639,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (mitEntscheid) skriptAnhaengen(konfiguration, @"window.__rgEntscheid=1");
         if (mitGross) skriptAnhaengen(konfiguration, kGross);
         if (mitKarten) skriptAnhaengen(konfiguration, kKarten);
-        if (mitOeffnen || mitSchaerfe) skriptAnhaengen(konfiguration, kOeffnen);
-        if (mitSchaerfe) skriptAnhaengen(konfiguration, kSchaerfe);
+        if (mitOeffnen) skriptAnhaengen(konfiguration, kOeffnen);
         if (clipTeil) {
             skriptAnhaengen(konfiguration, [NSString stringWithFormat:@"window.__rgClipTeil='%@';window.__rgClipPause=30000", clipTeil]);
             skriptAnhaengen(konfiguration, kClips);
@@ -1693,6 +1664,7 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (welleFall) {
             skriptAnhaengen(konfiguration, [NSString stringWithFormat:@"window.__rgWelleFall='%@'", welleFall]);
             skriptAnhaengen(konfiguration, kWelle);
+            if (mitSendefigur) skriptAnhaengen(konfiguration, kSendefigur);
         }
         if (schreibFall) {
             skriptAnhaengen(konfiguration, [NSString stringWithFormat:@"window.__rgSchreibenFall='%@'", schreibFall]);
@@ -1779,10 +1751,8 @@ static void whatsBefehl(CFNotificationCenterRef z, void *b, CFNotificationName n
         [web evaluateJavaScript:[NSString stringWithFormat:@"window.__rgWhats&&window.__rgWhats.aus(%@)", [RundgangSonde bildWerte]] completionHandler:nil];
     }
 }
-// Weg o5: rundgang.ablegen.<sofort|spaeter>
-static void ablegenBefehl(CFNotificationCenterRef z, void *b, CFNotificationName n, const void *o, CFDictionaryRef i) {
-    NSString *name = ((__bridge NSString *)n).pathExtension;
-    [seiteJetzt() evaluateJavaScript:[NSString stringWithFormat:@"window.__rgOeffnen&&window.__rgOeffnen.ablegen('probe-frisch-%@.docx')", name] completionHandler:nil];
+static void figurHalten(CFNotificationCenterRef z, void *b, CFNotificationName n, const void *o, CFDictionaryRef i) {
+    [seiteJetzt() evaluateJavaScript:@"window.__rgSf&&window.__rgSf.halten()" completionHandler:nil];
 }
 static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName n, const void *o, CFDictionaryRef i) { jetztOhneGlas = YES; }
 
@@ -1804,6 +1774,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitStore = [argumente containsObject:@"-RundgangStore"];
     mitPostino = [argumente containsObject:@"-RundgangPostino"];
     mitViel = [argumente containsObject:@"-RundgangViel"];
+    mitSendefigur = [argumente containsObject:@"-RundgangSendefigur"];
     mitSchub = [argumente containsObject:@"-RundgangSchub"];
     mailLangsam = [argumente containsObject:@"-RundgangMailLangsam"];
     mitZeile = [argumente containsObject:@"-RundgangZeile"];
@@ -1827,7 +1798,6 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitEntscheid = [argumente containsObject:@"-RundgangEntscheid"];
     mitKarten = [argumente containsObject:@"-RundgangKarten"];
     mitOeffnen = [argumente containsObject:@"-RundgangOeffnen"];
-    mitSchaerfe = [argumente containsObject:@"-RundgangSchaerfe"];
     mitDruck = [argumente containsObject:@"-RundgangDruck"];
     for (NSString *argument in argumente) if ([argument hasPrefix:@"-RundgangClips:"]) clipTeil = [argument substringFromIndex:15];
     whatsTabelle = [argumente containsObject:@"-RundgangWhatsTabelle"];
@@ -1874,10 +1844,8 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     }
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, cacheLeeren, CFSTR("rundgang.cacheleeren"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, neuLaden, CFSTR("rundgang.neuladen"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
-    if (mitOeffnen) {
-        for (NSString *befehl in @[@"rundgang.ablegen.sofort", @"rundgang.ablegen.spaeter"]) {
-            CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, ablegenBefehl, (__bridge CFStringRef)befehl, NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
-        }
+    if (mitSendefigur) {
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, figurHalten, CFSTR("rundgang.figur"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     }
     if (mitWhats) {
         for (NSString *befehl in @[@"rundgang.whats.stelle", @"rundgang.whats.tab", @"rundgang.whats.foto", @"rundgang.whats.tast", @"rundgang.whats.ende", @"rundgang.whats.anfang", @"rundgang.whats.an", @"rundgang.whats.aus"]) {
