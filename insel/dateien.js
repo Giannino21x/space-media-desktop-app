@@ -85,7 +85,7 @@ function createDateien({ verfallen, frist, aufraeumen = () => {}, jetzt = Date.n
     /** One file she dropped → { ok, kennung } | { ok: false, satz } */
     dazu({ runde: seine, name, type, daten }) {
       const wie = sauber(name);
-      if (seine !== runde || besitzer === null) return { ok: false, satz: '' };
+      if (seine !== runde || besitzer === null) return { ok: false, satz: `«${wie}» liegt nicht mehr bereit. Leg die Datei nochmals ab.` };
       const da = daten instanceof ArrayBuffer ? new Uint8Array(daten) : ArrayBuffer.isView(daten) ? new Uint8Array(daten.buffer, daten.byteOffset, daten.byteLength) : null;
       if (!da) return { ok: false, satz: `«${wie}» liess sich nicht lesen.` };
       if (!da.length) return { ok: false, satz: `«${wie}» ist leer.` };

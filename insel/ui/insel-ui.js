@@ -14,6 +14,9 @@
   const W = window.SpaceBotWahl;
   const A = window.SpaceAnhang;
   const $ = (id) => document.getElementById(id);
+  // Files with a question (DATEIEN_AN in main.js). Until it is switched on the island is the one of 1.0.27, in looks too:
+  // steuern/probe/datei-aus-lauf.cjs compares them
+  const mitDateien = () => document.documentElement.hasAttribute('data-dateien');
   const insel = $('insel');
   const PANEL = 720;
   const OFFEN_B = 640;
@@ -278,7 +281,7 @@
       if (bots) bots.style.maxHeight = '';
       h = brauch();
       // Many files and many bots: the bots roll, on whole rows (26 + 6), and the field stays free
-      if (bots && h + 54 > PANEL_H) {
+      if (mitDateien() && bots && h + 54 > PANEL_H) {
         bots.style.maxHeight = `${Math.max(1, Math.floor((bots.offsetHeight - (h + 54 - PANEL_H) + 6) / 32)) * 32 - 6}px`;
         bots.scrollTop = oben;
         h = brauch();
@@ -954,10 +957,10 @@
     minisWeg('fragen');
     const hinweisEl = $('q-hinweis');
     // At the island it goes without saying
-    hinweisEl.textContent = wo === 'hier' ? '' : `Die Antwort kommt ${wo}.`;
-    hinweisEl.classList.toggle('mit-satz', wo !== 'hier');
-    obenRuecken();
-    if (!reihe.length) return;
+    const sagen = wo !== 'hier' || !mitDateien();
+    hinweisEl.textContent = sagen ? `Die Antwort kommt ${wo}.` : '';
+    hinweisEl.classList.toggle('mit-satz', sagen);
+    if (!reihe.length) { obenRuecken(); return; }
     const wahl = document.createElement('div');
     wahl.className = 'frage-bots';
     wahl.setAttribute('role', 'group');
@@ -974,6 +977,7 @@
       wahl.append(k);
     }
     hinweisEl.append(wahl);
+    obenRuecken();
     minisStarten();
   }
   /** The big helm wears the light of the bot this view is about: the one she asks, else the one open in the app. */
@@ -981,7 +985,7 @@
     const bot = st.ansicht === 'fragen' ? gefragterBot : st.ansicht === 'ablage' ? fuerWen() : aktiverBotInfo();
     gesichtGross.farbe(st.lage && !st.lage.steno ? W.helmLicht(bot, BOT_FARBEN) : null);
   }
-  $('q-eingabe').addEventListener('mousedown', () => fokusAn($('q-eingabe')));
+  $('q-eingabe').addEventListener('mousedown', () => { if (dateienHier() || st.dateien.length || st.dateiSatz) fokusAn($('q-eingabe')); });
   $('q-eingabe').addEventListener('input', () => { $('q-senden').disabled = !$('q-eingabe').value.trim(); });
   $('q-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1451,6 +1455,9 @@
 
   /** Before she lets go: for whom, and what comes then */
   function ablageZeichnen() {
+    $('a-arten').hidden = $('z-input').multiple = mitDateien();
+    $('a-text').hidden = !mitDateien();
+    if (!mitDateien()) { $('a-titel').textContent = 'Datei hier ablegen'; helmFaerben(); return; }
     const bot = fuerWen();
     const w = A.worte(bot, ziehenTiefe ? ziehenZahl : 0);
     $('a-titel').textContent = w.titel;
@@ -1586,7 +1593,12 @@
 
   /** From main: what lies there now, and what became of a question (insel.js, dateienSenden) */
   function dateienNeu(p) {
-    if (p.runde !== st.runde) { st.liest = []; danach = null; }
+    if (p.runde !== st.runde) {
+      // One was still being read: main never had it and says nothing about it
+      if (st.liest.length && p.satz === undefined) p = { ...p, verworfen: true, satz: st.liest.length === 1 ? `«${st.liest[0].name}» liegt nicht mehr bereit. Leg die Datei nochmals ab.` : 'Die Dateien liegen nicht mehr bereit. Leg sie nochmals ab.' };
+      st.liest = [];
+      danach = null;
+    }
     st.runde = p.runde;
     st.liegt = p.dateien;
     dateienZaehlen();
@@ -2006,7 +2018,7 @@
     e.preventDefault();
     if (st.zug) { api.zug('stopp'); return; }
     // The same key ended the turn through the global hook: her files stay until the next one
-    if (performance.now() - st.zugWeg < 400) return;
+    if ((st.dateien.length || st.dateiSatz) && performance.now() - st.zugWeg < 400) return;
     if (st.ansicht === 'freigabe' || st.modus === 'offen') {
       if (st.dateien.length || st.dateiSatz) alleEntfernen();
       if (st.datei) dateiWeg(); // Esc during the file or the mail = cancel it
@@ -2049,6 +2061,7 @@
   $('u-mehr').addEventListener('click', () => { const r = $('u-raster'); r.scrollTo({ top: $('u-mehr').hasAttribute('data-hoch') ? 0 : r.scrollTop + r.clientHeight, behavior: reduziert ? 'auto' : 'smooth' }); });
   api.onLage(lageNeu);
   const einstellungenNeu = (e) => {
+    document.documentElement.toggleAttribute('data-dateien', e.mitDateien === true);
     st.einstellungen = { ...st.einstellungen, ...e };
     aussehenSetzen();
     zoomSetzen();

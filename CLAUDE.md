@@ -47,6 +47,7 @@ insel/             → Die Insel (Desktop, Windows): SPACE oben am Bildschirmran
                      Inhalt nur im Hauptprozess im Speicher, 10 Min., gehört genau einem Zug, die Seite holt Stück für Stück (`zugDatei`, Brücke v13).
                      Weg bei Sperren, Abmelden, anderem Konto, anderer Firma (Cookie `sme-firma` und `besitzer` der Seite), Neuladen, Insel aus; nie ein Name im Log.
                      app-seite.js = wer aus dem App-Fenster gehört wird und was die Seite kann. Probe: `nebenan.cjs --sekunden 110 steuern/probe/datei-lauf.cjs`;
+                     ausgeschaltet verhält sie sich und sieht aus wie 1.0.27 (`html[data-dateien]`): `datei-aus-lauf.cjs [<insel/ui von früher>]` vergleicht; `insel-ganz.cjs` mit `PROBE_DATEIEN=1` misst den Stand mit Schalter;
                      buehne.js (wann er zu sehen ist), zug.js (Fenster, Ausweichen, Stopp), ui/zug-ui.js + ui/fragen.js (Ansicht
                      `zug`, liegt über allem anderen der Insel); das Pet zeigt dasselbe Gesicht. Keine zweite Leiste. Insel aus =
                      das Fenster kommt nur für den Zug. Proben mit Fenstern NUR über `node steuern/probe/nebenan.cjs …`

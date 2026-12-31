@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { APP_ID, KIND_FENSTER, appModelId, fensterWache } = require('./fenster');
+const { APP_ID, KIND_FENSTER, appModelId, fensterWache, vomHauptrahmen } = require('./fenster');
 
 const APP = ['https://app.space-media.ch', 'https://space-media-app.vercel.app'];
 
@@ -94,4 +94,14 @@ test('app ID: the installed app keeps its ID, dev runs never share it', () => {
   assert.equal(appModelId(true), APP_ID);
   assert.equal(APP_ID, 'ch.space-media.app'); // the installer's shortcut and every notification hang on it
   assert.notEqual(appModelId(false), APP_ID);
+});
+
+test('vomHauptrahmen: the page itself, never a frame in it or one that is gone; every bridge of main.js asks it', () => {
+  const mainFrame = {};
+  assert.equal(vomHauptrahmen({ sender: { mainFrame }, senderFrame: mainFrame }), true);
+  assert.equal(vomHauptrahmen({ sender: { mainFrame }, senderFrame: {} }), false);
+  assert.equal(vomHauptrahmen({ sender: { mainFrame }, senderFrame: null }), false);
+  assert.equal(vomHauptrahmen({ sender: {}, senderFrame: undefined }), false);
+  const main = require('fs').readFileSync(require('path').join(__dirname, 'main.js'), 'utf8');
+  assert.match(main, /function appSenderOrigin\(event\) \{\s+if \(!vomHauptrahmen\(event\)\) return null;/);
 });

@@ -62,6 +62,7 @@ app.whenReady().then(async () => {
     const js = (code) => f.webContents.executeJavaScript(`${code}; 0`);
     await f.webContents.insertCSS(`html { background: ${aussehen === 'hell' ? '#aab4c0' : '#5d6b7c'} !important; }`);
     if (aussehen === 'hell') await js("document.documentElement.dataset.aussehen = 'hell'");
+    await js("document.documentElement.setAttribute('data-dateien', ''); 0");
     await js(`Object.assign(inselDemo.st.einstellungen, { begruesst: true, an: true, antwortHier: true, dateienHier: true }); inselDemo.lage({ team: ${JSON.stringify(TEAM)}, aktiverBot: { id: 'b1' } })`);
     for (const [name, taten] of Object.entries(BILDER)) {
       for (const t of taten) { await js(t); await warten(700); }

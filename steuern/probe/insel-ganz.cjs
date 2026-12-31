@@ -40,6 +40,9 @@ const VIER = [1, 2, 3, 4].map((n) => ({ kennung: `k${n}`, name: n === 1 ? DATEI 
 const bereit = (p) => `inselDemo.dateienStand(${JSON.stringify({ runde: 1, ...p })})`;
 const stand = (daten) => `inselDemo.stand(${JSON.stringify(standFuerInsel({ ok: true, status: 200, daten }))})`;
 
+// PROBE_DATEIEN=1: as it is with files switched on (DATEIEN_AN in main.js), and their cases; without: as it ships now
+const MIT_DATEIEN = process.env.PROBE_DATEIEN === '1';
+
 // name → what to do in the page; the names of the pictures
 const FAELLE = {
   'uebersicht-neu': [ein({ zeigenGesehen: false }), lage({ aktiverBot: { id: 'b1' } }), offen('uebersicht')],
@@ -218,7 +221,9 @@ app.whenReady().then(async () => {
     if (await js('Math.round(devicePixelRatio * 100)') !== Number(prozent)) { console.log(`NICHT in Ordnung: das Fenster hat nicht ${prozent} %`); fehler++; }
     await w.webContents.insertCSS('html { background: #5d6b7c !important; }');
     let texte = 0; let rot = 0;
+    if (MIT_DATEIEN) await js("document.documentElement.setAttribute('data-dateien', ''); 0");
     for (const [name, taten] of Object.entries(FAELLE)) {
+      if (!MIT_DATEIEN && /dateien|ablage-zieht/.test(name)) continue;
       if (!['datei', 'mail', 'hinweis'].includes(name)) await js(`${ein({ ...RUHE, groesse: f })}; 0`);
       for (const t of taten) if (typeof t === 'number') await warten(t); else await js(`${t.startsWith('Object.assign') ? t.replace(/"groesse":1\b/, `"groesse":${f}`) : t}; 0`);
       await warten(name.startsWith('datei-liest') ? 50 : 620);

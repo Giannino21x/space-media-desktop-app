@@ -8,7 +8,7 @@ const { pathToFileURL } = require('url');
 const { anmeldeAdresse, connectorOrigin, createConnectorHost } = require('./connector');
 const { createLaufzeitHost } = require('./laufzeit');
 const { DateienFehler, createDateienHost, fehlerMeldung, grundVon } = require('./dateien');
-const { appModelId, fensterWache } = require('./fenster');
+const { appModelId, fensterWache, vomHauptrahmen } = require('./fenster');
 const { downloadWache } = require('./herunterladen');
 const { tonWache } = require('./ton');
 const { createInselHost } = require('./insel/insel');
@@ -462,7 +462,7 @@ ipcMain.on('set-badge-count', (event, count) => {
 // Only the app's own pages may use the bridges (connector, PC folders); the origin comes from the asking frame,
 // never from the page's arguments. localhost only with --dev. No frame (already navigated away) → refused.
 function appSenderOrigin(event) {
-  if (!event.senderFrame) return null;
+  if (!vomHauptrahmen(event)) return null;
   return connectorOrigin(event.senderFrame.url, { allowed: APP_ORIGINS, isDev });
 }
 
@@ -498,7 +498,6 @@ let insel = null;
 // «Computer steuern» (steuern/steuern.js): the run and the helper; the island shows it. Its calls come from the connector.
 let steuern = null;
 // A file dropped on the island, waiting for the chat to take it (once, two minutes).
-let inselDatei = null;
 
 /** Navigate the app window client-side (Next router), without a reload when the page is the app. */
 function appNavigieren(pfad, opts) {
@@ -551,13 +550,6 @@ ipcMain.handle('insel:app-einstellung', (event, input) => {
 ipcMain.on('app:aussehen', (event, wert) => {
   if (!insel || !appSenderOrigin(event)) return;
   insel.appAussehen(wert);
-});
-
-ipcMain.handle('insel:datei-nehmen', (event) => {
-  if (!appSenderOrigin(event) || !inselDatei || Date.now() - inselDatei.zeit > 2 * 60 * 1000) return null;
-  const d = inselDatei;
-  inselDatei = null;
-  return { name: d.name, type: d.type, daten: d.daten };
 });
 
 function connectorSenderOrigin(event) {
@@ -826,7 +818,7 @@ app.on('ready', () => {
       zeigen,
       navigieren: appNavigieren,
       dateiZumChat: (datei) => {
-        inselDatei = { ...datei, zeit: Date.now() };
+        appSeite.bereitlegen(datei);
         appNavigieren('/chat');
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('insel:datei-bereit');
       },

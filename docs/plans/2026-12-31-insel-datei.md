@@ -76,6 +76,8 @@ Eine Datei, die in Firma A abgelegt wurde, geht nie an einen Bot von Firma B. Da
    auch `sme-firma` (`<Person>.<Firma>`, der Server setzt es mit fast jeder Antwort). Ein anderer Wert als beim Ablegen verwirft alles.
 2. **Seite an Hülle:** `zuege(...)` meldet `besitzerJetzt()` (`person|firma`, `lib/konto/wechsel.ts`) und bei jedem Wechsel neu. Die Hülle
    merkt ihn beim Ablegen und vergleicht beim Zuteilen und bei jedem `zugDatei`. Fehlt er, gilt der alte Weg.
+   Nach Abmelden, 401, anderem Konto oder anderer Firma kennt die Hülle keinen Besitzer mehr und nimmt keine Datei an, bis die Seite sich neu
+   meldet. Ausnahme: Das Cookie nennt genau den Besitzer, den die Seite schon gemeldet hat (sie lädt neu, ihre erste Antwort setzt es).
 3. **Seite:** Der Auftrag trägt den Besitzer vom Ablegen. Stimmt er nicht mit `besitzerJetzt()` überein, holt die Seite nichts, speichert
    keinen Satz und meldet `ende` mit `grund: 'besitzer'`. Sie prüft das vor jedem Holen und nochmals vor dem Speichern. Die Hülle verwirft
    dann, statt zurückzulegen (A1).
@@ -104,6 +106,9 @@ Heute gibt das Fenster der Insel den Inhalt selbst mit. Neu hat es ihn nicht meh
 - Kann die Seite dann keine Dateien, zeigt die Insel die heutige Datei-Ansicht mit einer Datei und sendet keinen Satz selbst. Ihr Satz
   bleibt im Feld der Insel, ein Satz sagt, dass hier eine Datei aufs Mal geht, die übrigen bleiben liegen.
 - Mit Dateien geht nie ein Zug über `/chat?sagen=1`: Dort ginge der Satz ohne sie hinaus.
+- **Auch der alte Weg hat die Firmengrenze**, mit und ohne Schalter: Die Datei für den Chat holt nur die Seite des App-Fensters, einmal, innert
+  2 Minuten und nur bei gleichem Konto und gleicher Firma (Cookies der Sitzung). Danach ist sie weg, auch ungeholt.
+- **Schalter aus = 1.0.27, auch im Aussehen** (`data-dateien` an der Seite). `datei-aus-lauf.cjs` vergleicht beide Seiten Schritt für Schritt.
 - **Den alten Weg nicht abräumen (17):** `spaceInselDatei` v1, `insel:datei-chat` und `desktopDateiNehmen` bleiben. Auf ihm verspricht das
   Ziehen nicht mehr, dass die Person an der Insel fragt.
 - Ältere Hülle, neue Seite: `zugDatei` fehlt, der Auftrag hat keine Dateien, nichts ändert sich.

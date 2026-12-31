@@ -811,3 +811,13 @@ html[data-streifen] .griff { opacity: 1; transition: opacity 0.25s, height 0.15s
 .titel.fertig-sitzung { display: flex; flex-direction: column; gap: 3px; line-height: 1.25; }
 .titel.fertig-sitzung .fs-titel { font-weight: 600; }
 .titel.fertig-sitzung .fs-zeile { font-size: 11.5px; font-weight: 500; color: rgb(var(--ueber) / 0.72); }
+
+/* Files with a question are not switched on (DATEIEN_AN in main.js): the island looks as in 1.0.27. Goes away with the switch */
+html:not([data-dateien]) { --wahl: var(--dim); --leer: var(--dim-2); }
+html:not([data-dateien]) .zug { padding: 0; }
+html:not([data-dateien]) #clip::before { display: none; }
+html:not([data-dateien]) #insel[data-modus="zug"] .kompakt-gesicht { transform: translate(-90px, 4px); }
+html:not([data-dateien]) .zone-text { right: auto; gap: 10px; }
+html:not([data-dateien]) .zone-text .titel { font-size: 14px; line-height: normal; overflow-wrap: normal; }
+html:not([data-dateien]) .zone-text #a-waehlen { margin-top: 0; }
+.zone-text [hidden] { display: none; }

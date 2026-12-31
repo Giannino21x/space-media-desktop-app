@@ -122,7 +122,9 @@
     /** The row (a long sentence makes it higher) plus whatever is below it */
     function messen() {
       const a = $('z-antwort');
-      const brauch = () => $('z-zeile').offsetHeight + (teil || !$('z-bereit').hidden ? $('z-koerper').offsetHeight : 0) + 12;
+      const mitDateien = document.documentElement.hasAttribute('data-dateien'); // then the turn is a card with an edge of 6 px
+      const brauch = () => $('z-zeile').offsetHeight + (teil || !$('z-bereit').hidden ? $('z-koerper').offsetHeight : 0) + (mitDateien ? 12 : 0);
+      if (!mitDateien) { hoehe(brauch()); return; }
       const oben = a.scrollTop;
       const unten = a.scrollHeight - oben - a.clientHeight < 8;
       a.style.maxHeight = '';

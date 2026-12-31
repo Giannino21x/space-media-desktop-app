@@ -71,13 +71,14 @@ async function aufbau(t, { kann = { dateien: true, besitzer: ICH }, mitDateien =
   fs.writeFileSync(path.join(ordner, 'insel.json'), JSON.stringify({ an, diktat: false, pet: false, begruesst: true }));
   const { createInselHost } = require('./insel');
   const { createAppSeite } = require('./app-seite');
-  const appWc = { send: (k, ...d) => zurSeite.push([k, ...structuredClone(d)]), isCrashed: () => abgestuerzt, isLoadingMainFrame: () => laedt };
+  const appWc = { send: (k, ...d) => zurSeite.push([k, ...structuredClone(d)]), isCrashed: () => abgestuerzt, isLoadingMainFrame: () => laedt, mainFrame: { url: 'https://app.test/chat' } };
+  const ev = (mehr) => ({ sender: appWc, senderFrame: appWc.mainFrame, ...mehr });
   let abgestuerzt = false; let laedt = false; let insel = null;
   const appFenster = { webContents: appWc, isDestroyed: () => false };
   const appSeite = createAppSeite({ ipcMain, fenster: () => appFenster, herkunft: (e) => (e.fremd ? null : 'https://app.test'), insel: () => insel, mitDateien });
   insel = createInselHost({
     appUrl: 'https://app.test', appPartition: 'persist:test', userDataDir: ordner, log: (z) => log.push(z), seite: { keineAufnahme: () => true, ...appSeite },
-    zeigen: () => wege.push('App vorne'), navigieren: (p) => wege.push(p), dateiZumChat: (d) => chatDateien.push(d), beiEinstellungen() {}, appFokussiert: () => false,
+    zeigen: () => wege.push('App vorne'), navigieren: (p) => wege.push(p), dateiZumChat: (d) => { chatDateien.push(d); appSeite.bereitlegen(d); }, beiEinstellungen() {}, appFokussiert: () => false,
   });
   t.after(() => { insel.shutdown(); Module._load = laden; fs.rmSync(ordner, { recursive: true, force: true }); });
   const ruhe = async () => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
@@ -85,22 +86,22 @@ async function aufbau(t, { kann = { dateien: true, besitzer: ICH }, mitDateien =
   await ruhe();
   const inselFenster = () => fenster.find((f) => f.o.title === 'SPACE Insel' && !f.weg);
   const ruf = async (k, ...a) => { const r = await handler.get(k)({ sender: inselFenster().sender }, ...a); await ruhe(); return r; };
-  const vonSeite = (k, ...a) => hoerer.get(k)({ sender: appWc }, ...a);
+  const vonSeite = (k, ...a) => hoerer.get(k)(ev(), ...a);
   if (kann) vonSeite('insel:zuege', true, kann);
   await ruhe();
-  const stand = async () => (await ruf('insel:hallo')).dateien;
+  const stand = async () => (await ruf('insel:hallo')).dateien || { runde: 1, dateien: [] }; // switched off it says nothing
   let runde = null;
   const dazu = async (name, bytes = 10) => { runde = (await stand()).runde; return ruf('insel:datei-dazu', { runde, name, type: 'application/pdf', daten: new Uint8Array(bytes).fill(7).buffer }); };
   const namen = async () => (await stand()).dateien.map((d) => d.name);
   const fragen = async (text = 'Welche Frist?', bot = null) => ruf('insel:fragen', { text, botId: bot, dateien: (await stand()).dateien.map((d) => d.kennung) });
   const auftrag = () => (zurSeite.filter(([k]) => k === 'insel:zug-auftrag').at(-1) || [])[1];
   const melden = async (m) => { vonSeite('insel:zug-meldung', { zug: auftrag().zug, ...m }); await ruhe(); };
-  const holen = (zug, i, event = {}) => handler.get('insel:zug-datei')({ sender: appWc, ...event }, zug, i);
+  const holen = (zug, i, event = {}) => handler.get('insel:zug-datei')(ev(event), zug, i);
   const gemeldet = () => zurInsel.filter(([k]) => k === 'insel:dateien').at(-1)[1];
   const zustand = () => zurInsel.filter(([k]) => k === 'insel:zug').at(-1)[1];
   const vor = async (ms) => { for (let weg = 0; weg < ms; weg += 1000) { t.mock.timers.tick(Math.min(1000, ms - weg)); await ruhe(); } };
   return {
-    insel, appSeite, ruf, vonSeite, stand, dazu, namen, fragen, auftrag, melden, holen, gemeldet, zustand, vor, ruhe, cookies, powerMonitor, log, wege, chatDateien, gesendet, zurSeite, zurInsel, inselFenster, handler, hoerer, appWc, ordner,
+    ev, insel, appSeite, ruf, vonSeite, stand, dazu, namen, fragen, auftrag, melden, holen, gemeldet, zustand, vor, ruhe, cookies, powerMonitor, log, wege, chatDateien, gesendet, zurSeite, zurInsel, inselFenster, handler, hoerer, appWc, ordner,
     absturz() { abgestuerzt = true; appSeite.abgestuerzt(); }, set laedt(v) { laedt = v; },
     stopps: () => zurSeite.filter(([k]) => k === 'insel:zug-stopp').map(([, n]) => n),
     aufgeraeumt: () => zurSeite.filter(([k]) => k === 'insel:dateien-weg').flatMap(([, k]) => k),
@@ -253,7 +254,7 @@ for (const [was, tun] of Object.entries(AUS)) {
       await a.ruhe();
       if (zug !== null) {
         const h = a.handler.get('insel:zug-datei');
-        assert.equal(h({ sender: a.appWc }, zug, 0), null);
+        assert.equal(h(a.ev(), zug, 0), null);
         // What the page still reports brings nothing back
         a.vonSeite('insel:zug-meldung', { zug, art: 'ende', faden: null, imChat: false, fehler: 'x' });
         await a.vor(3 * MIN);
@@ -506,4 +507,132 @@ test('main.js: the page that navigated and the one that crashed are told apart, 
   assert.match(main, /'render-process-gone', appSeite\.abgestuerzt\)/);
   assert.match(main, /const DATEIEN_AN = false;/);
   assert.match(main, /herkunft: appSenderOrigin, insel: \(\) => insel, mitDateien: DATEIEN_AN \}/);
+});
+
+const EINST = (a) => a.zurInsel.filter(([k]) => k === 'insel:einstellungen').at(-1)[1];
+const WECHSEL = {
+  'signed out': (a) => a.cookie('sb-x-auth-token', '', true),
+  'signed out, then somebody else in': async (a) => { await a.cookie('sb-x-auth-token', '', true); await a.cookie('sb-x-auth-token', sitzung('p2')); },
+  'somebody else over the first one': (a) => a.cookie('sb-x-auth-token', sitzung('p2')),
+  'another firm': (a) => a.cookie('sme-firma', 'p1.firmaB'),
+  '401 for the profile': async (a) => { a.lage['/api/profile'] = [401, {}]; a.insel.neuLaden(); await a.vor(1000); },
+  '401 for what runs': async (a) => { a.lage['/api/runs/laufend'] = [401, {}]; await a.vor(MIN); },
+};
+for (const [was, tun] of Object.entries(WECHSEL)) {
+  test(`${was}, without a load: no file is taken for the owner before, only once the page says whose app it is`, async (t) => {
+    const lage = {};
+    const a = await aufbau(t, { server: (p) => lage[p] });
+    a.lage = lage;
+    await a.cookie('sb-x-auth-token', sitzung('p1'));
+    assert.equal((await a.dazu('vorher.pdf')).ok, true);
+    await tun(a);
+    const r = await a.dazu('B.pdf');
+    assert.equal(r.ok, false);
+    assert.match(r.satz, /«B\.pdf» liegt nicht mehr bereit/);
+    assert.deepEqual(await a.namen(), []);
+    assert.equal(EINST(a).dateienHier, false, 'the window knows it');
+    a.vonSeite('insel:besitzer', 'p2|firmaB');
+    assert.equal((await a.dazu('B.pdf')).ok, true);
+    assert.equal(EINST(a).dateienHier, true);
+  });
+}
+
+test('the page says the new firm before the cookie does: what was dropped since stays', async (t) => {
+  const a = await aufbau(t);
+  a.vonSeite('insel:besitzer', 'p1|firmaB');
+  await a.dazu('B.pdf');
+  await a.cookie('sme-firma', 'p1.firmaB');
+  assert.deepEqual(await a.namen(), ['B.pdf']);
+});
+
+test('the owner changed after the sentence was in the chat: the turn ends, with a word', async (t) => {
+  const a = await aufbau(t);
+  await a.dazu('a.pdf');
+  await a.fragen();
+  await a.melden({ art: 'faden', faden: FADEN });
+  await a.melden({ art: 'teil', text: 'Der Lohn von Huber' });
+  await a.melden({ art: 'ende', faden: FADEN, imChat: false, grund: 'besitzer' });
+  const s = a.zustand();
+  assert.equal(s.zustand, 'meldung');
+  assert.match(s.satz, /gewechselt/);
+  assert.equal(s.antwort, undefined);
+  assert.equal(s.faden, undefined);
+});
+
+test('a frame inside the app\'s page is not the page', async (t) => {
+  const a = await aufbau(t);
+  await a.dazu('a.pdf');
+  await a.fragen();
+  const { zug } = a.auftrag();
+  const rahmen = { senderFrame: { url: 'https://app.test/chat' } };
+  assert.equal(a.holen(zug, 0, rahmen), null);
+  assert.equal(a.holen(zug, 0, { senderFrame: null }), null);
+  a.hoerer.get('insel:zug-meldung')(a.ev(rahmen), { zug, art: 'ende', fehler: 'x' });
+  a.hoerer.get('insel:besitzer')(a.ev(rahmen), 'p2|firmaB');
+  a.hoerer.get('insel:zuege')(a.ev(rahmen), false);
+  assert.ok(a.holen(zug, 0));
+});
+
+// «Im Chat fragen», also with the switch off: the file waits for the chat page
+const nehmen = (a, mehr) => a.handler.get('insel:datei-nehmen')(a.ev(mehr));
+const alt = (a) => a.ruf('insel:datei-chat', { name: 'Lohn.pdf', type: 'application/pdf', daten: new Uint8Array(4).buffer });
+test('the file for the chat: once, to the app window\'s page, for two minutes', async (t) => {
+  const a = await aufbau(t, { mitDateien: false });
+  await a.cookie('sb-x-auth-token', sitzung('p1'));
+  await alt(a);
+  assert.equal(nehmen(a, { sender: {} }), null, 'another window');
+  assert.equal(nehmen(a, { fremd: true }), null);
+  assert.equal(nehmen(a, { senderFrame: {} }), null);
+  assert.equal(nehmen(a).name, 'Lohn.pdf');
+  assert.equal(nehmen(a), null);
+  await alt(a);
+  await a.vor(2 * MIN - 1000);
+  await a.cookie('sb-x-auth-token', sitzung('p1', 2));
+  assert.equal(nehmen(a).name, 'Lohn.pdf', 'a fresh token is the same person');
+  await alt(a);
+  await a.vor(2 * MIN);
+  assert.equal(nehmen(a), null);
+});
+for (const was of ['signed out', 'signed out, then somebody else in', 'somebody else over the first one', 'another firm']) {
+  test(`the file for the chat, ${was}: gone, also when the first one comes back`, async (t) => {
+    const a = await aufbau(t, { mitDateien: false });
+    await a.cookie('sb-x-auth-token', sitzung('p1'));
+    await alt(a);
+    await WECHSEL[was](a);
+    await a.cookie('sme-firma', 'p1.firmaA');
+    await a.cookie('sb-x-auth-token', sitzung('p1'));
+    assert.equal(nehmen(a), null);
+  });
+}
+
+test('switched off: the island\'s window hears nothing of files, whatever happens, and a turn is what it was in 1.0.27', async (t) => {
+  for (const [was, tun] of Object.entries({ ...AUS, ...WECHSEL })) {
+    if (/crashed|quits|401/.test(was)) continue;
+    const a = await aufbau(t, { mitDateien: false });
+    await a.cookie('sb-x-auth-token', sitzung('p1'));
+    await a.ruf('insel:fragen', { text: 'Welche Frist?', botId: null, dateien: [] });
+    assert.deepEqual(Object.keys(a.auftrag()).sort(), ['abgeben', 'botId', 'geschuetzt', 'gezeigt', 'huelle', 'steuern', 'text', 'zug']);
+    await a.melden({ art: 'faden', faden: FADEN });
+    await tun(a);
+    await a.ruhe();
+    assert.deepEqual(a.zurInsel.filter(([k]) => k === 'insel:dateien'), [], was);
+    if (was !== 'the island is switched off') assert.equal('dateien' in await a.ruf('insel:hallo'), false);
+    t.mock.timers.reset();
+  }
+});
+
+test('the file for the chat, somebody else there and nobody told the shell: the comparison alone keeps it', () => {
+  const { createAppSeite } = require('./app-seite');
+  const handler = new Map();
+  const wc = { mainFrame: {} };
+  let wer = '["p1","p1.firmaA"]';
+  const seite = createAppSeite({ ipcMain: { on() {}, handle: (k, f) => handler.set(k, f) }, fenster: () => ({ webContents: wc, isDestroyed: () => false }), herkunft: () => 'https://app.test', insel: () => ({ wer: () => wer }), warten: () => 1, ohne() {} });
+  const hol = () => handler.get('insel:datei-nehmen')({ sender: wc, senderFrame: wc.mainFrame });
+  seite.bereitlegen({ name: 'a', type: '', daten: 1 });
+  wer = '["p1","p1.firmaB"]';
+  assert.equal(hol(), null);
+  wer = '["p1","p1.firmaA"]';
+  assert.equal(hol(), null, 'refused once, gone');
+  seite.bereitlegen({ name: 'a', type: '', daten: 1 });
+  assert.equal(hol().name, 'a');
 });

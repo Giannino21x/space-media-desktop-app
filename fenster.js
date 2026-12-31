@@ -16,6 +16,9 @@ const KIND_FENSTER = Object.freeze({ show: false, autoHideMenuBar: true, webPref
 // files): it reaches the handler as about:blank. It used to go to the system browser as an empty tab.
 const leer = (url) => !url || url === 'about:blank';
 
+/** A call from the page itself, never from a frame inside it (an embedded page has no bridge today, and gets none by accident) */
+const vomHauptrahmen = (event) => !!event.senderFrame && !!event.sender && event.senderFrame === event.sender.mainFrame;
+
 function fensterWache({ allowed, isDev, openExternal }) {
   const imFenster = (url) => connectorOrigin(url, { allowed, isDev }) !== null;
   return {
@@ -43,4 +46,4 @@ function appModelId(isPackaged) {
   return isPackaged ? APP_ID : `${APP_ID}.dev`;
 }
 
-module.exports = { APP_ID, KIND_FENSTER, appModelId, fensterWache };
+module.exports = { vomHauptrahmen, APP_ID, KIND_FENSTER, appModelId, fensterWache };

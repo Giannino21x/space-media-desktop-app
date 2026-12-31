@@ -133,7 +133,7 @@ const NICHT_GESENDET = 'Das ging nicht hinaus.';
 const ANTWORT_ANFANG = 240; // of the last answer, for the overview
 
 function createInselHost({ steuern = () => null, geraet = () => null, seite: appSeite, helferBauen, appUrl, appPartition, userDataDir, isDev, zeigen, navigieren, dateiZumChat, log, testText, demo, beiLage, beiEinstellungen, appFokussiert, lokalKi, liveTest }) {
-  const seite = { da: () => false, kommt: () => false, dateien: () => false, zug() {}, stopp() {}, dateienWeg() {}, ...appSeite }; // the app's page: takes turns, is about to
+  const seite = { da: () => false, kommt: () => false, dateien: () => false, mitDateien: false, zug() {}, stopp() {}, dateienWeg() {}, bereitWeg() {}, ...appSeite }; // the app's page: takes turns, is about to
   const datei = path.join(userDataDir, 'insel.json');
   let einstellungen = { ...STANDARD };
   try { einstellungen = { ...STANDARD, ...JSON.parse(fs.readFileSync(datei, 'utf8')) }; } catch { /* first start */ }
@@ -210,7 +210,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   // testDiktat (unpackaged, SPACE_INSEL_TEST_TEXT): the pill keeps a silent take, so the paste can be tested without a voice
   // lokalBereit: the model on this PC (lokal.js) is there → the pill sends WAV when lokalDiktat is on
   // Whether this account has «Computer steuern» and «Auf etwas zeigen» at all, each for itself (frei.js): everything about them asks here first
-  const frei = createFrei({ api: (...a) => api(...a), cookies: () => appSession.cookies.get({}), geaendert: () => freiGeaendert(), andere: () => dateienVerwerfen({ still: true }) });
+  const frei = createFrei({ api: (...a) => api(...a), cookies: () => appSession.cookies.get({}), geaendert: () => freiGeaendert(), andere: (konto) => { if (konto === null || (dateien.besitzer || '').split('|')[0] !== konto) besitzerWeg(); } });
   const steuernAn = () => frei.steuern && einstellungen.steuern === true;
   const zeigenAn = () => frei.zeigen && einstellungen.zeigen !== false;
   /** Without that nobody sees the switch: no window, no page, whatever insel.json says. The windows keep what they had, so
@@ -218,7 +218,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   const ohneSteuern = ({ steuern: _an, steuernBestaetigt: _ja, steuernCloudGesehen: _gesehen, ...rest }) => rest;
   const ohneZeigen = ({ zeigen: _an, zeigenGesehen: _einmal, zeigenCloudGesehen: _cloud, ...rest }) => rest;
   const nurErlaubt = (e) => { const s = frei.steuern ? e : ohneSteuern(e); return frei.zeigen ? s : ohneZeigen(s); };
-  const fuerFenster = () => ({ ...nurErlaubt(einstellungen), steuernFrei: frei.steuern, zeigenFrei: frei.zeigen, inselVerschoben: anteil() !== 0.5, taste: tasteVon(einstellungen), letztesDiktat: letztesDa(), antwortHier: seite.da(), dateienHier: dateienHier(), aussehen: aussehenJetzt(), groesse: faktor(), lokalBereit: !!(lokalKi && lokalKi.bereit()), petAktiv: !!(pet && pet.aktiv()), testDiktat: !!testText });
+  const fuerFenster = () => ({ ...nurErlaubt(einstellungen), steuernFrei: frei.steuern, zeigenFrei: frei.zeigen, inselVerschoben: anteil() !== 0.5, taste: tasteVon(einstellungen), letztesDiktat: letztesDa(), antwortHier: seite.da(), dateienHier: dateienHier(), ...(seite.mitDateien ? { mitDateien: true } : {}), aussehen: aussehenJetzt(), groesse: faktor(), lokalBereit: !!(lokalKi && lokalKi.bereit()), petAktiv: !!(pet && pet.aktiv()), testDiktat: !!testText });
   /** The app's settings page: the switches plus whether the model on this PC is there (lokalBereit). */
   const steuernWartetMs = () => { const host = einstellungen.steuernBestaetigt === true ? null : steuern(); return host ? host.seiteWartetMs() : 0; };
   const fuerAppJetzt = () => {
@@ -615,7 +615,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
       if (!stamm || Date.now() - stamm.zeit > STAMM_MS) {
         const profil = await api('/api/profile');
         abgemeldet = profil.status === 401 && anmeldung === anmeldungen;
-        if (abgemeldet) dateienVerwerfen({ still: true });
+        if (abgemeldet) besitzerWeg();
         const team = profil.ok ? await api(`/api/team?gesicht=${GESICHT_PX}`) : { ok: false };
         for (const [adresse, bild] of gesichter) if (!bild) gesichter.delete(adresse);
         // which service turns dictation into text (the person's KI-Option on the server) — shown in the island's settings
@@ -637,7 +637,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
         const laufend = await api('/api/runs/laufend');
         imMeeting = meetingAus(laufend);
         meeting.melden(imMeeting); // at once: the cards below may take a moment
-        if (laufend.status === 401) { stamm = null; if (anmeldung === anmeldungen) dateienVerwerfen({ still: true }); } // signed out meanwhile
+        if (laufend.status === 401) { stamm = null; if (anmeldung === anmeldungen) besitzerWeg(); } // signed out meanwhile
         const zahl = laufend.ok && laufend.daten ? Number(laufend.daten.freigaben || 0) : 0;
         // the cards only when the island shows approvals (S7); the count for the tray comes with /api/runs/laufend
         const freigaben = freigabenAbfragen(einstellungen, zahl) ? await api('/api/approvals?runs=0') : { ok: false };
@@ -672,7 +672,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   // The app signs in without a page load (router.push), so did-navigate → neuLaden misses it: the session cookie tells.
   const cookieGeaendert = (_e, cookie, grund, entfernt) => {
     frei.cookie(cookie, grund, entfernt);
-    if (entfernt && grund !== 'overwrite' && SITZUNGS_COOKIE.test(cookie.name)) { vorlesen.still(); dateienVerwerfen({ still: true }); } // signed out
+    if (entfernt && grund !== 'overwrite' && SITZUNGS_COOKIE.test(cookie.name)) { vorlesen.still(); besitzerWeg(); } // signed out
     if (cookie.name === FIRMA_COOKIE && !entfernt && cookie.value) firmaGeaendert(cookie.value);
     if (entfernt || !cookie.value || !SITZUNGS_COOKIE.test(cookie.name)) return;
     anmeldungen++;
@@ -683,8 +683,10 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   // person, and her token does not say so for up to an hour
   let firma = null;
   function firmaGeaendert(wert) {
-    if (firma !== null && wert !== firma) dateienVerwerfen({ still: true });
+    const war = firma;
     firma = wert;
+    // The page may have said it first (it loads anew for another firm, the cookie comes with its first answer): then all is well
+    if (war !== null && wert !== war && dateien.besitzer !== wert.replace('.', '|')) besitzerWeg();
   }
   Promise.resolve().then(() => appSession.cookies.get({ name: FIRMA_COOKIE })).then(([c]) => { if (firma === null && c) firma = c.value; }).catch(() => { /* the next answer says it */ });
 
@@ -1084,8 +1086,17 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   const dateienHier = () => seite.da() && seite.dateien() && dateien.besitzer !== null;
   /** To the island's window: what lies there now, and perhaps `satz` (why), `text` (her sentence back), `alt` (one at a time into the chat) */
   function dateienSenden(dazu = {}) { senden(insel, 'insel:dateien', { ...dateien.stand(), ...dazu }); }
+  /** Signed out, another account or another firm: whose app it is, nobody knows until its page says so again. Until then no file is taken */
+  function besitzerWeg() {
+    seite.bereitWeg();
+    const war = dateien.besitzer !== null;
+    dateien.besitzerSetzen(null);
+    dateienVerwerfen({ still: true });
+    if (war) einstellungenSenden();
+  }
   /** Everything, her sentence too. `still`: the app belongs to somebody else by now */
   function dateienVerwerfen({ still = false } = {}) {
+    if (!seite.mitDateien) return; // switched off: there never are any
     let nummer = dateien.zug;
     // It stands in her chat already and needs nothing from here any more
     if (nummer !== null && !still && dateien.gespeichert(nummer)) { dateien.fort(nummer); nummer = null; }
@@ -1329,7 +1340,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     return true;
   });
   kanal('insel:mail', 'insel', async (_e, input) => {
-    const kennungen = input && Array.isArray(input.dateien) && input.dateien.every((k) => typeof k === 'string') ? input.dateien : null;
+    const kennungen = input && Array.isArray(input.dateien) && input.dateien.length && input.dateien.every((k) => typeof k === 'string') ? input.dateien : null;
     let anhaenge = null;
     if (kennungen) {
       const alle = dateien.fuerMail(kennungen);
@@ -1380,7 +1391,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   });
   /** The page asks once it listens: what main sends at ready-to-show can arrive before that and is lost (25.11.2026:
    *  the pill never learned that the model on this PC is there, every dictation went to the app). */
-  kanal('insel:hallo', 'beide', (e) => ({ einstellungen: fuerFenster(), lage: lageFuerFenster(), zug: zug.jetzt(), ...(vonInsel(e) ? { letzteAntwort: antwortKurz(), dateien: dateien.stand() } : {}) }));
+  kanal('insel:hallo', 'beide', (e) => ({ einstellungen: fuerFenster(), lage: lageFuerFenster(), zug: zug.jetzt(), ...(vonInsel(e) ? { letzteAntwort: antwortKurz(), ...(seite.mitDateien ? { dateien: dateien.stand() } : {}) } : {}) }));
   kanal('insel:einstellung', 'beide', (_e, input) => {
     if (input && input.schluessel === 'steuern') { steuernWaehlen(!!input.wert); return fuerFenster(); }
     const patch = input && (input.schluessel !== 'zeigen' || frei.zeigen) && einstellungPruefen(input.schluessel, input.wert);
@@ -1488,14 +1499,13 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
       zug.anzeige.melden({ art: 'abgegeben', zug: nummer, satz: `Geht an ${(ziel && ziel.name) || 'SPACE Bot'}` });
     };
     nichtWarten();
-    if (seite.da()) zustellen(auftrag);
+    if (seite.da()) seite.zug(auftrag);
     else if (seite.kommt()) wartend = { auftrag, uhr: setTimeout(inDenChat, SEITE_WARTEN_MS) };
     else inDenChat();
     // The way to the voice is open before the first sentence is there
     if (liestSelbst()) appSession.fetch(`${appUrl}/api/voice/tts`, { method: 'HEAD' }).catch(() => { /* only a head start */ });
   }
-  /** Whether the page takes files is decided when it gets the turn: an older one never gets the sentence without them */
-  function zustellen(auftrag) { if (auftrag.dateien && !seite.dateien()) einzeln(auftrag); else seite.zug(auftrag); }
+  /** The page did not come (inDenChat). One that comes and takes no files, or does not say for whom, has emptied everything before (`besitzer`): it never gets the sentence without them */
   function einzeln(auftrag) { ansFeld(auftrag.zug, EINZELN, { alt: true }); }
   /** One file for the app's page, only of the turn it runs */
   function zugDatei(nummer, i) { return fahrt && nummer === fahrt.zug ? dateien.holen(nummer, i) : null; }
@@ -1514,7 +1524,12 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     else if (m.art === 'ende') {
       const h = steuern();
       if (h && fahrt.steuern) h.zugEnde(`insel-${m.zug}`);
-      if (m.grund === 'besitzer') { dateienVerwerfen({ still: true }); return; }
+      if (m.grund === 'besitzer') {
+        besitzerWeg();
+        // After «faden» no file ends the turn with it. Its answer so far is not for whoever is there now
+        zug.anzeige.melden({ art: 'abgegeben', zug: m.zug, satz: 'Konto oder Firma hat gewechselt' });
+        return;
+      }
       if (ansFeld(m.zug, wort(m.fehler, 1000) || NICHT_GESENDET)) return;
       const grund = grundFuer(m) || absageImText(zug.stand().antwort);
       const fehler = grund ? grund.satz.slice(0, 1000) : '';
@@ -1726,6 +1741,8 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     anzeige: zug.anzeige,
     zugVonSeite,
     zugDatei,
+    /** Account and company as the session's cookies name them; only compared, for the file that waits for the chat */
+    wer: () => JSON.stringify([frei.konto, firma]),
     /** Whose app the page says it is (`person|firma`), null = nobody's */
     besitzer(wert) { if (dateien.besitzerSetzen(wert)) dateienVerwerfen({ still: true }); },
     /** The app's page is gone (`navigiert`: it loads anew, else it crashed) while it ran a turn: the server finishes it, the
@@ -1741,7 +1758,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     appNimmtAuf() { vorlesen.still(); },
     /** The app's page takes turns from now on, or no longer: where an answer comes is written in the island */
     seiteDa() {
-      if (wartend && seite.da()) { const { auftrag } = wartend; nichtWarten(); zustellen(auftrag); }
+      if (wartend && seite.da()) { const { auftrag } = wartend; nichtWarten(); seite.zug(auftrag); }
       einstellungenSenden();
     },
     /** What she pointed at, once, by the id that went with her sentence (for the connector on this computer) */
