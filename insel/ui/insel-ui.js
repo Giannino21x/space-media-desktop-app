@@ -12,6 +12,7 @@
   const K = window.SpaceKlang;
   const G = window.SpaceGesicht;
   const W = window.SpaceBotWahl;
+  const A = window.SpaceAnhang;
   const $ = (id) => document.getElementById(id);
   const insel = $('insel');
   const PANEL = 720;
@@ -50,6 +51,7 @@
     datei: null,             // { name, type, daten, base64 }
     freigabeSeit: 0,
     botWahl: null,
+    dateien: [], // what goes along with the next question, only in memory: { name, type, groesse, daten }
     begruessungBis: 0,
   };
   const uhren = {};
@@ -263,7 +265,7 @@
     let h = 0;
     if (name === 'uebersicht') h = Math.max(bedarf(stapel), rasterHoehe());
     else if (stapel) h = bedarf(stapel);
-    else if (name === 'fragen') h = $('q-hinweis').offsetTop + $('q-hinweis').offsetHeight + 10 + 36 + 8;
+    else if (name === 'fragen') h = $('q-oben').offsetTop + $('q-oben').offsetHeight + 10 + 36 + 8;
     else if (name === 'datei') h = $('d-wahl').offsetTop + bedarf($('d-wahl')) + 14;
     else if (name === 'mail') h = bedarf($('m-form')) + 24;
     else if (name === 'einstellungen') h = bedarf($('e-liste')) + 14;
@@ -415,7 +417,8 @@
     // Drawn first: its height comes from what stands in it
     if (name === 'uebersicht') uebersichtZeichnen();
     if (name === 'einstellungen') { einstellungenZeichnen(); woerterLaden(); }
-    if (name === 'fragen') fragenZeichnen(); else helmFaerben();
+    if (name === 'ablage') ablageZeichnen();
+    if (name === 'fragen') { anhangZeichnen(); fragenZeichnen(); } else helmFaerben();
     if (st.modus === 'offen') geoZiel(OFFEN_B, hoeheFuer(name), 22);
     const f = FACE[name] && FACE[name]();
     if (f) {
@@ -463,7 +466,7 @@
 
   /** Waiting cards, typing, a file on its way and a half-written mail keep the island open; pinning stops every fold. */
   function pinnenPruefen() {
-    st.gepinnt = fokus || !!st.datei || (st.ansicht === 'freigabe' && st.modus === 'offen') || st.ansicht === 'datei'
+    st.gepinnt = fokus || !!st.datei || st.dateien.length > 0 || (st.ansicht === 'freigabe' && st.modus === 'offen') || st.ansicht === 'datei'
       || st.ansicht === 'mail' || (st.ansicht === 'ablage' && ziehenTiefe > 0);
     if (st.gepinnt) { uhr('offenZu', null); uhr('hoverZu', null); countdownAus(); }
   }
@@ -925,7 +928,7 @@
     minisWeg('fragen');
     const hinweisEl = $('q-hinweis');
     hinweisEl.textContent = `Die Antwort kommt ${wo}.`;
-    hinweisEl.classList.toggle('allein', !reihe.length);
+    obenRuecken();
     if (!reihe.length) return;
     const wahl = document.createElement('div');
     wahl.className = 'frage-bots';
@@ -947,7 +950,7 @@
   }
   /** The big helm wears the light of the bot this view is about: the one she asks, else the one open in the app. */
   function helmFaerben() {
-    const bot = st.ansicht === 'fragen' ? gefragterBot : aktiverBotInfo();
+    const bot = st.ansicht === 'fragen' ? gefragterBot : st.ansicht === 'ablage' ? fuerWen() : aktiverBotInfo();
     gesichtGross.farbe(st.lage && !st.lage.steno ? W.helmLicht(bot, BOT_FARBEN) : null);
   }
   $('q-eingabe').addEventListener('input', () => { $('q-senden').disabled = !$('q-eingabe').value.trim(); });
@@ -1405,6 +1408,72 @@
 
   // ---------------------------------------------------------------- drop a file
   let ziehenTiefe = 0;
+  let ziehenZahl = 0;
+  // The app's page takes files with a question (bridge v13); an older one only gets them into the field of its chat
+  const dateienHier = () => !!(st.einstellungen.antwortHier && st.einstellungen.dateienHier);
+  const fuerWen = () => (dateienHier() ? W.gefragt(st.lage, st.botWahl) : aktiverBotInfo());
+
+  /** Before she lets go: for whom, and what comes then */
+  function ablageZeichnen() {
+    const bot = fuerWen();
+    const w = A.worte(bot, ziehenTiefe ? ziehenZahl : 0);
+    $('a-titel').textContent = w.titel;
+    $('a-text').textContent = w.text;
+    $('a-waehlen').hidden = ziehenTiefe > 0;
+    minisWeg('ablage');
+    for (const g of $('a-wer').querySelectorAll('.bot-gesicht')) g.remove();
+    if (bot && !W.stehtGross(bot, aktiverBotInfo())) $('a-wer').prepend(gesichtVon(bot, 'ablage'));
+    minisStarten();
+    helmFaerben();
+    $('ansage').textContent = `${w.titel}. ${w.text}`;
+  }
+
+  /** The files above the question: they go along with it, or away with the × */
+  function anhangZeichnen(satz) {
+    const box = $('q-dateien');
+    box.hidden = !st.dateien.length;
+    box.replaceChildren(...st.dateien.map((d) => {
+      const el = document.createElement('span');
+      el.className = 'anhang';
+      el.innerHTML = `${S.datei}<b></b><i></i><button type="button">${S.kreuz}</button>`;
+      el.querySelector('b').textContent = d.name;
+      el.querySelector('i').textContent = A.groesse(d.groesse);
+      const weg = el.querySelector('button');
+      weg.setAttribute('aria-label', `${d.name} entfernen`);
+      weg.title = 'Entfernen';
+      weg.addEventListener('click', () => { st.dateien = st.dateien.filter((x) => x !== d); anhangZeichnen(); $('q-eingabe').focus(); });
+      return el;
+    }));
+    // Below the list, never in it: what did not go stays in sight however many files there are
+    $('q-satz').textContent = satz || '';
+    $('q-satz').hidden = !satz;
+    $('q-mail').hidden = !st.dateien.length;
+    obenRuecken();
+    pinnenPruefen();
+    if (st.ansicht === 'fragen' && st.modus === 'offen') { geoZiel(OFFEN_B, hoeheFuer('fragen'), 22); gesichtZiel(...FACE.fragen()); }
+  }
+  function obenRuecken() { $('q-oben').classList.toggle('allein', $('q-dateien').hidden && $('q-satz').hidden && !$('q-hinweis').querySelector('.frage-bots')); }
+
+  /** Let go: they lie at the question at once. Nothing is sent, and none is left out without a word */
+  function dateienNehmen(neue, ordner) {
+    gesichtGross.visierOeffnen(0);
+    const { dazu, satz } = A.annehmen(st.dateien.length, neue, ordner);
+    for (const f of dazu) {
+      const d = { name: f.name, type: f.type || 'application/octet-stream', groesse: f.size, daten: null };
+      st.dateien.push(d);
+      f.arrayBuffer().then((b) => { d.daten = b; }, () => {
+        if (!st.dateien.includes(d)) return;
+        st.dateien = st.dateien.filter((x) => x !== d);
+        anhangZeichnen(`«${d.name}» liess sich nicht lesen.`);
+      });
+    }
+    K.spielen(dazu.length ? 'schluck' : 'fehler');
+    alarm('fragen');
+    if (satz) anhangZeichnen(satz);
+    const zahl = st.dateien.length;
+    if (zahl) $('ansage').textContent = `${zahl === 1 ? st.dateien[0].name : `${zahl} Dateien`} liegt bereit. Was willst du wissen? ${satz}`.replace('Dateien liegt', 'Dateien liegen');
+  }
+
   const MAX_DATEI = 10 * 1024 * 1024;
 
   function hatDateien(e) { return !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')); }
@@ -1414,7 +1483,8 @@
     e.preventDefault();
     ziehenTiefe++;
     if (ziehenTiefe === 1) {
-      if (st.ansicht !== 'ablage' || st.modus !== 'offen') alarm('ablage');
+      ziehenZahl = Array.from(e.dataTransfer.items || []).filter((i) => i.kind === 'file').length || 1;
+      if (st.ansicht !== 'ablage' || st.modus !== 'offen') alarm('ablage'); else ablageZeichnen();
       $('zone').dataset.heiss = '';
       gesichtGross.visierOeffnen(0.35);
       K.spielen('hallo');
@@ -1435,6 +1505,7 @@
       gesichtGross.visierOeffnen(0);
       const f = FACE.ablage();
       gesichtZiel(f[0], f[1], f[2]);
+      if (st.ansicht === 'ablage') ablageZeichnen();
       pinnenPruefen();
       zuPlanen();
     }
@@ -1444,13 +1515,21 @@
     e.preventDefault();
     ziehenTiefe = 0;
     delete $('zone').dataset.heiss;
+    if (dateienHier()) {
+      const alle = Array.from(e.dataTransfer.files || []);
+      const ordner = new Set(Array.from(e.dataTransfer.items || []).filter((i) => i.kind === 'file').map((i, n) => (i.webkitGetAsEntry && i.webkitGetAsEntry() && i.webkitGetAsEntry().isDirectory ? alle[n] : null)));
+      if (alle.length) dateienNehmen(alle, (d) => ordner.has(d));
+      return;
+    }
     const datei = e.dataTransfer.files && e.dataTransfer.files[0];
     if (datei) dateiNehmen(datei, { x: e.clientX / zoom(), y: e.clientY / zoom() });
   });
   $('z-waehlen').addEventListener('click', () => $('z-input').click());
   $('z-input').addEventListener('change', () => {
-    const datei = $('z-input').files && $('z-input').files[0];
+    const alle = Array.from($('z-input').files || []);
     $('z-input').value = '';
+    if (dateienHier()) { if (alle.length) dateienNehmen(alle); return; }
+    const datei = alle[0];
     if (datei) dateiNehmen(datei, { x: 40 + 320, y: 110 });
   });
 
@@ -1582,15 +1661,20 @@
     hinweis('Liegt im Chat', `Frag, was du aus ${name} wissen willst.`, 'gruen', []);
     uhr('nachHinweis', 1800, () => { if (st.ansicht === 'hinweis') { ansichtZeigen('uebersicht'); modusSetzen('kompakt'); zuPlanen(); } });
   });
-  $('d-mail').addEventListener('click', () => {
-    if (!st.datei) return;
-    $('m-datei').querySelector('span').textContent = st.datei.name;
-    $('m-betreff').value = st.datei.name;
+  /** What the mail takes along: the files at the question, or the one of the old way */
+  const fuerMail = () => (st.dateien.length ? st.dateien : st.datei ? [st.datei] : []);
+  $('d-mail').addEventListener('click', mailOeffnen);
+  $('q-mail').addEventListener('click', mailOeffnen);
+  function mailOeffnen() {
+    const alle = fuerMail();
+    if (!alle.length) return;
+    $('m-datei').querySelector('span').textContent = alle.map((d) => d.name).join(', ');
+    $('m-betreff').value = alle[0].name;
     $('m-fehler').textContent = '';
     ansichtZeigen('mail');
-  });
+  }
   $('d-weg').addEventListener('click', () => { dateiWeg(); ansichtZeigen('uebersicht'); zuPlanen(); });
-  $('m-zurueck').addEventListener('click', () => { fokusAus(); ansichtZeigen('datei'); $('d-wahl').classList.add('an'); });
+  $('m-zurueck').addEventListener('click', () => { if (st.dateien.length) { ansichtZeigen('fragen'); return; } fokusAus(); ansichtZeigen('datei'); $('d-wahl').classList.add('an'); });
 
   function base64(buffer) {
     const bytes = new Uint8Array(buffer);
@@ -1601,22 +1685,25 @@
 
   $('m-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!st.datei || !st.datei.daten) return;
+    const alle = fuerMail();
+    if (!alle.length || alle.some((d) => !d.daten)) return;
     const an = $('m-an').value.trim();
     if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(an)) { $('m-fehler').textContent = 'Bitte eine gültige Adresse.'; return; }
     $('m-senden').disabled = true;
     $('m-fehler').textContent = '';
-    if (!st.datei.base64) st.datei.base64 = base64(st.datei.daten);
-    const r = await api.mail({ an, betreff: $('m-betreff').value.trim() || st.datei.name, text: $('m-text').value, datei: { name: st.datei.name, type: st.datei.type, base64: st.datei.base64 } });
+    for (const d of alle) if (!d.base64) d.base64 = base64(d.daten);
+    const r = await api.mail({ an, betreff: $('m-betreff').value.trim() || alle[0].name, text: $('m-text').value, dateien: alle.map(({ name, type, base64: b }) => ({ name, type, base64: b })) });
     $('m-senden').disabled = false;
     if (!r || !r.ok) { $('m-fehler').textContent = (r && r.meldung) || 'Die Mail ging nicht raus.'; K.spielen('fehler'); return; }
     fokusAus();
-    const name = st.datei.name;
+    const name = alle.length > 1 ? `${alle.length} Dateien` : alle[0].name;
+    st.dateien = [];
+    anhangZeichnen();
     dateiWeg();
     $('m-an').value = '';
     $('m-text').value = '';
     K.spielen('fertig');
-    hinweis('Gesendet', `${name} ist an ${an} unterwegs.`, 'gruen', []);
+    hinweis('Gesendet', `${name} ${alle.length > 1 ? 'sind' : 'ist'} an ${an} unterwegs.`, 'gruen', []);
     gesichtGross.fertig();
     uhr('nachHinweis', 2400, () => { if (st.ansicht === 'hinweis') { ansichtZeigen('uebersicht'); modusSetzen('kompakt'); zuPlanen(); } });
   });
@@ -1766,6 +1853,7 @@
     e.preventDefault();
     if (st.zug) { api.zug('stopp'); return; }
     if (st.ansicht === 'freigabe' || st.modus === 'offen') {
+      if (st.dateien.length) { st.dateien = []; anhangZeichnen(); }
       if (st.datei) dateiWeg(); // Esc during the file or the mail = cancel it
       st.gepinnt = false;
       fokusAus();
@@ -1878,6 +1966,8 @@
       begruessen,
       hinweis,
       stand: standZeigen,
+      zieht: (zahl) => { ziehenTiefe = zahl ? 1 : 0; ziehenZahl = zahl; alarm('ablage'); if (zahl) { $('zone').dataset.heiss = ''; gesichtGross.visierOeffnen(0.4); } else delete $('zone').dataset.heiss; },
+      dateien: (liste) => { ziehenTiefe = 0; delete $('zone').dataset.heiss; dateienNehmen(liste.map(([name, groesse]) => new File([new Uint8Array(groesse)], name))); },
       datei: (name, groesse) => dateiNehmen(new File([new Uint8Array(groesse || 2000)], name || 'Offerte Huber.pdf', { type: 'application/pdf' }), { x: 500, y: 90 }),
       diktat: diktatNeu,
       zug: zugNeu,

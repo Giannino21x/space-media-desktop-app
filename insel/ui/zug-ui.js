@@ -52,6 +52,11 @@
       $('z-gefragt').textContent = s.gefragt || '';
       $('z-gefragt').title = s.gefragt || '';
       $('z-gefragt').hidden = !s.gefragt;
+      const dateien = s.dateien || [];
+      $('z-dateien').innerHTML = dateien.length ? S.datei : '';
+      $('z-dateien').append(dateien.length > 2 ? `${dateien[0]} und ${dateien.length - 1} weitere` : dateien.join(', '));
+      $('z-dateien').title = dateien.join('\n');
+      $('z-dateien').hidden = !dateien.length;
       $('z-schild').textContent = s.schild || '';
       $('z-schild').hidden = !s.schild;
       const art = s.zustand === 'meldung' ? s.art : s.fehler ? 'fehler' : '';

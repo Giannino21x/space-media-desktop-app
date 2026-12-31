@@ -1,0 +1,48 @@
+// A file at the island: pictures of its states (dragged over, lying ready, sent), drawn offscreen, dark and light.
+// node steuern/probe/nebenan.cjs steuern/probe/datei-bilder.cjs <folder>
+require('./nebenan.cjs').nurNebenan();
+const { app, BrowserWindow } = require('electron');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { gesichtFuer } = require('../../insel/zustand');
+
+const ordner = path.resolve(process.argv.at(-1));
+app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'space-datei-bilder-')));
+app.disableHardwareAcceleration();
+const warten = (ms) => new Promise((r) => setTimeout(r, ms));
+const TEAM = ['SPACE Bot', 'Ada', 'Postino', 'Frankie', 'Buchhaltung'].map((name, n) => ({ id: `b${n}`, name, farbe: ['sky', 'emerald', 'amber', 'orange', 'gold'][n], standard: n === 0 }));
+const FRAGE = 'Welche Kündigungsfrist steht darin?';
+const zug = (s) => `inselDemo.zug(${JSON.stringify({ ...s, gesicht: gesichtFuer(s) })})`;
+const weg = "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))";
+const BILDER = {
+  '1-ziehen': ['inselDemo.zieht(1)'],
+  '1-ziehen-drei': ['inselDemo.zieht(3)'],
+  '2-bereit': ["inselDemo.dateien([['Mietvertrag Seeblick.pdf', 245000]])"],
+  '2-bereit-frage': [`(() => { const e = document.getElementById('q-eingabe'); e.value = '${FRAGE}'; e.dispatchEvent(new Event('input')); })()`],
+  '2-bereit-drei': [weg, "(() => { const e = document.getElementById('q-eingabe'); e.value = ''; e.dispatchEvent(new Event('input')); })(); inselDemo.dateien([['Mietvertrag Seeblick.pdf', 245000], ['Nachtrag Parkplätze.docx', 38000], ['Nebenkosten 2026.xlsx', 1300000]])"],
+  '2-bereit-zuviel': [weg, "inselDemo.dateien(Array.from({ length: 23 }, (_, i) => [`Beleg ${i + 1}.pdf`, 52000]))"],
+  '3-gesendet': [weg, zug({ zustand: 'denkt', satz: 'Liest Mietvertrag Seeblick.pdf', gesendet: true, gefragt: FRAGE, dateien: ['Mietvertrag Seeblick.pdf'] })],
+  '3-antwort': [zug({ zustand: 'antwortet', laeuft: false, gefragt: FRAGE, dateien: ['Mietvertrag Seeblick.pdf'], antwort: 'Drei Monate, immer auf Ende eines Monats.\n\nFür die Parkplätze gilt dieselbe Frist.', faden: 'f', imChat: false })],
+};
+
+app.whenReady().then(async () => {
+  fs.mkdirSync(ordner, { recursive: true });
+  let fehler = 0;
+  app.on('window-all-closed', () => {});
+  for (const aussehen of ['dunkel', 'hell']) {
+    const f = new BrowserWindow({ width: 720, height: 400, show: false, frame: false, webPreferences: { offscreen: { deviceScaleFactor: 2 }, sandbox: true, contextIsolation: true } });
+    f.webContents.on('console-message', (e) => { if (!/insel demo/.test(e.message)) { fehler++; console.log(`Seite: ${e.message}`); } });
+    await f.loadFile(path.join(__dirname, '..', '..', 'insel', 'ui', 'insel.html'), { query: { demo: '1' } });
+    const js = (code) => f.webContents.executeJavaScript(`${code}; 0`);
+    await f.webContents.insertCSS(`html { background: ${aussehen === 'hell' ? '#aab4c0' : '#5d6b7c'} !important; }`);
+    if (aussehen === 'hell') await js("document.documentElement.dataset.aussehen = 'hell'");
+    await js(`Object.assign(inselDemo.st.einstellungen, { begruesst: true, an: true, antwortHier: true, dateienHier: true }); inselDemo.lage({ team: ${JSON.stringify(TEAM)}, aktiverBot: { id: 'b1' } })`);
+    for (const [name, taten] of Object.entries(BILDER)) {
+      for (const t of taten) { await js(t); await warten(700); }
+      fs.writeFileSync(path.join(ordner, `${name}-${aussehen}.png`), (await f.webContents.capturePage()).toPNG());
+    }
+  }
+  console.log(fehler ? `${fehler} Fehler` : `Bilder in ${ordner}`);
+  app.exit(fehler ? 1 : 0);
+}).catch((err) => { console.error(err); app.exit(1); });

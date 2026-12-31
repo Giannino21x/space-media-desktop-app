@@ -1244,7 +1244,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
           to: String(input.an || ''),
           subject: String(input.betreff || ''),
           body: String(input.text || ''),
-          attachments: [{ filename: String(input.datei.name), data: String(input.datei.base64), mimeType: String(input.datei.type || 'application/octet-stream') }],
+          attachments: input.dateien.map((d) => ({ filename: String(d.name), data: String(d.base64), mimeType: String(d.type || 'application/octet-stream') })),
         }),
       });
       if (!r.ok) return { ok: false, meldung: (r.daten && (r.daten.error || r.daten.message)) || 'Die Mail ging nicht raus. Versuch es nochmals.' };

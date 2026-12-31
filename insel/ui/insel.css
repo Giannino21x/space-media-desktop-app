@@ -186,7 +186,10 @@ html[data-streifen] .griff { opacity: 1; transition: opacity 0.25s, height 0.15s
 .z-zeile > .z-art { margin-top: 12px; }
 .z-wort { flex: 1 1 90px; min-width: 84px; min-height: 40px; padding: 4px 0; display: flex; flex-direction: column; justify-content: center; gap: 1px; }
 .z-wort:has(.z-gefragt:not([hidden])) { padding: 2px 0 5px; }
+.z-wort:has(.z-dateien:not([hidden])) { padding: 8px 0 8px; gap: 2px; }
 .z-gefragt { flex: none; max-height: 60px; font-size: 11.5px; line-height: 15px; color: var(--dim); overflow-wrap: anywhere; overflow-y: auto; }
+.z-dateien { display: inline-flex; align-items: flex-start; gap: 5px; font-size: 11.5px; line-height: 15px; color: var(--ink-2); overflow-wrap: anywhere; margin-bottom: 1px; }
+.z-dateien svg { flex: none; width: 12px; height: 12px; margin-top: 1px; }
 .z-satz { font-size: 13px; line-height: 16px; color: var(--ink); overflow-wrap: anywhere; }
 .z-schild { flex: 0 1 auto; max-width: 190px; min-height: 22px; margin: 9px 0; padding: 3px 9px; border-radius: 11px; font-size: 12px; line-height: 16px; color: var(--akzent); background: rgb(var(--ueber) / 0.07); overflow-wrap: anywhere; }
 .z-art { flex: none; display: inline-flex; width: 16px; height: 16px; border-radius: 8px; align-items: center; justify-content: center; color: #05070b; }
@@ -525,16 +528,26 @@ html[data-streifen] .griff { opacity: 1; transition: opacity 0.25s, height 0.15s
 .rund.senden { background: var(--ink); color: var(--karte-flach); }
 .rund.senden:disabled { background: rgb(var(--ueber) / 0.12); color: var(--dim-2); }
 .rund svg { width: 14px; height: 14px; }
+.frage-oben { position: absolute; left: 84px; right: 16px; top: 12px; }
 .frage-hinweis {
-  position: absolute;
-  left: 84px;
-  right: 16px;
-  top: 12px;
   font-size: 12.5px;
   color: var(--dim);
   line-height: 1.45;
 }
-.frage-hinweis:only-child, .frage-hinweis.allein { top: 22px; }
+.frage-oben.allein { top: 22px; }
+/* the files that go along with this question */
+.frage-dateien { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; max-height: 102px; /* three whole rows, then it rolls */ overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(var(--ueber) / 0.25) transparent; }
+.frage-oben [hidden] { display: none; }
+.anhang { max-width: 100%; min-height: 28px; padding: 3px 3px 3px 9px; border-radius: 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 15px; background: rgb(var(--ueber) / 0.09); color: var(--ink); }
+.anhang > svg { flex: none; width: 14px; height: 14px; color: var(--ink-2); }
+.anhang b { font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.anhang i { flex: none; font-style: normal; color: var(--dim); font-variant-numeric: tabular-nums; }
+.anhang button { flex: none; width: 24px; height: 24px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; color: var(--dim); }
+.anhang button:hover { color: var(--ink); background: rgb(var(--ueber) / 0.1); }
+.anhang button:active { scale: 0.97; }
+.anhang button svg { width: 11px; height: 11px; }
+.frage-satz { margin-bottom: 8px; font-size: 12.5px; line-height: 17px; color: var(--ink); overflow-wrap: anywhere; }
+.frage-mail { float: right; height: 24px; margin-top: -3px; font-size: 11.5px; }
 .frage-bots { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; max-height: 190px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(var(--ueber) / 0.25) transparent; }
 .frage-bots button {
   max-width: 100%;
@@ -582,7 +595,12 @@ html[data-streifen] .griff { opacity: 1; transition: opacity 0.25s, height 0.15s
 }
 .zone[data-heiss]::after { opacity: 1; }
 .zone-text { position: absolute; left: 196px; top: 50%; translate: 0 -50%; display: flex; flex-direction: column; gap: 10px; }
-.zone-text .titel { font-size: 14px; }
+.zone-text .titel { font-size: 17px; line-height: 22px; overflow-wrap: anywhere; }
+.zone-text .text { font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.zone-text { right: 20px; gap: 6px; }
+.zone-text #a-waehlen { margin-top: 6px; }
+.zone-wer { display: flex; align-items: center; gap: 9px; }
+.zone-wer .bot-gesicht { flex: none; }
 .chips { display: flex; gap: 6px; }
 .chips span {
   height: 20px;

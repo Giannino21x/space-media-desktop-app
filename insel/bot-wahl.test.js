@@ -154,7 +154,7 @@ function fragenAnsicht(lage, hier = false) {
     W, st, $, gezeigt: {}, stand: (b) => (b ? `${b.id} ${b.gesicht || ''}` : ''),
     BOT_FARBEN: { sky: '51,170,255' }, document: { createElement: element },
     gesichtGross: { farbe: (rgb) => { helm = rgb; } }, aktiverBotInfo: () => lage.aktiverBot || SPACE,
-    gesichtVon: () => element(), minisWeg() {}, minisStarten() {}, fokusAus() {}, hinweis() {}, uhr() {},
+    gesichtVon: () => element(), minisWeg() {}, minisStarten() {}, fokusAus() {}, hinweis() {}, uhr() {}, obenRuecken() {},
     K: { spielen() {} }, api: { fragen: async (text, botId) => { gesendet.push({ text, botId }); return hier; } },
   };
   vm.runInNewContext(`${quelle.slice(von, bis)}\nthis.zeichnen = fragenZeichnen;`, umfeld);

@@ -20,7 +20,7 @@
       <div class="zug" id="zug">
         <div class="z-zeile" id="z-zeile">
           <span class="z-art" id="z-art" hidden></span>
-          <span class="z-wort"><span class="z-gefragt" id="z-gefragt" hidden></span><span class="z-satz" id="z-satz"></span></span>
+          <span class="z-wort"><span class="z-gefragt" id="z-gefragt" hidden></span><span class="z-dateien" id="z-dateien" hidden></span><span class="z-satz" id="z-satz"></span></span>
           <span class="z-schild" id="z-schild" hidden></span>
           <button type="button" class="knopf z-klein" id="z-chat" hidden>Im Chat öffnen</button>
           <button type="button" class="knopf z-klein" id="z-lesen" hidden>Vorlesen</button>
@@ -96,7 +96,12 @@
           <!-- ask -->
           <section class="ansicht" data-name="fragen">
             <div class="karte" id="q-karte">
-              <div class="frage-hinweis" id="q-hinweis"></div>
+              <div class="frage-oben" id="q-oben">
+                <div class="frage-dateien" id="q-dateien" hidden></div>
+                <div class="frage-satz" id="q-satz" hidden></div>
+                <button type="button" class="knopf leise frage-mail" id="q-mail" hidden>Per Mail senden</button>
+                <div class="frage-hinweis" id="q-hinweis"></div>
+              </div>
               <form class="frage-feld" id="q-form" autocomplete="off">
                 <input id="q-eingabe" maxlength="2000">
                 <button type="submit" class="rund senden" id="q-senden" aria-label="Senden" disabled></button>
@@ -109,11 +114,11 @@
             <div class="zone" id="zone">
               <svg class="rahmen" aria-hidden="true"><rect x="0.75" y="0.75" rx="19.5" ry="19.5"></rect></svg>
               <div class="zone-text">
-                <span class="titel">Datei hier ablegen</span>
-                <div class="chips"><span>PDF</span><span>Bilder</span><span>Word</span><span>Excel</span></div>
-                <div><button type="button" class="knopf leise waehlen" id="z-waehlen">Datei wählen …</button></div>
+                <div class="zone-wer" id="a-wer"><span class="titel" id="a-titel"></span></div>
+                <span class="text" id="a-text"></span>
+                <div id="a-waehlen"><button type="button" class="knopf leise waehlen" id="z-waehlen">Datei wählen …</button></div>
               </div>
-              <input type="file" id="z-input" hidden>
+              <input type="file" id="z-input" multiple hidden>
             </div>
           </section>
 
@@ -195,6 +200,7 @@
   <script src="zug-ui.js"></script>
   <script src="ton.js"></script>
   <script src="bot-wahl.js"></script>
+  <script src="anhang.js"></script>
   <script src="insel-ui.js"></script>
 </body>
 </html>
