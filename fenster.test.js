@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { APP_ID, KIND_FENSTER, appModelId, fensterWache, seitenHerkunft, vomHauptrahmen } = require('./fenster');
+const { APP_ID, KIND_FENSTER, appModelId, createNavigieren, fensterWache, seitenHerkunft, vomHauptrahmen } = require('./fenster');
 
 const APP = ['https://app.space-media.ch', 'https://space-media-app.vercel.app'];
 
@@ -111,4 +111,65 @@ test('seitenHerkunft: the app\'s own page in its main frame, nobody else', () =>
   assert.equal(seitenHerkunft(von('https://app.space-media.ch/chat', { senderFrame: { url: 'https://app.space-media.ch/chat' } }), regel), null, 'a frame inside it, even of the same origin');
   assert.equal(seitenHerkunft(von('https://app.space-media.ch/chat', { senderFrame: null }), regel), null);
   for (const url of ['https://app.space-media.ch.evil.com/', 'http://localhost:3000/', 'about:blank', 'file:///C:/x.html']) assert.equal(seitenHerkunft(von(url), regel), null, url);
+});
+
+/** The app window at `url`; its pages run what the shell gives them, each address with a sessionStorage of its own */
+function appFenster(url) {
+  const vm = require('node:vm');
+  const speicher = {}; const geladen = []; const pfade = []; const ereignisse = [];
+  const f = {
+    url, geht: true, weg: false, isDestroyed: () => f.weg,
+    webContents: {
+      getURL: () => f.url,
+      async executeJavaScript(code) {
+        if (!f.geht) throw new Error('no page');
+        const u = new URL(f.url); const s = speicher[u.origin] ||= {};
+        vm.runInNewContext(code, { location: { origin: u.origin, pathname: u.pathname, search: u.search }, sessionStorage: { setItem: (k, v) => { s[k] = v; } }, Event, window: { next: { router: { push: (p) => pfade.push(p) } }, dispatchEvent: (e) => ereignisse.push(e.type) } });
+      },
+    },
+    async loadURL(z) { geladen.push(z); await null; f.url = z; },
+  };
+  const satz = (o = APP[0]) => { const w = speicher[o] && speicher[o]['space-sagen-start']; if (!w) return null; assert.equal(JSON.parse(w).botId, 'bot-7'); return JSON.parse(w).text; };
+  return { f, geladen, pfade, ereignisse, satz, navigieren: createNavigieren({ fenster: () => f, adresse: APP[0] }) };
+}
+const SAGEN = { sagen: { botId: 'bot-7', text: 'Was steht «heute» an?' } };
+
+test('to a path of the app: its page goes there itself, with the sentence', async () => {
+  const a = appFenster(`${APP[0]}/dateien`);
+  await a.navigieren('/chat?sagen=1', SAGEN);
+  assert.deepEqual([a.pfade, a.geladen, a.satz()], [['/chat?sagen=1'], [], SAGEN.sagen.text]);
+  a.f.url = `${APP[0]}/chat`;
+  await a.navigieren('/chat');
+  assert.deepEqual([a.pfade.length, a.ereignisse], [1, ['insel:datei']], 'already there: it is told of the file');
+});
+
+test('the window stands at the old address, elsewhere or nowhere: the right one is loaded, the sentence is there first and never in the other page', async () => {
+  for (const url of [`${APP[1]}/chat`, 'https://app.space-media.ch.evil.com/chat', '']) {
+    const a = appFenster(url);
+    await a.navigieren('/chat');
+    assert.deepEqual([a.geladen, a.pfade, a.ereignisse], [[`${APP[0]}/chat`], [], []], url);
+    const b = appFenster(url);
+    const laden = b.f.loadURL;
+    b.f.loadURL = async (z) => { if (z.endsWith('sagen=1')) assert.equal(b.satz(), SAGEN.sagen.text, 'before the chat loads'); return laden(z); };
+    await b.navigieren('/chat?sagen=1', SAGEN);
+    assert.deepEqual(b.geladen, [`${APP[0]}/favicon.ico`, `${APP[0]}/chat?sagen=1`], url);
+    assert.equal(b.satz(APP[1]), null);
+  }
+});
+
+test('the page does not answer: loaded, the sentence still comes along; a later path wins; no window, nothing', async () => {
+  const a = appFenster(`${APP[0]}/x`);
+  const laden = a.f.loadURL;
+  a.f.geht = false;
+  a.f.loadURL = async (z) => { a.f.geht = true; return laden(z); };
+  await a.navigieren('/chat?sagen=1', SAGEN);
+  assert.deepEqual([a.geladen.at(-1), a.satz()], [`${APP[0]}/chat?sagen=1`, SAGEN.sagen.text]);
+  const b = appFenster(`${APP[1]}/x`);
+  await Promise.all([b.navigieren('/chat?sagen=1', SAGEN), b.navigieren('/settings')]);
+  assert.equal(b.geladen.at(-1), `${APP[0]}/settings`);
+  assert.ok(!b.geladen.includes(`${APP[0]}/chat?sagen=1`));
+  b.f.weg = true;
+  const n = b.geladen.length;
+  await b.navigieren('/chat');
+  assert.equal(b.geladen.length, n);
 });

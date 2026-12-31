@@ -51,4 +51,44 @@ function appModelId(isPackaged) {
   return isPackaged ? APP_ID : `${APP_ID}.dev`;
 }
 
-module.exports = { vomHauptrahmen, seitenHerkunft, APP_ID, KIND_FENSTER, appModelId, fensterWache };
+/**
+ * Brings the app window to a path of the app: without a reload when its page is the app at `adresse`, else that address is loaded.
+ * The app's old one may be signed in as somebody else, and a file or a sentence from the island is never handed to that page.
+ * `sagen`: a sentence for the chat. It waits in the page's sessionStorage, which each address has for itself: from another
+ * page a small file of the right address is opened first, to put it there.
+ */
+function createNavigieren({ fenster, adresse }) {
+  const { origin } = new URL(adresse);
+  let nummer = 0;
+  const legen = (sagen) => `if (location.origin === ${JSON.stringify(origin)}) sessionStorage.setItem('space-sagen-start', ${JSON.stringify(sagen)})`;
+  return async function navigieren(pfad, opts) {
+    const f = fenster();
+    if (!f || f.isDestroyed()) return;
+    const wc = f.webContents;
+    const diese = ++nummer; // the last one wins
+    const gilt = () => diese === nummer && !f.isDestroyed();
+    const sagen = opts && opts.sagen ? JSON.stringify({ ...opts.sagen, at: Date.now() }) : null;
+    let dort = false;
+    try { dort = new URL(wc.getURL()).origin === origin; } catch { /* no page yet */ }
+    if (dort) {
+      const ok = await wc.executeJavaScript(`(function (p) {
+        try { ${sagen ? legen(sagen) : ''} } catch (e) {}
+        if (location.pathname + location.search === p) { window.dispatchEvent(new Event('insel:datei')); return; }
+        if (window.next && window.next.router && typeof window.next.router.push === 'function') window.next.router.push(p);
+        else location.assign(p);
+      })(${JSON.stringify(pfad)})`).then(() => true, () => false);
+      if (ok || !gilt()) return;
+    }
+    if (sagen) {
+      try {
+        await f.loadURL(`${origin}/favicon.ico`);
+        if (!gilt()) return;
+        await wc.executeJavaScript(legen(sagen));
+      } catch { /* no net: the chat page says so itself */ }
+      if (!gilt()) return;
+    }
+    await f.loadURL(origin + pfad).catch(() => { /* a redirect, or no net: the window shows it */ });
+  };
+}
+
+module.exports = { createNavigieren, vomHauptrahmen, seitenHerkunft, APP_ID, KIND_FENSTER, appModelId, fensterWache };

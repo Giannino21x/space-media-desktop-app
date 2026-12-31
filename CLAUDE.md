@@ -78,7 +78,8 @@ dateien.js         → PC-Ordner für «Dateien» (nur Lesen): Freigaben in <use
 pc-frage.js        → Das Ja der Person in einem Fenster der Hülle (Arbeiten in einem Ordner, Öffnen): keine Seite kann es geben,
                      ohne Antwort in 55 s ist es ein Nein
 fenster.js         → Was im App-Fenster laden darf (window.open + will-navigate), exakte Herkunft wie bei den
-                     Brücken, und wer eine Brücke benutzen darf (`seitenHerkunft`, nur der Hauptrahmen); fenster.test.js (`npm test`)
+                     Brücken, und wer eine Brücke benutzen darf (`seitenHerkunft`, nur der Hauptrahmen); `createNavigieren` = App-Fenster an einen Pfad bringen: steht es nicht
+                     auf der Adresse der App, wird sie geladen, der Satz geht mit; fenster.test.js (`npm test`)
 lokal.js           → «KI auf dem Gerät» auf dem PC (Windows): Brücke `window.spaceLokal` v1 wie in der Handy-App — LFM3-Omni-2B
                      nach <userData>/lokal/modelle/, llama.cpp-Release (b11960, Hash) nach <userData>/lokal/bin/, llama-server
                      auf 127.0.0.1 mit Zufallsport + API-Key; lokal-regeln.js = rein + Tests (Katalog 1:1 aus dem Web-Repo,

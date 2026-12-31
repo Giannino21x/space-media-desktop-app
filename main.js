@@ -8,7 +8,7 @@ const { pathToFileURL } = require('url');
 const { anmeldeAdresse, connectorOrigin, createConnectorHost } = require('./connector');
 const { createLaufzeitHost } = require('./laufzeit');
 const { DateienFehler, createDateienHost, fehlerMeldung, grundVon } = require('./dateien');
-const { appModelId, fensterWache, seitenHerkunft } = require('./fenster');
+const { appModelId, createNavigieren, fensterWache, seitenHerkunft } = require('./fenster');
 const { createTuer } = require('./tuer');
 const { downloadWache } = require('./herunterladen');
 const { tonWache } = require('./ton');
@@ -498,25 +498,9 @@ let insel = null;
 let steuern = null;
 // A file dropped on the island, waiting for the chat to take it (once, two minutes).
 
-/** Navigate the app window client-side (Next router), without a reload when the page is the app. */
-function appNavigieren(pfad, opts) {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  const wc = mainWindow.webContents;
-  const sagen = opts && opts.sagen ? JSON.stringify({ ...opts.sagen, at: Date.now() }) : null;
-  const js = `(function (p, sagen) {
-    try { if (sagen) sessionStorage.setItem('space-sagen-start', sagen); } catch (e) {}
-    if (location.pathname + location.search === p) { window.dispatchEvent(new Event('insel:datei')); return; }
-    if (window.next && window.next.router && typeof window.next.router.push === 'function') window.next.router.push(p);
-    else location.assign(p);
-  })(${JSON.stringify(pfad)}, ${JSON.stringify(sagen)})`;
-  wc.executeJavaScript(js).catch(() => {
-    const basis = isDev ? (process.env.SPACE_DEV_URL || 'http://localhost:3000') : APP_URL;
-    mainWindow.loadURL(basis + pfad);
-  });
-}
-
 // Where the app window starts, and whose session the island asks with
 const HAUPT_URL = isDev ? (process.env.SPACE_DEV_URL || 'http://localhost:3000') : APP_URL;
+const appNavigieren = createNavigieren({ fenster: () => mainWindow, adresse: HAUPT_URL });
 
 // Turns of the island run in the app window's page while it says it takes them; only that window, never one it opened.
 // Files with a question at the island (insel/dateien.js) are built and not switched on: until then the page's `dateien` counts

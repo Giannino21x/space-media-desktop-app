@@ -243,5 +243,5 @@ test('the recipient goes the whole way: page → preload → main → the chat',
   assert.match(kanal, /const botId = \(typeof input\.botId === 'string' && input\.botId\) \|\| null;/);
   assert.match(kanal, /melden\(\{ art: 'frage', text, bot: botId \}\)/); // answered in the island
   assert.match(kanal, /sagen: \{ botId, text \}/); // answered in the chat
-  assert.match(lies('..', 'main.js'), /sessionStorage\.setItem\('space-sagen-start', sagen\)/);
+  assert.match(lies('..', 'main.js'), /navigieren: appNavigieren,/); // how it gets there: fenster.test.js
 });

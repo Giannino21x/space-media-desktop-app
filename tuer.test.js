@@ -212,3 +212,83 @@ test('and that test sees it: with a door that lets everybody in, each single bri
   const m = mainLaufen(t, true);
   assert.deepEqual((await alleRufen(m)).offen, [...m.kanaele.keys()]);
 });
+
+// ---- the island's own windows (insel.js, pet.js) ----
+
+/** Which window may use which bridge; `beide`: island and pill. Whoever adds one names it here */
+const BEIDE = ['insel:neu-laden', 'insel:oeffnen', 'insel:hallo', 'insel:einstellung'];
+const WEM = (k) => (BEIDE.includes(k) ? ['insel', 'pille'] : [k.split(':')[0]]);
+
+/** The real island host with its windows made of paper. The door is the real one, or one that lets everybody in; what lies behind a
+ *  bridge is not run, only noted → { kanaele, fenster, erreicht } */
+function inselLaufen(t, offeneTuer) {
+  const Module = require('module');
+  const { EventEmitter } = require('events');
+  const os = require('os');
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { kanaele, ipcMain } = attrappe();
+  const spur = [];
+  const fenster = {};
+  const NAME = { 'insel.html': 'insel', 'pille.html': 'pille', 'pet.html': 'pet', 'wurf.html': 'wurf' };
+  const nichts = new Proxy(function () {}, { get: (_z, k) => (k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : nichts), apply: () => nichts, construct: () => nichts });
+  const sonst = (z) => new Proxy(z, { get: (o, k) => (k in o ? o[k] : nichts) });
+  const Fenster = function () {
+    const f = sonst({ webContents: sonst({ mainFrame: {} }), isDestroyed: () => false, getBounds: () => ({ x: 0, y: 0, width: 10, height: 10 }), loadFile: async (d) => { fenster[NAME[path.basename(d)]] = f; } });
+    return f;
+  };
+  const schirm = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 }, scaleFactor: 1 };
+  const electron = sonst({
+    ipcMain, BrowserWindow: Fenster, nativeTheme: new EventEmitter(), powerMonitor: new EventEmitter(),
+    screen: Object.assign(new EventEmitter(), { getPrimaryDisplay: () => schirm, getAllDisplays: () => [schirm], getDisplayMatching: () => schirm, getDisplayNearestPoint: () => schirm, getCursorScreenPoint: () => ({ x: 900, y: 900 }) }),
+    session: { fromPartition: () => ({ setPermissionRequestHandler() {}, setPermissionCheckHandler() {}, fetch: () => new Promise(() => {}), cookies: Object.assign(new EventEmitter(), { get: async () => [] }) }) },
+  });
+  const tuer = { createTuer(ipc, darf) {
+    const echt = createTuer(ipc, offeneTuer ? () => true : darf);
+    return { ...echt, on: (k) => echt.on(k, () => { spur.push(k); }), handle: (k, _fn, nein) => echt.handle(k, () => { spur.push(k); }, nein) };
+  } };
+  const laden = Module._load;
+  Module._load = function (name, ...rest) {
+    if (name === 'electron') return electron;
+    if (name === 'uiohook-napi') throw new Error('no hook in a test');
+    return name === '../tuer' ? tuer : laden.call(this, name, ...rest);
+  };
+  const frisch = () => { for (const d of ['insel', 'pet', 'zug', 'zeigen']) delete require.cache[require.resolve(`./insel/${d}`)]; };
+  const ablage = fs.mkdtempSync(path.join(os.tmpdir(), 'tuer-insel-'));
+  let insel = null;
+  t.after(() => { if (insel) insel.shutdown(); Module._load = laden; frisch(); fs.rmSync(ablage, { recursive: true, force: true }); });
+  fs.writeFileSync(path.join(ablage, 'insel.json'), JSON.stringify({ an: true, diktat: true, pet: true, begruesst: true }));
+  frisch();
+  insel = require('./insel/insel').createInselHost({ appUrl: 'https://app.test', appPartition: 'x', userDataDir: ablage, log() {} });
+  insel.starten();
+  return { kanaele, fenster, erreicht: () => spur.splice(0) };
+}
+
+/** → per bridge the windows it hears */
+async function fensterRufen({ kanaele, fenster, erreicht }) {
+  const wer = { ...fenster, 'the app\'s page': { webContents: { mainFrame: {} } } };
+  const gehoert = {};
+  for (const k of kanaele.keys()) {
+    gehoert[k] = [];
+    for (const [name, f] of Object.entries(wer)) {
+      let nein = false;
+      try { await kanaele.get(k)({ sender: f.webContents, senderFrame: f.webContents.mainFrame }, {}); } catch (err) { nein = /Nicht erlaubt/.test(err.message); }
+      const da = erreicht().length > 0;
+      if (da) gehoert[k].push(name);
+      else assert.ok(nein || k.startsWith('pille:pcm'), `${k} from ${name}: a refusal is said`);
+    }
+  }
+  return gehoert;
+}
+
+test('the windows of the island: each bridge hears only its own window, never the app\'s page', async (t) => {
+  const m = inselLaufen(t);
+  assert.deepEqual(Object.keys(m.fenster).sort(), ['insel', 'pet', 'pille', 'wurf']);
+  for (const k of ['insel:fragen', 'insel:hallo', 'pille:audio', 'pille:pcm', 'pille:pcm-ende', 'pet:bereit']) assert.ok(m.kanaele.has(k), k);
+  const gehoert = await fensterRufen(m);
+  for (const [k, w] of Object.entries(gehoert)) assert.deepEqual(w.sort(), WEM(k), k);
+});
+
+test('and that test sees it too: with an open door every bridge of these windows hears all of them', async (t) => {
+  const m = inselLaufen(t, true);
+  for (const [k, w] of Object.entries(await fensterRufen(m))) assert.equal(w.length, 5, k);
+});
