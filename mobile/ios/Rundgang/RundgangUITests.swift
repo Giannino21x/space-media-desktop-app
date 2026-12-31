@@ -3622,7 +3622,8 @@ extension RundgangUITests {
             ("v3", "voiceover-freigaben", { try self.voFreigaben() }), ("l1", "karten-langsames-netz", { try self.neKarten() }),
             ("c1", "figuren-fehler", { try self.clFiguren("fehler") }), ("c1", "figuren-rest", { try self.clFiguren("rest") }),
             ("o1", "dateien-kalt-warm", { try self.oeKaltWarm() }), ("o2", "dateien-hintergrund", { try self.oeHintergrund() }),
-            ("o3", "dateien-netz", { try self.oeSchlechtesNetz() }), ("o4", "dateien-schaerfe", { try self.saSchaerfe() }),
+            ("o3", "dateien-netz", { try self.oeSchlechtesNetz() }), ("o5", "dateien-word-frisch", { try self.oeFrisch() }),
+            ("o4", "dateien-schaerfe", { try self.saSchaerfe() }),
             ("a1", "antwort-druck", { try self.ldMenue() }), ("a2", "antwort-text", { try self.ldText() }),
             ("q1", "rollen-seiten", { try self.roSeiten() }), ("q2", "rollen-einstellungen", { try self.roEinstellungen() }),
             ("q2", "rollen-blaetter", { try self.roBlaetter() }), ("q3", "rollen-mail", { try self.roMail() }),
@@ -12343,18 +12344,18 @@ extension RundgangUITests {
 
 // MARK: - Dateien öffnen und messen (Auftrag 31.12.2026)
 
-/// Wege o1 bis o3, nur auf Wunsch: fünf erfundene Dateien unter «Dateien», die Betrieb hingelegt hat. Nur öffnen und schliessen.
+/// Wege o1 bis o3, nur auf Wunsch: sechs erfundene Dateien unter «Dateien», die Betrieb hingelegt hat. Nur öffnen und schliessen.
 /// Die Zeit kommt aus der Seite (kOeffnen in RundgangSonde.m). In den ersten 5 s nach dem Tipp fragt der Test die App nichts:
 /// jede Abfrage von XCUITest hielte den Hauptfaden auf und verfälschte das Mass.
 /// Je Öffnung eine Zeile: DATEI <weg> <datei> <kalt|warm|hintergrund|netz> <nr> <ms|leer> …
 extension RundgangUITests {
-    private static let oeDateien: [String] = ["probe-klein.pdf", "probe-scan.pdf", "probe-brief.docx", "probe-zahlen.xlsx", "probe-bild.jpg"]
+    private static let oeDateien: [String] = ["probe-klein.pdf", "probe-scan.pdf", "probe-sechzig-seiten.pdf", "probe-brief.docx", "probe-zahlen.xlsx", "probe-bild.jpg"]
 
     private func oe() -> [String: Any] { sonde()["oe"] as? [String: Any] ?? [:] }
     private func oeZahl(_ w: [String: Any], _ k: String) -> Int { (w[k] as? NSNumber)?.intValue ?? -1 }
     private func oeKurz(_ datei: String) -> String { String(datei.dropFirst(6).prefix(while: { $0 != "." })) }
 
-    /// «Dateien» offen, die Zeilen stehen. Zurück kommt, welche der fünf Dateien da sind
+    /// «Dateien» offen, die Zeilen stehen. Zurück kommt, welche der sechs Dateien da sind
     private func oeListe(_ frist: TimeInterval = 20) -> [String] {
         _ = warteBis(frist) { Set(self.oe()["ze"] as? [String] ?? []).isSuperset(of: Self.oeDateien) }
         return oe()["ze"] as? [String] ?? []
@@ -12454,6 +12455,11 @@ extension RundgangUITests {
             teile.append("anfrage=\(oeZahl(a, "s")) antwort=\(oeZahl(a, "a")) geladen=\(oeZahl(a, "e")) kb=\(oeZahl(a, "kb")) status=\(oeZahl(a, "c"))")
         }
         if let l = w["ab"] as? [String], l.count > 1 { teile.append("ablage=[\(l.joined(separator: ", "))]") }
+        if let l = w["zl"] as? [String], !l.isEmpty { 
+            teile.append("abrufe=\(l.count) [\(l.joined(separator: ", "))]")
+            if ms >= 0 { teile.append("bis-seite-1=\(max(0, oeZahl(w, "vb"))) B rest-laedt-noch=\(oeZahl(w, "vo") == 1 ? "ja" : "nein")") }
+        }
+        if oeZahl(w, "na") >= 0 { teile.append("nach-ablage=\(oeZahl(w, "na"))") }
         teile.append("halt=\(oeZahl(w, "ha"))")
         if oeZahl(w, "ws") > 0 { teile.append("einfarbig-seit=\(oeZahl(w, "ws"))") }
         if oeZahl(w, "un") == 1 { teile.append("inhalt=ungeprueft") }
@@ -12485,7 +12491,7 @@ extension RundgangUITests {
             bild("o-liste-unvollstaendig")
             fehler.append("unter «Dateien» fehlt \(fehlt.joined(separator: ", "))")
         }
-        guard fehlt.count < Self.oeDateien.count else { throw Abbruch(grund: "keine der fünf Dateien steht unter «Dateien» (Pfad \(pfad()))") }
+        guard fehlt.count < Self.oeDateien.count else { throw Abbruch(grund: "keine der sechs Dateien steht unter «Dateien» (Pfad \(pfad()))") }
         return Self.oeDateien.filter { da.contains($0) }
     }
 
@@ -12498,8 +12504,8 @@ extension RundgangUITests {
             self.bild("o1-liste")
             for nr in 1...5 {
                 for datei in dateien {
-                    // Die Grenze von 65 Minuten gilt für den ganzen Lauf: o2 und o3 brauchen danach noch rund 18
-                    if Date().timeIntervalSince(ab) > 1800 { test.append("Zeit um vor \(datei) kalt \(nr)"); break }
+                    // Die Grenze von 65 Minuten gilt für den ganzen Lauf: o2, o3 und o5 brauchen danach noch rund 18
+                    if Date().timeIntervalSince(ab) > 2050 { test.append("Zeit um vor \(datei) kalt \(nr)"); break }
                     do { try self.neuStarten("/dateien") } catch let a as Abbruch {
                         self.ausgeben("DATEI o1 \(datei) kalt \(nr) leer grund=start")
                         test.append("\(datei) kalt \(nr): \(a.grund)")
@@ -12514,7 +12520,7 @@ extension RundgangUITests {
             }
             for nr in 1...5 {
                 for datei in dateien {
-                    if Date().timeIntervalSince(ab) > 2300 { test.append("Zeit um vor \(datei) warm \(nr)"); break }
+                    if Date().timeIntervalSince(ab) > 2450 { test.append("Zeit um vor \(datei) warm \(nr)"); break }
                     let m = self.oeMiss("o1", datei, "warm", nr, &fehler, &test)
                     if m.gilt { anzahl["\(datei) warm", default: 0] += 1 }
                     if let ms = m.ms { werte["\(datei) warm", default: []].append(ms) }
@@ -12577,6 +12583,44 @@ extension RundgangUITests {
             if !frei.hasPrefix("frei") { fehler.append("das Netz liess sich nicht freigeben: \(frei)") }
             if fehler.isEmpty, test.isEmpty, !leer.isEmpty { throw Hinweis(grund: leer.joined(separator: ", ") + " (\(teile.joined(separator: "; ")))") }
             try self.oeUrteil(fehler + leer, test, teile)
+        }
+    }
+}
+
+// MARK: Word frisch abgelegt (31.12.2026, Weg o5)
+
+/// Der Druck einer Word-Datei entsteht schon beim Ablegen. Darum zwei Dateien, im Lauf selbst in «Mein Ordner» abgelegt: eine sofort geöffnet,
+/// eine rund 20 s später. Beide Namen bleiben gleich, jeder Lauf legt nur eine neue Fassung darüber. Gelöscht und umbenannt wird nichts
+extension RundgangUITests {
+    private func oeFrisch() throws {
+        try mitArgumenten(["-RundgangOeffnen"]) {
+            var fehler: [String] = [], test: [String] = [], teile: [String] = []
+            let da: [String] = try self.oeStart(&test)
+            guard da.contains("probe-brief.docx") else { throw Abbruch(grund: "die Vorlage probe-brief.docx fehlt") }
+            for (art, warten) in [("sofort", 0.0), ("spaeter", 20.0)] {
+                let datei: String = "probe-frisch-\(art).docx"
+                let abl = { () -> [String: Any] in
+                    let a: [String: Any] = self.oe()["abl"] as? [String: Any] ?? [:]
+                    return a["n"] as? String == datei ? a : [:]
+                }
+                let alter = { () -> Double in (abl()["s"] as? NSNumber)?.doubleValue ?? -1 }
+                CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("rundgang.ablegen.\(art)" as CFString), nil, nil, true)
+                var stand: String = ""
+                _ = self.warteBis(60) { stand = abl()["st"] as? String ?? ""; return stand == "fertig" || stand.hasPrefix("fehler") }
+                guard stand == "fertig" else {
+                    test.append("\(datei) liess sich nicht ablegen (\(stand.isEmpty ? "keine Antwort" : stand))")
+                    self.bild("o5-\(art)-nicht-abgelegt")
+                    continue
+                }
+                let wie: String = abl()["ak"] as? String ?? "?"
+                // Zeile suchen und rollen dauert rund 2 s
+                if warten > 0 { _ = self.warteBis(warten) { alter() >= warten - 2 } }
+                let m = self.oeMiss("o5", datei, art, 1, &fehler, &test, grenze: 60)
+                let nach: Int = self.oeZahl(self.oe(), "na")
+                let zeit: String = m.ms.map { "\($0) ms" } ?? (m.gilt ? "nie" : "nicht gemessen")
+                teile.append("Word frisch abgelegt (\(wie)), geöffnet \(nach < 0 ? "?" : String(format: "%.1f", Double(nach) / 1000)) s nach dem Ablegen: \(zeit)")
+            }
+            try self.oeUrteil(fehler, test, teile)
         }
     }
 }
