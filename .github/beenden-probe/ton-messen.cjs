@@ -38,10 +38,14 @@ if (require.main === module) {
     let n = 0; for (let j = i; j < i + FENSTER / 2; j++) if (Math.abs(proben[j + 1] + proben[j - 1] - k * proben[j]) > 700) n++;
     folge = n ? folge + 1 : 0; if (folge === 3) bruch += 15; else if (folge > 3) bruch += 5;
   }
+  // A gap is silence, not a seam: where a sentence starts anew the tone jumps but stays loud (31.12.2026: read as 20 ms)
+  const spitze = (i) => { let m = 0; for (let j = i; j < i + 60; j++) m = Math.max(m, Math.abs(proben[j] ?? 0)); return m; };
+  for (const x of s) { x.stumm = 0; let n = 0; for (let i = Math.round(x.ab * RATE) + FENSTER; i < Math.round(x.bis * RATE); i += 60) { n = spitze(i) < 3000 ? n + 2.5 : 0; x.stumm = Math.max(x.stumm, n); } }
+  const stumm = Math.max(0, ...s.map((x) => x.stumm));
   const erst = s[0];
   const lang = s.filter((x) => x.bis - x.ab > 2.8);
-  const ok = !!erst && erst.bis - erst.ab > 2.8 && lang.every((x) => x.luecke < 0.02) && lang.length >= 16 && stellen >= 8 && !doppelt && !bruch;
-  console.log(`${ok ? 'ok  ' : 'FEHLT'} an der Tonkarte: ${stellen} Stellen mit Ton, davon ${lang.length} ganze Lesungen, ${doppelt} ms doppelt übereinander, ${bruch} ms zerbrochen, die erste Antwort klingt ${erst ? (erst.bis - erst.ab).toFixed(2) : 0} s am Stück`);
+  const ok = !!erst && erst.bis - erst.ab > 2.8 && stumm < 20 && lang.length >= 16 && stellen >= 8 && !doppelt && !bruch;
+  console.log(`${ok ? 'ok  ' : 'FEHLT'} an der Tonkarte: ${stellen} Stellen mit Ton, davon ${lang.length} ganze Lesungen, ${doppelt} ms doppelt übereinander, ${bruch} ms zerbrochen, längste Stille darin ${stumm} ms, die erste Antwort klingt ${erst ? (erst.bis - erst.ab).toFixed(2) : 0} s am Stück`);
   process.exit(ok ? 0 : 1);
 }
 module.exports = { stuecke };
