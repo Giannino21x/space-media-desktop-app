@@ -104,7 +104,7 @@ jobs:
           cd ..; foreach ($i in 1..2) { node --test dateien.test.js | Select-String '^(not ok|# (pass|fail))' }
           exit 0
 
-  # the island and «Computer steuern» of the installed package, with real mouse and keys (nobody sits at GitHub's machine)
+  # the island and «Computer steuern» of the installed package, all on the invisible desktop
   paket:
     if: inputs.nur != 'ziehen'
     runs-on: ${{ matrix.maschine }}
@@ -153,29 +153,22 @@ jobs:
       - name: Fenster lesen und füllen
         if: always()
         run: node steuern/probe/nebenan.cjs steuern/probe/faelle-lauf.cjs fenster
-      - name: Der ganze Ablauf mit echter Maus und Tastatur, mit der Rückfrage vor «Clear»
+      # start.cjs is the only way to these runs. Real mouse and keys start only at a computer a person left for them, never here
+      - name: Der ganze Ablauf, dann der Wurf, auf dem unsichtbaren Desktop
         if: always()
         run: |
           # The scale of Windows itself: with Chromium's switch the frame of «Auf etwas zeigen» ends before the screen does
           .github/ziehen/skala.ps1 ${{ matrix.stufe }}
-          # new consoles in the old window: Windows Terminal would come to the front
-          New-Item 'HKCU:\Console\%%Startup' -Force | Out-Null
-          'DelegationConsole', 'DelegationTerminal' | ForEach-Object { Set-ItemProperty 'HKCU:\Console\%%Startup' $_ '{B23D10C0-E52E-411E-9D5B-C09FDF709C7D}' }
-          # a fresh Windows 11 still shows its set-up page over everything
-          Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker, SearchHost, StartMenuExperienceHost -ErrorAction SilentlyContinue | Stop-Process -Force
-          Start-Sleep 3; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 6 }
-          (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
-          Add-Type -AssemblyName System.Windows.Forms
-          1..2 | ForEach-Object { [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1 }
-          node steuern/probe/nebenan.cjs --echte-eingabe steuern/probe/ein-lauf.cjs "$env:RUNNER_TEMP\comet-echt"
+          $env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\ablauf").FullName
+          node steuern/probe/start.cjs --trocken
+          exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: bilder-paket-${{ matrix.maschine }}-${{ matrix.prozent }}
           path: |
             ${{ runner.temp }}/insel-ganz
-            ${{ runner.temp }}/comet-echt/ergebnis.json
-            ${{ runner.temp }}/comet-echt/bilder
+            ${{ runner.temp }}/ablauf/space-lauf-*
           retention-days: 14
 
   mac:
