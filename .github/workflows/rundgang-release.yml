@@ -1,11 +1,24 @@
+# Same file name as the tour on main, because a run by hand is only possible for a workflow that main knows. Started by hand it
+# only triggers itself with the token of the workflow, so a run without a free Mac sends no «failed» mail to a person.
 name: Probe Figur im iPhone-Simulator
+run-name: ${{ github.actor != 'github-actions[bot]' && 'Anstoss' || 'Probe' }} Figur ${{ inputs.marke }}
 on:
-  push:
-    branches: [Giannino21x/probe-figur]
+  workflow_dispatch:
+    inputs:
+      marke: { description: 'Kennzeichen', default: '' }
 permissions:
   contents: read
 jobs:
+  anstossen:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - env: { GH_TOKEN: '${{ github.token }}', MARKE: '${{ inputs.marke }}' }
+        run: gh workflow run rundgang-release.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f marke="$MARKE"
   safari:
+    if: github.actor == 'github-actions[bot]'
     runs-on: macos-15
     timeout-minutes: 20
     steps:
