@@ -179,3 +179,43 @@ test('the probe of the graphics card: the app\'s folder stays as it is, nothing 
     assert.equal(stand(ordner), vorher);
   } finally { delete process.env.KARTE_WEG; fs.rmSync(ordner, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 });
+
+test('--holen loads exactly the three parts, checks every sum and starts nothing; the app\'s own folder is refused', { skip: process.platform !== 'win32' && 'Windows' }, async () => {
+  const { gehoertDerApp, holen } = require('./probe/karte-lauf.cjs');
+  const crypto = require('node:crypto');
+  const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+  const zip = (name, inhalt) => { // one stored entry
+    const n = Buffer.from(name); const d = Buffer.from(inhalt); const crc = require('node:zlib').crc32(d);
+    const l = Buffer.alloc(30); l.writeUInt32LE(0x04034b50, 0); l.writeUInt32LE(crc, 14); l.writeUInt32LE(d.length, 18); l.writeUInt32LE(d.length, 22); l.writeUInt16LE(n.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt32LE(crc, 16); c.writeUInt32LE(d.length, 20); c.writeUInt32LE(d.length, 24); c.writeUInt16LE(n.length, 28);
+    const e = Buffer.alloc(22); e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(1, 8); e.writeUInt16LE(1, 10); e.writeUInt32LE(c.length + n.length, 12); e.writeUInt32LE(l.length + n.length + d.length, 16);
+    return Buffer.concat([l, n, d, c, n, e]);
+  };
+  const paket = zip('llama-server.exe', 'x');
+  const wurzel = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'space-holen-test-'));
+  const inhalt = { 'm.gguf': '0123456789', 'p.gguf': '01234' };
+  const datei = (n, rolle) => ({ datei: n, bytes: inhalt[n].length, rolle, url: `https://huggingface.co/a/b/resolve/main/${n}` });
+  const modelle = { omni: { art: 'omni', name: 'klein', kann: { sehen: true, hoeren: true }, dateien: [datei('m.gguf', 'modell'), datei('p.gguf', 'projektor')] } };
+  const v = (n) => ({ datei: `${n}.zip`, url: `https://example.invalid/${n}.zip`, bytes: paket.length, sha256: sha(paket) });
+  const llama = { tag: 'b1', varianten: { vulkan: v('vulkan'), cpu: v('cpu') } };
+  const netz = (summen) => { const geholt = []; return { geholt, herunterladen: async (url) => {
+    geholt.push(url);
+    if (url.includes('/api/')) return summen ? new Response(JSON.stringify(Object.keys(inhalt).map((n) => ({ path: n, lfs: { oid: sha(summen[n] || inhalt[n]) } })))) : new Response('', { status: 503 });
+    return new Response(url.endsWith('.zip') ? paket : inhalt[path.basename(url)]);
+  } }; };
+  try {
+    const gut = path.join(wurzel, 'gut'); const n = netz({});
+    assert.deepEqual(await holen({ ordner: gut, modelle, llama, herunterladen: n.herunterladen }), []);
+    assert.deepEqual(n.geholt.filter((u) => !u.includes('/api/')).map((u) => path.basename(u)), ['m.gguf', 'p.gguf', 'vulkan.zip'], 'three parts, not the slow build');
+    assert.deepEqual(fs.readdirSync(wurzel), ['gut']);
+    assert.deepEqual(fs.readdirSync(gut, { recursive: true }).map(String).filter((x) => /\.\w+$/.test(x)).map((x) => path.basename(x)).sort(), ['llama-server.exe', 'lokal.log', 'm.gguf', 'p.gguf']);
+    // a second time: nothing is loaded again, a changed file is noticed
+    fs.writeFileSync(path.join(gut, 'lokal/modelle/p.gguf'), '99999');
+    const m = netz({});
+    assert.match((await holen({ ordner: gut, modelle, llama, herunterladen: m.herunterladen })).join(), /^p\.gguf hat die falsche Prüfsumme/);
+    assert.equal(m.geholt.filter((u) => !u.includes('/api/')).length, 0);
+    assert.match((await holen({ ordner: path.join(wurzel, 'falsch'), modelle, llama, herunterladen: netz({ 'm.gguf': 'anders' }).herunterladen })).join(), /es fehlt: Modell m\.gguf/);
+    assert.equal((await holen({ ordner: path.join(wurzel, 'ohne'), modelle, llama, herunterladen: netz(null).herunterladen })).length, 2, 'the size alone is not enough');
+    assert.deepEqual([gut, path.join(gut, 'lokal'), wurzel, path.join(wurzel, 'gut-2')].map((p) => gehoertDerApp(p, gut)), [true, true, false, false]);
+  } finally { fs.rmSync(wurzel, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+});
