@@ -43,7 +43,7 @@ app.whenReady().then(async () => {
     let steuern = null;
     const log = []; const wege = []; const zuege = []; const app = [];
     const insel = createInselHost({ beiEinstellungen: (e) => { if (steuern) steuern.schalterGeaendert(); app.push(e); }, /* as main.js */ steuern: () => steuern, appUrl: `http://127.0.0.1:${dienst.address().port}`, appPartition: 'probe', userDataDir: ordner, isDev: true, zeigen() { wege.push('App vorne'); }, navigieren: (p) => wege.push(p), dateiZumChat() {}, seite: { da: () => true, zug: (a) => zuege.push(a), stopp() {} }, log: (z) => log.push(z), appFokussiert: () => false });
-    steuern = createSteuernHost({ frei: () => insel.steuernFrei, an: () => insel.steuern, einschalten: () => insel.steuernSchalten(true), anzeige: insel.anzeige, helfer, log: (z) => log.push(z) });
+    steuern = createSteuernHost({ frei: () => insel.steuernFrei, zeigenFrei: () => insel.zeigenFrei, an: () => insel.steuern, einschalten: () => insel.steuernSchalten(true), anzeige: insel.anzeige, helfer, log: (z) => log.push(z) });
     insel.starten();
     await warten(an ? 2500 : 100);
     pruefen('der Server erlaubt es', await bis(() => insel.steuernFrei));

@@ -377,7 +377,7 @@ async function lauf(merken) {
   const insel = merken.insel = createInselHost({ steuern: () => host, beiEinstellungen: () => { if (host) host.schalterGeaendert(); }, helferBauen: lesend, testText: 'Was steht hier?', appUrl: `http://127.0.0.1:${dienst.address().port}`, appPartition: 'probe', userDataDir: daten, isDev: true, zeigen() {}, navigieren() {}, dateiZumChat() {}, log: (z) => log.push(z), appFokussiert: () => false,
     seite: { da: () => true, zug: (a) => zuege.push(a), stopp: (n) => stopps.push(n) } });
   const papierHelfer = trocken ? papier() : null;
-  host = merken.host = createSteuernHost({ frei: () => insel.steuernFrei, an: () => insel.steuern, einschalten: () => insel.steuernSchalten(true), anzeige: insel.anzeige, gezeigtes: (k) => { const x = insel.gezeigtes(k); if (x && papierHelfer) papierHelfer.stelle(x.ort); return x; }, log: (z) => log.push(z), ...(papierHelfer ? { helfer: papierHelfer } : { helferBauen: ({ pfad, eigene }) => createHelfer({ pfad, eigene, nurFenster: [rechner, ...(editor ? [editor] : [])] }) }) });
+  host = merken.host = createSteuernHost({ frei: () => insel.steuernFrei, zeigenFrei: () => insel.zeigenFrei, an: () => insel.steuern, einschalten: () => insel.steuernSchalten(true), anzeige: insel.anzeige, gezeigtes: (k) => { const x = insel.gezeigtes(k); if (x && papierHelfer) papierHelfer.stelle(x.ort); return x; }, log: (z) => log.push(z), ...(papierHelfer ? { helfer: papierHelfer } : { helferBauen: ({ pfad, eigene }) => createHelfer({ pfad, eigene, nurFenster: [rechner, ...(editor ? [editor] : [])] }) }) });
   insel.starten();
   muss('die Insel ist da', await bis(() => seite('SPACE Insel') && seite('SPACE Zeigen') && seite('SPACE Pet'), 5000));
   await warten(1500);

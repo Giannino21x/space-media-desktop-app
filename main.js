@@ -859,6 +859,7 @@ app.on('ready', () => {
     });
     steuern = createSteuernHost({
       frei: () => insel.steuernFrei,
+      zeigenFrei: () => insel.zeigenFrei,
       an: (wolke) => (wolke ? insel.steuernInCloud : insel.steuern),
       einschalten: (wolke) => insel.steuernSchalten(true, { wolke }),
       anzeige: insel.anzeige,

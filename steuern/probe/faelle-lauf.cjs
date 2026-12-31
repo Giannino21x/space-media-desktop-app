@@ -111,7 +111,7 @@ app.whenReady().then(async () => {
       seite: { da: () => true, zug: (a) => zuege.push(a), stopp: (n) => stopps.push(n) },
     });
     steuern = createSteuernHost({
-      frei: () => insel.steuernFrei,
+      frei: () => insel.steuernFrei, zeigenFrei: () => insel.zeigenFrei,
       an: (wolke) => (wolke ? insel.steuernInCloud : insel.steuern), einschalten: (wolke) => insel.steuernSchalten(true, { wolke }),
       anzeige: insel.anzeige, gezeigtes: insel.gezeigtes, helfer: helferFuer(test, gedrueckt), log: (z) => log.push(z),
     });
