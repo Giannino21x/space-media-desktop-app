@@ -125,6 +125,7 @@ function bildVerkleinern({ data }, max) {
 }
 
 const DATEIEN_WEG = 'Die Dateien liegen nicht mehr bereit. Leg sie nochmals ab.';
+const CHAT_DATEI_WEG = 'Die Datei für den Chat liegt nicht mehr bereit. Leg sie nochmals ab.';
 const EINZELN = 'Hier geht eine Datei aufs Mal. Deine Frage steht noch im Feld.';
 const TEIL_WEG = 'Ein Teil der Dateien liegt nicht mehr bereit. Leg sie nochmals ab.';
 const STILL_GEBLIEBEN = 'Das Senden kam nicht voran.';
@@ -210,7 +211,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   // testDiktat (unpackaged, SPACE_INSEL_TEST_TEXT): the pill keeps a silent take, so the paste can be tested without a voice
   // lokalBereit: the model on this PC (lokal.js) is there → the pill sends WAV when lokalDiktat is on
   // Whether this account has «Computer steuern» and «Auf etwas zeigen» at all, each for itself (frei.js): everything about them asks here first
-  const frei = createFrei({ api: (...a) => api(...a), cookies: () => appSession.cookies.get({}), geaendert: () => freiGeaendert(), andere: (konto) => { if (konto === null || (dateien.besitzer || '').split('|')[0] !== konto) besitzerWeg(); } });
+  const frei = createFrei({ api: (...a) => api(...a), cookies: () => appSession.cookies.get({}), geaendert: () => freiGeaendert(), andere: (_konto, erst) => cookiesAnders(!erst) });
   const steuernAn = () => frei.steuern && einstellungen.steuern === true;
   const zeigenAn = () => frei.zeigen && einstellungen.zeigen !== false;
   /** Without that nobody sees the switch: no window, no page, whatever insel.json says. The windows keep what they had, so
@@ -610,6 +611,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     lageLaeuft = true;
     abgemeldet = false;
     const anmeldung = anmeldungen;
+    const zweifel = zweifelNr;
     let imMeeting = null; // not read in this round: then nobody knows
     try {
       if (!stamm || Date.now() - stamm.zeit > STAMM_MS) {
@@ -638,6 +640,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
         imMeeting = meetingAus(laufend);
         meeting.melden(imMeeting); // at once: the cards below may take a moment
         if (laufend.status === 401) { stamm = null; if (anmeldung === anmeldungen) besitzerWeg(); } // signed out meanwhile
+        else if (laufend.ok) zweifelWeg(zweifel);
         const zahl = laufend.ok && laufend.daten ? Number(laufend.daten.freigaben || 0) : 0;
         // the cards only when the island shows approvals (S7); the count for the tray comes with /api/runs/laufend
         const freigaben = freigabenAbfragen(einstellungen, zahl) ? await api('/api/approvals?runs=0') : { ok: false };
@@ -672,7 +675,6 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   // The app signs in without a page load (router.push), so did-navigate → neuLaden misses it: the session cookie tells.
   const cookieGeaendert = (_e, cookie, grund, entfernt) => {
     frei.cookie(cookie, grund, entfernt);
-    if (entfernt && grund !== 'overwrite' && SITZUNGS_COOKIE.test(cookie.name)) { vorlesen.still(); besitzerWeg(); } // signed out
     if (cookie.name === FIRMA_COOKIE && !entfernt && cookie.value) firmaGeaendert(cookie.value);
     if (entfernt || !cookie.value || !SITZUNGS_COOKIE.test(cookie.name)) return;
     anmeldungen++;
@@ -685,10 +687,9 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   function firmaGeaendert(wert) {
     const war = firma;
     firma = wert;
-    // The page may have said it first (it loads anew for another firm, the cookie comes with its first answer): then all is well
-    if (war !== null && wert !== war && dateien.besitzer !== wert.replace('.', '|')) besitzerWeg();
+    if (wert !== war) cookiesAnders(war !== null);
   }
-  Promise.resolve().then(() => appSession.cookies.get({ name: FIRMA_COOKIE })).then(([c]) => { if (firma === null && c) firma = c.value; }).catch(() => { /* the next answer says it */ });
+  Promise.resolve().then(() => appSession.cookies.get({ name: FIRMA_COOKIE })).then(([c]) => { if (firma === null && c) firmaGeaendert(c.value); }).catch(() => { /* the next answer says it */ });
 
   // ---- the global hook: dictation key, left button (drops), clicks outside the island ----
 
@@ -1086,14 +1087,39 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   const dateienHier = () => seite.da() && seite.dateien() && dateien.besitzer !== null;
   /** To the island's window: what lies there now, and perhaps `satz` (why), `text` (her sentence back), `alt` (one at a time into the chat) */
   function dateienSenden(dazu = {}) { senden(insel, 'insel:dateien', { ...dateien.stand(), ...dazu }); }
-  /** Signed out, another account or another firm: whose app it is, nobody knows until its page says so again. Until then no file is taken */
-  function besitzerWeg() {
-    seite.bereitWeg();
-    const war = dateien.besitzer !== null;
-    dateien.besitzerSetzen(null);
-    dateienVerwerfen({ still: true });
-    if (war) einstellungenSenden();
+  // Whose app it is (`person|firma`): what its page said last, and only as long as the session's cookies name exactly the same.
+  // A page left behind cannot bring back the owner before; one that is ahead of the cookies counts as soon as they follow
+  let gemeldet = null;
+  // The server did not know her (401), or the page refused a turn: nobody, until the page says it again or the server knows her
+  let zweifel = false;
+  let zweifelNr = 0;
+  const besitzerAusCookies = () => (frei.konto !== null && firma !== null && firma.startsWith(`${frei.konto}.`) ? firma.replace('.', '|') : null);
+  function besitzerPruefen() {
+    const neu = !zweifel && gemeldet !== null && gemeldet === besitzerAusCookies() ? gemeldet : null;
+    if (neu === dateien.besitzer) return;
+    if (dateien.besitzerSetzen(neu)) dateienVerwerfen({ still: true });
+    einstellungenSenden();
   }
+  function besitzerWeg() {
+    zweifel = true;
+    zweifelNr++;
+    chatDateiWeg();
+    besitzerPruefen();
+  }
+  /** The server answered her after all. `nr`: a doubt that came after the question stays */
+  function zweifelWeg(nr) {
+    if (!zweifel || nr !== zweifelNr) return;
+    zweifel = false;
+    besitzerPruefen();
+  }
+  /** The cookies name an account or a firm. `andere`: another one than before, or nobody */
+  function cookiesAnders(andere) {
+    if (andere) { vorlesen.still(); chatDateiWeg(); }
+    besitzerPruefen();
+  }
+  /** The one file that waits for the chat page (app-seite.js), gone before it was fetched: said once, without its name */
+  function chatDateiWeg() { if (seite.bereitWeg()) chatDateiFort(); }
+  function chatDateiFort() { senden(insel, 'insel:stand', { titel: 'Nicht mehr bereit', satz: CHAT_DATEI_WEG, wash: 'bernstein', ms: 12_000, wartet: true }); }
   /** Everything, her sentence too. `still`: the app belongs to somebody else by now */
   function dateienVerwerfen({ still = false } = {}) {
     if (!seite.mitDateien) return; // switched off: there never are any
@@ -1525,6 +1551,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
       const h = steuern();
       if (h && fahrt.steuern) h.zugEnde(`insel-${m.zug}`);
       if (m.grund === 'besitzer') {
+        vorlesen.still();
         besitzerWeg();
         // After «faden» no file ends the turn with it. Its answer so far is not for whoever is there now
         zug.anzeige.melden({ art: 'abgegeben', zug: m.zug, satz: 'Konto oder Firma hat gewechselt' });
@@ -1741,15 +1768,23 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     anzeige: zug.anzeige,
     zugVonSeite,
     zugDatei,
-    /** Account and company as the session's cookies name them; only compared, for the file that waits for the chat */
-    wer: () => JSON.stringify([frei.konto, firma]),
+    /** Account and company as the session's cookies name them, null while the page says others; only compared, for the file that waits for the chat */
+    wer: () => (gemeldet !== null && gemeldet !== besitzerAusCookies() ? null : JSON.stringify([frei.konto, firma])),
+    chatDateiFort,
     /** Whose app the page says it is (`person|firma`), null = nobody's */
-    besitzer(wert) { if (dateien.besitzerSetzen(wert)) dateienVerwerfen({ still: true }); },
+    besitzer(wert) {
+      gemeldet = wert;
+      if (wert !== null) {
+        zweifel = false;
+        if (wert !== besitzerAusCookies()) chatDateiWeg();
+      }
+      besitzerPruefen();
+    },
     /** The app's page is gone (`navigiert`: it loads anew, else it crashed) while it ran a turn: the server finishes it, the
      *  answer is in the chat. Files that were not there yet: a new page may be another account's, after a crash they are hers */
     seiteWeg({ navigiert = false } = {}) {
       vorlesen.still();
-      if (navigiert) dateienVerwerfen({ still: true });
+      if (navigiert) { gemeldet = null; besitzerPruefen(); }
       else if (fahrt && !wartend) ansFeld(fahrt.zug, NICHT_GESENDET);
       if (fahrt && !wartend) zug.anzeige.melden({ art: 'abgegeben', zug: fahrt.zug, satz: 'Die Antwort steht im Chat', faden: fahrt.faden });
       einstellungenSenden();

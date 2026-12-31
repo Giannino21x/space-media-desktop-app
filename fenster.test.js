@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { APP_ID, KIND_FENSTER, appModelId, fensterWache, vomHauptrahmen } = require('./fenster');
+const { APP_ID, KIND_FENSTER, appModelId, fensterWache, hoerenAufSeite, seitenHerkunft, vomHauptrahmen } = require('./fenster');
 
 const APP = ['https://app.space-media.ch', 'https://space-media-app.vercel.app'];
 
@@ -96,12 +96,40 @@ test('app ID: the installed app keeps its ID, dev runs never share it', () => {
   assert.notEqual(appModelId(false), APP_ID);
 });
 
-test('vomHauptrahmen: the page itself, never a frame in it or one that is gone; every bridge of main.js asks it', () => {
+test('vomHauptrahmen: the page itself, never a frame in it or one that is gone', () => {
   const mainFrame = {};
   assert.equal(vomHauptrahmen({ sender: { mainFrame }, senderFrame: mainFrame }), true);
   assert.equal(vomHauptrahmen({ sender: { mainFrame }, senderFrame: {} }), false);
   assert.equal(vomHauptrahmen({ sender: { mainFrame }, senderFrame: null }), false);
   assert.equal(vomHauptrahmen({ sender: {}, senderFrame: undefined }), false);
+});
+
+test('seitenHerkunft: the app\'s own page in its main frame, nobody else', () => {
+  const regel = { allowed: ['https://app.space-media.ch'], isDev: false };
+  const von = (url, mehr) => { const rahmen = { url }; return { sender: { mainFrame: rahmen }, senderFrame: rahmen, ...mehr }; };
+  assert.equal(seitenHerkunft(von('https://app.space-media.ch/chat'), regel), 'https://app.space-media.ch');
+  assert.equal(seitenHerkunft(von('https://app.space-media.ch/chat', { senderFrame: { url: 'https://app.space-media.ch/chat' } }), regel), null, 'a frame inside it, even of the same origin');
+  assert.equal(seitenHerkunft(von('https://app.space-media.ch/chat', { senderFrame: null }), regel), null);
+  for (const url of ['https://app.space-media.ch.evil.com/', 'http://localhost:3000/', 'about:blank', 'file:///C:/x.html']) assert.equal(seitenHerkunft(von(url), regel), null, url);
+});
+
+test('hoerenAufSeite: a call from anywhere else does not reach the bridge', () => {
+  const hoerer = new Map();
+  const ipcMain = { on: (k, f) => hoerer.set(k, f) };
+  const da = [];
+  hoerenAufSeite(ipcMain, (e) => (e.gut ? 'https://app.space-media.ch' : null))('x', (event, wert) => da.push(wert));
+  hoerer.get('x')({ gut: false }, 1);
+  hoerer.get('x')({ gut: true }, 2);
+  assert.deepEqual(da, [2]);
+});
+
+test('main.js: no bridge listens to a page without asking where the call comes from', () => {
   const main = require('fs').readFileSync(require('path').join(__dirname, 'main.js'), 'utf8');
-  assert.match(main, /function appSenderOrigin\(event\) \{\s+if \(!vomHauptrahmen\(event\)\) return null;/);
+  assert.match(main, /const appSenderOrigin = \(event\) => seitenHerkunft\(event, \{ allowed: APP_ORIGINS, isDev \}\);/);
+  assert.match(main, /const vonAppSeite = hoerenAufSeite\(ipcMain, appSenderOrigin\);/);
+  for (const k of ['titlebar-theme', 'seite-aufnahme', 'restart-for-update', 'set-badge-count']) assert.match(main, new RegExp(`vonAppSeite\\('${k}'`), k);
+  // Whatever else listens by hand asks before it does anything
+  const teile = main.split(/ipcMain\.(?:on|handle)\(/).slice(1);
+  assert.ok(teile.length > 10);
+  for (const t of teile) assert.match(t.split('\n').slice(0, 4).join('\n'), /appSenderOrigin\(event\)|connectorSenderOrigin\(event\)/, t.slice(0, 60));
 });

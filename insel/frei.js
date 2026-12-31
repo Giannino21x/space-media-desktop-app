@@ -33,7 +33,7 @@ function kontoAus(wert) {
  * @param {(pfad: string, opts: object) => Promise<{ ok: boolean, status: number, daten: any }>} o.api
  * @param {() => Promise<Array<{ name: string, value: string }>>} o.cookies  the session's cookies, to know the account at the start
  * @param {() => void} o.geaendert
- * @param {(konto: string|null) => void} [o.andere]  this account, or none, from now on
+ * @param {(konto: string|null, erst: boolean) => void} [o.andere]  this account, or none, from now on; `erst`: only read now, it was there before
  */
 function createFrei({ api, cookies = async () => [], geaendert, andere = () => {} }) {
   let steuern = false;
@@ -66,6 +66,7 @@ function createFrei({ api, cookies = async () => [], geaendert, andere = () => {
       const erstes = (await Promise.resolve().then(cookies).catch(() => [])).find((c) => ANFANG.test(c.name));
       if (!gilt()) return;
       konto = erstes ? kontoAus(erstes.value) : null;
+      if (konto !== null) andere(konto, true);
     }
     const r = await api('/api/voice/status', { signal: AbortSignal.timeout(FRIST_MS) }).catch(() => null);
     if (!gilt()) return;
@@ -75,8 +76,8 @@ function createFrei({ api, cookies = async () => [], geaendert, andere = () => {
 
   /** Another account, or none: off at once, then the new answer */
   function wechsel(neues) {
-    andere(neues);
     konto = neues;
+    andere(neues, false);
     runde++;
     setzen(null);
     planen(COOKIES_MS);

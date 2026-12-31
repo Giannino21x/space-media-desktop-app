@@ -3,7 +3,7 @@
 // folder of this run: no mouse and no key of the system, and nothing is copied or pasted.
 // node steuern/probe/nebenan.cjs --sekunden 110 steuern/probe/datei-lauf.cjs
 require('./nebenan.cjs').nurNebenan();
-const { app, BrowserWindow, ipcMain, powerMonitor, shell } = require('electron');
+const { app, BrowserWindow, session, ipcMain, powerMonitor, shell } = require('electron');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -30,7 +30,9 @@ const SEITE = `<!doctype html><title>App</title><script>
 app.whenReady().then(async () => {
   const { createInselHost } = require('../../insel/insel');
   const { createAppSeite } = require('../../insel/app-seite');
+  let kennt = true; // the server knows her; false = one 401
   const dienst = http.createServer((q, r) => {
+    if (q.url.startsWith('/api/runs/laufend') && !kennt) { r.writeHead(401, { 'content-type': 'application/json' }).end('{}'); return; }
     if (q.url === '/') { r.writeHead(200, { 'content-type': 'text/html' }).end(SEITE); return; }
     r.writeHead(200, { 'content-type': 'application/json' }).end('{}');
   });
@@ -51,6 +53,11 @@ app.whenReady().then(async () => {
   for (const [art, ziel] of Object.entries(links)) shell.writeShortcutLink(path.join(ordner, `GEHEIM ${art}.lnk`), 'create', { target: ziel });
 
   // ---- the shell
+  // Whose session it is: only then what the page says counts
+  const cookie = (name, value) => session.fromPartition('probe').cookies.set({ url: adresse, name, value });
+  const token = Buffer.from(JSON.stringify({ sub: 'p1' })).toString('base64url');
+  await cookie('sb-x-auth-token', `base64-${Buffer.from(JSON.stringify({ access_token: `kopf.${token}.unterschrift` })).toString('base64url')}`);
+  await cookie('sme-firma', 'p1.firmaA');
   fs.writeFileSync(path.join(daten, 'insel.json'), JSON.stringify({ an: true, diktat: false, pet: false, begruesst: true, toene: false }));
   const log = []; const chat = []; const wege = [];
   let insel = null;
@@ -185,6 +192,17 @@ app.whenReady().then(async () => {
   await tippen('Lohn von A?');
   await appJs("spaceInselApp.besitzerMelden('p1|firmaB')");
   pruefen('andere Firma: beides ist weg, und es steht da', await bis(async () => (await kapseln()).length === 0 && (await feld()) === '' && /nicht mehr bereit/.test(await satz())), [await kapseln(), await feld(), await satz()]);
+
+  // ---- 8b. back to the first one, and one false 401
+  await appJs(`spaceInselApp.besitzerMelden('${ICH}')`);
+  const hier = () => js('spaceInsel.hallo().then((h) => h.einstellungen.dateienHier)');
+  pruefen('die Seite ist wieder in der ersten Firma: Dateien gehen', await bis(hier));
+  kennt = false;
+  insel.neuLaden();
+  pruefen('ein 401: keine Dateien mehr', await bis(async () => !(await hier()), 25_000));
+  kennt = true;
+  insel.neuLaden();
+  pruefen('der Server kennt sie wieder: Dateien gehen, ohne dass die Seite etwas sagt', await bis(hier, 25_000));
 
   // ---- 9. the page takes no turns any more, and does not come back within its eight seconds
   await appJs(`spaceInselApp.besitzerMelden('${ICH}')`);

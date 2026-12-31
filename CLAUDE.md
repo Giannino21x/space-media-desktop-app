@@ -45,7 +45,7 @@ insel/             → Die Insel (Desktop, Windows): SPACE oben am Bildschirmran
                      den Host aus, gibt das Ergebnis ab; die Seite sieht nur den Schein;
                      dateien.js = Dateien zu einer Frage (gebaut, NICHT eingeschaltet: `DATEIEN_AN` in main.js; Plan `docs/plans/2026-12-31-insel-datei.md`):
                      Inhalt nur im Hauptprozess im Speicher, 10 Min., gehört genau einem Zug, die Seite holt Stück für Stück (`zugDatei`, Brücke v13).
-                     Weg bei Sperren, Abmelden, anderem Konto, anderer Firma (Cookie `sme-firma` und `besitzer` der Seite), Neuladen, Insel aus; nie ein Name im Log.
+                     Weg bei Sperren, Abmelden, anderem Konto, anderer Firma (Cookie `sme-firma` und `besitzer` der Seite; die Meldung der Seite gilt nur, wenn die Cookies dasselbe sagen), Neuladen, Insel aus; nie ein Name im Log.
                      app-seite.js = wer aus dem App-Fenster gehört wird und was die Seite kann. Probe: `nebenan.cjs --sekunden 110 steuern/probe/datei-lauf.cjs`;
                      ausgeschaltet verhält sie sich und sieht aus wie 1.0.27 (`html[data-dateien]`): `datei-aus-lauf.cjs [<insel/ui von früher>]` vergleicht; `insel-ganz.cjs` mit `PROBE_DATEIEN=1` misst den Stand mit Schalter;
                      buehne.js (wann er zu sehen ist), zug.js (Fenster, Ausweichen, Stopp), ui/zug-ui.js + ui/fragen.js (Ansicht
@@ -75,7 +75,8 @@ dateien.js         → PC-Ordner für «Dateien» (nur Lesen): Freigaben in <use
 pc-frage.js        → Das Ja der Person in einem Fenster der Hülle (Arbeiten in einem Ordner, Öffnen): keine Seite kann es geben,
                      ohne Antwort in 55 s ist es ein Nein
 fenster.js         → Was im App-Fenster laden darf (window.open + will-navigate), exakte Herkunft wie bei den
-                     Brücken; fenster.test.js (`npm test`)
+                     Brücken, und wer eine Brücke benutzen darf (`seitenHerkunft`, nur der Hauptrahmen; neue Brücke in main.js nur über
+                     `vonAppSeite` oder mit `appSenderOrigin`); fenster.test.js (`npm test`)
 lokal.js           → «KI auf dem Gerät» auf dem PC (Windows): Brücke `window.spaceLokal` v1 wie in der Handy-App — LFM3-Omni-2B
                      nach <userData>/lokal/modelle/, llama.cpp-Release (b11960, Hash) nach <userData>/lokal/bin/, llama-server
                      auf 127.0.0.1 mit Zufallsport + API-Key; lokal-regeln.js = rein + Tests (Katalog 1:1 aus dem Web-Repo,

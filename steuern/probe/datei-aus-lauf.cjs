@@ -14,14 +14,14 @@ const esc = "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape'
 const klick = (id) => `document.getElementById('${id}').click()`;
 const TEAM = ['SPACE Bot', 'Ada', 'Postino'].map((name, n) => ({ id: `b${n}`, name, farbe: 'sky', standard: n === 0 }));
 const ANTWORT = { zustand: 'antwortet', laeuft: false, gefragt: 'Welche Frist?', antwort: 'Drei Monate.', faden: 'f', imChat: true };
-// [name, what happens, ms until it is looked at]
+// [name, what happens, ms until it is looked at, or the state it is looked at in (at once: the next step comes right after)]
 const SCHRITTE = [
   ['Übersicht', [`inselDemo.lage(${JSON.stringify({ team: TEAM })})`, "inselDemo.ansicht('uebersicht')"], 700],
   ['Fragen', ["inselDemo.ansicht('fragen')", "document.getElementById('q-eingabe').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))"], 700],
   ['Zug denkt', [zug({ zustand: 'denkt', satz: 'Denkt nach', gefragt: 'Welche Frist?', zug: 1 })], 700],
   ['Zug antwortet', [zug({ ...ANTWORT, zug: 1 })], 700],
-  ['Esc im Zug', [esc], 100],
-  ['Zug zu Ende', [zug({ zustand: 'ruhe' })], 100],
+  ['Esc im Zug', [esc], (s) => s.rufe.length > 0],
+  ['Zug zu Ende', [zug({ zustand: 'ruhe' })], (s) => s.modus !== 'zug'],
   ['Esc gleich danach', [esc], 700],
   ['Ablage', ["inselDemo.ansicht('ablage')"], 700],
   ['Datei', ["void inselDemo.datei('Mietvertrag.pdf')"], 4200],
@@ -54,17 +54,28 @@ app.whenReady().then(async () => {
     await warten(800);
     return { js: (c) => w.webContents.executeJavaScript(`${c}; 0`), hoehe: () => w.webContents.executeJavaScript("document.getElementById('insel').getBoundingClientRect().height"), sehen: () => w.webContents.executeJavaScript(sehen), rufe };
   };
+  const jetzt = async (s) => ({ ...JSON.parse(await s.sehen()), rufe: [...s.rufe] });
+  /** As soon as `da` holds and nothing visible changes any more; after three seconds what is there then, and the check says so */
+  const sobald = async (s, da) => {
+    let letztes = '';
+    for (const ende = Date.now() + 3000; ; await warten(30)) {
+      const b = await jetzt(s);
+      const bild = JSON.stringify([b.modus, b.ansicht, b.t, b.rufe]);
+      if ((da(b) && bild === letztes) || Date.now() > ende) return b;
+      letztes = bild;
+    }
+  };
   const lauf = async (ordner) => {
     const s = await oeffnen(ordner);
     const spur = {};
     for (const [name, taten, ms] of SCHRITTE) {
       s.rufe.length = 0;
       for (const t of taten) await s.js(t);
+      if (typeof ms === 'function') { spur[name] = await sobald(s, ms); delete spur[name].stil; delete spur[name].hoehe; continue; } // still moving
       await warten(ms);
       // The height springs: read it when it no longer moves
-      for (let n = 0, h = null, steht = 0; ms > 100 && n < 60 && steht < 4; n++) { const jetzt = await s.hoehe(); steht = jetzt === h ? steht + 1 : 0; h = jetzt; await warten(60); }
-      spur[name] = {  ...JSON.parse(await s.sehen()), rufe: [...s.rufe] };
-      if (ms <= 100) { delete spur[name].stil; delete spur[name].hoehe; } // still moving
+      for (let n = 0, h = null, steht = 0; n < 60 && steht < 4; n++) { const hoch = await s.hoehe(); steht = hoch === h ? steht + 1 : 0; h = hoch; await warten(60); }
+      spur[name] = await jetzt(s);
     }
     return spur;
   };
@@ -77,6 +88,21 @@ app.whenReady().then(async () => {
     pruefe(gleich, `wie früher: ${name}`);
     for (const k of anders) console.log(`  ${k}\n    jetzt  ${JSON.stringify(neu[name][k])}\n    früher ${JSON.stringify(alt[name][k])}`);
   }
+  // The sentence about a file the chat never got: not over what she types, not over a turn, then it comes
+  const h = await oeffnen(UI);
+  const da = async () => { const b = JSON.parse(await h.sehen()); return b.t.some((x) => /liegt nicht mehr bereit/.test(x)); };
+  await h.js("inselDemo.ansicht('fragen')");
+  await h.js("inselDemo.stand({ titel: 'Nicht mehr bereit', satz: 'Die Datei für den Chat liegt nicht mehr bereit. Leg sie nochmals ab.', wash: 'bernstein', ms: 12000, wartet: true })");
+  await warten(1500);
+  pruefe(!(await da()) && (await jetzt(h)).ansicht === 'fragen', 'der Satz zur Datei für den Chat kommt nicht über das Feld');
+  await h.js(zug({ zustand: 'denkt', satz: 'Denkt nach', gefragt: 'Welche Frist?', zug: 1 }));
+  await warten(1500);
+  pruefe(!(await da()), 'und nicht über einen Zug');
+  await h.js(zug({ zustand: 'ruhe' }));
+  await h.js("inselDemo.ansicht('uebersicht')");
+  let kam = false;
+  for (const ende = Date.now() + 5000; !kam && Date.now() < ende; await warten(100)) kam = await da();
+  pruefe(kam, 'danach steht er da');
   // Switched on: discarded while a file is still being read
   const s = await oeffnen(UI);
   await s.js("document.documentElement.setAttribute('data-dateien', ''); inselDemo.ansicht('fragen')");

@@ -8,7 +8,7 @@ const { pathToFileURL } = require('url');
 const { anmeldeAdresse, connectorOrigin, createConnectorHost } = require('./connector');
 const { createLaufzeitHost } = require('./laufzeit');
 const { DateienFehler, createDateienHost, fehlerMeldung, grundVon } = require('./dateien');
-const { appModelId, fensterWache, vomHauptrahmen } = require('./fenster');
+const { appModelId, fensterWache, hoerenAufSeite, seitenHerkunft } = require('./fenster');
 const { downloadWache } = require('./herunterladen');
 const { tonWache } = require('./ton');
 const { createInselHost } = require('./insel/insel');
@@ -39,6 +39,10 @@ const APP_URL = 'https://app.space-media.ch';
 const LEGACY_APP_URL = 'https://space-media-app.vercel.app';
 const APP_ORIGINS = [APP_URL, LEGACY_APP_URL];
 const isDev = process.argv.includes('--dev');
+// Only the app's own pages may use the bridges (connector, PC folders, the window's own ones). localhost only with --dev. No
+// frame (already navigated away) → refused.
+const appSenderOrigin = (event) => seitenHerkunft(event, { allowed: APP_ORIGINS, isDev });
+const vonAppSeite = hoerenAufSeite(ipcMain, appSenderOrigin);
 
 // Only the app's own pages stay in the window (exact origin, localhost only with --dev) — the same rule as the
 // bridges; everything else opens in the system browser (fenster.js).
@@ -326,13 +330,13 @@ function createWindow() {
     mainWindow.webContents.on('did-finish-load', () => scheduleSync(1000));
     mainWindow.webContents.on('did-navigate-in-page', () => scheduleSync(400));
     mainWindow.on('focus', () => scheduleSync(50));
-    ipcMain.on('titlebar-theme', (_event, payload) => applyTitlebarTarget(payload));
+    vonAppSeite('titlebar-theme', (_event, payload) => applyTitlebarTarget(payload));
   }
 }
 
 // The page's sound follows the window (ton.js → tonWache). The preload reports an open microphone.
 let tonFenster = null;
-ipcMain.on('seite-aufnahme', (event, an) => {
+vonAppSeite('seite-aufnahme', (event, an) => {
   if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents || !tonFenster) return;
   tonFenster.aufnahme(!!an);
 });
@@ -447,7 +451,7 @@ function trayAnlegen() {
 }
 
 // Restart app to install update
-ipcMain.on('restart-for-update', () => {
+vonAppSeite('restart-for-update', () => {
   // setImmediate: let the IPC handler return before the windows are torn down.
   // (isSilent=false, isForceRunAfter=true) → relaunch the app after installing.
   setImmediate(() => autoUpdater.quitAndInstall(false, true));
@@ -455,16 +459,9 @@ ipcMain.on('restart-for-update', () => {
 
 // Unread count from the renderer (preload.js) → Dock badge on macOS. Windows shows no taskbar badge: a bare
 // «50» on the symbol says nothing (Chief, 25.11.2026); the bell inside the app carries the number.
-ipcMain.on('set-badge-count', (event, count) => {
+vonAppSeite('set-badge-count', (_event, count) => {
   if (process.platform === 'darwin') app.setBadgeCount(count);
 });
-
-// Only the app's own pages may use the bridges (connector, PC folders); the origin comes from the asking frame,
-// never from the page's arguments. localhost only with --dev. No frame (already navigated away) → refused.
-function appSenderOrigin(event) {
-  if (!vomHauptrahmen(event)) return null;
-  return connectorOrigin(event.senderFrame.url, { allowed: APP_ORIGINS, isDev });
-}
 
 // «Eigenes Claude-Abo»: the SPACE Connector runs in the background while the app is open (connector.js).
 let connector = null;

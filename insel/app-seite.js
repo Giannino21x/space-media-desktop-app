@@ -42,12 +42,16 @@ function createAppSeite({ ipcMain, fenster, herkunft, insel, mitDateien = false,
   // «Im Chat fragen»: one file waits for the chat page, in memory. Out once, to the app window's page, and only while the same
   // person and company are there as when she dropped it; after two minutes it is gone, fetched or not
   let bereit = null; // { datei, wer, uhr }
-  function bereitWeg() { if (bereit) ohne(bereit.uhr); bereit = null; }
+  /** → one was waiting */
+  function bereitWeg() { const war = bereit !== null; if (war) ohne(bereit.uhr); bereit = null; return war; }
   ipcMain.handle('insel:datei-nehmen', (event) => {
     if (!vonIhr(event) || !bereit) return null;
     const { datei, wer } = bereit;
     bereitWeg();
-    return wer === insel().wer() ? { name: datei.name, type: datei.type, daten: datei.daten } : null;
+    // null: page and cookies do not name the same owner
+    if (wer !== null && wer === insel().wer()) return { name: datei.name, type: datei.type, daten: datei.daten };
+    insel().chatDateiFort();
+    return null;
   });
 
   function weg(wie) {
