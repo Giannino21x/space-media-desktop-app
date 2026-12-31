@@ -1280,7 +1280,12 @@ static NSString *const kOeffnen =
     "try{performance.setResourceTimingBufferSize(3000)}catch(e){}\n"
     "function jetzt(){return performance.now()}\n"
     "function kurz(u){try{var x=new URL(u,location.href);if(x.protocol==='blob:'||x.protocol==='data:')return x.protocol;if(x.origin!==location.origin)return 'fremde-adresse';return x.pathname.split('/').slice(0,7).map(function(s){return !s||(/^[a-z][a-z_-]{0,30}$/i.test(s))?s:'*'}).join('/')}catch(e){return '?'}}\n"
-    "var echt=window.fetch;window.fetch=function(x,i){var e={p:kurz(typeof x==='string'?x:(x&&x.url)||String(x)),t:jetzt(),a:0};laufend.push(e);if(laufend.length>200)laufend.shift();return echt.apply(this,arguments).then(function(r){e.a=jetzt();return r},function(f){e.weg=1;throw f})};\n"
+    // Abrufe einer Datei: Art (ansehen=…), Status, gelesene Bytes, Ende und Server-Timing (nur recht und datei in ms); nie eine Adresse
+    "function art(u){try{var x=new URL(u,location.href),a=x.searchParams.get('ansehen');return x.origin===location.origin&&x.pathname==='/api/firmen-ablage'&&a!==null?(/^[a-z0-9]{1,12}$/.test(a)?a:'?'):''}catch(e){return ''}}\n"
+    "function dauer(s){return (String(s||'').match(/(recht|datei);dur=\\d+/g)||[]).map(function(k){return k.replace(';dur=',' ')}).join(' ')}\n"
+    "function lesen(e,r){e.sv=dauer(r.headers.get('server-timing'));e.so=+(r.headers.get('content-length')||r.headers.get('x-datei-bytes'))||0;e.by=0;if(!r.body){e.fe=jetzt();return}var b=r.body,g=b.getReader;b.getReader=function(){var l=g.apply(b,arguments),n=l.read;l.read=function(){return n.apply(l,arguments).then(function(v){if(v.value)e.by+=v.value.byteLength||0;if(v.done)e.fe=jetzt();return v})};e.rd=1;return l}}\n"
+    "function summe(){return laufend.reduce(function(s,e){return e.an&&e.t>=akt.t-5?s+(e.by||0):s},0)}\n"
+    "var echt=window.fetch;window.fetch=function(x,i){var e={an:art(typeof x==='string'?x:(x&&x.url)||String(x)),p:kurz(typeof x==='string'?x:(x&&x.url)||String(x)),t:jetzt(),a:0};laufend.push(e);if(laufend.length>200)laufend.shift();var q=D.abl,ab=q&&!q.at&&e.p==='/api/firmen-ablage'&&i&&typeof i.body==='string'&&/\"aktion\":\"ablegen\"/.test(i.body);return echt.apply(this,arguments).then(function(r){e.a=jetzt();e.c=r.status;if(e.an)try{lesen(e,r)}catch(f){}if(ab){q.at=Date.now();q.c=r.status;r.clone().json().then(function(j){var o=(j.angenommen||[])[0];q.ak=o?String(o.aktion):'abgelehnt'}).catch(function(){q.ak='unlesbar'})}return r},function(f){e.weg=1;throw f})};\n"
     "function da(e){if(!e)return false;var b=e.getBoundingClientRect();return b.width>0&&b.height>0&&b.top<innerHeight*0.95&&b.bottom>0}\n"
     "function fenster(){return [].filter.call(document.querySelectorAll('.dv-fenster-inhalt,[role=\"dialog\"]'),da).pop()||null}\n"
     "function inhalt(e){try{var c=document.createElement('canvas');c.width=100;c.height=140;var g=c.getContext('2d',{willReadFrequently:true});g.fillStyle='#fff';g.fillRect(0,0,100,140);g.drawImage(e,0,0,100,140);var p=g.getImageData(0,0,100,140).data,a=255,z=0;for(var i=0;i<p.length;i+=4){var h=(p[i]*3+p[i+1]*6+p[i+2])/10;if(h<a)a=h;if(h>z)z=h}return z-a>16}catch(f){if(akt)akt.un=1;return true}}\n"
@@ -1294,21 +1299,33 @@ static NSString *const kOeffnen =
     "var g=[].filter.call(w.querySelectorAll('canvas,img'),function(e){var r=e.getBoundingClientRect();return da(e)&&r.width>120&&r.height>80&&(e.tagName==='CANVAS'?e.width>0:e.complete&&e.naturalWidth>0)})[0];if(g)return gefuellt(g)?'anders':'';\n"
     "var y=w.querySelector('td');return da(y)&&y.textContent.trim()?'anders':''}\n"
     "function gefuellt(e){var t=jetzt();if(t<hoch)return false;if(inhalt(e))return true;hoch=t+200;if(akt&&!akt.ws)akt.ws=Math.round(t-akt.t);return false}\n"
-    "var kanal=new MessageChannel();kanal.port1.onmessage=function(){var t=jetzt();if(akt&&akt.ms<0){if(zb>=akt.t&&t-zb>akt.ha)akt.ha=Math.round(t-zb);var f=fund();if(f){akt.ms=Math.round(t-akt.t);akt.wie=f}}zb=t};\n"
+    "var kanal=new MessageChannel();kanal.port1.onmessage=function(){var t=jetzt();if(akt&&akt.ms<0){if(zb>=akt.t&&t-zb>akt.ha)akt.ha=Math.round(t-zb);var f=fund();if(f){akt.ms=Math.round(t-akt.t);akt.wie=f;akt.vb=summe();akt.vo=laufend.some(function(e){return e.an&&e.t>=akt.t-5&&e.c===200&&e.rd&&!e.fe})?1:0}}zb=t};\n"
     "(function bild(){kanal.port2.postMessage(0);requestAnimationFrame(bild)})();\n"
     "var los=0;document.addEventListener('pointerup',function(e){los=e.timeStamp},true);\n"
-    "document.addEventListener('click',function(e){var k=e.target.closest&&e.target.closest('[aria-label]'),m=k&&/^(probe-[a-z-]+\\.[a-z]+) (\\u00f6ffnen|bearbeiten)$/.exec(k.getAttribute('aria-label'));if(!m)return;var t=jetzt(),a=los>t-1500&&los<=t?los:e.timeStamp>t-5000&&e.timeStamp<=t?e.timeStamp:t;hoch=0;akt={n:++nr,d:m[1],t:a,ms:-1,wie:'',ha:0,ws:0,un:0,tk:Math.round(t-a)}},true);\n"
+    "document.addEventListener('click',function(e){var k=e.target.closest&&e.target.closest('[aria-label]'),m=k&&/^(probe-[a-z-]+\\.[a-z]+) (\\u00f6ffnen|bearbeiten)$/.exec(k.getAttribute('aria-label'));if(!m)return;var t=jetzt(),a=los>t-1500&&los<=t?los:e.timeStamp>t-5000&&e.timeStamp<=t?e.timeStamp:t;hoch=0;akt={n:++nr,d:m[1],t:a,ms:-1,wie:'',ha:0,ws:0,un:0,tk:Math.round(t-a),na:D.abl&&D.abl.n===m[1]&&D.abl.at?Math.round(Date.now()-(t-a)-D.abl.at):-1}},true);\n"
+    // Weg o5: eine Word-Datei frisch ablegen, über dasselbe Feld wie eine Person. Inhalt ist probe-brief.docx mit einem eigenen Vermerk am Ende der
+    // Datei, damit sie nie als «unverändert» gilt. at: der Server hat sie, ab da entsteht ihr Druck; te: die Liste ist neu geladen
+    "D.ablegen=function(n){var q=D.abl={n:n,st:'holt',at:0,te:0,ak:''};function aus(f){q.st='fehler:'+String(f&&f.name||f).slice(0,40)}\n"
+    "echt.call(window,'/api/firmen-ablage?bereich=meine&pfad=probe-brief.docx&herunterladen=1').then(function(r){if(!r.ok)throw 'vorlage-'+r.status;return r.arrayBuffer()}).then(function(b){var a=new Uint8Array(b),e=a.length-22;while(e>=0&&!(a[e]===80&&a[e+1]===75&&a[e+2]===5&&a[e+3]===6))e--;if(e<0)throw 'vorlage-kein-docx';\n"
+    "var k='Rundgang '+Date.now()+' '+Math.floor(Math.random()*1e9),o=new Uint8Array(e+22+k.length),i;o.set(a.subarray(0,e+22));o[e+20]=k.length;o[e+21]=0;for(i=0;i<k.length;i++)o[e+22+i]=k.charCodeAt(i);\n"
+    "var f=[].filter.call(document.querySelectorAll('input[type=file][multiple]'),function(x){return x.closest('.dt-seite,.dt-ansicht')||location.pathname==='/dateien'})[0];if(!f)throw 'kein-feld';\n"
+    "var d=new DataTransfer();d.items.add(new File([o],n,{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));f.files=d.files;if(f.files.length!==1)throw 'feld-leer';q.st='laedt';f.dispatchEvent(new Event('change',{bubbles:true}));\n"
+    "var u=setInterval(function(){if(D.abl!==q){clearInterval(u);return}if(f.files.length===0&&(q.ak||!q.at)){clearInterval(u);q.te=Date.now();q.st=q.ak==='neu'||q.ak==='geaendert'?'fertig':'fehler:'+(q.ak||'nicht-abgelegt')}},50)}).catch(aus)};\n"
     "D.lies=function(){var r={n:nr,to:Math.round(performance.timeOrigin),zu:document.querySelector('.dv-fenster-inhalt')&&fenster()?0:1};\n"
     "r.ze=[].map.call(document.querySelectorAll('.dt-ansicht [aria-label]'),function(e){var m=/^(probe-[a-z-]+\\.[a-z]+) (\\u00f6ffnen|bearbeiten)$/.exec(e.getAttribute('aria-label'));return m?m[1]:''}).filter(function(x,i,l){return x&&l.indexOf(x)===i});\n"
     // Wo jede Zeile steht, und ob in der Seite nichts darüber liegt; die Leiste unten ist von iOS und steht hier nicht drin
     "r.zp={};[].forEach.call(document.querySelectorAll('.dt-ansicht [aria-label]'),function(e){var m=/^(probe-[a-z-]+\\.[a-z]+) (\\u00f6ffnen|bearbeiten)$/.exec(e.getAttribute('aria-label')),b=e.getBoundingClientRect();if(!m||r.zp[m[1]]||b.height<4||b.width<4)return;var h=document.elementFromPoint(b.left+b.width*.4,b.top+b.height/2);r.zp[m[1]]=[b.top,b.bottom,b.left,b.right].map(Math.round).concat([h&&(e.contains(h)||h.contains(e))?1:0])});\n"
+    "if(D.abl)r.abl={n:D.abl.n,st:D.abl.st,ak:D.abl.ak,s:D.abl.at?Math.round((Date.now()-D.abl.at)/100)/10:-1,li:D.abl.te?D.abl.te-D.abl.at:-1};\n"
     "if(!akt)return r;var t=jetzt(),z=function(x){return Math.round(x-akt.t)};\n"
-    "['d','ms','wie','ha','ws','un','tk'].forEach(function(k){r[k]=akt[k]});\n"
+    "['d','ms','wie','ha','ws','un','tk','na'].forEach(function(k){r[k]=akt[k]});\n"
     "var l=performance.getEntriesByType('resource').filter(function(e){return e.startTime>=akt.t-5});\n"
     "var h=l.filter(function(e){return new URL(e.name,location.href).origin===location.origin&&/^\\/api\\/firmen-ablage/.test(new URL(e.name,location.href).pathname)})[0];\n"
     "if(h)r.an={s:z(h.startTime),a:h.responseStart?z(h.responseStart):-1,e:z(h.responseEnd),kb:Math.round((h.encodedBodySize||h.transferSize||0)/1024),c:h.responseStatus||0};\n"
     // Jede fertige Anfrage zählt nur für einen Aufruf: sonst deckte die erste die noch laufende zweite auf demselben Pfad (Lauf 52899898586, o3 Scan)
     "var weg=[];l.sort(function(a,b){return a.startTime-b.startTime});r.ab=l.filter(function(e){return kurz(e.name)==='/api/firmen-ablage'}).slice(0,4).map(function(e){return z(e.startTime)+'-'+z(e.responseEnd)});\n"
+    "r.zl=laufend.filter(function(e){return e.an&&e.t>=akt.t-5}).slice(0,12).map(function(e){return e.an+':'+(e.weg?'abgerissen':e.c||'offen')+' '+(e.rd?e.by:e.c===304?0:e.so||0)+' B'+(e.rd?'':e.c===304?'':' laut Kopf')+' '+z(e.t)+'-'+(e.fe?z(e.fe):e.a?z(e.a)+'+':'')+(e.sv?' '+e.sv:'')});\n"
+    "l.forEach(function(e){var k=art(e.name);if(k&&e.initiatorType!=='fetch'&&e.initiatorType!=='xmlhttprequest'&&r.zl.length<12)r.zl.push(k+':'+(e.responseStatus||'?')+' '+(e.encodedBodySize||0)+' B '+z(e.startTime)+'-'+z(e.responseEnd)+' als Bild '+[].map.call(e.serverTiming||[],function(s){return /^(recht|datei)$/.test(s.name)?s.name+' '+Math.round(s.duration):''}).join(' ').trim())});\n"
+    "r.vb=akt.vb;r.vo=akt.vo;\n"
     "r.of=laufend.filter(function(e){if(e.t<akt.t-5||e.weg)return false;var k=-1;l.some(function(x,i){if(weg.indexOf(i)<0&&x.startTime>=e.t-5&&x.startTime<=e.t+3000&&kurz(x.name)===e.p){k=i;return true}});if(k>=0)weg.push(k);return k<0}).map(function(e){return e.p+' seit '+Math.round(t-e.t)+' ms'+(e.a?', Antwort begann nach '+Math.round(e.a-e.t)+' ms':', ohne Antwort')});\n"
     "var w=fenster();if(w)[].forEach.call(w.querySelectorAll('img'),function(b){if(!b.complete)r.of.push('Bild '+kurz(b.src)+' ohne Ende')});\n"
     "r.of=r.of.slice(0,6);var q=document.querySelector('.dv-prozent');if(q)r.pz=q.textContent.trim().slice(0,6);\n"
@@ -1762,6 +1779,11 @@ static void whatsBefehl(CFNotificationCenterRef z, void *b, CFNotificationName n
         [web evaluateJavaScript:[NSString stringWithFormat:@"window.__rgWhats&&window.__rgWhats.aus(%@)", [RundgangSonde bildWerte]] completionHandler:nil];
     }
 }
+// Weg o5: rundgang.ablegen.<sofort|spaeter>
+static void ablegenBefehl(CFNotificationCenterRef z, void *b, CFNotificationName n, const void *o, CFDictionaryRef i) {
+    NSString *name = ((__bridge NSString *)n).pathExtension;
+    [seiteJetzt() evaluateJavaScript:[NSString stringWithFormat:@"window.__rgOeffnen&&window.__rgOeffnen.ablegen('probe-frisch-%@.docx')", name] completionHandler:nil];
+}
 static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName n, const void *o, CFDictionaryRef i) { jetztOhneGlas = YES; }
 
 + (void)load {
@@ -1852,6 +1874,11 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     }
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, cacheLeeren, CFSTR("rundgang.cacheleeren"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, neuLaden, CFSTR("rundgang.neuladen"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+    if (mitOeffnen) {
+        for (NSString *befehl in @[@"rundgang.ablegen.sofort", @"rundgang.ablegen.spaeter"]) {
+            CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, ablegenBefehl, (__bridge CFStringRef)befehl, NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        }
+    }
     if (mitWhats) {
         for (NSString *befehl in @[@"rundgang.whats.stelle", @"rundgang.whats.tab", @"rundgang.whats.foto", @"rundgang.whats.tast", @"rundgang.whats.ende", @"rundgang.whats.anfang", @"rundgang.whats.an", @"rundgang.whats.aus"]) {
             CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, whatsBefehl, (__bridge CFStringRef)befehl, NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
