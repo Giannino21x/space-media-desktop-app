@@ -88,8 +88,12 @@ Heute gibt das Fenster der Insel den Inhalt selbst mit. Neu hat es ihn nicht meh
   Dateien, nach derselben Prüfung des Besitzers, und schickt ihn mit der Sitzung der App an `POST /api/mail/send`. Kein Pfad, nichts auf der
   Platte. Die Seite der App ist nicht beteiligt.
 - Eine Kennung, die fehlt oder verfallen ist: Es geht keine Mail hinaus, nie eine mit weniger Dateien als angezeigt.
-- Diese Anfrage fasst 4.5 MB, die Dateien als Text sind ein Drittel grösser. Über 3 MB zusammen sagt die Insel vor dem Senden: «Zusammen
-  4.2 MB, per Mail gehen von hier höchstens 3 MB.»
+- Diese Anfrage fasst 4.5 MB, die Dateien als Text sind ein Drittel grösser. Über 3 MB zusammen sagt die Insel es, sobald sie
+  «Mail» wählt: «Zu gross für die Mail von hier.», mit dem Knopf «Im Chat senden». Er führt zurück ans Feld, die Dateien liegen dort noch, und
+  der Bot kann sie nach dem Hochladen selbst verschicken.
+- **Wie die Grenze später fällt:** Die Datei geht zuerst hoch, wie bei einer Frage, und die Mail nennt nur den Verweis darauf. Der Server hängt
+  sie selbst an. Diesen Weg gibt es für die Mails des Bots schon (`lib/mail/anhang-ref.ts`, `alsMailAnhaenge`); `/api/mail/send` müsste
+  Verweise annehmen. Das ist ein eigener Schritt nach 1.0.27.
 - Erst nach dem Ja des Servers sind die Dateien weg. Der alte Weg mit einer Datei bleibt, wie er ist (17).
 
 ## Neue Hülle, ältere oder ladende Seite (3)
