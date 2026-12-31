@@ -1206,8 +1206,9 @@ final class RundgangUITests: XCTestCase {
     /// der nicht in der Seite liegt. Die Seite blendet ihren eigenen unter der nativen Kopfzeile aus (visibility: hidden).
     private func nativesZurueck() -> XCUIElement? {
         let bedingung = label("label BEGINSWITH %@", "Zurück")
+        // Nur Knöpfe der Seite: ihr unsichtbarer Link liegt genau unter dem Knopf der Hülle und schlösse ihn sonst aus
         let webRahmen = web.exists
-            ? web.descendants(matching: .any).matching(bedingung).allElementsBoundByIndex.filter { $0.exists }.map { $0.frame }
+            ? web.descendants(matching: .button).matching(bedingung).allElementsBoundByIndex.filter { $0.exists }.map { $0.frame }
             : []
         return app.buttons.matching(bedingung).allElementsBoundByIndex.first { el in
             el.exists && el.isHittable && !webRahmen.contains(where: { $0.equalTo(el.frame) })
@@ -11915,6 +11916,44 @@ extension RundgangUITests {
         return knoepfe.filter { treffbar($0.1, abY: oben) == nil }.map { $0.0 }
     }
 
+    /// Baum der Bedienungshilfen als Zeilen «…-baum…»: nur Tiefe, Art und Name, keine Werte und keine Adressen.
+    /// Zurück kommt eine kurze Zählung
+    private func voBaum(_ name: String) -> String {
+        guard let wurzel = try? app.snapshot() else { beobachtung(name, "Baum nicht lesbar"); return "Baum nicht lesbar" }
+        var zeilen: [String] = [], alle: Int = 0, knoepfe: Int = 0, inSeite: Int = 0
+        func art(_ t: XCUIElement.ElementType) -> String {
+            switch t {
+            case .application: return "App"
+            case .window: return "Fenster"
+            case .webView: return "Seite"
+            case .button: return "Knopf"
+            case .link: return "Link"
+            case .staticText: return "Text"
+            case .image: return "Bild"
+            case .textField: return "Feld"
+            case .textView: return "Textfeld"
+            case .other: return "Gruppe"
+            default: return "Art \(t.rawValue)"
+            }
+        }
+        func geh(_ e: XCUIElementSnapshot, _ tiefe: Int, _ seite: Bool) {
+            alle += 1
+            if seite { inSeite += 1 }
+            if e.elementType == .button { knoepfe += 1 }
+            // Die Sonde trägt ihre Messwerte als Beschriftung: nur nennen, nie ausgeben
+            let sonde: Bool = e.identifier.hasPrefix("rundgang.")
+            let wort: String = sonde ? "(Sonde)" : e.label.contains("@") ? "(Adresse)" : String(e.label.prefix(40))
+            if !wort.isEmpty || e.elementType != .other { zeilen.append("\(tiefe) \(art(e.elementType))\(wort.isEmpty ? "" : " «\(wort)»")") }
+            for kind in e.children { geh(kind, tiefe + 1, seite || e.elementType == .webView) }
+        }
+        geh(wurzel, 0, false)
+        let zeigen: [String] = Array(zeilen.prefix(120))
+        for i in stride(from: 0, to: zeigen.count, by: 30) {
+            beobachtung("\(name)-\(i / 30 + 1)", zeigen[i..<min(i + 30, zeigen.count)].joined(separator: "; "))
+        }
+        return "Baum mit \(alle) Elementen, davon \(inSeite) in der Seite und \(knoepfe) Knöpfe"
+    }
+
     /// 1: «Anpassen», dann «Verwerfen», einmal über «✕» und einmal mit dem Wisch vom Rand; danach sind die Knöpfe des Blatts wieder da
     private func voAnpassen() throws {
         defer { voStelle(false) }
@@ -11949,7 +11988,19 @@ extension RundgangUITests {
                     self.warte(1)
                     fehler += wisch ? self.kmWischFragt(wo, "\(kurz)-frage", "/mail", &teile) : self.kmVerwerfen("\(kurz)-frage")
                     let ab: Date = Date()
-                    let da: Bool = self.warteBis(30) { self.voFehlt(oben).isEmpty }
+                    var da: Bool = self.warteBis(5) { self.voFehlt(oben).isEmpty }
+                    if !da {
+                        // Liest iOS den Baum nur nicht neu? Baum ausgeben, einmal neben die Knöpfe auf den Kopf des Blatts tippen, nochmals lesen
+                        let vorTipp: String = self.voBaum("\(kurz)-baum-vor-tipp")
+                        self.bild("\(kurz)-vor-tipp")
+                        self.kmPunkt(self.kmBreite / 2, oben + 30)
+                        let nachTipp: Bool = self.warteBis(8) { self.voFehlt(oben).isEmpty }
+                        self.warte(1)
+                        let danach: String = self.voBaum("\(kurz)-baum-nach-tipp")
+                        let blatt: Bool = self.kmLage("fl") != nil
+                        fehler.append("\(wo): 5 s nach «Verwerfen» fehlen die Knöpfe des Blatts, \(vorTipp); nach einem Tipp auf das Blatt \(nachTipp ? "sind alle drei da" : "fehlen sie weiter"), \(danach)\(blatt ? "" : ", das Blatt selbst ist nicht mehr gemessen")")
+                        da = nachTipp || self.warteBis(max(1, 30 - Date().timeIntervalSince(ab))) { self.voFehlt(oben).isEmpty }
+                    }
                     let zeit: Int = Int(Date().timeIntervalSince(ab))
                     self.bild("\(kurz)-nachher")
                     if !da {
@@ -12129,11 +12180,26 @@ extension RundgangUITests {
         teile.append("Berührungen spätestens nach \(traege) ms im Hauptfaden")
         if traege > 1000 { fehler.append("eine Berührung wartete \(traege) ms auf den Hauptfaden") }
         guard neLebt() else { neHaengt("bedienen", "die Seite steht nach Rollen und Tipp", &fehler); return }
+        // «‹» zeichnet iOS. Fehlt es in der Liste der Bedienungshilfen, ist das ein Fund; getippt wird dann an seinen Platz
+        let oben = label("label BEGINSWITH %@", "Zurück")
+        let imKopf = { () -> [XCUIElement] in self.app.buttons.matching(oben).allElementsBoundByIndex.filter { $0.exists && $0.frame.midY < 130 } }
         var knopf: XCUIElement?
-        _ = warteBis(8) { knopf = self.nativesZurueck(); return knopf != nil }
-        guard let zurueck = knopf else { bild("l1-ohne-zurueck"); fehler.append("«‹» oben fehlt"); return }
-        let name: String = zurueck.label
-        zurueck.tap()
+        _ = warteBis(8) { knopf = imKopf().first(where: { $0.isHittable }); return knopf != nil }
+        let gelistet: [XCUIElement] = imKopf()
+        let knoepfe: String = gelistet.map { "«\($0.label)» \(rahmenText($0.frame))\($0.isHittable ? "" : " nicht treffbar")" }.joined(separator: ", ")
+        let links: String = web.descendants(matching: .link).matching(oben).allElementsBoundByIndex.filter { $0.exists }
+            .map { "«\($0.label)» \(rahmenText($0.frame))" }.joined(separator: ", ")
+        teile.append("«‹» in der Liste der Bedienungshilfen: Knöpfe \(knoepfe.isEmpty ? "keine" : knoepfe); Links der Seite \(links.isEmpty ? "keine" : links)")
+        var name: String = "‹"
+        if let knopf {
+            name = knopf.label
+            knopf.tap()
+        } else {
+            bild("l1-ohne-zurueck")
+            fehler.append(gelistet.isEmpty ? "«‹» fehlt in der Liste der Bedienungshilfen" : "«‹» steht in der Liste der Bedienungshilfen, ist aber nicht treffbar")
+            _ = voBaum("l1-baum")
+            kmPunkt(38, 84)
+        }
         let raus: Bool = warteBis(12) { !self.pfad().isEmpty && self.pfad() != "/chat" }
         warte(1.5)
         bild("l1-liste")
