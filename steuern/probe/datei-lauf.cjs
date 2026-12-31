@@ -27,12 +27,20 @@ const SEITE = `<!doctype html><title>App</title><script>
   window.ab = spaceInselApp.zuege({ zug: (a) => zuege.push(a), stopp: (n) => stopps.push(n), dateien: true, besitzer: '${ICH}', dateienWeg: (k) => weg.push(...k) });
 </script>`;
 
+/** The chat as it loads: it asks for the waiting file first and says half a second later whose page it is */
+const CHAT = `<!doctype html><title>App</title><script>
+  window.kam = 'offen'; const ab = performance.now();
+  spaceInselDatei.nehmen().then((d) => { kam = d && { name: d.name, laenge: d.daten.byteLength, nach: performance.now() - ab }; });
+  setTimeout(() => spaceInselApp.zuege({ zug() {}, stopp() {}, dateien: true, besitzer: '${ICH}', dateienWeg() {} }), 500);
+</script>`;
+
 app.whenReady().then(async () => {
   const { createInselHost } = require('../../insel/insel');
   const { createAppSeite } = require('../../insel/app-seite');
   let kennt = true; // the server knows her; false = one 401
   const dienst = http.createServer((q, r) => {
     if (q.url.startsWith('/api/runs/laufend') && !kennt) { r.writeHead(401, { 'content-type': 'application/json' }).end('{}'); return; }
+    if (q.url === '/chat') { r.writeHead(200, { 'content-type': 'text/html' }).end(CHAT); return; }
     if (q.url === '/') { r.writeHead(200, { 'content-type': 'text/html' }).end(SEITE); return; }
     r.writeHead(200, { 'content-type': 'application/json' }).end('{}');
   });
@@ -221,6 +229,13 @@ app.whenReady().then(async () => {
   // ---- 10. the page loads anew
   await appFenster.loadURL(`${adresse}/?`);
   pruefen('die Seite lädt neu: nichts bleibt', await bis(async () => (await kapseln()).length === 0 && (await feld()) === ''), [await kapseln(), await feld(), await js('spaceInsel.hallo().then((h) => h.dateien)')]);
+
+  // ---- 11. one file for the chat, whose page has still to load
+  seite.bereitlegen({ name: 'GEHEIM Miete.pdf', type: '', daten: Buffer.from('Miete') });
+  await appFenster.loadURL(`${adresse}/chat`);
+  await bis(async () => (await appJs('kam')) !== 'offen', 9000);
+  const kam = await appJs('kam');
+  pruefen('der Chat fragt vor der Meldung und bekommt die Datei erst danach', !!kam && kam.name === 'GEHEIM Miete.pdf' && kam.laenge === 5 && kam.nach >= 450, kam);
 
   const alles = log.join('\n');
   pruefen('im Protokoll stehen Zahlen', /dateien: 2 gehen mit/.test(alles) && /dateien: 1 abgegeben/.test(alles));

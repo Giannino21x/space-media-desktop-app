@@ -2,6 +2,7 @@
 // comes from the network: only the main window's own page of the app is heard, never another window or another origin, and
 // what it can (files, bridge v13) holds only as long as it says that it takes turns.
 const { vomHauptrahmen } = require('../fenster');
+const { createTuer } = require('../tuer');
 
 const FRISCH_MS = 8_000;
 const BEREIT_MS = 2 * 60_000; // a file for the chat waits so long for the page
@@ -22,47 +23,69 @@ function createAppSeite({ ipcMain, fenster, herkunft, insel, mitDateien = false,
 
   const lebt = () => { const f = fenster(); return !!f && !f.isDestroyed(); };
   const vonIhr = (event) => !!insel() && lebt() && event.sender === fenster().webContents && vomHauptrahmen(event) && !!herkunft(event);
+  const tuer = createTuer(ipcMain, vonIhr);
   const anSie = (kanal, daten) => { if (nimmt && lebt()) fenster().webContents.send(kanal, daten); };
   const wem = (wert) => (typeof wert === 'string' && wert ? wert.slice(0, 200) : null);
 
-  ipcMain.on('insel:zuege', (event, an, kann) => {
-    if (!vonIhr(event)) return;
+  tuer.on('insel:zuege', (_event, an, kann) => {
     nimmt = an === true;
     nahm = nahm || nimmt;
     kannDateien = nimmt && mitDateien && !!kann && kann.dateien === true;
     if (nimmt) insel().besitzer(kannDateien ? wem(kann.besitzer) : null);
     insel().seiteDa();
+    wecken();
   });
-  ipcMain.on('insel:besitzer', (event, wert) => { if (vonIhr(event) && kannDateien) { insel().besitzer(wem(wert)); insel().seiteDa(); } });
-  ipcMain.on('insel:zug-meldung', (event, m) => { if (vonIhr(event)) insel().zugVonSeite(m); });
+  tuer.on('insel:besitzer', (_event, wert) => { if (kannDateien) { insel().besitzer(wem(wert)); insel().seiteDa(); wecken(); } });
+  tuer.on('insel:zug-meldung', (_event, m) => insel().zugVonSeite(m));
   // Also for a page that just said it takes no more turns: the one it runs goes on. Which file it gets is decided by the
   // turn's number, the place in its list and the owner (insel.js zugDatei, dateien.js holen), not here
-  ipcMain.handle('insel:zug-datei', (event, zug, i) => (vonIhr(event) ? insel().zugDatei(zug, i) : null));
+  tuer.handle('insel:zug-datei', (_event, zug, i) => insel().zugDatei(zug, i));
 
   // «Im Chat fragen»: one file waits for the chat page, in memory. Out once, to the app window's page, and only while the same
   // person and company are there as when she dropped it; after two minutes it is gone, fetched or not
   let bereit = null; // { datei, wer, uhr }
+  // A page that has just loaded asks for it before it has said whose it is: it waits for that word, eight seconds at most
+  const wartende = new Set();
+  function wecken() { for (const f of [...wartende]) f(); }
   /** → one was waiting */
-  function bereitWeg() { const war = bereit !== null; if (war) ohne(bereit.uhr); bereit = null; return war; }
-  ipcMain.handle('insel:datei-nehmen', (event) => {
-    if (!vonIhr(event) || !bereit) return null;
+  function bereitWeg() { const war = bereit !== null; if (war) ohne(bereit.uhr); bereit = null; wecken(); return war; }
+  function herausgeben() {
+    if (!bereit) return null;
+    const darf = insel().darfChatDatei();
     const { datei, wer } = bereit;
     bereitWeg();
-    // null: page and cookies do not name the same owner
-    if (wer !== null && wer === insel().wer()) return { name: datei.name, type: datei.type, daten: datei.daten };
+    if (darf && wer === insel().wer()) return { name: datei.name, type: datei.type, daten: datei.daten };
     insel().chatDateiFort();
     return null;
+  }
+  let seitenNr = 0;
+  tuer.handle('insel:datei-nehmen', () => {
+    if (!bereit || insel().darfChatDatei() !== null) return herausgeben();
+    const seine = seitenNr;
+    return new Promise((ja) => {
+      const uhr = warten(() => schluss(), FRISCH_MS);
+      const f = () => { if (!bereit || seine !== seitenNr || insel().darfChatDatei() !== null) schluss(); };
+      function schluss() { wartende.delete(f); ohne(uhr); ja(seine === seitenNr ? herausgeben() : null); }
+      wartende.add(f);
+    });
   });
 
   function weg(wie) {
     nimmt = false;
     kannDateien = false;
+    seitenNr++;
     if (insel()) insel().seiteWeg(wie);
+    wecken();
   }
 
   return {
     mitDateien,
-    bereitlegen(datei) { bereitWeg(); bereit = { datei, wer: insel().wer(), uhr: warten(() => { bereit = null; }, BEREIT_MS) }; },
+    bereitlegen(datei) {
+      bereitWeg();
+      const wer = insel().wer();
+      if (wer === null) insel().chatDateiFort(); // nobody signed in
+      else bereit = { datei, wer, uhr: warten(() => { bereitWeg(); }, BEREIT_MS) };
+    },
     /** Signed out, another account or company */
     bereitWeg,
     da: () => nimmt,

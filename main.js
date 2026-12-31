@@ -8,7 +8,8 @@ const { pathToFileURL } = require('url');
 const { anmeldeAdresse, connectorOrigin, createConnectorHost } = require('./connector');
 const { createLaufzeitHost } = require('./laufzeit');
 const { DateienFehler, createDateienHost, fehlerMeldung, grundVon } = require('./dateien');
-const { appModelId, fensterWache, hoerenAufSeite, seitenHerkunft } = require('./fenster');
+const { appModelId, fensterWache, seitenHerkunft } = require('./fenster');
+const { createTuer } = require('./tuer');
 const { downloadWache } = require('./herunterladen');
 const { tonWache } = require('./ton');
 const { createInselHost } = require('./insel/insel');
@@ -42,7 +43,7 @@ const isDev = process.argv.includes('--dev');
 // Only the app's own pages may use the bridges (connector, PC folders, the window's own ones). localhost only with --dev. No
 // frame (already navigated away) → refused.
 const appSenderOrigin = (event) => seitenHerkunft(event, { allowed: APP_ORIGINS, isDev });
-const vonAppSeite = hoerenAufSeite(ipcMain, appSenderOrigin);
+const vonAppSeite = createTuer(ipcMain, appSenderOrigin);
 
 // Only the app's own pages stay in the window (exact origin, localhost only with --dev) — the same rule as the
 // bridges; everything else opens in the system browser (fenster.js).
@@ -330,13 +331,13 @@ function createWindow() {
     mainWindow.webContents.on('did-finish-load', () => scheduleSync(1000));
     mainWindow.webContents.on('did-navigate-in-page', () => scheduleSync(400));
     mainWindow.on('focus', () => scheduleSync(50));
-    vonAppSeite('titlebar-theme', (_event, payload) => applyTitlebarTarget(payload));
+    vonAppSeite.on('titlebar-theme', (_event, payload) => applyTitlebarTarget(payload));
   }
 }
 
 // The page's sound follows the window (ton.js → tonWache). The preload reports an open microphone.
 let tonFenster = null;
-vonAppSeite('seite-aufnahme', (event, an) => {
+vonAppSeite.on('seite-aufnahme', (event, an) => {
   if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents || !tonFenster) return;
   tonFenster.aufnahme(!!an);
 });
@@ -451,7 +452,7 @@ function trayAnlegen() {
 }
 
 // Restart app to install update
-vonAppSeite('restart-for-update', () => {
+vonAppSeite.on('restart-for-update', () => {
   // setImmediate: let the IPC handler return before the windows are torn down.
   // (isSilent=false, isForceRunAfter=true) → relaunch the app after installing.
   setImmediate(() => autoUpdater.quitAndInstall(false, true));
@@ -459,7 +460,7 @@ vonAppSeite('restart-for-update', () => {
 
 // Unread count from the renderer (preload.js) → Dock badge on macOS. Windows shows no taskbar badge: a bare
 // «50» on the symbol says nothing (Chief, 25.11.2026); the bell inside the app carries the number.
-vonAppSeite('set-badge-count', (_event, count) => {
+vonAppSeite.on('set-badge-count', (_event, count) => {
   if (process.platform === 'darwin') app.setBadgeCount(count);
 });
 
@@ -472,14 +473,15 @@ let laufzeit = null;
 // island — the same bridge as the phone app. Windows only. Answers { ok, wert } / { ok: false, meldung } like «Dateien».
 let lokal = null;
 function lokalKanal(kanal, handler) {
-  ipcMain.handle(kanal, async (event, ...args) => {
+  const nicht = 'Die KI auf diesem PC ist hier nicht verfügbar.';
+  vonAppSeite.handle(kanal, async (_event, ...args) => {
     try {
-      if (!lokal || !appSenderOrigin(event)) throw new Error('Die KI auf diesem PC ist hier nicht verfügbar.');
+      if (!lokal) throw new Error(nicht);
       return { ok: true, wert: await handler(...args) };
     } catch (err) {
       return { ok: false, meldung: (err && err.message) || 'Die KI auf diesem PC hat nicht geantwortet.' };
     }
-  });
+  }, () => ({ ok: false, meldung: nicht }));
 }
 lokalKanal('lokal:stand', () => lokal.stand());
 lokalKanal('lokal:frage', (e) => lokal.frage(e));
@@ -523,44 +525,29 @@ const aufnahme = createAufnahme({
   haupt: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.id : null),
   beginnt: () => { if (insel) insel.appNimmtAuf(); },
 });
-ipcMain.on('insel:aufnahme', (event, offen) => { if (appSenderOrigin(event)) aufnahme.melden(event.sender, offen); });
+vonAppSeite.on('insel:aufnahme', (event, offen) => aufnahme.melden(event.sender, offen));
 
-ipcMain.on('insel:aktiver-bot', (event, bot) => {
-  if (!insel || !appSenderOrigin(event)) return;
-  insel.aktiverBot(bot);
-});
+vonAppSeite.on('insel:aktiver-bot', (_event, bot) => { if (insel) insel.aktiverBot(bot); });
 
 // Einstellungen → Bot → Insel in the web app (lib/insel/desktop.ts): read and change the island's switches.
 // null = no island on this computer (not Windows), the app then hides the group.
-ipcMain.handle('insel:app-einstellungen', (event) => {
-  if (!insel || !appSenderOrigin(event)) return null;
-  return insel.einstellungenFuerApp();
-});
-ipcMain.handle('insel:app-einstellung', (event, input) => {
-  if (!insel || !appSenderOrigin(event) || !input || typeof input.schluessel !== 'string') return null;
+vonAppSeite.handle('insel:app-einstellungen', () => (insel ? insel.einstellungenFuerApp() : null));
+vonAppSeite.handle('insel:app-einstellung', (_event, input) => {
+  if (!insel || !input || typeof input.schluessel !== 'string') return null;
   const { schluessel, wert } = input;
   // petName is text, taste one of a few words (checked in insel.js); every other setting is a switch
   return insel.einstellungSetzen(schluessel, schluessel === 'petName' || schluessel === 'taste' ? String(wert == null ? '' : wert) : !!wert);
 });
 
 // «Aussehen: wie die App» (S7): the app page reports its data-theme (preload.js); only from the app's own pages.
-ipcMain.on('app:aussehen', (event, wert) => {
-  if (!insel || !appSenderOrigin(event)) return;
-  insel.appAussehen(wert);
-});
+vonAppSeite.on('app:aussehen', (_event, wert) => { if (insel) insel.appAussehen(wert); });
 
-function connectorSenderOrigin(event) {
+const connectorNein = () => { throw new Error('SPACE Connector ist hier nicht verfügbar.'); };
+const connectorKanal = (kanal, fn) => vonAppSeite.handle(kanal, (event, ...args) => (connector ? fn(event, ...args) : connectorNein()), connectorNein);
+
+connectorKanal('connector:status', (_event, opts) => connector.status({ frisch: Boolean(opts && opts.frisch) }));
+connectorKanal('connector:koppeln', (event, input) => {
   const origin = appSenderOrigin(event);
-  if (!origin || !connector) throw new Error('SPACE Connector ist hier nicht verfügbar.');
-  return origin;
-}
-
-ipcMain.handle('connector:status', (event, opts) => {
-  connectorSenderOrigin(event);
-  return connector.status({ frisch: Boolean(opts && opts.frisch) });
-});
-ipcMain.handle('connector:koppeln', (event, input) => {
-  const origin = connectorSenderOrigin(event);
   const code = input && typeof input.code === 'string' ? input.code.trim() : '';
   // The page may name its origin; it has to be the one it actually runs on.
   if (input && input.url && connectorOrigin(input.url, { allowed: [origin], isDev: false }) !== origin) {
@@ -569,12 +556,9 @@ ipcMain.handle('connector:koppeln', (event, input) => {
   return connector.koppeln(code, origin);
 });
 // Claude Code's own sign-in (opens Anthropic's page in the browser); resolves when confirmed or cancelled.
-ipcMain.handle('connector:anmelden', (event, opts) => {
-  connectorSenderOrigin(event);
-  return connector.anmelden({ immer: Boolean(opts && opts.immer) });
-});
-ipcMain.handle('connector:anmelden-abbrechen', (event) => { connectorSenderOrigin(event); return connector.anmeldenAbbrechen(); });
-ipcMain.handle('connector:anmeldeseite-oeffnen', (event) => { connectorSenderOrigin(event); return connector.anmeldeseiteOeffnen(); });
+connectorKanal('connector:anmelden', (_event, opts) => connector.anmelden({ immer: Boolean(opts && opts.immer) }));
+connectorKanal('connector:anmelden-abbrechen', () => connector.anmeldenAbbrechen());
+connectorKanal('connector:anmeldeseite-oeffnen', () => connector.anmeldeseiteOeffnen());
 
 app.on('second-instance', (_event, argv) => {
   const einladung = einladungAusArgv(argv, LINK_SCHEMA);
@@ -582,9 +566,9 @@ app.on('second-instance', (_event, argv) => {
   if (connector && connector.anmeldeseiteAnnehmen(anmeldeAdresse(argv))) return;
   zeigen();
 });
-ipcMain.handle('connector:starten', (event) => { connectorSenderOrigin(event); return connector.starten(); });
-ipcMain.handle('connector:stoppen', (event) => { connectorSenderOrigin(event); return connector.stoppen(); });
-ipcMain.handle('connector:entkoppeln', (event) => { connectorSenderOrigin(event); return connector.entkoppeln(); });
+connectorKanal('connector:starten', () => connector.starten());
+connectorKanal('connector:stoppen', () => connector.stoppen());
+connectorKanal('connector:entkoppeln', () => connector.entkoppeln());
 
 // «Dateien» (window.spaceDateien, dateien.js): PC folders the person picked in the system dialog (plus Documents,
 // Desktop and Downloads, shared once at the first start — live only). The web app lists,
@@ -602,14 +586,15 @@ const aufDiesemPcBestaetigen = createPcFrage({ dialog, name: APP_NAME });
 const dateienSeiten = new Map();
 
 function dateienKanal(kanal, handler) {
-  ipcMain.handle(kanal, async (event, ...args) => {
+  const nein = (err) => ({ ok: false, grund: grundVon(err), meldung: fehlerMeldung(err) });
+  vonAppSeite.handle(kanal, async (event, ...args) => {
     try {
-      if (!dateien || !appSenderOrigin(event)) throw new DateienFehler('nichtVerfuegbar');
+      if (!dateien) throw new DateienFehler('nichtVerfuegbar');
       return { ok: true, wert: await handler(event, ...args) };
     } catch (err) {
-      return { ok: false, grund: grundVon(err), meldung: fehlerMeldung(err) };
+      return nein(err);
     }
-  });
+  }, () => nein(new DateienFehler('nichtVerfuegbar')));
 }
 
 /** The page behind a webContents went away (reload, navigation, crash, window destroyed) → its watchers too. */

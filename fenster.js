@@ -24,9 +24,6 @@ function seitenHerkunft(event, { allowed, isDev }) {
   return vomHauptrahmen(event) ? connectorOrigin(event.senderFrame.url, { allowed, isDev }) : null;
 }
 
-/** `ipcMain.on` that hears only the app's own page */
-const hoerenAufSeite = (ipcMain, herkunft) => (kanal, fn) => ipcMain.on(kanal, (event, ...args) => { if (herkunft(event)) fn(event, ...args); });
-
 function fensterWache({ allowed, isDev, openExternal }) {
   const imFenster = (url) => connectorOrigin(url, { allowed, isDev }) !== null;
   return {
@@ -54,4 +51,4 @@ function appModelId(isPackaged) {
   return isPackaged ? APP_ID : `${APP_ID}.dev`;
 }
 
-module.exports = { vomHauptrahmen, seitenHerkunft, hoerenAufSeite, APP_ID, KIND_FENSTER, appModelId, fensterWache };
+module.exports = { vomHauptrahmen, seitenHerkunft, APP_ID, KIND_FENSTER, appModelId, fensterWache };

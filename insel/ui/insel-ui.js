@@ -1005,6 +1005,7 @@
   });
 
   // ---------------------------------------------------------------- note
+  const WARTET_MS = 30_000;
   function hinweis(titel, text, wash, knoepfe) {
     $('h-titel').textContent = titel;
     $('h-text').textContent = text;
@@ -1018,9 +1019,10 @@
 
   /** «Computer steuern» went on or off (stand.js): a tap on the example sends it, to the leading bot (one for
    *  staff files or accounts never has the tool); it goes by itself, not under the mouse. `wartet`: she did not ask for it,
-   *  so it comes only when no turn is on the island and she does nothing in it */
-  function standZeigen(d) {
-    if (d.wartet && (st.modus === 'zug' || (st.modus === 'offen' && st.ansicht !== 'uebersicht'))) { uhr('standSpaeter', 1000, () => standZeigen(d)); return; }
+   *  so it comes only when no turn is on the island and she does nothing in it, and after half a minute not at all */
+  function standZeigen(d, seit = Date.now()) {
+    if (d.wartet && Date.now() - seit > WARTET_MS) return;
+    if (d.wartet && (st.modus === 'zug' || (st.modus === 'offen' && st.ansicht !== 'uebersicht'))) { uhr('standSpaeter', 1000, () => standZeigen(d, seit)); return; }
     const zu = () => {
       if (st.ansicht !== 'hinweis' || $('h-titel').textContent !== d.titel) return;
       if (st.drin) { uhr('nachHinweis', 2000, zu); return; }

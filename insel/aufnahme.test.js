@@ -96,7 +96,7 @@ test('insel.js wertet jede Runde aus, auch die gescheiterte', () => {
 test('main.js hört auf die Meldung, nur von Seiten der App, und die Insel fragt danach', () => {
   const lesen = (f) => require('node:fs').readFileSync(require('node:path').join(__dirname, f), 'utf8');
   const main = lesen('../main.js');
-  assert.match(main, /ipcMain\.on\('insel:aufnahme', \(event, offen\) => \{ if \(appSenderOrigin\(event\)\) aufnahme\.melden\(event\.sender, offen\); \}\)/);
+  assert.match(main, /vonAppSeite\.on\('insel:aufnahme', \(event, offen\) => aufnahme\.melden\(event\.sender, offen\)\)/);
   assert.match(main, /seite: \{ keineAufnahme: \(\) => aufnahme\.keine,/);
   assert.match(main, /beginnt: \(\) => \{ if \(insel\) insel\.appNimmtAuf\(\); \}/);
   assert.match(lesen('../preload.js'), /version: 13,[\s\S]*aufnahme: \(offen\) => ipcRenderer\.send\('insel:aufnahme'/);

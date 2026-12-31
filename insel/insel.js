@@ -23,6 +23,7 @@ const fs = require('fs');
 const path = require('path');
 const { BrowserWindow, screen, ipcMain, clipboard, nativeImage, session, nativeTheme, powerMonitor } = require('electron');
 const { hookNehmen } = require('./hook');
+const { createTuer } = require('../tuer');
 const {
   diktatTaste, inselRahmen, streifenUnter, pillenRahmen, imRechteck, inselLage, multipart, formular, notizErgebnis, liveWeg, liveErgebnis, LIVE_SCHLUSS_MS, diktatFehler, aufraeumen, einstellungPruefen, tasteVon, LETZTES_MS, nochDa, inselZiehen, inselAnteil, inselAufbau, inselAnteilFuer, groesseFaktor, aussehenWirksam, lageFuerInsel, freigabenAbfragen,
   petFarbe,
@@ -134,6 +135,9 @@ const NICHT_GESENDET = 'Das ging nicht hinaus.';
 const ANTWORT_ANFANG = 240; // of the last answer, for the overview
 
 function createInselHost({ steuern = () => null, geraet = () => null, seite: appSeite, helferBauen, appUrl, appPartition, userDataDir, isDev, zeigen, navigieren, dateiZumChat, log, testText, demo, beiLage, beiEinstellungen, appFokussiert, lokalKi, liveTest }) {
+  // One session holds cookies of other addresses too, the app's old one among them: those with the same name are not hers here
+  const { hostname } = new URL(appUrl);
+  const unserCookie = ({ domain }) => { const d = String(domain || hostname).replace(/^\./, ''); return hostname === d || hostname.endsWith(`.${d}`); };
   const seite = { da: () => false, kommt: () => false, dateien: () => false, mitDateien: false, zug() {}, stopp() {}, dateienWeg() {}, bereitWeg() {}, ...appSeite }; // the app's page: takes turns, is about to
   const datei = path.join(userDataDir, 'insel.json');
   let einstellungen = { ...STANDARD };
@@ -211,7 +215,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   // testDiktat (unpackaged, SPACE_INSEL_TEST_TEXT): the pill keeps a silent take, so the paste can be tested without a voice
   // lokalBereit: the model on this PC (lokal.js) is there → the pill sends WAV when lokalDiktat is on
   // Whether this account has «Computer steuern» and «Auf etwas zeigen» at all, each for itself (frei.js): everything about them asks here first
-  const frei = createFrei({ api: (...a) => api(...a), cookies: () => appSession.cookies.get({}), geaendert: () => freiGeaendert(), andere: (_konto, erst) => cookiesAnders(!erst) });
+  const frei = createFrei({ api: (...a) => api(...a), cookies: async () => (await appSession.cookies.get({})).filter(unserCookie), geaendert: () => freiGeaendert(), andere: (_konto, erst) => cookiesAnders(!erst) });
   const steuernAn = () => frei.steuern && einstellungen.steuern === true;
   const zeigenAn = () => frei.zeigen && einstellungen.zeigen !== false;
   /** Without that nobody sees the switch: no window, no page, whatever insel.json says. The windows keep what they had, so
@@ -674,6 +678,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
 
   // The app signs in without a page load (router.push), so did-navigate → neuLaden misses it: the session cookie tells.
   const cookieGeaendert = (_e, cookie, grund, entfernt) => {
+    if (!unserCookie(cookie)) return;
     frei.cookie(cookie, grund, entfernt);
     if (cookie.name === FIRMA_COOKIE && !entfernt && cookie.value) firmaGeaendert(cookie.value);
     if (entfernt || !cookie.value || !SITZUNGS_COOKIE.test(cookie.name)) return;
@@ -689,7 +694,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     firma = wert;
     if (wert !== war) cookiesAnders(war !== null);
   }
-  Promise.resolve().then(() => appSession.cookies.get({ name: FIRMA_COOKIE })).then(([c]) => { if (firma === null && c) firmaGeaendert(c.value); }).catch(() => { /* the next answer says it */ });
+  Promise.resolve().then(() => appSession.cookies.get({ name: FIRMA_COOKIE })).then((alle) => { const c = alle.find(unserCookie); if (firma === null && c) firmaGeaendert(c.value); }).catch(() => { /* the next answer says it */ });
 
   // ---- the global hook: dictation key, left button (drops), clicks outside the island ----
 
@@ -1042,20 +1047,15 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   const von = (fenster, event) => !!fenster && !fenster.isDestroyed() && event.sender === fenster.webContents;
   const vonInsel = (event) => von(insel, event);
   const vonPille = (event) => von(pille, event);
-  const vonPet = (event) => !!pet && von(pet.fenster, event);
-  const vonWurf = (event) => !!pet && von(pet.wurfFenster, event);
-  const kanaele = [];
+  const tueren = Object.fromEntries(Object.entries({
+    insel: vonInsel,
+    pille: vonPille,
+    beide: (event) => vonInsel(event) || vonPille(event),
+    pet: (event) => !!pet && von(pet.fenster, event),
+    wurf: (event) => !!pet && von(pet.wurfFenster, event),
+  }).map(([wer, darf]) => [wer, createTuer(ipcMain, darf)]));
   /** wer: 'insel' | 'pille' | 'beide' (island + pill) | 'pet' | 'wurf' — the sender must be that window. */
-  const kanal = (name, wer, handler) => {
-    kanaele.push(name);
-    ipcMain.handle(name, async (event, ...args) => {
-      const erlaubt = wer === 'beide' ? vonInsel(event) || vonPille(event)
-        : wer === 'insel' ? vonInsel(event) : wer === 'pille' ? vonPille(event)
-          : wer === 'pet' ? vonPet(event) : wer === 'wurf' ? vonWurf(event) : false;
-      if (!erlaubt) throw new Error('Nicht erlaubt.');
-      return handler(event, ...args);
-    });
-  };
+  const kanal = (name, wer, handler) => tueren[wer].handle(name, async (event, ...args) => handler(event, ...args), async () => { throw new Error('Nicht erlaubt.'); });
 
   // The pet (pet.js) registers its own channels here; its windows come and go with the switches.
   const pet = createPet({
@@ -1090,8 +1090,10 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   // Whose app it is (`person|firma`): what its page said last, and only as long as the session's cookies name exactly the same.
   // A page left behind cannot bring back the owner before; one that is ahead of the cookies counts as soon as they follow
   let gemeldet = null;
-  // The server did not know her (401), or the page refused a turn: nobody, until the page says it again or the server knows her
-  let zweifel = false;
+  let genannt = false; // it has named somebody since it loaded: nobody from now on is a change, not a page that does not know yet
+  // Nobody's, until … 'server': it did not know her (401), so until it does or the page names her. 'seite': the page refused a
+  // turn as not hers. That the server knows her says nothing about whose page that is, so only the page itself can end it
+  let zweifel = null;
   let zweifelNr = 0;
   const besitzerAusCookies = () => (frei.konto !== null && firma !== null && firma.startsWith(`${frei.konto}.`) ? firma.replace('.', '|') : null);
   function besitzerPruefen() {
@@ -1100,16 +1102,16 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     if (dateien.besitzerSetzen(neu)) dateienVerwerfen({ still: true });
     einstellungenSenden();
   }
-  function besitzerWeg() {
-    zweifel = true;
+  function besitzerWeg(warum = 'server') {
+    if (zweifel !== 'seite') zweifel = warum;
     zweifelNr++;
     chatDateiWeg();
     besitzerPruefen();
   }
   /** The server answered her after all. `nr`: a doubt that came after the question stays */
   function zweifelWeg(nr) {
-    if (!zweifel || nr !== zweifelNr) return;
-    zweifel = false;
+    if (zweifel !== 'server' || nr !== zweifelNr) return;
+    zweifel = null;
     besitzerPruefen();
   }
   /** The cookies name an account or a firm. `andere`: another one than before, or nobody */
@@ -1506,7 +1508,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     const ziel = (weiter && fahrt && fahrt.bot) || (bot && bot !== 'aktiv' && (team.find((b) => b.id === bot) || { id: bot, name: '' })) || aktiverBot;
     // Whether the bot may is asked at the island, by the host; here only that this app can
     const steuert = frei.steuern && !!lage && lage.steuernCloud === true && !!steuern();
-    fahrt = { zug: nummer, bot: ziel ? { id: ziel.id, name: ziel.name } : null, abgeben: darf === true, steuern: steuert, wert: neuerWert() };
+    fahrt = { zug: nummer, fuer: gemeldet, bot: ziel ? { id: ziel.id, name: ziel.name } : null, abgeben: darf === true, steuern: steuert, wert: neuerWert() };
     const auftrag = { zug: nummer, botId: ziel ? ziel.id : null, text: satz, gezeigt: gezeigt || null, geschuetzt: geschuetzt === true, abgeben: darf === true, steuern: steuert, huelle: huelleVon(fahrt.wert) };
     if (kennungen) {
       const mit = dateien.zuteilen({ zug: nummer, kennungen, text: satz, bot: ziel ? ziel.id : null });
@@ -1552,7 +1554,9 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
       if (h && fahrt.steuern) h.zugEnde(`insel-${m.zug}`);
       if (m.grund === 'besitzer') {
         vorlesen.still();
-        besitzerWeg();
+        // Unless it has named somebody else since the turn went out: that is the newer word, and what was of the turn is gone by then
+        if (!seite.mitDateien) chatDateiWeg();
+        else if (gemeldet === fahrt.fuer) besitzerWeg('seite');
         // After «faden» no file ends the turn with it. Its answer so far is not for whoever is there now
         zug.anzeige.melden({ art: 'abgegeben', zug: m.zug, satz: 'Konto oder Firma hat gewechselt' });
         return;
@@ -1657,19 +1661,17 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   kanal('pille:nochmals', 'pille', () => nochmalsEinfuegen());
   kanal('insel:nochmals', 'insel', () => nochmalsEinfuegen());
   kanal('insel:notiz', 'insel', () => notizStarten());
-  // Live text: PCM pieces and «all sound sent» from the pill, in order (ipcMain.on, not handle). Same sender check.
-  const pcmKanal = (_e, input) => {
-    const s = vonPille(_e) && input && liveSitzungen.get(input.id);
+  // Live text: PCM pieces and «all sound sent» from the pill, in order (one way, nobody waits for an answer). Same sender check.
+  tueren.pille.on('pille:pcm', (_e, input) => {
+    const s = input && liveSitzungen.get(input.id);
     if (!s) return;
     if (input.daten instanceof ArrayBuffer || ArrayBuffer.isView(input.daten)) s.pcm(new Uint8Array(input.daten.buffer || input.daten, input.daten.byteOffset || 0, input.daten.byteLength));
-  };
+  });
   // «all sound sent»: the commit waits for it in pille:audio (warteAufEnde), so the last syllable is in
-  const pcmEndeKanal = (_e, input) => {
-    const s = vonPille(_e) && input && liveSitzungen.get(input.id);
+  tueren.pille.on('pille:pcm-ende', (_e, input) => {
+    const s = input && liveSitzungen.get(input.id);
     if (s) s.pcmEnde();
-  };
-  ipcMain.on('pille:pcm', pcmKanal);
-  ipcMain.on('pille:pcm-ende', pcmEndeKanal);
+  });
 
   function einstellungenSenden() {
     senden(insel, 'insel:einstellungen', fuerFenster());
@@ -1768,23 +1770,28 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     anzeige: zug.anzeige,
     zugVonSeite,
     zugDatei,
-    /** Account and company as the session's cookies name them, null while the page says others; only compared, for the file that waits for the chat */
-    wer: () => (gemeldet !== null && gemeldet !== besitzerAusCookies() ? null : JSON.stringify([frei.konto, firma])),
+    /** Account and company as the session's cookies name them, null when nobody is signed in; only compared, for the file that waits for the chat */
+    wer: () => (frei.konto === null ? null : JSON.stringify([frei.konto, firma])),
+    /** May the page have the file that waits for the chat? null: it has loaded and not said yet whose it is. With files switched on
+     *  the same owner counts as for them, else only what the cookies and the server say, as the page is not asked then */
+    darfChatDatei() {
+      if (frei.konto === null || zweifel) return false;
+      if (!seite.mitDateien || dateien.besitzer !== null) return true;
+      return genannt ? false : null;
+    },
     chatDateiFort,
     /** Whose app the page says it is (`person|firma`), null = nobody's */
     besitzer(wert) {
       gemeldet = wert;
-      if (wert !== null) {
-        zweifel = false;
-        if (wert !== besitzerAusCookies()) chatDateiWeg();
-      }
+      if (wert !== null) { genannt = true; zweifel = null; }
+      if (genannt && (wert === null || wert !== besitzerAusCookies())) chatDateiWeg();
       besitzerPruefen();
     },
     /** The app's page is gone (`navigiert`: it loads anew, else it crashed) while it ran a turn: the server finishes it, the
      *  answer is in the chat. Files that were not there yet: a new page may be another account's, after a crash they are hers */
     seiteWeg({ navigiert = false } = {}) {
       vorlesen.still();
-      if (navigiert) { gemeldet = null; besitzerPruefen(); }
+      if (navigiert) { gemeldet = null; genannt = false; besitzerPruefen(); }
       else if (fahrt && !wartend) ansFeld(fahrt.zug, NICHT_GESENDET);
       if (fahrt && !wartend) zug.anzeige.melden({ art: 'abgegeben', zug: fahrt.zug, satz: 'Die Antwort steht im Chat', faden: fahrt.faden });
       einstellungenSenden();
@@ -1793,7 +1800,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     appNimmtAuf() { vorlesen.still(); },
     /** The app's page takes turns from now on, or no longer: where an answer comes is written in the island */
     seiteDa() {
-      if (wartend && seite.da()) { const { auftrag } = wartend; nichtWarten(); seite.zug(auftrag); }
+      if (wartend && seite.da()) { const { auftrag } = wartend; nichtWarten(); if (fahrt) fahrt.fuer = gemeldet; seite.zug(auftrag); }
       einstellungenSenden();
     },
     /** What she pointed at, once, by the id that went with her sentence (for the connector on this computer) */
@@ -1877,9 +1884,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
       zug.aus();
       pet.shutdown();
       marke.beenden();
-      for (const k of kanaele) ipcMain.removeHandler(k);
-      ipcMain.removeListener('pille:pcm', pcmKanal);
-      ipcMain.removeListener('pille:pcm-ende', pcmEndeKanal);
+      for (const t of Object.values(tueren)) t.zu();
       for (const id of [...liveSitzungen.keys()]) liveEnde(id);
     },
   };

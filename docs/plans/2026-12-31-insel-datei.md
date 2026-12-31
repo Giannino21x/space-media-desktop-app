@@ -78,8 +78,10 @@ Eine Datei, die in Firma A abgelegt wurde, geht nie an einen Bot von Firma B. Da
    merkt ihn beim Ablegen und vergleicht beim Zuteilen und bei jedem `zugDatei`. Fehlt er, gilt der alte Weg.
    **Die Meldung gilt nur, wenn die Cookies dasselbe sagen** (Konto aus der Sitzung und `sme-firma`, beide müssen da sein). Eine veraltete
    Seite kann den früheren Besitzer so nie zurückholen. Meldet die Seite die neue Firma zuerst, gibt es Dateien, sobald das Cookie folgt.
-   Nennt sie einen anderen Besitzer als die Cookies, ist auch die Datei weg, die für den Chat wartet.
-   **Nach einem 401** oder `grund: 'besitzer'` gibt es keinen Besitzer, bis die Seite sich meldet oder der Server die Person wieder kennt
+   Nennt sie einen anderen Besitzer als die Cookies oder niemanden mehr, ist auch die Datei weg, die für den Chat wartet.
+   **Nach `grund: 'besitzer'`** gibt es keinen Besitzer, bis die Seite sich wieder meldet: Dass der Server die Person kennt, sagt nicht, wem die
+   Seite gehört. Hat sie seit dem Absenden schon einen anderen genannt, gilt dieses neuere Wort.
+   **Nach einem 401** gibt es keinen Besitzer, bis die Seite sich meldet oder der Server die Person wieder kennt
    (`GET /api/runs/laufend` gelingt). Dann zählt die letzte Meldung der Seite wieder, wenn sie zu den Cookies passt. Die Hülle fragt die Seite
    dafür nicht: Die Seite meldet jeden Wechsel, eine Antwort wäre dieselbe Meldung. Nach dem Neuladen zählt keine frühere Meldung.
 3. **Seite:** Der Auftrag trägt den Besitzer vom Ablegen. Stimmt er nicht mit `besitzerJetzt()` überein, holt die Seite nichts, speichert
@@ -111,8 +113,10 @@ Heute gibt das Fenster der Insel den Inhalt selbst mit. Neu hat es ihn nicht meh
   bleibt im Feld der Insel, ein Satz sagt, dass hier eine Datei aufs Mal geht, die übrigen bleiben liegen.
 - Mit Dateien geht nie ein Zug über `/chat?sagen=1`: Dort ginge der Satz ohne sie hinaus.
 - **Auch der alte Weg hat die Firmengrenze**, mit und ohne Schalter: Die Datei für den Chat holt nur die Seite des App-Fensters, einmal, innert
-  2 Minuten und nur bei gleichem Konto und gleicher Firma (Cookies der Sitzung). Danach ist sie weg, auch ungeholt. Fällt sie vorher weg
-  (401, Abmelden, Wechsel), sagt es die Insel, auch mit Schalter aus, aber nie über einen Zug oder über ein Feld, in dem sie gerade ist.
+  2 Minuten und nur bei gleichem Konto und gleicher Firma (Cookies der Sitzung), nie abgemeldet und nie nach einem 401. Mit Schalter gilt dazu
+  dieselbe Regel wie für die Dateien: Die Seite muss denselben Besitzer nennen. Der Chat fragt beim Laden, bevor die Seite sich gemeldet hat,
+  darum wartet die Antwort auf diese Meldung, höchstens 8 s. Danach ist sie weg, auch ungeholt. Fällt sie vorher weg
+  (401, Abmelden, Wechsel), sagt es die Insel, auch mit Schalter aus, aber nie über einen Zug oder über ein Feld, in dem sie gerade ist, und nach 30 s gar nicht mehr.
 - **Schalter aus = 1.0.27, auch im Aussehen** (`data-dateien` an der Seite). `datei-aus-lauf.cjs` vergleicht beide Seiten Schritt für Schritt.
 - **Den alten Weg nicht abräumen (17):** `spaceInselDatei` v1, `insel:datei-chat` und `desktopDateiNehmen` bleiben. Auf ihm verspricht das
   Ziehen nicht mehr, dass die Person an der Insel fragt.

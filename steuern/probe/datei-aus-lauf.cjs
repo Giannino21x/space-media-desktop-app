@@ -103,6 +103,15 @@ app.whenReady().then(async () => {
   let kam = false;
   for (const ende = Date.now() + 5000; !kam && Date.now() < ende; await warten(100)) kam = await da();
   pruefe(kam, 'danach steht er da');
+  // Half a minute after it happened it says nothing any more: her field was open all the time (its clock is moved, nobody waits)
+  const spaet = await oeffnen(UI);
+  await spaet.js("inselDemo.ansicht('fragen')");
+  await spaet.js("inselDemo.stand({ titel: 'Nicht mehr bereit', satz: 'Die Datei für den Chat liegt nicht mehr bereit. Leg sie nochmals ab.', wash: 'bernstein', ms: 12000, wartet: true })");
+  await spaet.js('{ const echt = Date.now; Date.now = () => echt.call(Date) + 31000; }');
+  await spaet.js("inselDemo.ansicht('uebersicht')");
+  let doch = false;
+  for (const ende = Date.now() + 3000; !doch && Date.now() < ende; await warten(100)) doch = JSON.parse(await spaet.sehen()).t.some((x) => /liegt nicht mehr bereit/.test(x));
+  pruefe(!doch, 'nach einer halben Minute kommt der Satz nicht mehr');
   // Switched on: discarded while a file is still being read
   const s = await oeffnen(UI);
   await s.js("document.documentElement.setAttribute('data-dateien', ''); inselDemo.ansicht('fragen')");
