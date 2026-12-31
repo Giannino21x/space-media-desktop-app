@@ -12,6 +12,7 @@ const { appModelId, fensterWache } = require('./fenster');
 const { downloadWache } = require('./herunterladen');
 const { tonWache } = require('./ton');
 const { createInselHost } = require('./insel/insel');
+const { createAppSeite } = require('./insel/app-seite');
 const { createAufnahme } = require('./insel/aufnahme');
 const { createSteuernHost, eigenePids } = require('./steuern/steuern');
 const { createHelfer, helferPfad } = require('./steuern/helfer');
@@ -228,8 +229,8 @@ function createWindow() {
     }));
   }
   // Signed in or out (a full navigation): the island asks the app again.
-  mainWindow.webContents.on('did-navigate', () => { seiteGeladen = Date.now(); zugSeiteWeg(); if (insel) insel.neuLaden(); });
-  mainWindow.webContents.on('render-process-gone', zugSeiteWeg);
+  mainWindow.webContents.on('did-navigate', () => { appSeite.navigiert(); if (insel) insel.neuLaden(); });
+  mainWindow.webContents.on('render-process-gone', appSeite.abgestuerzt);
 
   // The window (taskbar, Alt+Tab) is always «SPACE Engine» — without
   // this Electron takes the page title («SPACE Bot», «Chat · SPACE Bot»).
@@ -517,29 +518,16 @@ function appNavigieren(pfad, opts) {
 }
 
 // Turns of the island run in the app window's page while it says it takes them; only that window, never one it opened.
-let zugSeite = false;
-let zugSeiteWar = false; // it took them once: after a reload it will again
-const SEITE_FRISCH_MS = 8_000;
-/** The page does not take turns, but is about to: it loads, has just loaded, or did before it reloaded */
-function zugSeiteKommt() {
-  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isCrashed()) return false;
-  return zugSeiteWar || mainWindow.webContents.isLoadingMainFrame() || Date.now() - seiteGeladen < SEITE_FRISCH_MS;
-}
-let seiteGeladen = 0;
-const vonAppFenster = (event) => !!insel && !!mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents && !!appSenderOrigin(event);
-const anZugSeite = (kanal, daten) => { if (zugSeite && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(kanal, daten); };
-ipcMain.on('insel:zuege', (event, an) => { if (!vonAppFenster(event)) return; zugSeite = an === true; zugSeiteWar = zugSeiteWar || zugSeite; insel.seiteDa(); });
-ipcMain.on('insel:zug-meldung', (event, m) => { if (vonAppFenster(event)) insel.zugVonSeite(m); });
+// Files with a question at the island (insel/dateien.js) are built and not switched on: until then the page's `dateien` counts
+// for nothing, and a dropped file goes into the chat as before.
+const DATEIEN_AN = false;
+const appSeite = createAppSeite({ ipcMain, fenster: () => mainWindow, herkunft: appSenderOrigin, insel: () => insel, mitDateien: DATEIEN_AN });
 // Any window of the app: while one records, the island reads nothing aloud by itself
 const aufnahme = createAufnahme({
   haupt: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.id : null),
   beginnt: () => { if (insel) insel.appNimmtAuf(); },
 });
 ipcMain.on('insel:aufnahme', (event, offen) => { if (appSenderOrigin(event)) aufnahme.melden(event.sender, offen); });
-function zugSeiteWeg() {
-  zugSeite = false;
-  if (insel) insel.seiteWeg();
-}
 
 ipcMain.on('insel:aktiver-bot', (event, bot) => {
   if (!insel || !appSenderOrigin(event)) return;
@@ -828,7 +816,7 @@ app.on('ready', () => {
     insel = createInselHost({
       steuern: () => steuern,
       geraet: async () => { const s = connector ? await connector.status() : null; return s && s.gekoppelt ? s.deviceId : null; },
-      seite: { keineAufnahme: () => aufnahme.keine, da: () => zugSeite, kommt: zugSeiteKommt, zug: (auftrag) => anZugSeite('insel:zug-auftrag', auftrag), stopp: (nummer) => anZugSeite('insel:zug-stopp', nummer) },
+      seite: { keineAufnahme: () => aufnahme.keine, ...appSeite },
       helferBauen: () => createHelfer({ pfad: helferPfad({ verpackt: app.isPackaged, ressourcen: process.resourcesPath }), eigene: eigenePids }),
       lokalKi: lokal,
       appUrl: isDev ? (process.env.SPACE_DEV_URL || 'http://localhost:3000') : APP_URL,

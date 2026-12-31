@@ -3,8 +3,8 @@
 Auftrag Giannino: «muss einfach besser verknüpft sein mit dem Kontext», «Die Insel hinten die frisst».
 Heute sagt die Insel vor dem Loslassen nicht, für wen die Datei ist, und «Im Chat fragen» legt sie in das Feld des gerade offenen Chats.
 
-Stand 31.12.2026: Bilder abgenommen, Ansicht gebaut und nicht eingeschaltet. Dritte Fassung: Die Zahl in Klammern nennt den Fund des ersten
-Gegenlesens (18), «A1» bis «A9» die Auflagen des zweiten. Das Web ist gebaut (Zweig `insel-datei`), noch nicht live.
+Stand 31.12.2026: Hülle gebaut und nicht eingeschaltet (`DATEIEN_AN = false` in main.js). Dritte Fassung: Die Zahl in Klammern nennt den Fund des ersten
+Gegenlesens (18), «A1» bis «A9» die Auflagen des zweiten. Das Web ist gebaut und angenommen (Zweig `insel-datei`, `aee62f3c95`), noch nicht live.
 
 ## Was die Person sieht
 1. **Ziehen:** Gesicht und Licht des Bots, «Für Ada», darunter «Loslassen, dann fragst du dazu.», bei mehreren «3 Dateien für Ada». Kennt
@@ -59,7 +59,7 @@ Name und Grösse (8). Jede Datei bekommt eine zufällige Kennung. Der Hauptproze
 - Die Hülle gibt jeder Frage mit Dateien einen Schlüssel `versuch` (UUID), die Seite speichert den Satz damit. Derselbe Schlüssel ist auf
   dem Server dieselbe Zeile, ein neuer Text ersetzt den alten (`versuchNachziehen`, der Weg von «Nochmals versuchen» im Chat).
 - Kommen Satz und Dateien zurück, bleibt der Schlüssel, auch wenn sie den Text ändert. Wählt sie einen anderen Bot, gibt es einen neuen.
-  Nach «Neuer Chat» gehört der Schlüssel zum alten Faden, der Server sagt dann `versuch_fremd`, und die Seite speichert mit einem neuen.
+  Nach «Neuer Chat» gehört der Schlüssel zum alten Faden: Die Seite führt je Faden einen eigenen und verlässt sich dafür nicht auf den Server.
 - Die Seite meldet `speichert`, bevor sie speichert. Ein **Stopp danach** gilt wie heute: Der Satz steht im Chat mit «Gestoppt» und kommt nicht
   zurück. `seiteWeg`, Frist oder Fehler danach legen zurück, mit demselben Schlüssel.
 - **Rest:** Stand der Satz schon dort und sie fragt nicht nochmals, bleibt er einmal ohne Antwort im Chat.
@@ -98,6 +98,7 @@ Heute gibt das Fenster der Insel den Inhalt selbst mit. Neu hat es ihn nicht meh
 
 ## Neue Hülle, ältere oder ladende Seite (3)
 - **Reihenfolge:** Das Web ist zuerst live, dann kommt die Hülle.
+- Meldet sich die Seite neu an und nennt keinen Besitzer (oder kann keine Dateien), verwirft die Hülle alles: Sie weiss nicht mehr, wem es gehört.
 - Das Merkmal `dateien` gilt nur, solange die Seite Züge nimmt. Es fällt mit `zugSeiteWeg` weg und wird nicht gemerkt.
 - Entschieden wird beim Zustellen (`seite.zug`, `seiteDa`), nicht in `anDenBot`. Lädt die Seite gerade, wartet der Zug wie heute bis 8 s.
 - Kann die Seite dann keine Dateien, zeigt die Insel die heutige Datei-Ansicht mit einer Datei und sendet keinen Satz selbst. Ihr Satz
@@ -173,9 +174,11 @@ Darum merkt sich die Seite je Kennung, was schon wo liegt (Zeile, Weg, Faden; ni
 Person sie weg oder verfallen sie, meldet die Hülle `dateienWeg`, und die Seite legt sie in den Papierkorb: im Faden über `DELETE
 /api/chat/dateien/[id]`, sonst sähe der Bot dort später eine Datei, zu der niemand gefragt hat; in «eingang/» über den Weg der Seite «Dateien».
 Ab `speichert` kann ihr Satz im Chat die Dateien nennen, darum bleiben sie dann liegen, auch wenn der Zug danach scheitert.
+In «Mein Ordner» räumt sie nur auf, was direkt in «eingang/» liegt, nie in «HR/».
 Bei anderem Konto oder anderer Firma räumt niemand auf, denn die Seite gehört dann schon zur neuen Sitzung.
 **Reste, hingenommen:** Nach einem Neuladen kann in «eingang/» eine Kopie liegen. Ein Bild ohne Nachricht bleibt in der Ablage der Bilder, dafür
-gibt es keinen Weg zum Löschen. Beides sieht nur die Person selbst.
+gibt es keinen Weg zum Löschen. Beides sieht nur die Person selbst. Scheitert ein Versuch im Faden des HR-Bots, bleibt die Datei in «HR/» liegen
+(vom Chief angenommen, kommt in die Liste für Codex beim Release).
 
 **Vertraulich und «Nur Schweiz» (13):** Alle Entscheide bleiben, wo sie sind: `zugangBeimSenden` im Browser, `ordnerEingangOffen` und
 `dateiSchreibrecht` auf dem Server, je Faden. Keine neue Route, keine Migration, kein neuer Dienst.
@@ -229,8 +232,8 @@ gibt es keinen Weg zum Löschen. Beides sieht nur die Person selbst.
 - Brücke ohne `zugDatei`: unverändert. Kein Name in einem Ereignis für Sentry.
 
 ## Scheiben
-1. Hülle: Ansicht und Bilder. **Fertig, nicht eingeschaltet** (`dateienHier` setzt niemand).
-2. Hülle: `insel/dateien.js`, Brücke v13, Firmengrenze, Verfall, alter Weg, Tests und Probe. Diff an Chief.
+1. Hülle: Ansicht und Bilder. **Fertig.**
+2. Hülle: `insel/dateien.js`, `insel/app-seite.js`, Brücke v13, Firmengrenze, Verfall, alter Weg, Tests und Probe. **Gebaut, nicht eingeschaltet.** Diff an Chief.
 3. Web, Zweig `insel-datei` von `origin/dev`: zuerst der Umzug des Sendewegs als eigener Commit, dann der Zug mit Dateien. Diff an Chief vor dem Push.
 4. Beides zusammen, von Betrieb auf Staging, auch mit verstecktem App-Fenster (Bilder verkleinern im Hintergrund). Web live, danach
    die Hülle. Vor dem Einschalten der Hülle: `.lnk` mit echter Maus, nur mit dem Ja der Person.

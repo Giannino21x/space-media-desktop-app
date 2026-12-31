@@ -27,6 +27,13 @@ const BILDER = {
   '3-gesendet': [weg, zug({ zustand: 'denkt', satz: 'Liest Mietvertrag Seeblick.pdf', gesendet: true, gefragt: FRAGE, dateien: ['Mietvertrag Seeblick.pdf'] })],
   '3-gesendet-viele': [zug({ zustand: 'denkt', satz: 'Liest Beleg 3.pdf', gesendet: true, gefragt: 'Rechne die Belege zusammen', dateien: Array.from({ length: 20 }, (_, i) => `Beleg ${i + 1}.pdf`) })],
   '3-antwort': [zug({ zustand: 'antwortet', laeuft: false, gefragt: FRAGE, dateien: ['Mietvertrag Seeblick.pdf'], antwort: 'Drei Monate, immer auf Ende eines Monats.\n\nFür die Parkplätze gilt dieselbe Frist.', faden: 'f', imChat: false })],
+  '4-nachfragen': ["inselDemo.dateien([['Nachtrag Parkplätze.docx', 38000]])"],
+  '4-waehrend': [zug({ zustand: 'denkt', satz: 'Vergleicht die Fristen', gesendet: true, gefragt: FRAGE, dateien: ['Mietvertrag Seeblick.pdf'] })],
+  '4-waehrend-ziehen': ["(() => { const d = new DataTransfer(); d.items.add(new File(['x'], 'x.pdf')); window.zieh = (t) => document.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: d })); zieh('dragenter'); })()"],
+  '5-zurueck': ["zieh('dragleave')", zug({ zustand: 'ruhe' }), "inselDemo.dateienStand({ runde: 1, dateien: [{ kennung: 'a', name: 'Mietvertrag Seeblick.pdf', groesse: 245000 }], text: 'Welche Kündigungsfrist steht darin?', satz: 'Keine Verbindung. Prüfe dein Internet und versuch es nochmals.' })"],
+  '5-weg': ["inselDemo.dateienStand({ runde: 2, dateien: [], verworfen: true, satz: 'Die Dateien liegen nicht mehr bereit. Leg sie nochmals ab.' })"],
+  '5-mail-zu-gross': ["inselDemo.dateienStand({ runde: 2, dateien: [{ kennung: 'a', name: 'Plan.pdf', groesse: 5e6 }] })", "document.getElementById('q-mail').click()"],
+  '5-einzeln': ["inselDemo.dateienStand({ runde: 2, dateien: [{ kennung: 'a', name: 'Mietvertrag Seeblick.pdf', groesse: 5e4 }], text: 'Frist?', satz: 'Hier geht eine Datei aufs Mal. Deine Frage steht noch im Feld.', alt: true })"],
 };
 
 // Contrast of the bots to choose from and of the empty field against what lies under them, from the page's own colours

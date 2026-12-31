@@ -10,7 +10,7 @@ const abo = (kanal) => (callback) => {
 };
 
 contextBridge.exposeInMainWorld('spaceInsel', {
-  version: 3,
+  version: 4,
   // island → main
   flaechen: (rects) => ipcRenderer.invoke('insel:flaechen', rects),
   ansicht: (name) => ipcRenderer.invoke('insel:ansicht', name),
@@ -18,9 +18,13 @@ contextBridge.exposeInMainWorld('spaceInsel', {
   neuLaden: () => ipcRenderer.invoke('insel:neu-laden'),
   oeffnen: (pfad) => ipcRenderer.invoke('insel:oeffnen', pfad),
   notiz: () => ipcRenderer.invoke('insel:notiz'),
-  fragen: (text, botId) => ipcRenderer.invoke('insel:fragen', { text, botId }),
+  fragen: (text, botId, dateien) => ipcRenderer.invoke('insel:fragen', { text, botId, dateien }),
   freigabe: (id, entscheid) => ipcRenderer.invoke('insel:freigabe', { id, entscheid }),
   dateiZumChat: (name, type, daten) => ipcRenderer.invoke('insel:datei-chat', { name, type, daten }),
+  /** One file for the next question ({ runde, name, type, daten }), and away again: its id, or null for all of them */
+  dateiDazu: (datei) => ipcRenderer.invoke('insel:datei-dazu', datei),
+  dateiWeg: (kennung) => ipcRenderer.invoke('insel:datei-weg', kennung),
+  dateiInDenChat: (kennung) => ipcRenderer.invoke('insel:datei-chat', { kennung }),
   mail: (felder) => ipcRenderer.invoke('insel:mail', felder),
   einstellung: (schluessel, wert) => ipcRenderer.invoke('insel:einstellung', { schluessel, wert }),
   hallo: () => ipcRenderer.invoke('insel:hallo'),
@@ -58,6 +62,7 @@ contextBridge.exposeInMainWorld('spaceInsel', {
   gehoert: (m) => ipcRenderer.invoke('insel:gehoert', m),
   // main → windows
   onLage: abo('insel:lage'),
+  onDateien: abo('insel:dateien'),
   onEinstellungen: abo('insel:einstellungen'),
   onZeiger: abo('insel:zeiger'),
   onAussenKlick: abo('insel:aussen-klick'),

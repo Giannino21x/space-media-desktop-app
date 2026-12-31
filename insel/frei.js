@@ -33,8 +33,9 @@ function kontoAus(wert) {
  * @param {(pfad: string, opts: object) => Promise<{ ok: boolean, status: number, daten: any }>} o.api
  * @param {() => Promise<Array<{ name: string, value: string }>>} o.cookies  the session's cookies, to know the account at the start
  * @param {() => void} o.geaendert
+ * @param {() => void} [o.andere]  another account, or none, from now on
  */
-function createFrei({ api, cookies = async () => [], geaendert }) {
+function createFrei({ api, cookies = async () => [], geaendert, andere = () => {} }) {
   let steuern = false;
   let zeigen = false;
   let konto = null;
@@ -74,6 +75,7 @@ function createFrei({ api, cookies = async () => [], geaendert }) {
 
   /** Another account, or none: off at once, then the new answer */
   function wechsel(neues) {
+    if (konto !== null) andere();
     konto = neues;
     runde++;
     setzen(null);

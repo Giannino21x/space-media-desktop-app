@@ -149,7 +149,7 @@ function fragenAnsicht(lage, hier = false) {
   const $ = (id) => (seite[id] = seite[id] || element());
   const gesendet = [];
   let helm;
-  const st = { lage, botWahl: null, ansicht: 'fragen', modus: 'offen', einstellungen: { antwortHier: hier } };
+  const st = { lage, botWahl: null, ansicht: 'fragen', modus: 'offen', einstellungen: { antwortHier: hier }, liegt: [], liest: [] };
   const umfeld = {
     W, st, $, gezeigt: {}, stand: (b) => (b ? `${b.id} ${b.gesicht || ''}` : ''),
     BOT_FARBEN: { sky: '51,170,255' }, document: { createElement: element },
@@ -237,7 +237,7 @@ test('every bot of the team has his capsule, also the thirteenth', () => {
 
 test('the recipient goes the whole way: page → preload → main → the chat', () => {
   const lies = (...p) => fs.readFileSync(path.join(__dirname, ...p), 'utf8');
-  assert.match(lies('preload.js'), /fragen: \(text, botId\) => ipcRenderer\.invoke\('insel:fragen', \{ text, botId \}\)/);
+  assert.match(lies('preload.js'), /fragen: \(text, botId, dateien\) => ipcRenderer\.invoke\('insel:fragen', \{ text, botId, dateien \}\)/);
   const kanal = lies('insel.js').split("kanal('insel:fragen'")[1].split('kanal(')[0];
   assert.match(kanal, /const botId = \(typeof input\.botId === 'string' && input\.botId\) \|\| null;/);
   assert.match(kanal, /melden\(\{ art: 'frage', text, bot: botId \}\)/); // answered in the island

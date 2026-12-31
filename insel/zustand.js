@@ -4,6 +4,7 @@
 //
 // Text, label and answer stand in the state for the island only: a log line takes `stand.zustand`, never the state.
 // `gefragt` is her own sentence: it stands over the turn until the answer folds, so a word heard wrong is seen at once.
+// `dateien` are the names of the files that went along with it (dateien.js); the ids travel in the effect, never in the state.
 
 const MELDUNG_MS = 1_800;
 const ANTWORT_MS = 20_000;   // a finished answer nobody touches folds
@@ -30,17 +31,22 @@ const wohin = (e) => (e.faden ? { faden: e.faden, imChat: e.imChat === true, ...
 const nur = (stand) => ({ stand, wirkungen: [] });
 const meldung = (satz, art, zeit) => ({ zustand: 'meldung', satz, art, bis: zeit + MELDUNG_MS });
 
-function abschicken(s, text, bot) {
+/** What she asked stands over the whole turn: her sentence and the names of its files */
+const frageVon = (s) => ({ gefragt: s.gefragt, ...(s.dateien ? { dateien: s.dateien } : {}) });
+
+/** `dateien`: [{ kennung, name }] of a sentence from a field that shows them; one from pointing never has any */
+function abschicken(s, text, bot, dateien) {
   const zug = (s.zug || 0) + 1;
   const weiter = !bot && (s.zustand === 'antwortet' || s.folgt === true);
   const mitGezeigtem = s.gewaehlt === true;
   const ersetzt = !!s.daneben && zugLaeuft(s.daneben);
+  const mit = dateien && dateien.length ? dateien : null;
   return {
-    stand: { zustand: 'denkt', satz: 'Überlegt', gesendet: true, zug, antwort: '', gefragt: text },
+    stand: { zustand: 'denkt', satz: 'Überlegt', gesendet: true, zug, antwort: '', gefragt: text, ...(mit ? { dateien: mit.map((d) => d.name) } : {}) },
     wirkungen: [
       ...(ersetzt ? [{ art: 'stoppen', zug: s.daneben.zug, ersetzt }] : []),
       // «kürzer bitte»: what she showed for the answer before goes along once more (zeigen.js has it, or not any longer)
-      { art: 'senden', zug, text, mitGezeigtem, weiter, ...(weiter && !mitGezeigtem ? { nochmal: true } : {}), ...(bot ? { bot } : {}) },
+      { art: 'senden', zug, text, mitGezeigtem, weiter, ...(weiter && !mitGezeigtem ? { nochmal: true } : {}), ...(bot ? { bot } : {}), ...(mit ? { dateien: mit.map((d) => d.kennung) } : {}) },
     ],
   };
 }
@@ -53,13 +59,14 @@ function zurueck(s, zeit) {
 }
 
 /** What still comes from the turn beside while she corrects it */
-const VOM_ZUG = new Set(['teil', 'schritt', 'zugEnde', 'abgegeben', 'handelt', 'fragt', 'frageWeg', 'pause', 'steuernEnde']);
+const VOM_ZUG = new Set(['zurueckgelegt', 'teil', 'schritt', 'zugEnde', 'abgegeben', 'handelt', 'fragt', 'frageWeg', 'pause', 'steuernEnde']);
 
 /**
  * Events: from the gesture   zeigen { hoert }, ziel { schild }, gewaehlt { ziel }, abbruch
  *         from the voice     satz { text } ('' = nothing was said), hoert { an }
- *         from the island    eingabe { text }, frage { text, bot } (asked in the open island), stopp, weiter, zu, drin { an }
+ *         from the island    eingabe { text, dateien? }, frage { text, bot, dateien? } (asked in the open island), stopp, weiter, zu, drin { an }
  *         from the turn      teil { zug, text }, schritt { zug, satz }, zugEnde { zug, fehler?, ki?, faden?, nachricht?, imChat?, hinweis? }, abgegeben { zug, satz, faden? } (the answer comes elsewhere; with `faden` the island can open it)
+ *                            zurueckgelegt { zug } it did not go out, her sentence and its files lie at the field again (insel.js)
  *         from the steering  handelt { satz }, fragt { frage }, frageWeg, pause, steuernEnde { satz? }
  *         nochmals { antwort, gefragt, faden, nachricht, imChat } the last answer again, from the overview (insel.js keeps it)
  *         liest { an, satz? } the answer is being read aloud; `satz`: why it could not
@@ -118,13 +125,13 @@ function uebergang(s, e) {
 
     case 'eingabe': {
       const text = String(e.text || '').trim();
-      return text && (s.zustand === 'tippt' || (s.zustand === 'antwortet' && !s.laeuft)) ? abschicken(s, text) : nur(s);
+      return text && (s.zustand === 'tippt' || (s.zustand === 'antwortet' && !s.laeuft)) ? abschicken(s, text, undefined, s.zustand === 'antwortet' ? e.dateien : null) : nur(s);
     }
 
     case 'frage': {
       if (laeuft) return { stand: s, wirkungen: [{ art: 'absage' }] };
       const text = String(e.text || '').trim();
-      return text && !haeltGezeigtes(s) ? abschicken({ zug: s.zug }, text, e.bot || 'aktiv') : nur(s);
+      return text && !haeltGezeigtes(s) ? abschicken({ zug: s.zug }, text, e.bot || 'aktiv', e.dateien) : nur(s);
     }
 
     case 'schritt': // what the bot does now; at the computer the steering says it better
@@ -136,13 +143,13 @@ function uebergang(s, e) {
       // The bot took back what it said before a step: what stands there stays until the next words come
       if (!e.text) return nur(s);
       // While it works the text is kept and shown at the end: the step in progress is what the person must see
-      return nur(s.zustand === 'denkt' || s.zustand === 'antwortet' ? { zustand: 'antwortet', laeuft: true, gesendet: true, zug: s.zug, antwort: e.text, gefragt: s.gefragt } : { ...s, antwort: e.text });
+      return nur(s.zustand === 'denkt' || s.zustand === 'antwortet' ? { zustand: 'antwortet', laeuft: true, gesendet: true, zug: s.zug, antwort: e.text, ...frageVon(s) } : { ...s, antwort: e.text });
 
     case 'handelt': {
       // The bot works at the computer: that shows whatever else is on, also for a turn from the chat window
       const eigen = laeuft && s.gesendet;
       return {
-        stand: { zustand: 'handelt', satz: e.satz || 'Arbeitet', gesendet: eigen, getan: true, zug: s.zug, antwort: eigen ? s.antwort : '', ...(eigen ? { gefragt: s.gefragt } : {}) },
+        stand: { zustand: 'handelt', satz: e.satz || 'Arbeitet', gesendet: eigen, getan: true, zug: s.zug, antwort: eigen ? s.antwort : '', ...(eigen ? frageVon(s) : {}) },
         wirkungen: haeltGezeigtes(s) ? [{ art: 'wegwerfen' }] : [],
       };
     }
@@ -151,7 +158,7 @@ function uebergang(s, e) {
       return { stand: { zustand: 'fragt', frage: e.frage, gesendet: false, zug: s.zug, antwort: '' }, wirkungen: haeltGezeigtes(s) ? [{ art: 'wegwerfen' }] : [] };
     case 'frageWeg':
       if (s.zustand !== 'fragt') return nur(s);
-      return nur({ zustand: 'handelt', satz: 'Arbeitet', gesendet: s.gesendet, getan: s.getan === true, zug: s.zug, antwort: s.antwort, gefragt: s.gefragt });
+      return nur({ zustand: 'handelt', satz: 'Arbeitet', gesendet: s.gesendet, getan: s.getan === true, zug: s.zug, antwort: s.antwort, ...frageVon(s) });
     case 'pause':
       return s.zustand === 'handelt' || s.zustand === 'denkt' ? nur({ ...s, zustand: 'pause' }) : nur(s);
     case 'weiter':
@@ -173,7 +180,7 @@ function uebergang(s, e) {
       const wo = wohin(e);
       return {
         stand: {
-          zustand: 'antwortet', laeuft: false, zug: s.zug, antwort, gefragt: s.gefragt,
+          zustand: 'antwortet', laeuft: false, zug: s.zug, antwort, ...frageVon(s),
           // Why it did not work stays until she has seen it: she looks at the window she pointed at, not up here
           bis: fehler || e.liest ? null : e.zeit + ANTWORT_MS,
           ...(e.liest && !fehler ? { liest: true } : {}),
@@ -195,8 +202,11 @@ function uebergang(s, e) {
       if (e.zug !== s.zug || !laeuft || !s.gesendet) return nur(s);
       // What was written so far is not the answer: only where it is now
       return nur(e.faden
-        ? { zustand: 'antwortet', laeuft: false, zug: s.zug, antwort: e.satz, gefragt: s.gefragt, bis: e.zeit + ANTWORT_MS, faden: e.faden, imChat: true }
+        ? { zustand: 'antwortet', laeuft: false, zug: s.zug, antwort: e.satz, ...frageVon(s), bis: e.zeit + ANTWORT_MS, faden: e.faden, imChat: true }
         : { ...meldung(e.satz, 'info', e.zeit), zug: s.zug });
+
+    case 'zurueckgelegt':
+      return e.zug === s.zug && laeuft && s.gesendet ? nur({ ...RUHE, zug: s.zug }) : nur(s);
 
     case 'abbruch': // Esc and the way out of the gesture; `stopp` is the button
     case 'stopp':

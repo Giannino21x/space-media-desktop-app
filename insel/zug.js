@@ -109,7 +109,7 @@ function createZug({ fenster, ansicht, flaechen, rahmen, ueber, anlegen, senden,
       else if (was === 'stopp' || was === 'weiter' || was === 'zu') buehne.ereignis({ art: was });
       else if (was === 'chat') { const { faden, nachricht } = buehne.stand; if (faden) { imChat(faden, nachricht); buehne.ereignis({ art: 'zu' }); } }
       else if (was === 'ki') { if (buehne.stand.ki) { kiWahl(); buehne.ereignis({ art: 'zu' }); } }
-      else if (was === 'eingabe') buehne.ereignis({ art: 'eingabe', text: String(angaben.text || '').slice(0, 2000) });
+      else if (was === 'eingabe') buehne.ereignis({ art: 'eingabe', text: String(angaben.text || '').slice(0, 2000), dateien: angaben.dateien });
     },
     esc() {
       if (!ESC_HIER.has(buehne.stand.zustand)) return false;

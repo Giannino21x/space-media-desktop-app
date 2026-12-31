@@ -18,15 +18,19 @@
     }
   }
 
+  const FENSTER_H = 400; // the panel's window (insel-ui.js, PANEL_H)
+
   /**
    * @param {object} o
    * @param {(was: string, angaben?: object) => void} o.taste
    * @param {(hoehe: number) => void} o.hoehe      the island's height for what is shown now
    * @param {(feld: HTMLElement|null) => void} o.fokus  the keyboard for a field, null gives it back
+   * @param {(weiter: (kennungen: string[]) => void) => void} [o.dateien]  the files that lie at «Nachfragen», once all are read
    */
-  function erstellen({ taste, hoehe, fokus }) {
+  function erstellen({ taste, hoehe, fokus, dateien: mitDateien = (weiter) => weiter([]) }) {
     let s = { zustand: 'ruhe' };
     let teil = '';
+    let bereit = false;  // files wait for the next question, or are being dragged over
     let hinweis = false; // the first time: what goes along, and what is blackened
 
     $('z-stopp').innerHTML = '<span>Stopp</span><kbd>Esc</kbd>';
@@ -102,6 +106,7 @@
       }
       const feld = s.zustand === 'tippt' || (s.zustand === 'antwortet' && !s.laeuft);
       teilZeigen(s.zustand === 'fragt' ? 'fragt' : s.zustand === 'antwortet' ? (feld ? 'antwort-feld' : 'antwort') : hinweis && s.zustand === 'zeigt' ? 'hinweis' : hinweis && feld ? 'hinweis-feld' : feld ? 'feld' : '');
+      bereitZeigen();
       $('z-eingabe').placeholder = s.zustand === 'tippt' ? 'Schreib oder sprich' : 'Nachfragen';
       if (s.zustand !== vorher.zustand) {
         if (!feld) { $('z-eingabe').value = ''; $('z-senden').disabled = true; fokus(null); }
@@ -111,8 +116,24 @@
       messen();
     }
 
+    /** What she points at never takes a file along: at that field none is shown */
+    function bereitZeigen() { $('z-bereit').hidden = !bereit || s.zustand === 'zeigt' || s.zustand === 'tippt'; }
+
     /** The row (a long sentence makes it higher) plus whatever is below it */
-    function messen() { hoehe($('z-zeile').offsetHeight + (teil ? $('z-koerper').offsetHeight : 0) + 12); }
+    function messen() {
+      const a = $('z-antwort');
+      const brauch = () => $('z-zeile').offsetHeight + (teil || !$('z-bereit').hidden ? $('z-koerper').offsetHeight : 0) + 12;
+      const oben = a.scrollTop;
+      const unten = a.scrollHeight - oben - a.clientHeight < 8;
+      a.style.maxHeight = '';
+      // Files for the next question below a long answer: the answer gives way and rolls, the field stays in the window
+      const zuviel = brauch() - FENSTER_H;
+      if (zuviel > 0 && a.offsetHeight) {
+        a.style.maxHeight = `${Math.max(44, a.offsetHeight - zuviel)}px`;
+        a.scrollTop = s.laeuft && unten ? a.scrollHeight : oben;
+      }
+      hoehe(brauch());
+    }
 
     $('z-stopp').addEventListener('click', () => taste(s.liest ? 'still' : 'stopp'));
     $('z-lesen').addEventListener('click', () => taste('lesen'));
@@ -126,12 +147,14 @@
     $('z-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const text = $('z-eingabe').value.trim();
-      if (text) taste('eingabe', { text });
+      if (!text) return;
+      if (s.zustand === 'tippt') taste('eingabe', { text });
+      else mitDateien((dateien) => taste('eingabe', { text: $('z-eingabe').value.trim() || text, dateien }));
     });
     // A button never takes the keyboard from the window the bot works in
     $('zug').addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
 
-    return { zeichnen, set hinweis(an) { hinweis = an; }, set cloud(an) { $('z-cloud').hidden = !an; } };
+    return { zeichnen, set bereit(an) { bereit = an; bereitZeigen(); messen(); }, set hinweis(an) { hinweis = an; }, set cloud(an) { $('z-cloud').hidden = !an; } };
   }
 
   window.SpaceZug = { erstellen };

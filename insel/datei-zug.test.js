@@ -1,0 +1,509 @@
+// node --test insel/datei-zug.test.js: a question with files from the island's window to the app's page and back, through the
+// real host (insel.js) and the real door to the page (app-seite.js). Electron, the page and the clock are stand-ins.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const Module = require('module');
+const { EventEmitter } = require('events');
+
+const MIN = 60_000;
+const ICH = 'p1|firmaA';
+const FADEN = '11111111-2222-4333-8444-555555555555';
+
+/** `seite`: what the app's page says it can; `lage`: the server's answers by path → [status, body] */
+async function aufbau(t, { kann = { dateien: true, besitzer: ICH }, mitDateien = true, server = {}, an = true, firma = 'p1.firmaA' } = {}) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_700_000_000_000 });
+  const fenster = [];
+  const zurInsel = [];
+  const zurSeite = [];
+  const handler = new Map();
+  const hoerer = new Map();
+  const gesendet = [];
+  const log = [];
+  const wege = [];
+  const chatDateien = [];
+  class Fenster extends EventEmitter {
+    constructor(o) {
+      super();
+      this.o = o; this.b = { x: 0, y: 0, width: 10, height: 10 }; this.weg = false;
+      const wc = Object.assign(new EventEmitter(), { session: {}, send: (k, d) => { if (o.title === 'SPACE Insel') zurInsel.push([k, structuredClone(d)]); } });
+      this.webContents = new Proxy(wc, { get: (z, k) => { const v = k in z ? z[k] : () => Promise.resolve(); return typeof v === 'function' ? v.bind(z) : v; } });
+      this.sender = this.webContents;
+      fenster.push(this);
+      return new Proxy(this, { get: (z, k) => (k in z ? z[k] : () => Promise.resolve()) });
+    }
+    isDestroyed() { return this.weg; }
+    destroy() { if (this.weg) return; this.weg = true; this.emit('closed'); }
+    setBounds(b) { this.b = { ...this.b, ...b }; } getBounds() { return this.b; } isVisible() { return true; }
+  }
+  const cookies = Object.assign(new EventEmitter(), { get: async (f) => (f.name === 'sme-firma' && firma ? [{ name: 'sme-firma', value: firma }] : []) });
+  const powerMonitor = new EventEmitter();
+  const appSession = {
+    cookies,
+    fetch: async (url, init) => {
+      const pfad = new URL(url).pathname;
+      gesendet.push({ pfad, init });
+      const [status, body] = (typeof server === 'function' ? server(pfad) : server[pfad]) || [200, {}];
+      return { ok: status < 400, status, headers: new Map(), json: async () => body, text: async () => JSON.stringify(body) };
+    },
+  };
+  const ipcMain = {
+    handle: (k, f) => handler.set(k, f), removeHandler: (k) => handler.delete(k),
+    on: (k, f) => hoerer.set(k, f), removeListener: (k) => hoerer.delete(k),
+  };
+  const display = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 }, scaleFactor: 1 };
+  const electron = {
+    BrowserWindow: Fenster, ipcMain, powerMonitor, clipboard: {}, nativeTheme: new EventEmitter(),
+    screen: Object.assign(new EventEmitter(), { getPrimaryDisplay: () => display, getAllDisplays: () => [display], getDisplayMatching: () => display, getDisplayNearestPoint: () => display, getCursorScreenPoint: () => ({ x: 900, y: 900 }) }),
+    globalShortcut: { register: () => true, unregister() {}, isRegistered: () => false },
+    session: { fromPartition: (n) => (n === 'insel' ? { setPermissionRequestHandler() {}, setPermissionCheckHandler() {} } : appSession) },
+  };
+  const laden = Module._load;
+  Module._load = function (name, ...rest) {
+    if (name === 'electron') return electron;
+    if (name === 'uiohook-napi') throw new Error('no hook in a test');
+    return laden.call(this, name, ...rest);
+  };
+  for (const d of ['./insel', './pet', './zug', './zeigen']) delete require.cache[require.resolve(d)];
+  const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'insel-datei-'));
+  fs.writeFileSync(path.join(ordner, 'insel.json'), JSON.stringify({ an, diktat: false, pet: false, begruesst: true }));
+  const { createInselHost } = require('./insel');
+  const { createAppSeite } = require('./app-seite');
+  const appWc = { send: (k, ...d) => zurSeite.push([k, ...structuredClone(d)]), isCrashed: () => abgestuerzt, isLoadingMainFrame: () => laedt };
+  let abgestuerzt = false; let laedt = false; let insel = null;
+  const appFenster = { webContents: appWc, isDestroyed: () => false };
+  const appSeite = createAppSeite({ ipcMain, fenster: () => appFenster, herkunft: (e) => (e.fremd ? null : 'https://app.test'), insel: () => insel, mitDateien });
+  insel = createInselHost({
+    appUrl: 'https://app.test', appPartition: 'persist:test', userDataDir: ordner, log: (z) => log.push(z), seite: { keineAufnahme: () => true, ...appSeite },
+    zeigen: () => wege.push('App vorne'), navigieren: (p) => wege.push(p), dateiZumChat: (d) => chatDateien.push(d), beiEinstellungen() {}, appFokussiert: () => false,
+  });
+  t.after(() => { insel.shutdown(); Module._load = laden; fs.rmSync(ordner, { recursive: true, force: true }); });
+  const ruhe = async () => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
+  insel.starten();
+  await ruhe();
+  const inselFenster = () => fenster.find((f) => f.o.title === 'SPACE Insel' && !f.weg);
+  const ruf = async (k, ...a) => { const r = await handler.get(k)({ sender: inselFenster().sender }, ...a); await ruhe(); return r; };
+  const vonSeite = (k, ...a) => hoerer.get(k)({ sender: appWc }, ...a);
+  if (kann) vonSeite('insel:zuege', true, kann);
+  await ruhe();
+  const stand = async () => (await ruf('insel:hallo')).dateien;
+  let runde = null;
+  const dazu = async (name, bytes = 10) => { runde = (await stand()).runde; return ruf('insel:datei-dazu', { runde, name, type: 'application/pdf', daten: new Uint8Array(bytes).fill(7).buffer }); };
+  const namen = async () => (await stand()).dateien.map((d) => d.name);
+  const fragen = async (text = 'Welche Frist?', bot = null) => ruf('insel:fragen', { text, botId: bot, dateien: (await stand()).dateien.map((d) => d.kennung) });
+  const auftrag = () => (zurSeite.filter(([k]) => k === 'insel:zug-auftrag').at(-1) || [])[1];
+  const melden = async (m) => { vonSeite('insel:zug-meldung', { zug: auftrag().zug, ...m }); await ruhe(); };
+  const holen = (zug, i, event = {}) => handler.get('insel:zug-datei')({ sender: appWc, ...event }, zug, i);
+  const gemeldet = () => zurInsel.filter(([k]) => k === 'insel:dateien').at(-1)[1];
+  const zustand = () => zurInsel.filter(([k]) => k === 'insel:zug').at(-1)[1];
+  const vor = async (ms) => { for (let weg = 0; weg < ms; weg += 1000) { t.mock.timers.tick(Math.min(1000, ms - weg)); await ruhe(); } };
+  return {
+    insel, appSeite, ruf, vonSeite, stand, dazu, namen, fragen, auftrag, melden, holen, gemeldet, zustand, vor, ruhe, cookies, powerMonitor, log, wege, chatDateien, gesendet, zurSeite, zurInsel, inselFenster, handler, hoerer, appWc, ordner,
+    absturz() { abgestuerzt = true; appSeite.abgestuerzt(); }, set laedt(v) { laedt = v; },
+    stopps: () => zurSeite.filter(([k]) => k === 'insel:zug-stopp').map(([, n]) => n),
+    aufgeraeumt: () => zurSeite.filter(([k]) => k === 'insel:dateien-weg').flatMap(([, k]) => k),
+    cookie: async (name, value, entfernt = false) => { cookies.emit('changed', {}, { name, value }, entfernt ? 'expired' : 'explicit', entfernt); await ruhe(); },
+  };
+}
+
+test('the turn names its files, the page fetches them one by one, and once the sentence is in the chat they are gone', async (t) => {
+  const a = await aufbau(t);
+  await a.dazu('Mietvertrag.pdf', 3);
+  await a.dazu('Nachtrag.docx', 5);
+  assert.equal(await a.fragen(), true);
+  const z = a.auftrag();
+  assert.deepEqual(z.dateien, [{ name: 'Mietvertrag.pdf', type: 'application/pdf', size: 3 }, { name: 'Nachtrag.docx', type: 'application/pdf', size: 5 }]);
+  assert.equal(z.besitzer, ICH);
+  assert.equal(z.text, 'Welche Frist?');
+  assert.doesNotMatch(JSON.stringify(z), /kennung|daten"/);
+  assert.deepEqual(a.zustand().dateien, ['Mietvertrag.pdf', 'Nachtrag.docx'], 'the island shows them under her sentence');
+  const d = a.holen(z.zug, 1);
+  assert.ok(d.daten instanceof ArrayBuffer);
+  assert.equal(d.daten.byteLength, 5);
+  await a.melden({ art: 'speichert' });
+  await a.melden({ art: 'faden', faden: FADEN });
+  assert.equal(a.holen(z.zug, 0), null);
+  await a.melden({ art: 'teil', text: 'Drei Monate.' });
+  await a.melden({ art: 'ende', faden: FADEN, imChat: false });
+  await a.vor(1000);
+  assert.equal(a.zustand().zustand, 'antwortet');
+  assert.deepEqual(a.zustand().dateien, ['Mietvertrag.pdf', 'Nachtrag.docx']);
+  assert.deepEqual(await a.namen(), []);
+  assert.deepEqual(a.aufgeraeumt(), []);
+});
+
+test('nobody else gets a file: another window, another origin, a wrong number, a wrong place, before a question', async (t) => {
+  const a = await aufbau(t);
+  await a.dazu('a.pdf');
+  assert.equal(a.holen(0, 0), null);
+  assert.equal(a.holen(1, 0), null);
+  await a.fragen();
+  const { zug } = a.auftrag();
+  assert.equal(a.holen(zug, 0, { sender: {} }), null);
+  assert.equal(a.holen(zug, 0, { fremd: true }), null);
+  for (const [n, i] of [[zug + 1, 0], [zug - 1, 0], [zug, -1], [zug, 1], [zug, 0.5], [zug, null]]) assert.equal(a.holen(n, i), null);
+  assert.ok(a.holen(zug, 0));
+  // What another window says about the turn changes nothing
+  a.hoerer.get('insel:zug-meldung')({ sender: {} }, { zug, art: 'faden', faden: FADEN });
+  a.hoerer.get('insel:besitzer')({ sender: {} }, 'p2|firmaB');
+  assert.ok(a.holen(zug, 0));
+});
+
+test('it fails before the chat: sentence and files are back, and the next try has the same key', async (t) => {
+  const a = await aufbau(t);
+  await a.dazu('a.pdf');
+  await a.fragen();
+  const { zug, versuch } = a.auftrag();
+  assert.match(versuch, /^[0-9a-f-]{36}$/);
+  await a.melden({ art: 'speichert' });
+  await a.melden({ art: 'ende', faden: null, imChat: false, fehler: 'Keine Verbindung.' });
+  assert.equal(a.zustand().zustand, 'ruhe');
+  assert.deepEqual([a.gemeldet().text, a.gemeldet().satz], ['Welche Frist?', 'Keine Verbindung.']);
+  assert.deepEqual(await a.namen(), ['a.pdf']);
+  assert.equal(a.holen(zug, 0), null);
+  await a.fragen('Und welche Kaution?');
+  assert.equal(a.auftrag().versuch, versuch);
+  assert.ok(a.auftrag().zug > zug);
+  // The page is slow to say the end of the old one: nothing happens to the new one
+  a.vonSeite('insel:zug-meldung', { zug, art: 'ende', faden: null, imChat: false, fehler: 'x' });
+  assert.ok(a.holen(a.auftrag().zug, 0));
+});
+
+test('Stopp: before the sentence is saved everything is back, after it nothing', async (t) => {
+  const a = await aufbau(t);
+  await a.dazu('a.pdf');
+  await a.fragen();
+  const eins = a.auftrag().zug;
+  await a.ruf('insel:zug', { was: 'stopp' });
+  assert.deepEqual(a.stopps(), [eins]);
+  assert.equal(a.zustand().satz, 'Gestoppt');
+  assert.equal(a.gemeldet().text, 'Welche Frist?');
+  assert.deepEqual(await a.namen(), ['a.pdf']);
+  await a.vor(2000);
+  await a.fragen();
+  await a.melden({ art: 'speichert' });
+  await a.ruf('insel:zug', { was: 'stopp' });
+  assert.deepEqual(await a.namen(), []);
+  assert.equal(a.gemeldet().text, undefined);
+  assert.deepEqual(a.aufgeraeumt(), [], 'her sentence in the chat may name them');
+});
+
+test('the chat refuses one: only that one is gone, its reason is said', async (t) => {
+  const a = await aufbau(t);
+  await a.dazu('gut.pdf');
+  await a.dazu('Name.lnk');
+  await a.fragen();
+  await a.melden({ art: 'dateiNein', i: 1, name: 'Name.lnk', satz: '«Name.lnk» geht nicht.' });
+  await a.melden({ art: 'ende', faden: null, imChat: false, fehler: '«Name.lnk» geht nicht.' });
+  assert.deepEqual(await a.namen(), ['gut.pdf']);
+  assert.equal(a.gemeldet().satz, '«Name.lnk» geht nicht.');
+  assert.equal(a.gemeldet().text, 'Welche Frist?');
+});
+
+test('no sign of life for two minutes: stopped and back; with one it goes on', async (t) => {
+  const a = await aufbau(t);
+  await a.dazu('a.pdf');
+  await a.fragen();
+  for (let i = 0; i < 3; i++) { await a.vor(MIN); await a.melden({ art: 'laedt', i: 0 }); }
+  assert.deepEqual(a.stopps(), []);
+  await a.vor(2 * MIN);
+  assert.deepEqual(a.stopps(), [a.auftrag().zug]);
+  assert.equal(a.gemeldet().satz, 'Das Senden kam nicht voran.');
+  assert.equal(a.zustand().zustand, 'ruhe');
+  assert.deepEqual(await a.namen(), ['a.pdf']);
+});
+
+test('ten minutes after the drop a waiting file is gone, also one that came back', async (t) => {
+  const a = await aufbau(t);
+  await a.dazu('a.pdf');
+  await a.vor(9 * MIN);
+  await a.fragen();
+  await a.melden({ art: 'ende', faden: null, imChat: false, fehler: 'Netz.' });
+  assert.deepEqual(await a.namen(), ['a.pdf']);
+  await a.vor(MIN);
+  assert.deepEqual(await a.namen(), []);
+  assert.match(a.gemeldet().satz, /nicht mehr bereit/);
+  assert.equal(a.gemeldet().verworfen, undefined, 'her sentence stays');
+  assert.equal(a.aufgeraeumt().length, 1);
+});
+
+const AUS = {
+  'locked': (a) => a.powerMonitor.emit('lock-screen'),
+  'asleep': (a) => a.powerMonitor.emit('suspend'),
+  'signed out (cookie)': (a) => a.cookie('sb-x-auth-token', '', true),
+  'another firm (cookie)': (a) => a.cookie('sme-firma', 'p1.firmaB'),
+  'another firm (the page says so)': (a) => a.vonSeite('insel:besitzer', 'p1|firmaB'),
+  'nobody any more (the page says so)': (a) => a.vonSeite('insel:besitzer', null),
+  'the page loads anew': (a) => a.appSeite.navigiert(),
+  'the island is switched off': (a) => a.insel.schalten(false),
+  'the island\'s window crashed': (a) => a.inselFenster().webContents.emit('render-process-gone'),
+  'the app quits': (a) => a.insel.shutdown(),
+};
+for (const [was, tun] of Object.entries(AUS)) {
+  for (const wo of ['waiting', 'given']) {
+    test(`${was}, ${wo}: nothing is left, neither file nor sentence`, async (t) => {
+      const a = await aufbau(t);
+      await a.dazu('a.pdf');
+      let zug = null;
+      if (wo === 'given') { await a.fragen(); zug = a.auftrag().zug; assert.ok(a.holen(zug, 0)); }
+      const vorher = a.zurInsel.length;
+      await tun(a);
+      await a.ruhe();
+      if (zug !== null) {
+        const h = a.handler.get('insel:zug-datei');
+        assert.equal(h({ sender: a.appWc }, zug, 0), null);
+        // What the page still reports brings nothing back
+        a.vonSeite('insel:zug-meldung', { zug, art: 'ende', faden: null, imChat: false, fehler: 'x' });
+        await a.vor(3 * MIN);
+      }
+      const neu = a.zurInsel.slice(vorher).filter(([k]) => k === 'insel:dateien').map(([, d]) => d);
+      assert.ok(neu.every((d) => !d.text && !d.dateien.length), JSON.stringify(neu));
+      if (!/crashed|quits|switched off/.test(was)) assert.ok(neu.some((d) => d.verworfen));
+      if (/switched off|crashed|quits/.test(was)) return;
+      assert.deepEqual(await a.namen(), []);
+      if (zug !== null) assert.equal(a.zustand().zustand, 'ruhe');
+      if (/firm|nobody|signed|loads/.test(was)) assert.deepEqual(a.aufgeraeumt(), [], 'the page is somebody else\'s by now');
+    });
+  }
+}
+
+test('another firm in the middle of a turn, then failure, Stopp and time limit: nothing of the first firm lies at the field', async (t) => {
+  for (const danach of ['ende', 'stopp', 'frist', 'besitzer']) {
+    await t.test(danach, async (t2) => {
+      const a = await aufbau(t2);
+      await a.dazu('Lohn A.pdf');
+      await a.fragen('Was verdient Huber?');
+      if (danach !== 'besitzer') await a.cookie('sme-firma', 'p1.firmaB');
+      if (danach === 'ende') await a.melden({ art: 'ende', faden: null, imChat: false, fehler: 'Netz' });
+      if (danach === 'stopp') await a.ruf('insel:zug', { was: 'stopp' });
+      if (danach === 'frist') await a.vor(3 * MIN);
+      if (danach === 'besitzer') await a.melden({ art: 'ende', faden: null, imChat: false, grund: 'besitzer' });
+      const s = a.gemeldet();
+      assert.deepEqual([s.dateien, s.text], [[], undefined]);
+      assert.equal(a.zustand().zustand, 'ruhe');
+      assert.equal(a.zustand().gefragt, undefined);
+    });
+    t.mock.timers.reset();
+  }
+});
+
+const sitzung = (konto, nr = 1) => `base64-${Buffer.from(JSON.stringify({ access_token: `kopf.${Buffer.from(JSON.stringify({ iss: 'x', sub: konto, nr })).toString('base64url')}.unterschrift` })).toString('base64url')}`;
+for (const wo of ['waiting', 'given']) {
+  test(`another account over the first one, without signing out, ${wo}: nothing is left; the same one with a fresh token keeps all`, async (t) => {
+    const a = await aufbau(t);
+    await a.cookie('sb-x-auth-token', sitzung('p1'));
+    await a.dazu('a.pdf');
+    await a.cookie('sb-x-auth-token', sitzung('p1', 2));
+    assert.deepEqual(await a.namen(), ['a.pdf']);
+    if (wo === 'given') await a.fragen();
+    await a.cookie('sb-x-auth-token', sitzung('p2'));
+    assert.deepEqual(await a.namen(), []);
+    assert.equal(a.gemeldet().verworfen, true);
+    if (wo === 'given') assert.equal(a.holen(a.auftrag().zug, 0), null);
+    assert.deepEqual(a.aufgeraeumt(), []);
+  });
+}
+
+test('the same firm again, a fresh token and the very first answer discard nothing', async (t) => {
+  const a = await aufbau(t, { firma: null });
+  await a.dazu('a.pdf');
+  await a.cookie('sme-firma', 'p1.firmaA');
+  await a.cookie('sme-firma', 'p1.firmaA');
+  a.vonSeite('insel:besitzer', ICH);
+  assert.deepEqual(await a.namen(), ['a.pdf']);
+});
+
+test('401 from the server: gone', async (t) => {
+  let status = 200;
+  const a = await aufbau(t, { server: () => [status, {}] });
+  await a.dazu('a.pdf');
+  status = 401;
+  a.insel.neuLaden();
+  await a.vor(1000);
+  assert.deepEqual(await a.namen(), []);
+});
+
+test('the page crashes before the chat has it: back; after that it is as without files', async (t) => {
+  const a = await aufbau(t);
+  await a.dazu('a.pdf');
+  await a.fragen();
+  a.absturz();
+  await a.ruhe();
+  assert.deepEqual(await a.namen(), ['a.pdf']);
+  assert.equal(a.gemeldet().text, 'Welche Frist?');
+  assert.equal(a.zustand().zustand, 'ruhe');
+});
+
+test('dropped while a turn runs: that turn never gets it, the question after it does', async (t) => {
+  const a = await aufbau(t);
+  await a.ruf('insel:fragen', { text: 'Hallo', botId: null });
+  const { zug } = a.auftrag();
+  assert.equal(a.auftrag().dateien, undefined);
+  assert.equal((await a.dazu('a.pdf')).ok, true);
+  assert.equal(a.holen(zug, 0), null);
+  await a.ruf('insel:zug', { was: 'stopp' });
+  assert.deepEqual(await a.namen(), ['a.pdf'], 'Esc ends the turn, not the file');
+  await a.vor(2000);
+  await a.ruf('insel:fragen', { text: 'Hallo', botId: null });
+  await a.melden({ art: 'faden', faden: FADEN });
+  await a.melden({ art: 'teil', text: 'Guten Tag' });
+  await a.melden({ art: 'ende', faden: FADEN, imChat: false });
+  await a.ruf('insel:zug', { was: 'eingabe', text: 'Und das?', dateien: (await a.stand()).dateien.map((d) => d.kennung) });
+  assert.equal(a.auftrag().text, 'Und das?');
+  assert.equal(a.auftrag().dateien.length, 1);
+  await a.ruf('insel:datei-weg', null);
+  assert.ok(a.holen(a.auftrag().zug, 0), 'taking away what waits does not touch a turn');
+});
+
+test('pointing never takes a file along, a question replaced by pointing gives back only the files', async (t) => {
+  const a = await aufbau(t);
+  await a.dazu('a.pdf');
+  a.insel.anzeige.melden({ art: 'zeigen', hoert: true });
+  a.insel.anzeige.melden({ art: 'gewaehlt', ziel: false });
+  a.insel.anzeige.melden({ art: 'satz', text: 'Was ist das?' });
+  await a.ruhe();
+  assert.equal(a.auftrag().text, 'Was ist das?');
+  assert.equal(a.auftrag().dateien, undefined);
+  assert.deepEqual(await a.namen(), ['a.pdf']);
+  await a.ruf('insel:zug', { was: 'stopp' });
+  await a.vor(2000);
+  await a.fragen();
+  const alt = a.auftrag().zug;
+  a.insel.anzeige.melden({ art: 'zeigen', hoert: true });
+  a.insel.anzeige.melden({ art: 'gewaehlt', ziel: false });
+  a.insel.anzeige.melden({ art: 'satz', text: 'Nein, das hier' });
+  await a.ruhe();
+  assert.ok(a.stopps().includes(alt));
+  assert.equal(a.auftrag().text, 'Nein, das hier');
+  assert.equal(a.auftrag().dateien, undefined);
+  assert.deepEqual(await a.namen(), ['a.pdf']);
+  assert.equal(a.gemeldet().text, '');
+});
+
+test('typing after pointing takes no file along either, even if the window says so', async (t) => {
+  const a = await aufbau(t);
+  await a.dazu('a.pdf');
+  a.insel.anzeige.melden({ art: 'zeigen', hoert: false });
+  a.insel.anzeige.melden({ art: 'gewaehlt', ziel: false });
+  await a.ruf('insel:zug', { was: 'eingabe', text: 'Was ist das?', dateien: (await a.stand()).dateien.map((d) => d.kennung) });
+  assert.equal(a.auftrag().text, 'Was ist das?');
+  assert.equal(a.auftrag().dateien, undefined);
+});
+
+test('a question that shows other files than those waiting does not go', async (t) => {
+  const a = await aufbau(t);
+  await a.dazu('a.pdf');
+  const [{ kennung }] = (await a.stand()).dateien;
+  await a.dazu('b.pdf');
+  await a.ruf('insel:fragen', { text: 'Frist?', botId: null, dateien: [kennung] });
+  assert.equal(a.auftrag(), undefined);
+  assert.equal(a.gemeldet().text, 'Frist?');
+});
+
+test('a page that takes no files never gets the sentence without them, and nothing goes through the address', async (t) => {
+  // It takes files when they are dropped and is replaced by one that does not
+  const a = await aufbau(t);
+  await a.dazu('a.pdf');
+  await a.dazu('b.pdf');
+  a.vonSeite('insel:zuege', false);
+  await a.fragen();
+  assert.equal(a.auftrag(), undefined, 'it waits for the page');
+  await a.vor(8000);
+  assert.equal(a.auftrag(), undefined);
+  assert.deepEqual(a.wege, []);
+  assert.equal(a.gemeldet().alt, true);
+  assert.equal(a.gemeldet().text, 'Welche Frist?');
+  assert.deepEqual(await a.namen(), ['a.pdf', 'b.pdf']);
+  const [{ kennung }] = (await a.stand()).dateien;
+  assert.equal(await a.ruf('insel:datei-chat', { kennung }), true);
+  assert.equal(a.chatDateien[0].name, 'a.pdf');
+  assert.ok(Buffer.isBuffer(a.chatDateien[0].daten));
+  assert.deepEqual(await a.namen(), ['b.pdf']);
+});
+
+test('the page comes back in time: the turn goes out with its files, also with one read while it was away', async (t) => {
+  const a = await aufbau(t);
+  await a.dazu('a.pdf');
+  a.vonSeite('insel:zuege', false);
+  assert.equal((await a.dazu('b.pdf')).ok, true);
+  await a.fragen();
+  await a.vor(2000);
+  a.vonSeite('insel:zuege', true, { dateien: true, besitzer: ICH });
+  assert.equal(a.auftrag().dateien.length, 2);
+  assert.ok(a.holen(a.auftrag().zug, 0));
+});
+
+test('an older page, and as long as it is not switched on: the island offers nothing and takes nothing', async (t) => {
+  for (const [name, o] of [['older page', { kann: undefined }], ['no owner', { kann: { dateien: true, besitzer: null } }], ['switched off', { mitDateien: false }]]) {
+    await t.test(name, async (t2) => {
+      const a = await aufbau(t2, { ...o, ...(name === 'older page' ? { kann: {} } : {}) });
+      assert.equal((await a.ruf('insel:hallo')).einstellungen.dateienHier, false);
+      assert.equal((await a.dazu('a.pdf')).ok, false);
+      assert.deepEqual(await a.namen(), []);
+    });
+    t.mock.timers.reset();
+  }
+  await t.test('and gone again when the page is gone', async (t2) => {
+    const a = await aufbau(t2);
+    assert.equal((await a.ruf('insel:hallo')).einstellungen.dateienHier, true);
+    a.appSeite.navigiert();
+    assert.equal((await a.ruf('insel:hallo')).einstellungen.dateienHier, false);
+  });
+});
+
+test('mail: all files she sees, from the memory here; a strange id, too much or another owner sends nothing', async (t) => {
+  const a = await aufbau(t, { server: { '/api/mail/send': [200, {}] } });
+  await a.dazu('a.pdf', 3);
+  await a.dazu('b.pdf', 4);
+  const k = (await a.stand()).dateien.map((d) => d.kennung);
+  const mails = () => a.gesendet.filter((g) => g.pfad === '/api/mail/send');
+  const mail = (dateien) => a.ruf('insel:mail', { an: 'x@y.ch', betreff: 'B', text: 'T', dateien });
+  assert.equal((await mail([k[0], crypto.randomUUID()])).ok, false);
+  assert.equal((await mail(['C:\\Users\\ich\\a.pdf'])).ok, false);
+  assert.equal(mails().length, 0);
+  assert.deepEqual(await a.namen(), ['a.pdf', 'b.pdf']);
+  assert.equal((await mail(k)).ok, true);
+  assert.deepEqual(JSON.parse(mails()[0].init.body).attachments.map((x) => [x.filename, Buffer.from(x.data, 'base64').length]), [['a.pdf', 3], ['b.pdf', 4]]);
+  assert.deepEqual(await a.namen(), []);
+  await a.dazu('gross.pdf', 3 * 1024 * 1024 + 1);
+  assert.match((await mail((await a.stand()).dateien.map((d) => d.kennung))).meldung, /Zu gross/);
+  assert.equal(mails().length, 1);
+  assert.deepEqual(await a.namen(), ['gross.pdf']);
+});
+
+test('a mail the server refuses leaves the files, the old way with one file stays', async (t) => {
+  const a = await aufbau(t, { server: { '/api/mail/send': [500, {}] } });
+  await a.dazu('a.pdf');
+  assert.equal((await a.ruf('insel:mail', { an: 'x@y.ch', dateien: (await a.stand()).dateien.map((d) => d.kennung) })).ok, false);
+  assert.deepEqual(await a.namen(), ['a.pdf']);
+  await a.ruf('insel:mail', { an: 'x@y.ch', dateien: [{ name: 'alt.pdf', type: '', base64: 'QUJD' }] });
+  assert.equal(JSON.parse(a.gesendet.at(-1).init.body).attachments[0].filename, 'alt.pdf');
+  await a.ruf('insel:datei-chat', { name: 'alt.pdf', type: 'x', daten: new ArrayBuffer(3) });
+  assert.equal(a.chatDateien[0].name, 'alt.pdf');
+});
+
+test('no name, no sentence and no owner in the log, and nothing on the disk', async (t) => {
+  const a = await aufbau(t);
+  await a.dazu('Lohn Huber.pdf');
+  await a.fragen('Was verdient Huber?');
+  await a.melden({ art: 'dateiNein', i: 0, name: 'Lohn Huber.pdf', satz: 'Nein Huber' });
+  await a.melden({ art: 'ende', faden: null, imChat: false, fehler: 'Nein Huber' });
+  await a.dazu('Lohn Huber.pdf');
+  await a.fragen('Was verdient Huber?');
+  await a.vor(3 * MIN);
+  await a.cookie('sme-firma', 'p1.firmaB');
+  assert.ok(a.log.some((z) => /^dateien: 1/.test(z)));
+  assert.doesNotMatch(a.log.join('\n'), /Huber|Lohn|verdient|firma/);
+  assert.deepEqual(fs.readdirSync(a.ordner), ['insel.json']);
+  assert.doesNotMatch(fs.readFileSync(path.join(a.ordner, 'insel.json'), 'utf8'), /Huber/);
+});
+
+test('main.js: the page that navigated and the one that crashed are told apart, and files are not switched on', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.match(main, /'did-navigate', \(\) => \{ appSeite\.navigiert\(\);/);
+  assert.match(main, /'render-process-gone', appSeite\.abgestuerzt\)/);
+  assert.match(main, /const DATEIEN_AN = false;/);
+  assert.match(main, /herkunft: appSenderOrigin, insel: \(\) => insel, mitDateien: DATEIEN_AN \}/);
+});

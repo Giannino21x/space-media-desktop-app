@@ -99,5 +99,5 @@ test('main.js hört auf die Meldung, nur von Seiten der App, und die Insel fragt
   assert.match(main, /ipcMain\.on\('insel:aufnahme', \(event, offen\) => \{ if \(appSenderOrigin\(event\)\) aufnahme\.melden\(event\.sender, offen\); \}\)/);
   assert.match(main, /seite: \{ keineAufnahme: \(\) => aufnahme\.keine,/);
   assert.match(main, /beginnt: \(\) => \{ if \(insel\) insel\.appNimmtAuf\(\); \}/);
-  assert.match(lesen('../preload.js'), /version: 12,[\s\S]*aufnahme: \(offen\) => ipcRenderer\.send\('insel:aufnahme'/);
+  assert.match(lesen('../preload.js'), /version: 13,[\s\S]*aufnahme: \(offen\) => ipcRenderer\.send\('insel:aufnahme'/);
 });

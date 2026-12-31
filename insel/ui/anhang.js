@@ -42,17 +42,21 @@
     return offen || dateien.length < 4 ? { zeigt: dateien, mehr: 0 } : { zeigt: dateien.slice(0, 2), mehr: dateien.length - 2 };
   }
 
-  /** One file as it stands above the question and, after sending, below it; `mehr`: the one that stands for the others */
-  function kapsel(name, mehr) {
+  /** The files of a mail from here, together: its request holds 4.5 MB and carries them a third larger */
+  const MAIL_BYTES = 3 * 1024 * 1024;
+
+  /** One file as it stands above the question and, after sending, below it; `mehr`: the one that stands for the others,
+   *  `liest`: it is still being read */
+  function kapsel(name, mehr, liest) {
     const el = document.createElement('span');
     el.className = mehr ? 'anhang mehr' : 'anhang';
     if (mehr) { el.textContent = name; return el; }
-    el.innerHTML = `${window.SpaceSymbole.datei}<b></b>`;
+    el.innerHTML = `${window.SpaceSymbole.datei}<b></b>${liest ? '<i>liest</i>' : ''}`;
     el.querySelector('b').textContent = name;
     return el;
   }
 
-  const api = { HOECHSTENS, MAX_BYTES, worte, annehmen, groesse, auswahl, kapsel };
+  const api = { HOECHSTENS, MAX_BYTES, MAIL_BYTES, worte, annehmen, groesse, auswahl, kapsel };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.SpaceAnhang = api;
 })();

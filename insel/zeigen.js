@@ -80,7 +80,7 @@ function createAblage({ warten = setTimeout, weg = clearTimeout } = {}) {
  * @param {() => void} o.vor                              the island back on top: its Stopp stays reachable
  * @param {(id: number) => void} [o.schirm]              she points on this display now
  * @param {() => void} o.absage                           a turn from the chat window steers: nothing of the island replaces it
- * @param {(auftrag: { zug, text, gezeigt: string|null, geschuetzt: boolean, weiter: boolean, bot?: string }) => void} o.abschicken
+ * @param {(auftrag: { zug, text, gezeigt: string|null, geschuetzt: boolean, weiter: boolean, bot?: string, dateien?: string[] }) => void} o.abschicken
  */
 function createZeigen({ fensterOptionen, fensterSichern, helferBauen, fenster, melden, stand, stimme, an, farbe, vor, schirm = () => {}, absage, abschicken, log = () => {} }) {
   const geste = createGeste();
@@ -335,7 +335,7 @@ function createZeigen({ fensterOptionen, fensterSichern, helferBauen, fenster, m
           // It could not be read: an id with nothing behind it, so the bot is told that something did not arrive
           const gezeigt = !e || geschuetzt ? null : e.ok ? ablage.merken({ ergebnis: gezeigtTeile(e.wert), ort: e.ort }) : crypto.randomUUID();
           unterwegs = e && e.ok ? { zug: w.zug, id: gezeigt, geholt: false } : null;
-          abschicken({ zug: w.zug, text: w.text, gezeigt, geschuetzt, weiter: w.weiter, ...(w.bot ? { bot: w.bot } : {}) });
+          abschicken({ zug: w.zug, text: w.text, gezeigt, geschuetzt, weiter: w.weiter, ...(w.bot ? { bot: w.bot } : {}), ...(w.dateien ? { dateien: w.dateien } : {}) });
         });
       }
     },

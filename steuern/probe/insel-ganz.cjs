@@ -36,6 +36,8 @@ const klick = (wahl) => `document.querySelector(${JSON.stringify(wahl)}).click()
 const freigabe = (l) => ({ id: 'f1', titel: 'Mail an Frau Brunner-Zehnder senden', text: `${SATZ}. ${SATZ}.`, art: 'mail', bot: 'b1', ...l });
 const RUHE = { steuernFrei: true, zeigenFrei: true, zeigen: true, zeigenGesehen: true, diktat: true, begruesst: true, an: true, inselVerschoben: false, letztesDiktat: null, lokalBereit: false, inselGroesse: 'normal', inselAussehen: 'app', taste: 'strgRechts', pet: true, petAktiv: true, zeigtLaeufe: true, zeigtFreigaben: true };
 const zug = (s) => `inselDemo.zug(${JSON.stringify({ ...s, gesicht: gesichtFuer(s) })})`;
+const VIER = [1, 2, 3, 4].map((n) => ({ kennung: `k${n}`, name: n === 1 ? DATEI : `Beleg ${n}.pdf`, groesse: 5e4 }));
+const bereit = (p) => `inselDemo.dateienStand(${JSON.stringify({ runde: 1, ...p })})`;
 const stand = (daten) => `inselDemo.stand(${JSON.stringify(standFuerInsel({ ok: true, status: 200, daten }))})`;
 
 // name → what to do in the page; the names of the pictures
@@ -99,8 +101,15 @@ const FAELLE = {
   'zug-antwort-lesbar': [zug({ zustand: 'antwortet', laeuft: false, lesbar: true, gefragt: `${SATZ}?`, antwort: `${SATZ}.`, faden: 'f', imChat: true })],
   'zug-antwort-liest': [zug({ zustand: 'antwortet', laeuft: false, lesbar: true, liest: true, gefragt: `${SATZ}?`, antwort: `${SATZ}.`, faden: 'f', imChat: true })],
   'zug-antwort-ohne-stimme': [zug({ zustand: 'antwortet', laeuft: false, lesbar: true, leseHinweis: VORLESE_GRUND, antwort: `${SATZ}.`, faden: 'f', imChat: true })],
+  // Files with a question (insel.js, dateienSenden): below a turn, below its answer, back at the field, one at a time
+  'dateien-im-zug': [zug({ zustand: 'denkt', satz: 'Vergleicht die Fristen', gefragt: `${SATZ}?`, dateien: [DATEI] }), bereit({ dateien: VIER })],
+  'dateien-nachfragen': [zug({ zustand: 'antwortet', laeuft: false, gefragt: `${SATZ}?`, dateien: [DATEI], antwort: `${SATZ}.`, faden: 'f', imChat: true })],
+  'dateien-zurueck': [zug({ zustand: 'ruhe' }), bereit({ dateien: VIER, text: SATZ, satz: 'Keine Verbindung zu SPACE Engine. Prüfe dein Netz und versuch es in einer Minute nochmals. Ein Teil der Dateien liegt nicht mehr bereit. Leg sie nochmals ab. 3 davon haben keinen Platz mehr, 20 gehen pro Frage.' })],
+  'dateien-einzeln': [bereit({ dateien: VIER, satz: 'Hier geht eine Datei aufs Mal. Deine Frage steht noch im Feld.', alt: true })],
+  'dateien-mail-zu-gross': [bereit({ dateien: [{ kennung: 'g', name: DATEI, groesse: 5e6 }], satz: '' }), klick('#q-mail')],
+  'dateien-verworfen': [bereit({ dateien: [], verworfen: true, satz: 'Die Dateien liegen nicht mehr bereit. Leg sie nochmals ab.' })],
 };
-const BILDER = new Set(['anpassen-insel-vorlesen', 'anpassen-insel-ohne-stimme', 'zug-antwort-lesbar', 'zug-antwort-liest', 'zug-antwort-ohne-stimme', 'stand-bereit', 'stand-limit', 'stand-ki-wahl', 'stand-aus', 'uebersicht-neu', 'uebersicht', 'uebersicht-lange-namen', 'uebersicht-termin', 'uebersicht-arbeit', 'uebersicht-fertig', 'freigabe-lang', 'fragen-lange-namen', 'mail', 'anpassen-insel', 'anpassen-diktat', 'klein-meldung', 'zug-handelt', 'zug-zeigt', 'zug-limit', 'datei', 'hinweis', 'fragen', 'begruessung', 'anpassen-bot', 'zug-gefragt', 'zug-antwort-gefragt', 'uebersicht-antwort', 'uebersicht-antwort-arbeit']);
+const BILDER = new Set(['dateien-im-zug', 'dateien-nachfragen', 'dateien-zurueck', 'dateien-einzeln', 'dateien-mail-zu-gross', 'dateien-verworfen', 'anpassen-insel-vorlesen', 'anpassen-insel-ohne-stimme', 'zug-antwort-lesbar', 'zug-antwort-liest', 'zug-antwort-ohne-stimme', 'stand-bereit', 'stand-limit', 'stand-ki-wahl', 'stand-aus', 'uebersicht-neu', 'uebersicht', 'uebersicht-lange-namen', 'uebersicht-termin', 'uebersicht-arbeit', 'uebersicht-fertig', 'freigabe-lang', 'fragen-lange-namen', 'mail', 'anpassen-insel', 'anpassen-diktat', 'klein-meldung', 'zug-handelt', 'zug-zeigt', 'zug-limit', 'datei', 'hinweis', 'fragen', 'begruessung', 'anpassen-bot', 'zug-gefragt', 'zug-antwort-gefragt', 'uebersicht-antwort', 'uebersicht-antwort-arbeit']);
 
 /** In the page: everything that is cut off, lies on something else or scrolls without saying so. Runs as text. */
 function pruefen() {

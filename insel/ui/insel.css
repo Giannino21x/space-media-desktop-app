@@ -232,6 +232,7 @@ html[data-streifen] .griff { opacity: 1; transition: opacity 0.25s, height 0.15s
 .zug .z-feld-zeile { position: static; background: rgb(var(--ueber) / 0.07); }
 .z-antwort:not([hidden]) ~ .z-feld-zeile { margin-top: 6px; }
 .z-hilft { padding: 6px 6px 8px 36px; }
+.z-bereit { padding: 2px 0 0; }
 .z-hinweis { padding: 0 6px 6px 36px; font-size: 12.5px; line-height: 1.4; color: var(--dim); }
 :is(#z-text, .z-antwort, .z-gefragt) { scrollbar-width: thin; scrollbar-color: rgb(var(--ueber) / 0.25) transparent; }
 .z-teil[hidden], .zug [hidden] { display: none; }
@@ -549,6 +550,7 @@ html[data-streifen] .griff { opacity: 1; transition: opacity 0.25s, height 0.15s
 .anhang { max-width: 100%; min-height: 28px; padding: 3px 3px 3px 9px; border-radius: 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 15px; background: rgb(var(--ueber) / 0.09); color: var(--ink); }
 .anhang > svg { flex: none; width: 14px; height: 14px; color: var(--ink-2); }
 .anhang b { font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.anhang i { flex: none; font-style: normal; color: var(--dim); }
 .anhang button { flex: none; width: 24px; height: 24px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; color: var(--dim); }
 .anhang button:hover { color: var(--ink); background: rgb(var(--ueber) / 0.1); }
 .anhang button:active { scale: 0.97; }

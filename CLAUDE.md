@@ -37,12 +37,16 @@ insel/             → Die Insel (Desktop, Windows): SPACE oben am Bildschirmran
                      der eigene Satz (`gefragt`) steht über dem Zug, die letzte Antwort 10 Min. in der Übersicht (`antwortMerken`), beides nur im Speicher;
                      zeigen während eines Zugs = Korrektur: der alte wartet in `daneben`, ihr Satz ersetzt ihn, ohne Satz läuft er weiter;
                      solange sie zeigt, steht die Steuerung still (`halten`/`loslassen`), eine Nachfrage nimmt das Gezeigte einmal mit;
-                     der Zug läuft in der Seite des App-Fensters, ohne dass sie wechselt (Brücke `spaceInselApp` v12: `zuege`,
+                     der Zug läuft in der Seite des App-Fensters, ohne dass sie wechselt (Brücke `spaceInselApp` v13: `zuege`,
                      `zugMelden`; Web `lib/insel/zug.ts`), das Gezeigte holt der Connector über seinen IPC-Kanal (`gezeigt`), in der
                      Cloud gibt es abgeben.js auf Anfrage des Servers selbst ab (`POST /api/gesehen`, nur nach dem Satz dazu an der Insel);
                      huelle.js = Wert je Zug: bleibt im Hauptprozess, die Seite bekommt nur den sha256, der Server gibt und nimmt nur mit dem Wert;
                      schritte.js = «Computer steuern» aus der Cloud (`POST /api/computer-schritte`): holt die Schritte selbst, führt sie über
                      den Host aus, gibt das Ergebnis ab; die Seite sieht nur den Schein;
+                     dateien.js = Dateien zu einer Frage (gebaut, NICHT eingeschaltet: `DATEIEN_AN` in main.js; Plan `docs/plans/2026-12-31-insel-datei.md`):
+                     Inhalt nur im Hauptprozess im Speicher, 10 Min., gehört genau einem Zug, die Seite holt Stück für Stück (`zugDatei`, Brücke v13).
+                     Weg bei Sperren, Abmelden, anderem Konto, anderer Firma (Cookie `sme-firma` und `besitzer` der Seite), Neuladen, Insel aus; nie ein Name im Log.
+                     app-seite.js = wer aus dem App-Fenster gehört wird und was die Seite kann. Probe: `nebenan.cjs --sekunden 110 steuern/probe/datei-lauf.cjs`;
                      buehne.js (wann er zu sehen ist), zug.js (Fenster, Ausweichen, Stopp), ui/zug-ui.js + ui/fragen.js (Ansicht
                      `zug`, liegt über allem anderen der Insel); das Pet zeigt dasselbe Gesicht. Keine zweite Leiste. Insel aus =
                      das Fenster kommt nur für den Zug. Proben mit Fenstern NUR über `node steuern/probe/nebenan.cjs …`
