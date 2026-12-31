@@ -8,6 +8,9 @@
 const FRIST_MS = 250; // the helper itself answers within 150 ms (MaxMarkeMs), this only catches a helper that is gone
 const ERST_FRIST_MS = 3_000; // the process starts first
 const RUHE_MS = 60_000;
+// All the helper may say besides numbers. Anything else is dropped, so no text, title or program name gets past here
+const ARTEN = ['marke', 'feld', 'fenster'];
+const QUELLEN = ['system', 'gemeldet', 'text'];
 
 /** @param {{ helferBauen?: () => { ruf: Function, beenden: () => void }, log?: (s: string) => void }} o */
 function createMarke({ helferBauen, log = () => {} }) {
@@ -32,7 +35,7 @@ function createMarke({ helferBauen, log = () => {} }) {
     }
     try {
       const o = await helfer.ruf('schreibmarke', {}, ms);
-      return o && [o.x, o.y].every(Number.isFinite) ? { x: o.x, y: o.y, hoehe: Number(o.hoehe) || 0, art: String(o.art), quelle: String(o.quelle || '') } : null;
+      return o && [o.x, o.y].every(Number.isFinite) && ARTEN.includes(o.art) ? { x: o.x, y: o.y, hoehe: Number(o.hoehe) || 0, art: o.art, quelle: QUELLEN.includes(o.quelle) ? o.quelle : '' } : null;
     } catch (err) {
       log(`wurf: kein Ort (${err && err.grund ? err.grund : 'fehler'})`);
       return undefined;
@@ -61,4 +64,4 @@ function createMarke({ helferBauen, log = () => {} }) {
   };
 }
 
-module.exports = { createMarke, FRIST_MS };
+module.exports = { createMarke, FRIST_MS, ARTEN, QUELLEN };

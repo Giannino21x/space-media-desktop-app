@@ -12,6 +12,7 @@ const path = require('node:path');
 const readline = require('node:readline');
 const { app, BrowserWindow, screen } = require('electron');
 const { createHelfer, helferPfad } = require('../helfer');
+const { ARTEN, QUELLEN } = require('../../insel/marke');
 const { blinkOrt } = require('./blinken.cjs');
 const { endpunkt, kleinesPet } = require('./wurf-teil.cjs');
 
@@ -23,6 +24,14 @@ const warten = (ms) => new Promise((r) => setTimeout(r, ms));
 let fehler = 0;
 const pruefen = (satz, ok) => { console.log(`${ok ? 'ok  ' : 'FEHLT'} ${prozent} % ${satz}`); if (!ok) fehler++; };
 const enden = [];
+// Every raw answer of the real helper: a place and fixed words, never text, a title or the name of a program
+let antworten = 0;
+let fremd = 0;
+const nurOrt = (o) => {
+  antworten++;
+  const gut = o === null || (Object.keys(o).sort().join() === 'art,hoehe,quelle,x,y' && [o.x, o.y, o.hoehe].every(Number.isInteger) && ARTEN.includes(o.art) && ['', ...QUELLEN].includes(o.quelle));
+  if (!gut) fremd++;
+};
 
 const WPF = path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'WPF');
 function nativ(art) {
@@ -43,7 +52,7 @@ async function helferFuer(griff) {
   const h = createHelfer({ pfad: helferPfad(), eigene: [process.ppid], nurFenster: [griff], nurMuster: true, hinten: true });
   enden.push(() => h.beenden());
   const id = (await h.ruf('fenster')).find((f) => f.id.startsWith(`${griff}:`)).id;
-  const frage = async () => { const t = performance.now(); const o = await h.ruf('schreibmarke', { fenster: id }); return { ...o, ms: performance.now() - t }; };
+  const frage = async () => { const t = performance.now(); const o = await h.ruf('schreibmarke', { fenster: id }); nurOrt(o); return { ...o, ms: performance.now() - t }; };
   // What the picture says about it: the way the real programs are measured (ein-lauf.cjs)
   frage.blinken = async (satz, x, y, hoehe) => {
     const b = await blinkOrt(() => h.ruf('bild', { fenster: id }));
@@ -176,6 +185,7 @@ app.whenReady().then(async () => {
   pruefen(`Webseite ohne Marke: ${[...new Set(ohne.map((o) => o.art))].join('/')}, 1. Aufruf ${Math.round(ohne[0].ms)} ms, 10. ${Math.round(ohne[9].ms)} ms; ein Bild danach ${danach.toFixed(1)} ms`, ohne.every((o) => o.ms < 150 && o.art === 'fenster') && !app.accessibilitySupportEnabled);
   console.log(`     ${prozent} % Webseite: 1. Aufruf ${Math.round(zeiten[0])} ms, 10. ${Math.round(zeiten[9])} ms; ein Bild mit 3000 neuen Zeilen ${vorher.toFixed(1)} ms vorher, ${nachher.toFixed(1)} ms nachher; Bedienungshilfen im Browser ${app.accessibilitySupportEnabled ? 'an' : 'aus'}`);
   for (const f of enden) f();
+  pruefen(`${antworten} Antworten: nur ein Ort und feste Wörter, nie Text, Titel oder Programm`, antworten > 0 && fremd === 0);
   console.log(fehler ? `${fehler} Fehler` : 'Schreibmarke in Ordnung.');
   app.exit(fehler ? 1 : 0);
 }).catch((err) => { console.error(err); for (const f of enden) f(); app.exit(1); });
