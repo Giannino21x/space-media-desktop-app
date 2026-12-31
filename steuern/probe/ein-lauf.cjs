@@ -10,14 +10,14 @@
 // first own click, key or movement ends it at once (Hand.cs). It opens its own windows, closes only those, and presses
 // nothing outside them. Microphone, speakers and what is copied stay pretended here too (geraete.cjs).
 //
-//   node steuern/probe/nebenan.cjs --echte-eingabe steuern/probe/ein-lauf.cjs <new folder>   the run
+//   node steuern/probe/start.cjs --los    the run: only start.cjs starts it, once nobody has touched the computer for ten minutes
 //   node steuern/probe/nebenan.cjs --sekunden 120 steuern/probe/ein-lauf.cjs <new folder>    the same steps on the invisible
 //        desktop, nothing real: hand, Word, Excel and calculator are pretended, Chrome is read for real
 // Then film.cjs makes the film from <new folder>.
 //
 // <new folder> wurf   another, shorter run instead: where the dictated text goes (wurf-teil.cjs), in Notepad, Word, Chrome and
-//        Edge with files of our own. After that the hand is gone, and new Outlook and Teams are asked while the person herself
-//        clicks into an empty message there: only what kind of place they tell, no picture, no title.
+//        Edge with files of our own. After that one click each into the message that stands open in new Outlook and Teams:
+//        only what kind of place they tell, no key, no picture, no title.
 const { bauen, nurLauf } = require('./nebenan.cjs');
 const { trocken } = nurLauf();
 const { starten } = require('./starten.cjs');
@@ -35,6 +35,10 @@ const { createSteuernHost, eigenePids } = require('../steuern');
 const { papier } = require('./papier.cjs');
 const { programmPfad } = require('./rechner.cjs');
 const wurfTeil = require('./wurf-teil.cjs');
+
+// Since when nobody but this run may have touched mouse or keyboard (start.cjs). Without it there is no real input
+const RUHIG_SEIT = Number(process.env.SPACE_LAUF_RUHIG_SEIT);
+if (!trocken && !(RUHIG_SEIT > 0)) { console.error('Mit echter Eingabe nur über start.cjs --los.'); process.exit(2); }
 
 const FRIST_MS = 120_000;
 const ZEICHEN = `SPACE-Probe-${crypto.randomBytes(3).toString('hex')}`; // in the title of every test file: only such windows are ours
@@ -86,6 +90,11 @@ function handStarten() {
   kind.stdin.on('error', () => {});
   const ruf = (...a) => new Promise((ja, nein) => { if (zu) { nein(new Error('Hand: weg')); return; } offen.set(String(++nr), { ja, nein }); kind.stdin.write(`${nr} ${a.join(' ')}\n`); });
   return { ruf, ende() { zu = true; kind.stdin.end(); } };
+}
+/** From here on the hand hears the person; what she did since start.cjs looked, Windows knows */
+async function niemandDa() {
+  if (trocken) return;
+  if (Number(await hand.ruf('ruhe')) + 100 < Date.now() - RUHIG_SEIT) throw new Error('Die Person hat selbst Maus oder Tastatur berührt.');
 }
 const griff = (f) => f.getNativeWindowHandle().readBigInt64LE().toString();
 const fensterVon = (h) => BrowserWindow.getAllWindows().find((f) => !f.isDestroyed() && griff(f) === h);
@@ -276,6 +285,7 @@ async function messen(test, flaeche, fremde) {
 
 async function wurfLauf(merken) {
   hand = merken.hand = handStarten();
+  await niemandDa();
   await hand.ruf('prozesse', ...eigenePids());
   if (!trocken && (await hand.ruf('laeuft', 'SPACE Media Engine')) === '1') throw new Error('SPACE Media Engine läuft noch: im Infobereich «Beenden». Es wurde nichts gedrückt.');
   const d = screen.getPrimaryDisplay();
@@ -283,7 +293,7 @@ async function wurfLauf(merken) {
   const gaeste = [];
   for (const [name, prozess] of [['neues Outlook', 'olk'], ['Teams', 'ms-teams']]) {
     const griffe = (await hand.ruf('suchen', prozess)).split(' ').filter(Boolean);
-    if (griffe.length) gaeste.push({ name, griffe }); else ergebnis.nichtGemessen[name] = 'nicht offen';
+    if (griffe.length) gaeste.push({ name, prozess, griffe }); else ergebnis.nichtGemessen[name] = 'nicht offen';
   }
   const { offen } = await oeffnen(wurfTeil.schreibbar(programme(), ordner, ZEICHEN), screen.dipToScreenRect(null, d.workArea), merken.fremde);
   try {
@@ -295,22 +305,23 @@ async function wurfLauf(merken) {
       if (i) await anordnen(offen, flaeche);
       await wurfTeil.messen({ offen, b: Math.floor(flaeche.width / 2), ho: Math.floor(flaeche.height / 2), bild, nummer: i + 1, trocken, ordner, ergebnis, beleg, klickAuf: async (p) => { await zu(p, 350); return klick(); }, vorne: () => hand.ruf('vorne'), merken });
     }
+    // The click into a window of hers, tried on one of ours: here nothing is pressed
+    const probe = trocken && offen.find((p) => p.name === 'Chrome');
+    if (probe) beleg('die Hand findet das Textfeld eines fremden Fensters', (await wurfTeil.insTextfeld({ hand, griffe: [probe.h], prozess: 'olk' })) === probe.h);
   } finally {
     for (const p of offen) await hand.ruf('schliessen', p.h).catch(() => {});
   }
   beleg('die Testdateien sind wieder zu', !!(await bis(async () => (await Promise.all(offen.map((p) => hand.ruf('suchen', p.prozess, ZEICHEN)))).every((s) => !s), 6000)));
   if (trocken || !gaeste.length) return;
-  person = () => {}; // from here on she clicks herself, and the hand is gone
-  hand.ende();
-  merken.hand = null;
   merken.frist(gaeste.length * 40_000);
-  await wurfTeil.fragen({ gaeste, ergebnis, beleg });
+  await wurfTeil.fragen({ gaeste, ergebnis, beleg, hand });
 }
 
 // ---- B and C ----
 
 async function lauf(merken) {
   hand = merken.hand = handStarten();
+  await niemandDa();
   await hand.ruf('prozesse', ...eigenePids());
   if (!trocken && (await hand.ruf('laeuft', 'SPACE Media Engine')) === '1') throw new Error('SPACE Media Engine läuft noch: im Infobereich «Beenden». Es wurde nichts gedrückt.');
 
@@ -597,11 +608,11 @@ app.whenReady().then(async () => {
   try {
     await Promise.race([
       process.argv[3] === 'wurf' ? wurfLauf(merken) : lauf(merken),
-      new Promise((_, nein) => { person = () => nein(new Error('Die Person hat selbst Maus oder Tastatur berührt.')); zeitUm = () => nein(new Error('Zeit um.')); merken.frist(FRIST_MS); }),
+      new Promise((_, nein) => { person = () => { ergebnis.person = true; nein(new Error('Die Person hat selbst Maus oder Tastatur berührt.')); }; zeitUm = () => nein(new Error('Zeit um.')); merken.frist(FRIST_MS); }),
     ]);
   } catch (err) {
     ergebnis.abbruch = err.message;
-    if (/^Die Person/.test(err.message)) ergebnis.person = true;
+    if (/^Die Person|^Hand: person/.test(err.message)) ergebnis.person = true;
     console.error(`Abbruch: ${err.message}`);
     if (merken.hand) console.error(`         vorne steht: ${await Promise.race([merken.hand.ruf('wer').catch(() => '?'), warten(500).then(() => '?')])}`);
   }
@@ -612,6 +623,7 @@ app.whenReady().then(async () => {
   // What this run opened, no other window. One that is gone already says no
   if (merken.hand) await Promise.race([Promise.all(merken.fremde.map((h) => merken.hand.ruf('schliessen', h).catch(() => {}))), warten(800)]);
   if (merken.hand) still(() => merken.hand.ende());
+  ergebnis.handWeg = Date.now(); // what comes after this is not from the run
   if (merken.kamera) await merken.kamera.aus();
   if (merken.wurf) still(() => merken.wurf());
   if (merken.linse) still(() => merken.linse.beenden());

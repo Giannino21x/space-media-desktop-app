@@ -1,8 +1,11 @@
 // Runs a program on a Windows desktop of its own that nobody sees: its windows have their own foreground and focus there and
 // cannot take them from the person at the computer. The desktop goes with the last process on it.
 // nebenan.exe <seconds> <output file> <program> [arguments]: ends with the exit code of the program, 124 = time is up.
-// nebenan.exe wo: the name of the desktop it runs on. Started and guarded by nebenan.cjs.
+// nebenan.exe wo: the name of the desktop it runs on.
+// nebenan.exe lage <program> …: is the person away? Milliseconds since her last input, what Windows says about full screen, then
+//   per program how many of its windows stand open on the screen. Numbers only, no title. Started and guarded by nebenan.cjs.
 using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -26,7 +29,40 @@ static class Nebenan {
   [DllImport("user32.dll")] static extern IntPtr GetThreadDesktop(uint faden);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformationW(IntPtr h, int was, StringBuilder name, int bytes, out int noetig);
 
+  [StructLayout(LayoutKind.Sequential)] struct Letzte { public uint Groesse, Zeit; }
+  [StructLayout(LayoutKind.Sequential)] struct Rand { public int L, O, R, U; }
+  delegate bool Je(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref Letzte l);
+  [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int zustand);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Je f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rand r);
+  [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
+
+  static int Offen(string programm) {
+    int n = 0;
+    var pids = new System.Collections.Generic.HashSet<int>();
+    foreach (var p in Process.GetProcessesByName(programm)) using (p) pids.Add(p.Id);
+    EnumWindows((h, l) => {
+      int pid; Rand r;
+      GetWindowThreadProcessId(h, out pid);
+      if (pids.Contains(pid) && IsWindowVisible(h) && !IsIconic(h) && GetWindowRect(h, out r) && r.R - r.L > 300 && r.U - r.O > 300) n++;
+      return true;
+    }, IntPtr.Zero);
+    return n;
+  }
+
   static int Main(string[] a) {
+    if (a.Length > 0 && a[0] == "lage") {
+      var e = new Letzte { Groesse = 8 };
+      int zustand;
+      if (!GetLastInputInfo(ref e) || SHQueryUserNotificationState(out zustand) != 0) return 3;
+      var zeile = new StringBuilder().Append(unchecked((uint)Environment.TickCount - e.Zeit)).Append(' ').Append(zustand);
+      for (int i = 1; i < a.Length; i++) zeile.Append(' ').Append(Offen(a[i]));
+      Console.WriteLine(zeile);
+      return 0;
+    }
     if (a.Length == 1 && a[0] == "wo") {
       var n = new StringBuilder(128);
       int noetig;
@@ -36,15 +72,15 @@ static class Nebenan {
     }
     string name = "space-probe-" + System.Diagnostics.Process.GetCurrentProcess().Id;
     if (CreateDesktopW(name, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000 /* GENERIC_ALL */, IntPtr.Zero) == IntPtr.Zero) { Console.Error.WriteLine("Desktop: " + Marshal.GetLastWin32Error()); return 2; }
-    var zeile = new StringBuilder();
-    for (int i = 2; i < a.Length; i++) zeile.Append(i > 2 ? " " : "").Append('"').Append(a[i]).Append('"');
+    var befehl = new StringBuilder();
+    for (int i = 2; i < a.Length; i++) befehl.Append(i > 2 ? " " : "").Append('"').Append(a[i]).Append('"');
     var erben = new Sicherheit { Groesse = Marshal.SizeOf(typeof(Sicherheit)), Erben = 1 };
     var aus = CreateFileW(a[1], 0x40000000, 3, ref erben, 2, 0x80, IntPtr.Zero);
     var s = new Start { Desktop = "WinSta0\\" + name, Flags = 0x100, Aus = aus, Fehler = aus };
     s.Groesse = Marshal.SizeOf(typeof(Start));
     Prozess p;
     // Suspended until it is in the job: with the job everything it started ends too
-    if (!CreateProcessW(null, zeile, IntPtr.Zero, IntPtr.Zero, true, 0x08000004 /* no console, suspended */, IntPtr.Zero, null, ref s, out p)) { Console.Error.WriteLine("Start: " + Marshal.GetLastWin32Error()); return 2; }
+    if (!CreateProcessW(null, befehl, IntPtr.Zero, IntPtr.Zero, true, 0x08000004 /* no console, suspended */, IntPtr.Zero, null, ref s, out p)) { Console.Error.WriteLine("Start: " + Marshal.GetLastWin32Error()); return 2; }
     var job = CreateJobObjectW(IntPtr.Zero, IntPtr.Zero);
     AssignProcessToJobObject(job, p.P);
     ResumeThread(p.T);

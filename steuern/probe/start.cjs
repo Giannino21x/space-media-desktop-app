@@ -1,7 +1,11 @@
 // The runs with real mouse and keyboard on any Windows computer, with one command:
 //   node steuern/probe/start.cjs             only looks: displays, scale, programs, what is in the way. Presses nothing.
-//   node steuern/probe/start.cjs --los       looks, then runs both (ein-lauf.cjs, then its part for the throw). Only with
-//                                            the person's own word, she must not touch mouse or keyboard meanwhile.
+//   node steuern/probe/start.cjs --los [--stunden 12]
+//                                            waits until the computer stands as the person left it for this (rechner.cjs: SPACE,
+//                                            Notepad, Word and Excel closed, new Outlook and Teams open, nobody there for ten
+//                                            minutes, no game, no full screen), then runs both (ein-lauf.cjs, then its part for
+//                                            the throw). It closes and opens nothing of hers. Her first own input ends a run at
+//                                            once; it then waits again and does what is still missing.
 //   node steuern/probe/start.cjs --trocken   the same chain on the invisible desktop, nothing real
 const { abwarten, ausfuehren } = require('./starten.cjs');
 const fs = require('node:fs');
@@ -11,42 +15,97 @@ const path = require('node:path');
 const hier = (n) => path.join(__dirname, n);
 const los = process.argv.includes('--los');
 const trocken = !los && process.argv.includes('--trocken');
+const nach = process.argv.indexOf('--stunden');
+const stunden = nach < 0 ? 12 : Number(process.argv[nach + 1]);
+const NOCHMALS_MS = 30_000;
 const enden = (satz) => { console.error(satz); process.exit(1); };
+const warten = (ms) => new Promise((ja) => { setTimeout(ja, ms); });
 
 if (process.platform !== 'win32') enden('Das ist kein Windows.');
+if (!(stunden > 0 && stunden <= 48)) enden('--stunden: eine Zahl bis 48.');
 try { require.resolve('electron'); } catch { enden('Zuerst im Ordner des Zweigs: npm ci'); }
-const { beurteilen, nachsehen } = require('./rechner.cjs');
+const { GAESTE, beurteilen, nachsehen, nochNicht } = require('./rechner.cjs');
+const { lageDerPerson } = require('./nebenan.cjs');
 
-const seh = abwarten(process.execPath, [hier('nebenan.cjs'), '--sekunden', '20', hier('bildschirme.cjs')], { encoding: 'utf8' });
-const zeile = /^BILDSCHIRME (.*)$/m.exec(seh.stdout || '');
-if (!zeile) enden('Die Bildschirme liessen sich nicht lesen.');
-const lage = nachsehen(JSON.parse(zeile[1]));
-const { halt, fehlt } = beurteilen(lage);
-console.log(`Windows ${lage.windows}, ${lage.bildschirme.map((b) => `${b.breite}×${b.hoehe} bei ${Math.round(b.skala * 100)} %${b.haupt ? ' (Hauptbildschirm)' : ''}`).join(', ')}`);
-for (const f of fehlt) console.log(`Nicht dabei: ${f}`);
-for (const h of halt) console.log(`Hält auf: ${h}`);
-if (!los && !trocken) { console.log(halt.length ? 'So startet der Lauf nicht.' : 'Bereit. Es wurde nichts gestartet.'); process.exit(halt.length ? 1 : 0); }
-if (los && halt.length) enden('Es wurde nichts gestartet.');
+const person = () => nochNicht(lageDerPerson(GAESTE.map(([, prozess]) => prozess)));
+/** Displays and programs → { lage, halt, fehlt } */
+function ansehen() {
+  const seh = abwarten(process.execPath, [hier('nebenan.cjs'), '--sekunden', '20', hier('bildschirme.cjs')], { encoding: 'utf8' });
+  const zeile = /^BILDSCHIRME (.*)$/m.exec(seh.stdout || '');
+  if (!zeile) return { halt: ['Die Bildschirme liessen sich nicht lesen.'], fehlt: [] };
+  const lage = nachsehen(JSON.parse(zeile[1]));
+  return { lage, ...beurteilen(lage) };
+}
+function sagen({ lage, halt, fehlt }) {
+  if (lage) console.log(`Windows ${lage.windows}, ${lage.bildschirme.map((b) => `${b.breite}×${b.hoehe} bei ${Math.round(b.skala * 100)} %${b.haupt ? ' (Hauptbildschirm)' : ''}`).join(', ')}`);
+  for (const f of fehlt) console.log(`Nicht dabei: ${f}`);
+  for (const h of halt) console.log(`Hält auf: ${h}`);
+}
 
-ausfuehren(process.execPath, [hier('../helfer/bauen.cjs')], { stdio: 'ignore' });
-const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'space-lauf-'));
-fs.writeFileSync(path.join(ordner, 'rechner.json'), JSON.stringify({ windows: lage.windows, bildschirme: lage.bildschirme, fehlt }, null, 2));
-const lauf = (name, ...mehr) => {
-  const ziel = path.join(ordner, name);
-  console.log(`\n=== ${name}`);
+let ordner = null;
+let nummer = 0;
+let ruhigSeit = 0;
+function lauf(name, ...mehr) {
+  const ziel = path.join(ordner, `${name}-${++nummer}`);
+  console.log(`\n=== ${name}, ${new Date().toLocaleTimeString('de-CH')}`);
   const art = los ? ['--echte-eingabe'] : ['--sekunden', '120'];
-  const r = abwarten(process.execPath, [hier('nebenan.cjs'), ...art, hier('ein-lauf.cjs'), ziel, ...mehr], { stdio: 'inherit' });
+  const r = abwarten(process.execPath, [hier('nebenan.cjs'), ...art, hier('ein-lauf.cjs'), ziel, ...mehr], { stdio: 'inherit', env: { ...process.env, SPACE_LAUF_RUHIG_SEIT: String(ruhigSeit) } });
   let e = {};
   try { e = JSON.parse(fs.readFileSync(path.join(ziel, 'ergebnis.json'), 'utf8')); } catch { /* it never got that far */ }
+  ruhigSeit = e.handWeg || 0;
   return { ok: r.status === 0, person: e.person === true, da: !!e.sekunden, ziel };
-};
-// The throw comes last: at its end she herself clicks into Outlook and Teams
-const eins = lauf('zeigen-und-steuern');
-let zwei = null;
-if (eins.person || !eins.da) console.log('Der zweite Lauf startet nicht.'); else zwei = lauf('wurf', 'wurf');
-if (lage.ffmpeg && eins.da) {
-  const film = abwarten(process.execPath, [hier('film.cjs'), eins.ziel, path.join(ordner, 'film.mp4')], { stdio: 'inherit' });
-  if (film.status !== 0) console.log('Der Film ging nicht, die Bilder sind da.');
 }
-console.log(`\n${eins.ok && zwei && zwei.ok ? 'Beide Läufe belegt.' : 'Nicht alles belegt, siehe oben.'} Ergebnis, Bilder und Film: ${ordner}`);
-process.exit(eins.ok && zwei && zwei.ok ? 0 : 1);
+
+(async () => {
+  let a = ansehen();
+  if (!los) sagen(a);
+  if (!los && !trocken) {
+    const nicht = person();
+    for (const g of nicht) console.log(`Wartet noch: ${g}`);
+    console.log(a.halt.length || nicht.length ? 'So startet der Lauf nicht.' : 'Bereit. Es wurde nichts gestartet.');
+    process.exit(a.halt.length || nicht.length ? 1 : 0);
+  }
+  ausfuehren(process.execPath, [hier('../helfer/bauen.cjs')], { stdio: 'ignore' });
+  ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'space-lauf-'));
+
+  let eins = null;
+  let zwei = null;
+  let zuletzt = '';
+  const ende = Date.now() + stunden * 3_600_000;
+  for (;;) {
+    if (los) {
+      // The quick look first, the thorough one only when it says yes, and the quick one again right before the start
+      let gruende = person();
+      if (!gruende.length) { a = ansehen(); gruende = a.halt.length ? a.halt : person(); }
+      ruhigSeit = Date.now();
+      if (gruende.length) {
+        const satz = gruende.join('; ');
+        if (satz !== zuletzt) console.log(`${new Date().toLocaleTimeString('de-CH')} Wartet: ${satz}`);
+        zuletzt = satz;
+        if (Date.now() > ende) enden(`In ${stunden} Stunden nicht so weit gewesen. ${nummer ? `Ergebnis bis hier: ${ordner}` : 'Es wurde nichts gestartet.'}`);
+        await warten(NOCHMALS_MS);
+        continue;
+      }
+      zuletzt = '';
+      sagen(a);
+    }
+    if (a.lage) fs.writeFileSync(path.join(ordner, 'rechner.json'), JSON.stringify({ windows: a.lage.windows, bildschirme: a.lage.bildschirme, fehlt: a.fehlt }, null, 2));
+    if (!eins) {
+      const r = lauf('zeigen-und-steuern');
+      if (los && r.person) { console.log('Jemand ist am Computer. Es wartet wieder.'); continue; }
+      eins = r;
+      if (!r.da) break;
+    }
+    const r = lauf('wurf', 'wurf');
+    if (los && r.person) { console.log('Jemand ist am Computer. Es wartet wieder.'); continue; }
+    zwei = r;
+    break;
+  }
+  if (a.lage && a.lage.ffmpeg && eins.da) {
+    const film = abwarten(process.execPath, [hier('film.cjs'), eins.ziel, path.join(ordner, 'film.mp4')], { stdio: 'inherit' });
+    if (film.status !== 0) console.log('Der Film ging nicht, die Bilder sind da.');
+  }
+  const gut = eins.ok && !!zwei && zwei.ok;
+  console.log(`\n${gut ? 'Beide Läufe belegt.' : 'Nicht alles belegt, siehe oben.'} Ergebnis, Bilder und Film: ${ordner}`);
+  process.exit(gut ? 0 : 1);
+})();

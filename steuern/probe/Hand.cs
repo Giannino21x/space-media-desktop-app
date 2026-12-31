@@ -6,6 +6,8 @@
 // One request per line, one answer per line: «<nr> <command> …» → «<nr> ja …» or «<nr> nein <reason>». On its own it says
 // «person», and «vorne <handle>» whenever another window comes to the front. Titles and contents never leave it, except
 // the calculator's display (`rechner`), for a calculator of the run.
+// In a window of the person's own (`gast`) it does one thing: one click, and only where Windows shows the pointer for text, so
+// never on a button or a link. No key ever goes there.
 //   hand.exe          real input
 //   hand.exe trocken  the same checks, no input at all (invisible desktop)
 using System;
@@ -52,6 +54,13 @@ static class Hand {
   [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr h, int code, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint von, uint bis, IntPtr modul, Melder m, uint prozess, uint faden, uint flags);
   [DllImport("user32.dll")] static extern int GetMessage(out Nachricht n, IntPtr h, uint a, uint b);
+  [StructLayout(LayoutKind.Sequential)] struct Zeiger { public int Groesse, Flags; public IntPtr Bild; public Punkt P; }
+  [StructLayout(LayoutKind.Sequential)] struct Letzte { public uint Groesse, Zeit; }
+  [StructLayout(LayoutKind.Sequential)] struct Rand { public int L, O, R, U; }
+  [DllImport("user32.dll")] static extern bool GetCursorInfo(ref Zeiger z);
+  [DllImport("user32.dll")] static extern IntPtr LoadCursor(IntPtr modul, IntPtr name);
+  [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref Letzte l);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rand r);
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string n);
 
   sealed class Nein : Exception { public Nein(string grund) : base(grund) { } }
@@ -60,6 +69,7 @@ static class Hand {
   static volatile bool person;
   static readonly object Schloss = new object();
   static readonly HashSet<long> Erlaubt = new HashSet<long>();
+  static readonly HashSet<long> Gaeste = new HashSet<long>();
   static readonly HashSet<int> Prozesse = new HashSet<int>();
   // What is held right now: it is let go whatever happens
   static readonly List<ushort> Gehalten = new List<ushort>();
@@ -165,6 +175,18 @@ static class Hand {
     if (!Darf(h)) { var k = new StringBuilder(200); GetClassName(h, k, 200); throw new Nein("fremd " + k); } // only the kind of window, never its title
     return h;
   }
+  static IntPtr Gast(string s) {
+    long n;
+    if (!Int64.TryParse(s, out n) || !Gaeste.Contains(n)) throw new Nein("fremd");
+    return new IntPtr(n);
+  }
+  /// Over that window of the person's, and over text in it?
+  static bool UeberText(IntPtr gast) {
+    if (GetAncestor(WindowFromPoint(Ort()), 2) != gast) return false;
+    if (trocken) return true;
+    var z = new Zeiger { Groesse = Marshal.SizeOf(typeof(Zeiger)) };
+    return GetCursorInfo(ref z) && z.Flags == 1 && z.Bild == LoadCursor(IntPtr.Zero, new IntPtr(32513) /* IDC_IBEAM */);
+  }
   /// The window a key would reach now. On an invisible desktop none is in front
   static void Vorne() { if (!trocken && !Darf(GetForegroundWindow())) throw new Nein("fremd-vorne"); }
 
@@ -191,6 +213,17 @@ static class Hand {
     switch (befehl) {
       case "darf": foreach (var s in a) Erlaubt.Add(Int64.Parse(s)); return "";
       case "prozesse": foreach (var s in a) Prozesse.Add(Int32.Parse(s)); return "";
+      case "gast": foreach (var s in a) Gaeste.Add(Int64.Parse(s)); return "";
+      case "gastrand": { Rand r; if (IsIconic(Gast(a[0])) || !GetWindowRect(Gast(a[0]), out r)) throw new Nein("klein"); return r.L + " " + r.O + " " + (r.R - r.L) + " " + (r.U - r.O); }
+      case "textklick": {
+        var g = Gast(a[0]);
+        if (!UeberText(g)) return "0";
+        Thread.Sleep(80); // still so, not only on the way there
+        if (!UeberText(g)) return "0";
+        Links(true); Thread.Sleep(60); Links(false);
+        return "1";
+      }
+      case "ruhe": { var l = new Letzte { Groesse = 8 }; GetLastInputInfo(ref l); return unchecked((uint)Environment.TickCount - l.Zeit).ToString(); }
       case "laeuft": { var p = Process.GetProcessesByName(a[0]); foreach (var x in p) x.Dispose(); return p.Length > 0 ? "1" : "0"; }
       case "suchen": return String.Join(" ", Suchen(a[0], a.Length > 1 ? a[1] : ""));
       case "legen": {

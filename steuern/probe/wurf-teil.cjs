@@ -5,7 +5,7 @@ const { nurGeprueft } = require('./nebenan.cjs');
 nurGeprueft();
 const fs = require('node:fs');
 const path = require('node:path');
-const { BrowserWindow, ipcMain, nativeImage, screen } = require('electron');
+const { ipcMain, nativeImage, screen } = require('electron');
 const { blinkOrt } = require('./blinken.cjs');
 const { createHelfer, helferPfad } = require('../helfer');
 const { eigenePids } = require('../steuern');
@@ -122,31 +122,44 @@ async function messen({ offen, b, ho, bild: schirm, nummer, trocken, ordner, erg
   merken.wurf = null;
 }
 
-/** Programs with the person's own things: she clicks into an empty message, we only learn what kind of place they tell */
-async function fragen({ gaeste, ergebnis, beleg }) {
-  const d = screen.getPrimaryDisplay().workArea;
-  const zettel = new BrowserWindow({ x: d.x + 20, y: d.y + d.height - 110, width: 460, height: 90, frame: false, focusable: false, alwaysOnTop: true, skipTaskbar: true, show: false });
-  const sagen = (t) => zettel.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><meta charset="utf-8"><body style="margin:0;padding:16px 20px;background:#111;color:#fff;font:16px/1.4 'Segoe UI'">${t}`)}`);
-  try {
-    for (const g of gaeste) {
-      const helfer = createHelfer({ pfad: helferPfad(), eigene: eigenePids, nurFenster: g.griffe, nurMuster: true });
-      try {
-        await sagen(`Bitte klick in ${g.name} in eine neue, leere Nachricht. Schreib nichts.`);
-        zettel.showInactive();
-        let seit = 0; let o = null;
-        // null = another window is in front. Eight seconds in front without a caret count as «tells none»
-        await bis(async () => {
-          const jetzt = await helfer.ruf('schreibmarke').catch(() => null);
-          if (!jetzt) { seit = 0; return false; }
-          o = jetzt; seit = seit || Date.now();
-          return o.art === 'marke' || Date.now() - seit > 8000;
-        }, 25_000);
-        if (!o) { ergebnis.nichtGemessen[g.name] = 'kam nicht nach vorne'; continue; }
-        (ergebnis.wurf = ergebnis.wurf || {})[g.name] = { art: o.art, quelle: o.quelle };
-        beleg(`${g.name}: ${o.art === 'marke' ? `meldet die Marke (${o.quelle})` : `meldet keine Marke, der Wurf geht ${o.art === 'feld' ? 'an den Rand des Felds' : 'in die Mitte des Fensters'}`}`, o.art === 'marke');
-      } finally { helfer.beenden(); }
+// Where a message is written, as parts of the window: in Outlook in the middle, in Teams at the bottom, looked for from below
+const STELLEN = {
+  olk: [0.6, 0.7, 0.5, 0.8].flatMap((y) => [0.6, 0.72, 0.5].map((x) => [x, y])),
+  'ms-teams': [0.97, 0.955, 0.94, 0.925, 0.91, 0.895, 0.88, 0.86, 0.84].map((y) => [0.6, y]),
+};
+/** One click where the pointer is one for text, else none → the window it went to, or null */
+async function insTextfeld({ hand, griffe, prozess }) {
+  await hand.ruf('gast', ...griffe);
+  for (const h of griffe) {
+    const rand = await hand.ruf('gastrand', h).catch((err) => { if (/klein/.test(err.message)) return null; throw err; });
+    if (!rand) continue;
+    const [l, o, b, ho] = rand.split(' ').map(Number);
+    for (const [x, y] of STELLEN[prozess]) {
+      await hand.ruf('maus', Math.round(l + b * x), Math.round(o + ho * y), 160);
+      await warten(120);
+      if ((await hand.ruf('textklick', h)) === '1') return h;
     }
-  } finally { zettel.destroy(); }
+  }
+  return null;
 }
 
-module.exports = { schreibbar, messen, fragen, kleinesPet, endpunkt };
+/** Programs with the person's own things: the hand clicks into the message that stands open there, we only learn what kind of
+ *  place they tell. No key, no picture, no title; whether it really was the message nobody looks up */
+async function fragen({ gaeste, ergebnis, beleg, hand }) {
+  for (const g of gaeste) {
+    const nicht = (grund) => { ergebnis.nichtGemessen[g.name] = grund; console.log(`         ${g.name}: nicht gemessen, ${grund}`); };
+    const helfer = createHelfer({ pfad: helferPfad(), eigene: eigenePids, nurFenster: g.griffe, nurMuster: true });
+    try {
+      await helfer.ruf('schreibmarke').catch(() => null); // started before the click, so its first answer is not the slow one
+      if (!(await insTextfeld({ hand, ...g }))) { nicht('kein Textfeld gefunden, es wurde nicht geklickt'); continue; }
+      let o = null;
+      await bis(async () => { o = (await helfer.ruf('schreibmarke').catch(() => null)) || o; return !!o && o.art === 'marke'; }, 4000);
+      if (!o) { nicht('es kam nach dem Klick nicht nach vorne'); continue; }
+      (ergebnis.wurf = ergebnis.wurf || {})[g.name] = { art: o.art, quelle: o.quelle };
+      if (o.art === 'marke') beleg(`${g.name}: meldet die Marke (${o.quelle})`, true);
+      else nicht(`es meldet keine Marke, der Wurf geht ${o.art === 'feld' ? 'an den Rand des Felds' : 'in die Mitte des Fensters'}; vielleicht stand dort nur Text und kein Schreibfeld`);
+    } finally { helfer.beenden(); }
+  }
+}
+
+module.exports = { schreibbar, messen, fragen, insTextfeld, kleinesPet, endpunkt };

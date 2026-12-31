@@ -46,6 +46,22 @@ function beurteilen({ system, prozesse: alle, pid, bildschirme, da, ffmpeg }) {
   return { halt, fehlt };
 }
 
+const RUHE_MS = 10 * 60_000;
+/** The person's programs that have to stand open, by the name of their process */
+const GAESTE = [['das neue Outlook', 'olk'], ['Teams', 'ms-teams']];
+// SHQueryUserNotificationState: 5 = an ordinary desktop, 6 = the first hour of a new account. Everything else is a full screen, a game, a talk or nobody there
+const DESKTOP = [5, 6];
+
+/** Why the run may not start now, [] = it may. Pure. `lage`: nebenan.cjs lageDerPerson(GAESTE), null = Windows did not say */
+function nochNicht(lage) {
+  if (!lage) return ['Windows sagt nicht, ob jemand am Computer ist'];
+  const gruende = [];
+  if (!(lage.ruheMs >= RUHE_MS)) gruende.push('keine zehn Minuten ohne Maus und Tastatur');
+  if (!DESKTOP.includes(lage.zustand)) gruende.push('ein Spiel, ein Vollbild oder ein gesperrter Bildschirm');
+  GAESTE.forEach(([name], i) => { if (!(lage.offen[i] > 0)) gruende.push(`${name} steht nicht offen auf dem Bildschirm`); });
+  return gruende;
+}
+
 function nachsehen(bildschirme) {
   return {
     system: process.platform, pid: process.pid, bildschirme,
@@ -56,4 +72,4 @@ function nachsehen(bildschirme) {
   };
 }
 
-module.exports = { beurteilen, nachsehen, programmPfad, prozesse };
+module.exports = { GAESTE, RUHE_MS, beurteilen, nochNicht, nachsehen, programmPfad, prozesse };

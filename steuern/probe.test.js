@@ -136,7 +136,96 @@ test('a computer is looked at before a run with real input: what is open or miss
   // Real input only with the word for it
   const start = skripte.find(([n]) => n === 'start.cjs')[1];
   assert.match(start, /const art = los \? \['--echte-eingabe'\]/);
-  assert.match(start, /if \(los && halt\.length\) enden/);
+});
+
+test('the run starts only when nobody has been there for ten minutes and her windows stand as agreed', () => {
+  const { nochNicht, RUHE_MS, GAESTE } = require('./probe/rechner.cjs');
+  assert.equal(RUHE_MS, 600_000);
+  const gut = { ruheMs: RUHE_MS, zustand: 5, offen: GAESTE.map(() => 1) };
+  assert.deepEqual(nochNicht(gut), []);
+  assert.match(nochNicht({ ...gut, ruheMs: RUHE_MS - 1 })[0], /zehn Minuten/);
+  assert.match(nochNicht({ ...gut, ruheMs: NaN })[0], /zehn Minuten/);
+  for (const zustand of [1, 2, 3, 4, 7, NaN]) assert.match(nochNicht({ ...gut, zustand })[0], /Spiel/);
+  assert.deepEqual(nochNicht({ ...gut, offen: [0, 1] }), ['das neue Outlook steht nicht offen auf dem Bildschirm']);
+  assert.deepEqual(nochNicht({ ...gut, offen: [1, 0] }), ['Teams steht nicht offen auf dem Bildschirm']);
+  assert.equal(nochNicht(null).length, 1);
+});
+
+/** start.cjs --los with everything played: `lagen` = what Windows says at each look, `laeufe` = how each run ends → { gestartet, zeilen, code } */
+async function losSpielen({ lagen, laeufe = [], halt = () => [] }) {
+  const vm = require('node:vm');
+  const pfad = require.resolve('./probe/start.cjs');
+  const { nochNicht, GAESTE } = require('./probe/rechner.cjs');
+  const gestartet = []; const zeilen = []; const dateien = new Map();
+  let uhr = 1_700_000_000_000;
+  let aus = false;
+  let fertig;
+  const code = new Promise((ja) => { fertig = ja; });
+  const Datum = class extends Date { constructor(...a) { super(...(a.length ? a : [uhr])); } static now() { return uhr; } };
+  const teile = {
+    './starten.cjs': {
+      ausfuehren() {},
+      abwarten(_p, args, o) {
+        if (args.some((x) => /bildschirme/.test(x))) return { stdout: 'BILDSCHIRME []' };
+        if (!args.some((x) => /ein-lauf/.test(x))) return { status: 0 };
+        const e = laeufe.shift();
+        gestartet.push({ echt: args.includes('--echte-eingabe'), wurf: args.at(-1) === 'wurf', seit: Number(o.env.SPACE_LAUF_RUHIG_SEIT), um: uhr });
+        uhr += 60_000;
+        dateien.set(args.find((x) => /-\d+$/.test(x)), JSON.stringify({ sekunden: 60, handWeg: uhr - 500, ...e }));
+        return { status: e.ok ? 0 : 1 };
+      },
+    },
+    'node:fs': { mkdtempSync: () => 'X', writeFileSync() {}, readFileSync: (p) => dateien.get(path.dirname(p)) },
+    './rechner.cjs': { GAESTE, nochNicht, beurteilen: () => ({ halt: halt(), fehlt: [] }), nachsehen: () => ({ windows: '11', bildschirme: [] }) },
+    './nebenan.cjs': { lageDerPerson: () => (lagen.length > 1 ? lagen.shift() : lagen[0]) },
+  };
+  const ruf = (n) => teile[n] || require(n);
+  ruf.resolve = () => '';
+  vm.runInNewContext(`(async () => {${fs.readFileSync(pfad, 'utf8')}\n})()`, {
+    require: ruf, __dirname: ordner, Date: Datum,
+    process: { platform: 'win32', argv: ['node', 'start.cjs', '--los', '--stunden', '1'], execPath: 'node', env: {}, exit(c) { aus = true; fertig(c); } },
+    console: { log: (z) => zeilen.push(z), error: (z) => zeilen.push(z) }, setTimeout: (f, ms) => { uhr += ms; if (!aus) setImmediate(f); }, // after the end nothing goes on
+  });
+  return { code: await code, gestartet, zeilen };
+}
+const DA = { ruheMs: 5_000, zustand: 5, offen: [1, 1] };
+const FORT = { ruheMs: 700_000, zustand: 5, offen: [1, 1] };
+
+test('start.cjs --los waits for that, and looks once more right before it starts', async () => {
+  const a = await losSpielen({ lagen: [DA, FORT, DA, FORT, FORT], laeufe: [{ ok: true }, { ok: true }] });
+  assert.equal(a.code, 0);
+  assert.deepEqual(a.gestartet.map((g) => [g.echt, g.wurf]), [[true, false], [true, true]]);
+  assert.ok(a.gestartet[0].um - 1_700_000_000_000 >= 60_000, 'waited twice');
+  assert.equal(a.gestartet[0].seit, a.gestartet[0].um);
+  assert.equal(a.gestartet[1].seit, a.gestartet[1].um - 500, 'the second one counts from when the hand of the first let go');
+  assert.equal(a.zeilen.filter((z) => /Wartet/.test(z)).length, 1, 'the same reason is said once');
+});
+
+test('her input ends a run, it waits again and does only what is missing', async () => {
+  const a = await losSpielen({ lagen: [FORT, FORT, DA, FORT, FORT, DA, FORT], laeufe: [{ person: true }, { ok: true }, { person: true }, { ok: true }] });
+  assert.equal(a.code, 0);
+  assert.deepEqual(a.gestartet.map((g) => g.wurf), [false, false, true, true]);
+});
+
+test('it never becomes so: nothing starts, also with a program of hers open', async () => {
+  for (const o of [{ lagen: [DA] }, { lagen: [null] }, { lagen: [FORT], halt: () => ['Noch offen, bitte schliessen: Word'] }]) {
+    const a = await losSpielen(o);
+    assert.equal(a.code, 1);
+    assert.deepEqual(a.gestartet, []);
+    assert.match(a.zeilen.at(-1), /nichts gestartet/);
+  }
+});
+
+test('the run with real input refuses without the word of start.cjs, and in a window of hers there is one click and no key', () => {
+  const ein = skripte.find(([n]) => n === 'ein-lauf.cjs')[1];
+  assert.ok(ein.indexOf('if (!trocken && !(RUHIG_SEIT > 0))') < ein.indexOf('handStarten()'));
+  assert.equal(ein.split('await niemandDa();').length, 3);
+  const hand = fs.readFileSync(path.join(ordner, 'Hand.cs'), 'utf8').replace(/\r\n/g, '\n');
+  assert.match(hand, /static bool Darf\(IntPtr h\) \{ return h != IntPtr\.Zero && \(Erlaubt\.Contains\(h\.ToInt64\(\)\) \|\| Prozesse\.Contains\(Pid\(h\)\)\); \}/, 'keys do not know the guests');
+  assert.match(hand, /if \(!UeberText\(g\)\) return "0";\n\s+Links\(true\);/);
+  assert.equal(hand.split('Gast(').length, 5);
+  const teil = skripte.find(([n]) => n === 'wurf-teil.cjs')[1];
+  assert.doesNotMatch(teil.slice(teil.indexOf('async function insTextfeld'), teil.indexOf('module.exports')), /'(tasten|text|halten|darf|legen|heben|bild)'/);
 });
 
 test('before a build: a probe that finds something, stops early or says nothing is red', () => {

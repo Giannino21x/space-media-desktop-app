@@ -31,6 +31,15 @@ const LAUF = path.join(__dirname, 'ein-lauf.cjs');
 const ECHT = '--echte-eingabe';
 const wo = () => { try { return ausfuehren(exe, ['wo'], { encoding: 'utf8' }).trim(); } catch { return ''; /* not built: not there */ } };
 
+/** Is the person away, and do her windows stand as the run needs them? → { ruheMs, zustand, offen: number[] }, null = Windows did not say */
+function lageDerPerson(programme) {
+  bauen('nebenan.exe', ['Nebenan.cs']);
+  try {
+    const [ruheMs, zustand, ...offen] = ausfuehren(exe, ['lage', ...programme], { encoding: 'utf8' }).trim().split(' ').map(Number);
+    return Number.isFinite(ruheMs) && Number.isFinite(zustand) && offen.length === programme.length ? { ruheMs, zustand, offen } : null;
+  } catch { return null; }
+}
+
 let geprueft = false;
 /** For parts that several probes share: ends the process unless the probe itself has asked first (`nurNebenan`, `nurLauf`) */
 function nurGeprueft() {
@@ -77,4 +86,4 @@ if (require.main === module) {
   process.exit(r.status === null ? 1 : r.status);
 }
 
-module.exports = { bauen, nurGeprueft, nurLauf, nurNebenan };
+module.exports = { bauen, lageDerPerson, nurGeprueft, nurLauf, nurNebenan };
