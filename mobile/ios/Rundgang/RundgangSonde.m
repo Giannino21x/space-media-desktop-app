@@ -28,6 +28,7 @@
 @interface RundgangSonde : NSObject
 + (WKWebView *)webIn:(UIView *)ansicht;
 + (UIScrollView *)rollerIn:(UIView *)ansicht;
++ (void)rollerListe:(UIView *)ansicht in:(NSMutableArray *)liste;
 + (void)bildTakt:(CADisplayLink *)link;
 + (NSString *)bildWerte;
 @end
@@ -1059,6 +1060,7 @@ static NSString *const kRoll =
     // Anmeldung: wo der Inhalt steht (y1 bis y2 auf dem Bildschirm) und was die Seite nach der Tastatur noch behält
     "var u=document.querySelector('.auth-container');if(u){var vv=window.visualViewport,vo=vv?vv.offsetTop:0,y1=1e9,y2=-1e9,d=document.documentElement;[].forEach.call(u.querySelectorAll('h1,h2,p,a,button,input,label,img,svg'),function(e){var b=e.getBoundingClientRect();if(b.width>4&&b.height>4){y1=Math.min(y1,b.top-vo);y2=Math.max(y2,b.bottom-vo)}});\n"
     "r.au={st:Math.round(u.scrollTop),sm:u.scrollHeight-u.clientHeight,ch:u.clientHeight,y1:Math.round(y1),y2:Math.round(y2),ih:innerHeight,wy:Math.round(scrollY),vo:Math.round(vo),kb:d.getAttribute('data-kb-open')||'nein',pb:Math.round(parseFloat(getComputedStyle(u).paddingBottom)||0),ob:getComputedStyle(d).getPropertyValue('--vv-obstruction-bottom').trim()||'leer'}}\n"
+    "if(r.au){var z=function(x){return Math.round(x*10)/10},v=function(n){return getComputedStyle(d).getPropertyValue(n).trim()||'leer'},m=u.querySelector('input[type=email],#email,input[name=email]');r.au.zl='scrollTop '+z(u.scrollTop)+', scrollHeight '+u.scrollHeight+', clientHeight '+u.clientHeight+', style.paddingBottom '+(u.style.paddingBottom||'leer')+' (berechnet '+getComputedStyle(u).paddingBottom+'), Feld email top '+(m?z(m.getBoundingClientRect().top):'fehlt')+', scrollY '+z(scrollY)+', visualViewport offsetTop '+(vv?z(vv.offsetTop):'fehlt')+' height '+(vv?z(vv.height):'fehlt')+', data-kb-open '+(d.getAttribute('data-kb-open')||'fehlt')+', --kb-offset-global '+v('--kb-offset-global')+', --vv-obstruction-bottom '+v('--vv-obstruction-bottom')+', iOS-Roller: '+(window.__rgRollNativ||'fehlt')}\n"
     "r.fg=fg;r.hi=hinter();r.n=a.n;r.lu=a.lu;r.fi=a.fi;if(e){r.kl=name(e);r.st=Math.round(e.scrollTop);r.sm=e.scrollHeight-e.clientHeight;r.px=Math.round(e.scrollTop-a.s0);r.sw=Math.round(e.scrollTop-(a.su==null?a.s0:a.su));r.t1=a.t1;r.t2=a.t2}\n"
     "r.ra=[].some.call(document.querySelectorAll('.seiten-rand--oben'),function(k){var b=k.getBoundingClientRect(),c=getComputedStyle(k);return b.height>0&&c.display!=='none'&&c.visibility!=='hidden'})?1:0;r.rd=document.querySelector('.seiten-rand--oben')?1:0;return r};\n"
     "var echt=window.fetch.bind(window),satz=' Laura leitet den Vorschlag von Tobias für den Messestand weiter und möchte bis morgen um 9 Uhr wissen, welche Fläche wir nehmen (erfunden).',text='';for(var n=1;n<=16;n++)text+=(n>1?'\\n\\n':'')+'Punkt '+n+'.'+satz;\n"
@@ -1845,6 +1847,16 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     });
 }
 
+// Alle nativen Roller der Seite mit Stand, Inhalt und Höhe: zeigt iOS eine andere Stelle, als die Seite meint? (q4)
++ (void)rollerListe:(UIView *)ansicht in:(NSMutableArray *)liste {
+    if (liste.count >= 6) return;
+    if ([ansicht isKindOfClass:[UIScrollView class]]) {
+        UIScrollView *r = (UIScrollView *)ansicht;
+        [liste addObject:[NSString stringWithFormat:@"%@ %.1f von %.0f in %.0f, Rand unten %.0f", NSStringFromClass([r class]), r.contentOffset.y, r.contentSize.height, r.bounds.size.height, r.adjustedContentInset.bottom]];
+    }
+    for (UIView *kind in ansicht.subviews) [self rollerListe:kind in:liste];
+}
+
 + (UIScrollView *)rollerIn:(UIView *)ansicht {
     UIScrollView *wahl = nil;
     if ([ansicht isKindOfClass:[UIScrollView class]]) {
@@ -2048,6 +2060,11 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
         // Rahmen der WebView und des Fensters: folgt die Hülle der Drehung?
         CGSize a = web.bounds.size, b = fenster.bounds.size;
         [web evaluateJavaScript:[NSString stringWithFormat:@"window.__rgNativ='Web %.0fx%.0f Fenster %.0fx%.0f'", a.width, a.height, b.width, b.height] completionHandler:nil];
+    }
+    if (mitRoll) {
+        NSMutableArray *liste = [NSMutableArray array];
+        [RundgangSonde rollerListe:web in:liste];
+        [web evaluateJavaScript:[NSString stringWithFormat:@"window.__rgRollNativ='%@'", [liste componentsJoinedByString:@"; "]] completionHandler:nil];
     }
     [web evaluateJavaScript:kMessung completionHandler:^(id ergebnis, NSError *fehler) {
         if ([ergebnis isKindOfClass:[NSString class]]) sondenAnsicht.accessibilityValue = ergebnis;

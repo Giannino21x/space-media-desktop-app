@@ -10849,6 +10849,9 @@ extension RundgangUITests {
         let a: [String: Any] = roAuth()
         guard !a.isEmpty else { throw Abbruch(grund: "\(wo): die Sonde findet die Anmeldeseite nicht") }
         if app.keyboards.firstMatch.exists { throw Abbruch(grund: "\(wo): die Tastatur geht nicht zu") }
+        // Zahlen für die Suche im Web-Code: hält die Seite die Stelle fest, oder zeigt nur iOS die alte?
+        let rahmen: CGRect = eingabe.exists ? eingabe.frame : .null
+        beobachtung(kurz, "\(a["zl"] as? String ?? "keine Zahlen"), Feld laut Bedienungshilfe \(rahmen.minY.isFinite ? "\(Int(rahmen.minY.rounded()))" : "fehlt")")
         let y1: Int = roZahl(a, "y1"), y2: Int = roZahl(a, "y2"), ih: Int = roZahl(a, "ih")
         var satz: String = "\(wo): Inhalt von \(y1) bis \(y2) px bei \(ih) px Höhe, Seite gerollt \(roZahl(a, "st")) von \(roZahl(a, "sm")) px, Fenster \(roZahl(a, "wy")) px"
         satz += ", Abstand unten \(roZahl(a, "pb")) px, Tastatur laut Seite \(a["kb"] as? String ?? "?"), verdeckt laut Seite \(a["ob"] as? String ?? "?") (Bild \(kurz))"
