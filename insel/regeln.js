@@ -227,6 +227,15 @@ function teamFuerInsel(team, bild = () => null) {
   return bots.slice(0, 40).map((b) => ({ id: String(b.id), name: String(b.name || 'Bot'), farbe: String(b.color || 'sky'), standard: !!b.isDefault, gesicht: bild(b.gesicht) || null }));
 }
 
+/**
+ * Is Steno in an online meeting of hers (Teams, Zoom, Meet)? From the answer of GET /api/runs/laufend: true or false, null when
+ * it could not be read. The waiting room and a pause count: she is in the call all the same.
+ */
+function meetingAus(antwort) {
+  const laeufe = antwort && antwort.ok && antwort.daten && antwort.daten.laufend;
+  return Array.isArray(laeufe) ? laeufe.some((l) => !!l && (l.art === 'meeting' || !!l.meetingId)) : null;
+}
+
 function inselLage({ laufend, freigaben, team, bild, profil, sprache, jetzt, jetztMs = Date.now() } = {}) {
   const laeufe = Array.isArray(laufend && laufend.laufend) ? laufend.laufend : [];
   const fertig = Array.isArray(laufend && laufend.fertig) ? laufend.fertig : [];
@@ -767,7 +776,7 @@ return {
   HALTEN_MIN_MS, DOPPEL_MS, MAX_AUFNAHME_MS,
   diktatTaste, inselRahmen, pillenRahmen, imRechteck, weckStreifen, inselLage, terminFuerInsel, fertigFuerInsel, TERMIN_VORLAUF_MIN, BOT_FARBEN, multipart, formular, notizErgebnis, liveWeg, liveStabil, liveErgebnis, LIVE_SCHLUSS_MS, LIVE_SCHLANGE_BYTES, LIVE_SITZUNG_MS, LIVE_SITZUNG_SICHER_MS, diktatFehler, aufraeumen, TASTEN, einstellungPruefen, tasteVon, LETZTES_MS, nochDa, ZIEH_SCHWELLE, inselZiehen, inselAusweichen, inselAnteil, inselAufbau, inselAnteilFuer,
   GROESSEN, groesseFaktor, AUSSEHEN, aussehenWirksam, lageFuerInsel, freigabenAbfragen, mikrofonPruefen,
-  GESICHT_PX, gesichtDatei, teamFuerInsel,
+  GESICHT_PX, gesichtDatei, teamFuerInsel, meetingAus,
   // the pet
   DOESEN_MS, SCHLAFEN_MS, REAKTION_PAUSE_MS, WURF_MS, LEVEL_STUFEN, ECKE_RAND, TASKLEISTE_DIP,
   petRahmen, petLage, petAnRand, petGleiten, RAND_GLEIT_MS, petArbeitsbereich, inEcke, petVersteckBis, petVersteckt, petWachheit, petReaktion,

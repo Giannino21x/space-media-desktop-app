@@ -27,7 +27,7 @@ const {
   diktatTaste, inselRahmen, pillenRahmen, imRechteck, inselLage, multipart, formular, notizErgebnis, liveWeg, liveErgebnis, LIVE_SCHLUSS_MS, diktatFehler, aufraeumen, einstellungPruefen, tasteVon, LETZTES_MS, nochDa, inselZiehen, inselAnteil, inselAufbau, inselAnteilFuer, groesseFaktor, aussehenWirksam, lageFuerInsel, freigabenAbfragen,
   petFarbe,
 } = require('./regeln');
-const { GESICHT_PX, gesichtDatei, teamFuerInsel } = require('./regeln');
+const { GESICHT_PX, gesichtDatei, teamFuerInsel, meetingAus } = require('./regeln');
 const { diktatWeg } = require('../lokal-regeln');
 const { createPet } = require('./pet');
 const { absageImText, grundFuer } = require('./grund');
@@ -39,6 +39,7 @@ const { createAbgeben } = require('./abgeben');
 const { createSchritte } = require('./schritte');
 const { createStand } = require('./stand');
 const { createVorlesen, GEHT_NICHT } = require('./vorlesen');
+const { createMeeting } = require('./aufnahme');
 const { lesbar } = require('./sprechtext');
 const { stimmeDesBots } = require('./stimmen');
 const { huelleVon, neuerWert } = require('./huelle');
@@ -588,12 +589,14 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   }
   let lageLaeuft = false;
   let abgemeldet = false;  // the last round got a 401 on /api/profile
+  const meeting = createMeeting({ beginnt: () => vorlesen.still() });
   let anmeldungen = 0;     // counts sign-ins: a 401 asked for before one says nothing any more
   async function lageHolen() {
     if (beendet || lageLaeuft) return;
     lageLaeuft = true;
     abgemeldet = false;
     const anmeldung = anmeldungen;
+    let imMeeting = null; // not read in this round: then nobody knows
     try {
       if (!stamm || Date.now() - stamm.zeit > STAMM_MS) {
         const profil = await api('/api/profile');
@@ -617,6 +620,8 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
       } else {
         // Seit 01.12.2026 auch für das Paket Steno: es arbeitet im Team (vorher ohne laufende Aufträge)
         const laufend = await api('/api/runs/laufend');
+        imMeeting = meetingAus(laufend);
+        meeting.melden(imMeeting); // at once: the cards below may take a moment
         if (laufend.status === 401) stamm = null; // signed out meanwhile
         const zahl = laufend.ok && laufend.daten ? Number(laufend.daten.freigaben || 0) : 0;
         // the cards only when the island shows approvals (S7); the count for the tray comes with /api/runs/laufend
@@ -635,6 +640,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
       log(`insel lage: ${err.message}`);
     } finally {
       lageLaeuft = false;
+      if (imMeeting === null) meeting.melden(null);
     }
     lageSenden();
   }
@@ -1093,8 +1099,8 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
       throw Object.assign(new Error('kein Ton'), { status: res.status, satz: typeof satz === 'string' && satz ? satz.slice(0, 200) : GEHT_NICHT });
     } finally { clearTimeout(uhr); }
   }
-  /** By itself only while the app surely does not record (aufnahme.js); the button works always */
-  const liestSelbst = () => einstellungen.vorlesen === true && !!lage && lage.vorlesen === true && !!seite.keineAufnahme && seite.keineAufnahme() === true;
+  /** By itself only while the app surely does not record and Steno is surely in no meeting (aufnahme.js); the button works always */
+  const liestSelbst = () => einstellungen.vorlesen === true && !!lage && lage.vorlesen === true && meeting.keins && !!seite.keineAufnahme && seite.keineAufnahme() === true;
   /** The voice of the bot who answers, as in the chat */
   function stimme() {
     const bots = (stamm && stamm.team && Array.isArray(stamm.team.bots) && stamm.team.bots) || [];

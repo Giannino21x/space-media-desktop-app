@@ -528,7 +528,7 @@ Beurteilt nach dem Code und den Bildern vom unsichtbaren Desktop, nicht nach ech
    Gebaut auf dem Zweig insel-vorlesen: Knopf «Vorlesen» an der Antwort, Schalter «Vorlesen» im Blatt unter «Insel», ab Werk aus. Mit
    Schalter liest sie schon mit, während der Bot noch schreibt. Stimme und Dienst sind die der App (`POST /api/voice/tts`). Kein offenes
    Mikrofon beim Vorlesen. Nimmt die App auf (Steno, Gespräch, Sprachnotiz, Diktat), liest sie nichts von selbst und verstummt sofort: die
-   Seite meldet es (Brücke v12). Ohne Meldung liest sie nie von selbst, nur auf den Knopf. Mit echtem Ton noch nicht gehört.
+   Seite meldet es (Brücke v12). Ist Steno in einem Online-Meeting, weiss es die Hülle aus ihrer eigenen Liste. Ohne Meldung liest sie nie von selbst, nur auf den Knopf. Mit echtem Ton noch nicht gehört.
 Bleibt, wie es ist: beim Halten der Tasten bricht nur der Rechtsklick ab (Umschalt + Strg + Esc gehört Windows), sonst Rechtsklick oder
 Esc. Die Insel schreibt jeweils an, was gilt.
 OpenSky: an der Insel ist davon nichts Fremdes zu sehen, das Steuern ist unser eigener Teil und zeigt sich nur über die Insel und die

@@ -27,6 +27,8 @@ app.whenReady().then(async () => {
   if (bilder) fs.mkdirSync(bilder, { recursive: true });
   screen.getCursorScreenPoint = () => ({ x: 5, y: 700 }); // never her real pointer
   let status = { tts: true };
+  let laufend = { laufend: [] }; // GET /api/runs/laufend; null = the server cannot answer
+  let runden = 0;
   let sagt = null; // the server refuses with this sentence
   const anfragen = []; let offen = 0;
   const dienst = http.createServer((q, r) => {
@@ -50,7 +52,8 @@ app.whenReady().then(async () => {
         r.end();
         return;
       }
-      const d = { '/api/profile': { id: 'u', first_name: 'Test' }, '/api/voice/status': status, '/api/runs/laufend': {}, '/api/team?gesicht=48': null }[q.url]
+      if (q.url === '/api/runs/laufend') { r.on('finish', () => runden++); r.writeHead(laufend ? 200 : 500, { 'content-type': 'application/json' }).end(JSON.stringify(laufend || { error: 'x' })); return; }
+      const d = { '/api/profile': { id: 'u', first_name: 'Test' }, '/api/voice/status': status, '/api/team?gesicht=48': null }[q.url]
         || (q.url.startsWith('/api/team') ? { bots: [{ id: 'chef', name: 'SPACE Bot', isDefault: true }, { id: 'h', name: 'HR', templateId: 'hr' }] } : null);
       r.writeHead(d ? 200 : 404, { 'content-type': 'application/json' }).end(JSON.stringify(d || {}));
     });
@@ -162,6 +165,23 @@ app.whenReady().then(async () => {
   await meldet(false); await leer(); await warten(300); ende(z); await warten(400);
   pruefen('nach der Aufnahme setzt dieselbe Antwort nicht wieder ein', !(await spielt()));
   await zu();
+
+  console.log('--- Steno im Online-Meeting, nur aus der Liste der Hülle: die Seite sagt die ganze Zeit Nein');
+  const runde = async (wert) => { laufend = wert; const n = runden; await js('window.spaceInsel.neuLaden()'); const ja = await bis(() => runden > n, 3000); await warten(60); return ja; };
+  const STENO = { laufend: [{ id: 'steno:1', titel: 'Nimmt auf: Teams', bot: 'Steno', start: new Date().toISOString(), art: 'meeting', meetingId: 'm1', pausiert: false }] };
+  await leer(); z = await fragen('h'); teil(z, ANTWORT); await bis(spielt); await warten(100);
+  pruefen('kein Meeting: es liest von selbst', await spielt());
+  pruefen('die nächste Runde meldet das Meeting', await runde(STENO));
+  pruefen('beginnt es: still', await bis(async () => (await js('ton.stopp.length')) > 0, 500));
+  ende(z); await zu();
+  await stumm('Steno im Meeting');
+  await runde(null);
+  await stumm('die Liste ist nicht zu lesen');
+  await runde({ laufend: [] });
+  await leer(); z = await fragen('h'); teil(z, ANTWORT);
+  pruefen('wieder eine Antwort, kein Meeting: es liest wieder von selbst', await bis(spielt, 2000));
+  ende(z); esc(); await zu();
+
   await seite.loadURL(`${appUrl}/api/profile?neu`);
   pruefen('lädt die Seite neu, gilt es als unbekannt', aufnahme.keine === false);
   await meldet(false);

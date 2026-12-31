@@ -29,4 +29,31 @@ function createAufnahme({ haupt, beginnt }) {
   };
 }
 
-module.exports = { createAufnahme };
+/** Without a new answer for this long (three rounds of the island) the last one says nothing any more: asleep, a request that hangs */
+const MEETING_GILT_MS = 60_000;
+
+/**
+ * Steno in an online meeting: no microphone of the app is open, but what the speakers play can reach the call. The island
+ * knows it from the list it fetches itself, also while the app window is closed or minimised (insel.js lageHolen).
+ * @param {object} o
+ * @param {() => void} o.beginnt        a meeting is there that was not there before
+ * @param {() => number} [o.jetzt]
+ */
+function createMeeting({ beginnt, jetzt = Date.now }) {
+  let stand = null; // true | false | null = the list could not be read
+  let zeit = 0;
+  let zuletzt = false; // the last real answer: an error in between does not begin the meeting again
+  return {
+    melden(wert) {
+      stand = wert; zeit = jetzt();
+      if (wert === null) return;
+      const neu = wert && !zuletzt;
+      zuletzt = wert;
+      if (neu) beginnt();
+    },
+    /** Only this lets the island read by itself: a fresh answer that says no */
+    get keins() { return stand === false && jetzt() - zeit < MEETING_GILT_MS; },
+  };
+}
+
+module.exports = { createAufnahme, createMeeting, MEETING_GILT_MS };
