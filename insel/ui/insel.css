@@ -12,6 +12,8 @@
   --dim: #9398a1;
   --dim-2: #8a8f98;  /* 5.7:1 on the card, 6.5:1 on black */
   --dim-3: #4b5059;
+  --wahl: var(--dim);       /* the bots she could ask instead */
+  --leer: var(--dim-2);     /* what an empty field says */
   --karte: #141518;
   --karte-flach: #0d0e10;
   --feld: #1b1d21;          /* where she types, on a card */
@@ -39,6 +41,8 @@ html[data-aussehen="hell"] {
   --ink-2: #2f343b;
   --dim-2: #5c626b;
   --dim-3: #b9bec6;
+  --wahl: #474d56;  /* thin and small: at 100 % scaling the greys above look paler than they are */
+  --leer: #474d56;
   --karte: #ffffff;
   --karte-flach: #eef0f3;
   --feld: #eef0f3;
@@ -518,7 +522,7 @@ html[data-streifen] .griff { opacity: 1; transition: opacity 0.25s, height 0.15s
   color: var(--ink);
   font: 13.5px var(--font);
 }
-.frage-feld input::placeholder { color: var(--dim-2); }
+.frage-feld input::placeholder { color: var(--leer); }
 .rund {
   width: 28px;
   height: 28px;
@@ -568,7 +572,7 @@ html[data-streifen] .griff { opacity: 1; transition: opacity 0.25s, height 0.15s
   align-items: center;
   gap: 6px;
   background: rgb(var(--ueber) / 0.05);
-  color: var(--dim);
+  color: var(--wahl);
 }
 .frage-bots span { min-width: 0; text-align: left; overflow-wrap: anywhere; }
 .frage-bots button[aria-pressed="true"] { background: rgba(var(--bot-rgb, 166, 218, 255), 0.18); color: var(--ink); }

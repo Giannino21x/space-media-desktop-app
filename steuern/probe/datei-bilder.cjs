@@ -29,6 +29,21 @@ const BILDER = {
   '3-antwort': [zug({ zustand: 'antwortet', laeuft: false, gefragt: FRAGE, dateien: ['Mietvertrag Seeblick.pdf'], antwort: 'Drei Monate, immer auf Ende eines Monats.\n\nFür die Parkplätze gilt dieselbe Frist.', faden: 'f', imChat: false })],
 };
 
+// Contrast of the bots to choose from and of the empty field against what lies under them, from the page's own colours
+const KONTRAST = `(() => {
+  const zahlen = (c) => { const z = c.match(/[\\d.]+/g).map(Number); return z.length < 4 ? [...z, 1] : z; };
+  const grund = (el) => {
+    const lagen = [];
+    for (let e = el; e; e = e.parentElement) lagen.unshift(zahlen(getComputedStyle(e).backgroundColor));
+    return lagen.reduce((g, [r, gr, b, a]) => [r, gr, b].map((v, i) => g[i] * (1 - a) + v * a), [128, 128, 128]);
+  };
+  const hell = (c) => c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const kontrast = (el, farbe) => { const [a, b] = [hell(zahlen(farbe).slice(0, 3)), hell(grund(el))]; return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+  const feld = document.getElementById('q-eingabe');
+  const bots = [...document.querySelectorAll('.frage-bots button')].map((b) => kontrast(b, getComputedStyle(b).color));
+  return { bots: Math.min(...bots), leer: kontrast(feld, getComputedStyle(feld, '::placeholder').color) };
+})()`;
+
 app.whenReady().then(async () => {
   fs.mkdirSync(ordner, { recursive: true });
   let fehler = 0;
@@ -44,6 +59,10 @@ app.whenReady().then(async () => {
     for (const [name, taten] of Object.entries(BILDER)) {
       for (const t of taten) { await js(t); await warten(700); }
       fs.writeFileSync(path.join(ordner, `${name}-${aussehen}.png`), (await f.webContents.capturePage()).toPNG());
+      if (name !== '2-bereit') continue;
+      const k = await f.webContents.executeJavaScript(KONTRAST);
+      if (!(k.bots >= 4.5 && k.leer >= 4.5)) fehler++;
+      console.log(`${aussehen}: Bots ${k.bots.toFixed(2)} zu 1, leeres Feld ${k.leer.toFixed(2)} zu 1`);
     }
   }
   console.log(fehler ? `${fehler} Fehler` : `Bilder in ${ordner}`);
