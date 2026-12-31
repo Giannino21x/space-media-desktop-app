@@ -160,6 +160,29 @@ test('every bot speaks with the voice it has in the chat', () => {
   assert.equal(stimmeDesBots(undefined), 'standard');
 });
 
+test('every piece ends at its own end, never by Chromium\'s reckoning (31.12.2026: 45 ms of it sounded over the next sentence)', () => {
+  const { runInNewContext } = require('node:vm');
+  const window = {}; const teile = [];
+  class Kontext {
+    currentTime = 0;
+    createGain() { return { connect() {}, gain: { setTargetAtTime() {} } }; }
+    createBuffer(_k, zahl, rate) { return { duration: zahl / rate, getChannelData: () => new Float32Array(zahl) }; }
+    createBufferSource() { return { connect() {}, start(ab) { this.teil = { ab, dauer: this.buffer.duration, enden: [] }; teile.push(this.teil); }, stop(t) { this.teil.enden.push(t); } }; }
+  }
+  runInNewContext(require('node:fs').readFileSync(require('node:path').join(__dirname, 'ui/ton.js'), 'utf8'), { window, Uint8Array, DataView, Map, Math });
+  const ton = window.SpaceTon.erstellen({ gehoert() {}, Kontext });
+  for (const n of [9601, 1915, 9601]) ton.stueck({ nr: 1, satz: 1, rate: 24000, daten: new Uint8Array(n) });
+  assert.equal(teile.length, 3);
+  for (const t of teile) assert.deepEqual(t.enden, [t.ab + t.dauer]);
+  assert.equal(teile[2].ab, teile[0].dauer + teile[1].dauer);
+  ton.stueck({ still: true });
+  assert.deepEqual(teile.map((t) => t.enden.at(-1)), [0.02, 0.02, 0.02], 'quiet at once');
+  // What ends sooner anyway keeps its own end
+  ton.stueck({ nr: 2, satz: 1, rate: 24000, daten: new Uint8Array(480) });
+  ton.stueck({ still: true });
+  assert.equal(teile[3].enden.at(-1), 0.01);
+});
+
 test('off at the start, one word on switch and button, no other voice steps in', () => {
   const lesen = (f) => require('node:fs').readFileSync(require('node:path').join(__dirname, f), 'utf8');
   const quelle = lesen('insel.js');

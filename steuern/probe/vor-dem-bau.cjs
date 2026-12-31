@@ -11,6 +11,7 @@ const PROBEN = [
   { name: 'Diktat-Karte', skript: 'diktat-zeile.cjs', bilder: true },
   { name: 'Insel bleibt ruhig', skript: 'ruhig-lauf.cjs' },
   { name: 'Fenster wechselt ohne Sprung', skript: 'fenster-ruhig-lauf.cjs' },
+  { name: 'Ton beim Vorlesen', skript: 'ton-lauf.cjs', skalen: ['100'] },
 ];
 
 /** What a run of a probe says → null when all is well, else the reason in one line */
@@ -26,8 +27,10 @@ function laufen() {
   if (process.platform !== 'win32') { console.error('Die Proben laufen nur unter Windows.'); return 1; }
   const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'space-vor-dem-bau-'));
   let rot = 0;
+  let laeufe = 0;
   for (const p of PROBEN) {
-    for (const skala of SKALEN) {
+    for (const skala of p.skalen || SKALEN) {
+      laeufe++;
       const ab = Date.now();
       const r = abwarten(process.execPath, [path.join(__dirname, 'nebenan.cjs'), '--sekunden', '110', path.join(__dirname, p.skript), ...(p.bilder ? [path.join(ordner, skala)] : []), skala], { encoding: 'utf8' });
       const grund = befund({ status: r.status, text: `${r.stdout || ''}\n${r.stderr || ''}` });
@@ -35,7 +38,7 @@ function laufen() {
       console.log(`${grund ? 'ROT ' : 'grün'} ${p.name}, ${skala} % (${Math.round((Date.now() - ab) / 1000)} s)${grund ? `\n${grund}` : ''}`);
     }
   }
-  console.log(rot ? `${rot} von ${PROBEN.length * SKALEN.length} Läufen rot: kein Paket bauen.` : 'Alles grün, das Paket kann gebaut werden.');
+  console.log(rot ? `${rot} von ${laeufe} Läufen rot: kein Paket bauen.` : 'Alles grün, das Paket kann gebaut werden.');
   return rot ? 1 : 0;
 }
 

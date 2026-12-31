@@ -80,8 +80,8 @@ app.whenReady().then(async () => {
   const foto = async (name) => { if (bilder) { await warten(350); fs.writeFileSync(path.join(bilder, `${name}.png`), (await fenster().webContents.capturePage()).toPNG()); } };
   // What really goes to the speaker: start and length of every piece, and every stop
   await js(`(() => { window.ton = { teile: [], stopp: [] }; const P = AudioBufferSourceNode.prototype; const s = P.start; const e = P.stop;
-    P.start = function (t) { ton.c = this.context; ton.teile.push({ ab: t, dauer: this.buffer.duration, um: Date.now() }); return s.call(this, t); };
-    P.stop = function (t) { ton.stopp.push({ in: t - this.context.currentTime, um: Date.now() }); return e.call(this, t); }; })()`);
+    P.start = function (t) { this.bis = t + this.buffer.duration; ton.c = this.context; ton.teile.push({ ab: t, dauer: this.buffer.duration, um: Date.now() }); return s.call(this, t); };
+    P.stop = function (t) { if (Math.abs(t - this.bis) > 1e-6) ton.stopp.push({ in: t - this.context.currentTime, um: Date.now() }); return e.call(this, t); }; })()`);
   const spielt = async () => (await js('ton.teile.filter((t) => t.dauer > 0.001).length')) > 0;
   const leer = () => js('ton.teile = []; ton.stopp = []; 0');
   const sichtbar = (id) => js(`(() => { const e = document.getElementById('${id}'); return !!e.offsetParent; })()`);
