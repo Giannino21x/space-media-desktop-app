@@ -12562,8 +12562,8 @@ extension RundgangUITests {
         return ((try? String(contentsOfFile: datei + ".steht", encoding: .utf8)) ?? "keine Antwort").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// o3: schlechtes Netz, jede Datei einmal. Der Scan (4 bis 5 MB) braucht bei 700 kbit/s mindestens 45 bis 60 s, seine Grenze ist
-    /// darum 120 s. Kommt eine Datei bis zur Grenze nicht: kein Fehler, nur ein Hinweis
+    /// o3: schlechtes Netz, jede Datei einmal. Der Scan (4 bis 5 MB) braucht bei 700 kbit/s mindestens 45 bis 60 s, die PDF mit sechzig Seiten (6,8 MB) rund 85 s, ihre Grenzen sind
+    /// darum 120 und 160 s. Kommt eine Datei bis zur Grenze nicht: kein Fehler, nur ein Hinweis
     private func oeSchlechtesNetz() throws {
         try mitArgumenten(["-RundgangOeffnen"]) {
             var fehler: [String] = [], test: [String] = [], teile: [String] = [], leer: [String] = []
@@ -12575,7 +12575,7 @@ extension RundgangUITests {
             guard an.hasPrefix("gedrosselt") else { throw Abbruch(grund: "das Netz liess sich nicht drosseln: \(an)") }
             teile.append(an)
             for datei in dateien {
-                let m = self.oeMiss("o3", datei, "netz", 1, &leer, &test, grenze: datei == "probe-scan.pdf" ? 120 : 30)
+                let m = self.oeMiss("o3", datei, "netz", 1, &leer, &test, grenze: datei == "probe-scan.pdf" ? 120 : datei == "probe-sechzig-seiten.pdf" ? 160 : 30)
                 teile.append(self.oeZeile(datei, "netz", m.ms.map { [$0] } ?? [], m.gilt ? 1 : 0))
             }
             frei = self.oeNetz(false)
