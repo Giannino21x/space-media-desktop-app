@@ -191,6 +191,9 @@ jobs:
           node-version: 22
       - run: npm ci --no-audit --no-fund
       - run: node steuern/helfer/bauen.cjs
+      # GitHub's screen is 1024 wide: at 125 and 150 % the island would not fit
+      - run: .github/ziehen/bildschirm.ps1
+        shell: pwsh
       - run: npm run proben
       - if: always()
         run: npm test
