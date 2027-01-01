@@ -240,5 +240,6 @@
   { "nr": "x4", "weg": "blatt-zu-todo", "bilder": ["x4-todo-offen", "x4-todo-zu"], "film": "x4-todo", "aufWunsch": true },
   { "nr": "x4", "weg": "blatt-zu-termin", "bilder": ["x4-termin-offen", "x4-termin-zu"], "film": "x4-termin", "aufWunsch": true },
   { "nr": "x4", "weg": "blatt-zu-nachricht", "bilder": ["x4-nachricht-offen", "x4-nachricht-zu"], "film": "x4-nachricht", "aufWunsch": true },
-  { "nr": "x5", "weg": "nach-gespraech-ruhig", "bilder": ["x5-davor", "x5-gespraech", "x5-danach"], "aufWunsch": true }
+  { "nr": "x5", "weg": "nach-gespraech-ruhig", "bilder": ["x5-davor", "x5-gespraech", "x5-danach"], "aufWunsch": true },
+  { "nr": "x6", "weg": "gespraech-start-ende", "bilder": ["x6-davor", "x6-gespraech"], "film": "x6-start", "aufWunsch": true }
 ]

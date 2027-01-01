@@ -3696,6 +3696,7 @@ extension RundgangUITests {
             ("x1", "tabs-tippen", { try self.alTabs() }), ("x2", "dateien-einmal", { try self.alDateien() }), ("x3", "figur-im-kopf", { try self.alFigur() }),
             ("x4", "blatt-zu-todo", { try self.alBlattTodo() }), ("x4", "blatt-zu-termin", { try self.alBlattTermin() }), ("x4", "blatt-zu-nachricht", { try self.alBlattNachricht() }),
             ("x5", "nach-gespraech-ruhig", { try self.alNachGespraech() }),
+            ("x6", "gespraech-start-ende", { try self.alGespraechStart() }),
             ("p1", "senden-dann-rollen", { try self.pzSendenRollen() }),
             ("q1", "rollen-seiten", { try self.roSeiten() }), ("q2", "rollen-einstellungen", { try self.roEinstellungen() }),
             ("q2", "rollen-blaetter", { try self.roBlaetter() }), ("q3", "rollen-mail", { try self.roMail() }),
@@ -13851,6 +13852,40 @@ extension RundgangUITests {
             if unten > feld + 12 { fehler.append("die letzte Nachricht liegt \(unten - feld) pt unter dem Feld") }
             if unten < 130 { fehler.append("die letzte Nachricht ist nicht im Bild") }
             if ruhig > 1500 { fehler.append("der Chat bewegt sich bis \(ruhig) ms nach dem Auflegen") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// x6: am Ende einer Antwort, die den Schirm fast füllt, ein Gespräch starten. Die letzte Zeile bleibt in jedem Bild über dem Feld
+    private func alGespraechStart() throws {
+        try mitArgumenten(["-RundgangAlle:start"]) {
+            var fehler: [String] = [], teile: [String] = []
+            try self.alChat("fast", &teile)
+            for _ in 0..<2 where (self.zahl("e") ?? 0) > 4 { self.ruZug(x: 200, y: 600, dx: 0, dy: -300, tempo: 900, halten: 0.1); self.warte(1) }
+            let vorher: Int = self.zahl("e") ?? -1
+            if vorher > 4 { fehler.append("FEHLER DES WEGS: der Chat steht vor dem Start \(vorher) px über seinem Ende") }
+            self.bild("x6-davor")
+            if !self.rrFilmAn("x6-start") { teile.append("Film lief nicht an") }
+            defer { self.rrFilmAus("x6-start") }
+            try self.tippe(self.element(Name.anrufStarten, typ: .button, in: self.web), "Sprachgespräch starten", sekunden: 20)
+            // Solange die Messung läuft, fragt der Test nichts
+            self.warte(4)
+            self.bild("x6-gespraech")
+            self.warte(1)
+            let m: [String: Any] = self.al()["st"] as? [String: Any] ?? [:]
+            func z(_ k: String) -> Int { (m[k] as? NSNumber)?.intValue ?? -1 }
+            let beenden = self.element(Name.anrufBeenden, beginnt: true, in: self.app)
+            let steht: Bool = beenden.waitForExistence(timeout: 8)
+            if steht { beenden.tap(); self.warte(1.5) }
+            guard !m.isEmpty, z("n") > 0 else { throw Abbruch(grund: "FEHLER DES WEGS: nichts gemessen") }
+            guard steht, z("da") >= 0 else { throw Abbruch(grund: "das nachgestellte Gespräch beginnt nicht") }
+            let v: [Int] = self.alListe(m["v"]), j: [Int] = self.alListe(m["j"])
+            let v0: Int = v.first ?? -1, v1: Int = v.last ?? -1, j0: Int = j.first ?? -1, j1: Int = j.count > 1 ? j[1] : -1
+            teile.append("\(z("n")) Bilder in \(z("en")) ms, grösste Lücke \(z("lu")) ms; Leiste ab \(z("da")) ms")
+            teile.append("letzte Zeile endet vorher bei \(v0) (Feld ab \(v1)), am Schluss bei \(j0) (Feld ab \(j1)); kleinster Abstand \(z("mi")) px bei \(z("mt")) ms")
+            teile.append("Verlauf ms:Zeile/Feld/Leiste \((m["sp"] as? [String] ?? []).joined(separator: " "))")
+            if z("mi") < 0 { fehler.append("die letzte Zeile lag \(z("ms")) ms hinter dem Feld (\(z("vb")) bis \(z("bi")) ms, bis \(-z("mi")) px tief)") }
+            if z("bl") < 0 { fehler.append("die Leiste des Gesprächs deckt die letzte Zeile zu (\(-z("bl")) px)") }
             try self.ruUrteil(fehler, teile)
         }
     }
