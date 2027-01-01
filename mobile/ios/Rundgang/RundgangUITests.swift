@@ -3684,12 +3684,12 @@ extension RundgangUITests {
             ("z1", "tempo-tabwechsel", { try self.zeTempo() }),
             ("e1", "mail-gesendet", { try self.alOrt("Gesendet", "gesendet") }), ("e1", "mail-abgelegt", { try self.alOrt("Abgelegt", "abgelegt") }),
             ("e2", "kanaele", { try self.alKanaele() }),
-            ("e2", "kanaele-ohne-konto", { try self.alLeerWeg("kanaele-ohne", "/mail/kommunikation", "e2-ohne-konto", "Alle Nachrichten an einem Ort", "Mit Outlook verbinden") }),
+            ("e2", "kanaele-ohne-konto", { try self.alLeerWeg("kanaele-ohne", "/mail/kommunikation", "e2-ohne-konto", "Alle Nachrichten an einem Ort", "Outlook verbinden") }),
             ("e3", "mail-leer", { try self.alMailLeer() }),
-            ("e3", "mail-ohne-postfach", { try self.alLeerWeg("mail-ohne", "/mail", "e3-ohne-postfach", "Dein Postfach, schon sortiert", "Mit Outlook verbinden") }),
+            ("e3", "mail-ohne-postfach", { try self.alLeerWeg("mail-ohne", "/mail", "e3-ohne-postfach", "Dein Postfach, schon sortiert", "Outlook verbinden") }),
             ("i1", "kalender-leer", { try self.alLeerWeg("kal-leer", "/calendar", "i1-kalender-leer", "Sag mir, was ansteht", "Termin sagen") }),
-            ("i2", "kalender-ohne-konto", { try self.alLeerWeg("kal-ohne", "/calendar", "i2-ohne-konto", "Ein Satz genügt, und der Termin steht", "Mit Outlook verbinden") }),
-            ("i2", "kalender-neu-verbinden", { try self.alLeerWeg("kal-neu", "/calendar", "i2-neu-verbinden", "Kalender neu verbinden", "Mit Outlook verbinden") }),
+            ("i2", "kalender-ohne-konto", { try self.alLeerWeg("kal-ohne", "/calendar", "i2-ohne-konto", "Ein Satz genügt, und der Termin steht", "Outlook verbinden") }),
+            ("i2", "kalender-neu-verbinden", { try self.alLeerWeg("kal-neu", "/calendar", "i2-neu-verbinden", "Kalender neu verbinden", "Outlook verbinden") }),
             ("i3", "kalender-fehler", { try self.alKalenderFehler() }),
             ("j1", "uebersicht-zeilen", { try self.alUebersicht() }), ("j2", "uebersicht-neues", { try self.alNeues() }),
             ("j3", "tabelle-vier-spalten", { try self.alVierSpalten() }),
@@ -10962,7 +10962,7 @@ extension RundgangUITests {
         let roller: String = (m["kl"] as? String) ?? (v["ck"] as? String) ?? "", platz: Int = roZahl(v, "cm")
         var satz: String = "\(wo): \(rollt) px gerollt, davon \(schwung) px mit Schwung, grösste Lücke \(luecke) ms, \(mitten.count) von \(serie.count) Bildern mitten im Rollen, Roller \(roller)"
         if let ios = v["ios"] as? String, !ios.isEmpty { satz += ", overflow-scrolling \(ios)" }
-        if max(rollt, weg) < 40 {
+        if max(rollt, weg) < min(40, max(5, platz / 2)) {
             if platz <= 4 { hinweise.append("\(wo): der Inhalt passt ganz ins Bild, nichts zu rollen") } else {
                 let hinten: [String] = v["hi"] as? [String] ?? [], finger: [String: Any] = m["fg"] as? [String: Any] ?? [:]
                 let wie: String = "nach \(zug) Zügen, Finger \(roZahl(finger, "tn"))× in der Seite, zuletzt auf \(finger["tg"] as? String ?? "?"), \(roZahl(finger, "mn")) Bewegungen, davon \(roZahl(finger, "dp")) aufgehalten"
@@ -13440,7 +13440,7 @@ extension RundgangUITests {
         bild(name)
         let rand: Int = alRand()
         let unten = { () -> Int? in
-            for k in self.al()["kn"] as? [[Any]] ?? [] where (k.first as? String ?? "").hasPrefix(knopf) {
+            for k in self.al()["kn"] as? [[Any]] ?? [] where (k.first as? String ?? "").contains(knopf) {
                 let l: [Int] = self.alListe(Array(k.dropFirst()))
                 return l.count == 4 ? l[1] : nil
             }
@@ -13505,14 +13505,16 @@ extension RundgangUITests {
             _ = self.rrRolle(-300, anker: erstes)
             guard let zeile = self.warteAufTreffer(8, self.label("label BEGINSWITH %@", "Anna Beispiel"), abY: 120) else { throw Abbruch(grund: "kein Gespräch ist tippbar") }
             zeile.tap()
-            let offen: XCUIElement = self.element("Zurück zum Posteingang", in: self.app)
+            let offen: XCUIElement = self.rrText("label CONTAINS %@", "Deine Antwort")
             let auf: Bool = offen.waitForExistence(timeout: 12)
             self.warte(1.5)
             self.bild("e2-gespraech")
             guard auf else { throw Abbruch(grund: "das Gespräch öffnet nicht") }
-            if !offen.isHittable { throw Abbruch(grund: "«Zurück» im Gespräch ist nicht tippbar") }
-            offen.tap()
+            // Den Knopf zeichnet die Hülle, sein Name kommt aus der Seite
+            guard let zurueck = self.nativesZurueck() ?? self.warteAufTreffer(5, self.label("label BEGINSWITH %@", "Zurück")) else { throw Abbruch(grund: "«Zurück» im Gespräch ist nicht tippbar") }
+            zurueck.tap()
             guard self.warteBis(8, { !offen.exists }) else { throw Abbruch(grund: "«Zurück» schliesst das Gespräch nicht") }
+            if self.pfad() != "/mail/kommunikation" { throw Abbruch(grund: "«Zurück» führt auf \(self.pfad()) statt auf die Liste") }
             throw Bestanden(grund: "drei erfundene Konten, Gespräch auf und zu, gesperrte Schreibaufrufe \(self.alZahl("ge"))")
         }
     }
@@ -13553,6 +13555,16 @@ extension RundgangUITests {
         try neuStarten("/chat")
         warte(2)
         p73Wegraeumen()
+        // Hell und Dunkel fahren zugleich mit demselben Konto: ein eigener Faden, sonst schreibt das andere Gerät hinein
+        if (zahl("lz") ?? 0) == 0 {
+            guard p93Knopf().waitForExistence(timeout: 20) else { throw Abbruch(grund: "Name des Bots im Kopf fehlt") }
+            p93Knopf().tap()
+            guard let neu = warteAufTreffer(8, label("label BEGINSWITH %@", Name.neuerChat)) else { throw Abbruch(grund: "«Neuer Chat» fehlt im Blatt des Bots") }
+            warte(1)
+            neu.tap()
+            guard warteBis(12, { (self.zahl("lz") ?? 0) > 0 }) else { throw Abbruch(grund: "nach «Neuer Chat» steht kein leerer Chat") }
+            warte(1.5)
+        }
         let vorher: Int = zahl("an") ?? 0
         let eingabe = feld(Name.eingabe)
         try tippe(eingabe, "Eingabefeld im Chat", sekunden: 20)
@@ -13569,10 +13581,10 @@ extension RundgangUITests {
         warte(1.5)
     }
 
-    private func alZeilen() -> [(titel: String, knopf: String, frei: Bool, lage: [Int])] {
-        (al()["ze"] as? [[Any]] ?? []).compactMap { (z: [Any]) -> (titel: String, knopf: String, frei: Bool, lage: [Int])? in
-            guard z.count == 7 else { return nil }
-            return (z[0] as? String ?? "", z[1] as? String ?? "", (z[2] as? NSNumber)?.intValue == 1, alListe(Array(z.suffix(4))))
+    private func alZeilen() -> [(titel: String, knopf: String, frei: Bool, hoehe: Int, lage: [Int])] {
+        (al()["ze"] as? [[Any]] ?? []).compactMap { (z: [Any]) -> (titel: String, knopf: String, frei: Bool, hoehe: Int, lage: [Int])? in
+            guard z.count == 8 else { return nil }
+            return (z[0] as? String ?? "", z[1] as? String ?? "", (z[2] as? NSNumber)?.intValue == 1, (z[3] as? NSNumber)?.intValue ?? 0, alListe(Array(z.suffix(4))))
         }
     }
 
@@ -13581,9 +13593,9 @@ extension RundgangUITests {
         if da.count != erwartet.count { fehler.append("\(da.count) statt \(erwartet.count) Zeilen in der Antwort") }
         for e in erwartet {
             guard let z = da.first(where: { $0.titel.contains(e.titel) }), z.lage.count == 4 else { fehler.append("Zeile «\(e.titel)» fehlt"); continue }
-            teile.append("«\(z.titel)» mit «\(z.knopf)», \(z.lage[1] - z.lage[0]) hoch")
+            teile.append("«\(z.titel)» mit «\(z.knopf)», Knopf \(z.hoehe) hoch")
             if z.knopf != e.knopf || !z.frei { fehler.append("«\(e.titel)»: Knopf «\(z.knopf)» statt «\(e.knopf)»\(z.frei ? "" : ", nicht tippbar")") }
-            if z.lage[1] - z.lage[0] < 44 { fehler.append("«\(e.titel)» ist nur \(z.lage[1] - z.lage[0]) hoch") }
+            if z.hoehe < 44 { fehler.append("«\(e.titel)»: der Knopf ist nur \(z.hoehe) hoch") }
             if z.lage[2] < 0 || z.lage[3] > Int(app.windows.firstMatch.frame.width) { fehler.append("«\(e.titel)» ragt aus dem Bild") }
         }
     }
@@ -13747,8 +13759,8 @@ extension RundgangUITests {
             self.systemDialogeWeg()
             let beenden = self.element(Name.anrufBeenden, beginnt: true, in: self.app)
             if !beenden.waitForExistence(timeout: 12) { fehler.append("das nachgestellte Gespräch beginnt nicht") }
-            self.warte(3)
             self.bild("x3-hoert")
+            self.warte(3)
             if beenden.exists { beenden.tap() }
             self.warte(2)
             let worte: [String] = self.al()["wo"] as? [String] ?? []
@@ -13779,12 +13791,16 @@ extension RundgangUITests {
         if spBlaetter() > 0 { fehler.append("das Blatt steht 2,5 s nach dem X noch") }
         let rest: String = sonde()["ko"] as? String ?? ""
         if !rest.isEmpty, rest != "0px", rest != "0" { fehler.append("die Seite hält noch Platz für die Tastatur frei (\(rest))") }
+        let leer: [String: Any] = al()["lb"] as? [String: Any] ?? [:]
+        let ab: Int = (leer["ab"] as? NSNumber)?.intValue ?? -1, bis: Int = (leer["bis"] as? NSNumber)?.intValue ?? -1, weg: Int = (leer["zu"] as? NSNumber)?.intValue ?? -1
+        if leer.isEmpty { teile.append("Zeiten beim Schliessen nicht gemessen") } else { teile.append("Blatt weg nach \(weg) ms, davon \(ab < 0 ? 0 : bis - ab) ms leer") }
+        if ab >= 0, bis - ab > 150 { fehler.append("das Blatt steht nach dem X noch \(bis - ab) ms leer da") }
         if pfad() != seite { fehler.append("danach steht \(pfad()) statt \(seite)") }
         try ruUrteil(fehler, teile)
     }
 
     private func alBlattTodo() throws {
-        try mitArgumenten(["-RundgangTast"]) {
+        try mitArgumenten(["-RundgangTast", "-RundgangAlle:blatt"]) {
             try self.neuStarten()
             try self.rrGehe("/aufgaben")
             self.warte(2)
@@ -13793,13 +13809,13 @@ extension RundgangUITests {
     }
 
     private func alBlattTermin() throws {
-        try kmStart(nil, ["-RundgangTast"]) {
+        try kmStart(nil, ["-RundgangTast", "-RundgangAlle:blatt"]) {
             try self.alBlattZu("termin") { (_: inout [String]) in try self.tippe(self.element("Neuer Termin", in: self.app), "Knopf «Neuer Termin»", sekunden: 10) }
         }
     }
 
     private func alBlattNachricht() throws {
-        try mitArgumenten(["-RundgangKopf", "-RundgangTast"]) {
+        try mitArgumenten(["-RundgangKopf", "-RundgangTast", "-RundgangAlle:blatt"]) {
             try self.neuStarten()
             try self.rrGehe("/dashboard/chat")
             self.warte(2)
@@ -13811,7 +13827,7 @@ extension RundgangUITests {
     private func alNachGespraech() throws {
         try mitArgumenten(["-RundgangAlle:gespraech"]) {
             var fehler: [String] = [], teile: [String] = []
-            try self.alChat("kurz", &teile)
+            try self.alChat("lang", &teile)
             self.bild("x5-davor")
             try self.tippe(self.element(Name.anrufStarten, typ: .button, in: self.web), "Sprachgespräch starten", sekunden: 20)
             self.warte(1)
@@ -13828,8 +13844,12 @@ extension RundgangUITests {
             guard feld > 0 else { throw Abbruch(grund: beenden.exists ? "die Leiste des Gesprächs steht nach dem Auflegen noch" : "FEHLER DES WEGS: der Stand nach dem Auflegen ist nicht gemessen") }
             let ruhig: Int = (w["be"] as? NSNumber)?.intValue ?? -1, spur: String = (w["sp"] as? [String] ?? []).joined(separator: ", ")
             teile.append("letzte Nachricht \(oben) bis \(unten), Feld ab \(feld), letzte Bewegung \(ruhig) ms nach dem Auflegen\(spur.isEmpty ? "" : " (\(spur))")")
-            if unten > feld + 12 { fehler.append("die letzte Antwort liegt \(unten - feld) pt unter dem Feld") }
-            if unten < 130 { fehler.append("die letzte Antwort ist nicht im Bild") }
+            let antwortOben: Int = (w["bo"] as? NSNumber)?.intValue ?? -1, antwortUnten: Int = (w["bu"] as? NSNumber)?.intValue ?? -1, rest: Int = self.zahl("e") ?? -1
+            teile.append("letzte Antwort \(antwortOben) bis \(antwortUnten), Rest bis zum Ende \(rest)")
+            if antwortUnten < 160 || antwortOben > feld - 20 { fehler.append("die letzte Antwort des Bots ist nicht im Bild (\(antwortOben) bis \(antwortUnten))") }
+            if rest > 40 { fehler.append("der Chat steht \(rest) px über seinem Ende") }
+            if unten > feld + 12 { fehler.append("die letzte Nachricht liegt \(unten - feld) pt unter dem Feld") }
+            if unten < 130 { fehler.append("die letzte Nachricht ist nicht im Bild") }
             if ruhig > 1500 { fehler.append("der Chat bewegt sich bis \(ruhig) ms nach dem Auflegen") }
             try self.ruUrteil(fehler, teile)
         }
