@@ -13793,7 +13793,7 @@ extension RundgangUITests {
         if !rest.isEmpty, rest != "0px", rest != "0" { fehler.append("die Seite hält noch Platz für die Tastatur frei (\(rest))") }
         let leer: [String: Any] = al()["lb"] as? [String: Any] ?? [:]
         let ab: Int = (leer["ab"] as? NSNumber)?.intValue ?? -1, bis: Int = (leer["bis"] as? NSNumber)?.intValue ?? -1, weg: Int = (leer["zu"] as? NSNumber)?.intValue ?? -1
-        if leer.isEmpty { teile.append("Zeiten beim Schliessen nicht gemessen") } else { teile.append("Blatt weg nach \(weg) ms, davon \(ab < 0 ? 0 : bis - ab) ms leer") }
+        if leer.isEmpty { teile.append("Zeiten beim Schliessen nicht gemessen") } else { teile.append("Blatt weg nach \(weg) ms, im Baum der Seite davon \(ab < 0 ? 0 : bis - ab) ms ohne Titel; ob es leer gemalt steht, zeigt nur der Film") }
         if ab >= 0, bis - ab > 150 { fehler.append("das Blatt steht nach dem X noch \(bis - ab) ms leer da") }
         if pfad() != seite { fehler.append("danach steht \(pfad()) statt \(seite)") }
         try ruUrteil(fehler, teile)
