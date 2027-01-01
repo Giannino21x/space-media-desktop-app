@@ -3682,6 +3682,20 @@ extension RundgangUITests {
             ("o4", "dateien-schaerfe", { try self.saSchaerfe() }),
             ("a1", "antwort-druck", { try self.ldMenue() }), ("a2", "antwort-text", { try self.ldText() }),
             ("z1", "tempo-tabwechsel", { try self.zeTempo() }),
+            ("e1", "mail-gesendet", { try self.alOrt("Gesendet", "gesendet") }), ("e1", "mail-abgelegt", { try self.alOrt("Abgelegt", "abgelegt") }),
+            ("e2", "kanaele", { try self.alKanaele() }),
+            ("e2", "kanaele-ohne-konto", { try self.alLeerWeg("kanaele-ohne", "/mail/kommunikation", "e2-ohne-konto", "Alle Nachrichten an einem Ort", "Mit Outlook verbinden") }),
+            ("e3", "mail-leer", { try self.alMailLeer() }),
+            ("e3", "mail-ohne-postfach", { try self.alLeerWeg("mail-ohne", "/mail", "e3-ohne-postfach", "Dein Postfach, schon sortiert", "Mit Outlook verbinden") }),
+            ("i1", "kalender-leer", { try self.alLeerWeg("kal-leer", "/calendar", "i1-kalender-leer", "Sag mir, was ansteht", "Termin sagen") }),
+            ("i2", "kalender-ohne-konto", { try self.alLeerWeg("kal-ohne", "/calendar", "i2-ohne-konto", "Ein Satz genügt, und der Termin steht", "Mit Outlook verbinden") }),
+            ("i2", "kalender-neu-verbinden", { try self.alLeerWeg("kal-neu", "/calendar", "i2-neu-verbinden", "Kalender neu verbinden", "Mit Outlook verbinden") }),
+            ("i3", "kalender-fehler", { try self.alKalenderFehler() }),
+            ("j1", "uebersicht-zeilen", { try self.alUebersicht() }), ("j2", "uebersicht-neues", { try self.alNeues() }),
+            ("j3", "tabelle-vier-spalten", { try self.alVierSpalten() }),
+            ("x1", "tabs-tippen", { try self.alTabs() }), ("x2", "dateien-einmal", { try self.alDateien() }), ("x3", "figur-im-kopf", { try self.alFigur() }),
+            ("x4", "blatt-zu-todo", { try self.alBlattTodo() }), ("x4", "blatt-zu-termin", { try self.alBlattTermin() }), ("x4", "blatt-zu-nachricht", { try self.alBlattNachricht() }),
+            ("x5", "nach-gespraech-ruhig", { try self.alNachGespraech() }),
             ("p1", "senden-dann-rollen", { try self.pzSendenRollen() }),
             ("q1", "rollen-seiten", { try self.roSeiten() }), ("q2", "rollen-einstellungen", { try self.roEinstellungen() }),
             ("q2", "rollen-blaetter", { try self.roBlaetter() }), ("q3", "rollen-mail", { try self.roMail() }),
@@ -3785,7 +3799,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n", "u", "q", "w", "v", "l", "c", "a", "p", "g", "z"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n", "u", "q", "w", "v", "l", "c", "a", "p", "g", "z", "e", "i", "j", "x"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
@@ -4445,11 +4459,7 @@ extension RundgangUITests {
 
     private func rrKonto() throws {
         try rrGehe("/heute")
-        guard let profil = warteAufTreffer(15, label("label == %@", Name.einstellungen)) else { throw Abbruch(grund: "Profilbild «Einstellungen» fehlt auf Heute") }
-        profil.tap()
-        guard warteBis(12, { self.treffbar(self.label("label BEGINSWITH %@", "Datenschutz und KI"), abY: 140) != nil }) else {
-            throw Abbruch(grund: "Blatt «Einstellungen» öffnet nicht")
-        }
+        try spEinstellungen()
         warte(1.5)
     }
 
@@ -5376,7 +5386,10 @@ extension RundgangUITests {
     private func rrPostfachVerwalten() throws {
         try pfBeginn {
             try self.pfAuf("Posteingang")
-            try self.tippe(self.element("Konten verwalten", in: self.app), "«Konten verwalten»", sekunden: 6)
+            let eintrag = self.element("Konten verwalten", in: self.app)
+            // Neuer Stand (Zweig handy-mail-konten): der Eintrag steht unten im Blatt, bei zwei Konten unter dem Rand
+            for _ in 0..<2 where eintrag.exists && !eintrag.isHittable { self.ruZug(x: 200, y: 640, dx: 0, dy: -220, tempo: 600, halten: 0.2) }
+            try self.tippe(eintrag, "«Konten verwalten»", sekunden: 6)
             let zurueck = self.warteAufTreffer(10, self.label("label == %@", "Zurück zu Postfächer"))
             self.warte(1.5)
             self.bild("52-konten-verwalten")
@@ -6179,7 +6192,9 @@ extension RundgangUITests {
     /// gleich wieder. Der Text allein beweist nichts, er steht auch auf der Karte von «Heute»; «Mehr dazu» gibt es nur im Blatt
     private func blattFreigabe() throws {
         try oeffne("/heute?blatt=freigabe")
-        guard warteAufTreffer(30, label("label == %@", "Mehr dazu")) != nil else { throw Abbruch(grund: "das Blatt der nachgestellten Freigabe öffnet nicht") }
+        guard warteAufTreffer(30, label("label == %@", "Ablehnen")) != nil else { throw Abbruch(grund: "das Blatt der nachgestellten Freigabe öffnet nicht") }
+        // «…» steht nur, wenn die Sache einen Eintrag dafür hat (nicht mehr fragen, Chat, To-do dahinter)
+        guard warteAufTreffer(5, label("label == %@", "Mehr dazu")) != nil else { bild("freigabe-ohne-mehr"); throw Abbruch(grund: "das Blatt der Freigabe ist offen, «…» («Mehr dazu») fehlt darin") }
         warte(1)
     }
 
@@ -13389,5 +13404,475 @@ extension RundgangUITests {
             warte(1)
         }
         if !inhalt().isEmpty { fehler.append("das Feld liess sich nicht wieder leeren (\(inhalt().count) Zeichen)") }
+    }
+}
+
+// MARK: - Was Mail, Kalender, Blättern und Übersicht noch fehlte (01.01.2027, Wege e, i, j, x)
+
+extension RundgangUITests {
+    private func al() -> [String: Any] { sonde()["alle"] as? [String: Any] ?? [:] }
+    private func alZahl(_ k: String) -> Int { (al()[k] as? NSNumber)?.intValue ?? -1 }
+    private func alText(_ k: String) -> String { al()[k] as? String ?? "" }
+    private func alListe(_ wert: Any?) -> [Int] { (wert as? [NSNumber])?.map { $0.intValue } ?? [] }
+    private func alRand() -> Int {
+        let leiste: XCUIElement = app.tabBars.firstMatch, hoehe: CGFloat = app.windows.firstMatch.frame.height
+        return Int(leiste.exists && leiste.frame.minY > hoehe * 0.6 ? leiste.frame.minY : hoehe - 34)
+    }
+
+    private func alStart(_ fall: String, _ ziel: String, _ dazu: [String] = [], _ block: () throws -> Void) throws {
+        try mitArgumenten(["-RundgangAlle:\(fall)"] + dazu) {
+            try self.neuStarten()
+            try self.rrGehe(ziel)
+            guard self.warteBis(30, { self.alText("f") == fall }) else { throw Abbruch(grund: "FEHLER DES WEGS: die Nachstellung «\(fall)» läuft nicht") }
+            try block()
+        }
+    }
+
+    /// Eine leere Seite mit Figur, Satz und Knopf. Liegt der Knopf unter der Leiste, wird gerollt: danach muss er frei stehen. Die Texte sind auf
+    /// dem alten und dem neuen Stand (Zweig handy-leer-platz) gleich, nur der Platz ist ein anderer
+    private func alLeer(_ name: String, _ titel: String, _ knopf: String, _ fehler: inout [String], _ hinweise: inout [String], _ teile: inout [String]) {
+        guard warteBis(30, { self.alText("ti") == titel }) else {
+            bild(name); bild("\(name)-gerollt")
+            fehler.append("«\(titel)» erscheint nicht (da steht «\(alText("ti"))», Pfad \(pfad()))")
+            return
+        }
+        warte(2.5)
+        bild(name)
+        let rand: Int = alRand()
+        let unten = { () -> Int? in
+            for k in self.al()["kn"] as? [[Any]] ?? [] where (k.first as? String ?? "").hasPrefix(knopf) {
+                let l: [Int] = self.alListe(Array(k.dropFirst()))
+                return l.count == 4 ? l[1] : nil
+            }
+            return nil
+        }
+        let figur: [Int] = alListe(al()["fi"])
+        if figur.count == 4 {
+            teile.append("Figur \(figur[0]) bis \(figur[1])")
+            if figur[1] > rand { hinweise.append("\(name): die Figur steht \(figur[1] - rand) pt hinter der Leiste") }
+        }
+        guard let vorher = unten() else {
+            bild("\(name)-gerollt")
+            fehler.append("\(name): der Knopf «\(knopf)» fehlt")
+            return
+        }
+        teile.append("«\(knopf)» endet bei \(vorher), Leiste ab \(rand)")
+        for _ in 0..<2 where (unten() ?? 0) > rand - 8 { ruZug(x: 200, y: 560, dx: 0, dy: -300, tempo: 700, halten: 0.2) }
+        bild("\(name)-gerollt")
+        let nachher: Int = unten() ?? 9999
+        if nachher > rand - 8 { fehler.append("\(name): «\(knopf)» bleibt unter der Leiste, auch nach dem Rollen (endet bei \(nachher), Leiste ab \(rand))") } else if vorher > rand - 8 {
+            hinweise.append("\(name): «\(knopf)» steht erst nach dem Rollen frei (vorher bis \(vorher), Leiste ab \(rand))")
+        }
+    }
+
+    private func alLeerWeg(_ fall: String, _ ziel: String, _ name: String, _ titel: String, _ knopf: String) throws {
+        try alStart(fall, ziel) {
+            var fehler: [String] = [], hinweise: [String] = [], teile: [String] = ["nachgestellt"]
+            self.alLeer(name, titel, knopf, &fehler, &hinweise, &teile)
+            try self.roUrteil(fehler, hinweise, teile)
+        }
+    }
+
+    /// e1: Gesendet und Abgelegt über das Blatt «Postfächer», offen und gerollt
+    private func alOrt(_ ort: String, _ kurz: String) throws {
+        try alStart("orte", "/mail") {
+            try self.pfAuf("Posteingang")
+            guard let zeile = self.warteAufTreffer(8, self.label("label BEGINSWITH %@", ort)) else { self.bild("e1-\(kurz)"); throw Abbruch(grund: "«\(ort)» fehlt im Blatt «Postfächer»") }
+            zeile.tap()
+            guard self.pfTitel(ort) != nil else { self.bild("e1-\(kurz)"); throw Abbruch(grund: "der Titel wechselt nicht auf «\(ort)»") }
+            let anker: XCUIElement = self.rrText("label CONTAINS %@", "Offerte Messestand Bern (erfunden)")
+            let da: Bool = anker.waitForExistence(timeout: 25)
+            self.warte(1.5)
+            self.bild("e1-\(kurz)")
+            guard da else { throw Abbruch(grund: "die nachgestellten Mails fehlen unter «\(ort)»") }
+            let rollt: Bool = self.rrRolle(320, anker: anker)
+            self.bild("e1-\(kurz)-gerollt")
+            if !rollt { throw Abbruch(grund: "die Liste «\(ort)» rollt nicht") }
+            throw Bestanden(grund: "Liste mit 14 erfundenen Mails, rollt")
+        }
+    }
+
+    /// e2: «Kanäle» mit drei erfundenen Konten, ein Gespräch öffnen und zurück
+    private func alKanaele() throws {
+        try alStart("kanaele", "/mail/kommunikation") {
+            let erstes: XCUIElement = self.rrText("label CONTAINS %@", "Anna Beispiel")
+            let da: Bool = erstes.waitForExistence(timeout: 30)
+            self.warte(2)
+            self.bild("e2-kanaele")
+            guard da else { throw Abbruch(grund: "die nachgestellten Gespräche fehlen (Pfad \(self.pfad()), \(self.alZahl("an")) Anfragen)") }
+            _ = self.rrRolle(260, anker: erstes)
+            self.bild("e2-kanaele-gerollt")
+            _ = self.rrRolle(-300, anker: erstes)
+            guard let zeile = self.warteAufTreffer(8, self.label("label BEGINSWITH %@", "Anna Beispiel"), abY: 120) else { throw Abbruch(grund: "kein Gespräch ist tippbar") }
+            zeile.tap()
+            let offen: XCUIElement = self.element("Zurück zum Posteingang", in: self.app)
+            let auf: Bool = offen.waitForExistence(timeout: 12)
+            self.warte(1.5)
+            self.bild("e2-gespraech")
+            guard auf else { throw Abbruch(grund: "das Gespräch öffnet nicht") }
+            if !offen.isHittable { throw Abbruch(grund: "«Zurück» im Gespräch ist nicht tippbar") }
+            offen.tap()
+            guard self.warteBis(8, { !offen.exists }) else { throw Abbruch(grund: "«Zurück» schliesst das Gespräch nicht") }
+            throw Bestanden(grund: "drei erfundene Konten, Gespräch auf und zu, gesperrte Schreibaufrufe \(self.alZahl("ge"))")
+        }
+    }
+
+    /// e3: leerer Posteingang. Die Seite kann hier ohne Knopf stehen, darum nur Bild, Satz und Lage der Figur
+    private func alMailLeer() throws {
+        try alStart("mail-leer", "/mail") {
+            let da: Bool = self.rrText("label CONTAINS %@", "Alles erledigt").waitForExistence(timeout: 30)
+            self.warte(2.5)
+            self.bild("e3-mail-leer")
+            guard da else { throw Abbruch(grund: "«Alles erledigt» erscheint nicht (da steht «\(self.alText("ti"))»)") }
+            let figur: [Int] = self.alListe(self.al()["fi"]), rand: Int = self.alRand()
+            if figur.count == 4, figur[1] > rand { throw Hinweis(grund: "die Figur steht \(figur[1] - rand) pt hinter der Leiste") }
+            throw Bestanden(grund: "leerer Posteingang, Figur \(figur.count == 4 ? "\(figur[0]) bis \(figur[1])" : "nicht messbar"), Leiste ab \(rand)")
+        }
+    }
+
+    /// i3: Ladefehler, dann «Erneut laden»: danach antwortet die Nachstellung wieder
+    private func alKalenderFehler() throws {
+        try alStart("kal-fehler", "/calendar") {
+            var fehler: [String] = [], hinweise: [String] = [], teile: [String] = ["nachgestellt"]
+            self.alLeer("i3-kalender-fehler", "Der Kalender lädt gerade nicht", "Erneut laden", &fehler, &hinweise, &teile)
+            if let knopf = self.warteAufTreffer(5, self.label("label == %@", "Erneut laden")) {
+                knopf.tap()
+                let da: Bool = self.rrText("label CONTAINS %@", "Besprechung (erfunden)").waitForExistence(timeout: 20)
+                self.warte(1)
+                self.bild("i3-nach-erneut")
+                if !da { fehler.append("«Erneut laden» bringt den Kalender nicht zurück") }
+            } else { self.bild("i3-nach-erneut"); fehler.append("«Erneut laden» ist nicht tippbar") }
+            try self.roUrteil(fehler, hinweise, teile)
+        }
+    }
+
+    // MARK: Übersicht des Bots (Item 591)
+
+    /// Chat öffnen, «Rundgang Fall …» senden, auf das Ende der festen Antwort warten; mit Film ab dem Senden
+    private func alChat(_ fall: String, film: String? = nil, _ teile: inout [String]) throws {
+        try neuStarten("/chat")
+        warte(2)
+        p73Wegraeumen()
+        let vorher: Int = zahl("an") ?? 0
+        let eingabe = feld(Name.eingabe)
+        try tippe(eingabe, "Eingabefeld im Chat", sekunden: 20)
+        try warteAufTastatur("Eingabefeld im Chat")
+        eingabe.typeText("Rundgang Fall \(fall)")
+        if let film, !rrFilmAn(film) { teile.append("Film lief nicht an") }
+        defer { if let film { rrFilmAus(film) } }
+        try tippe(element(Name.senden, typ: .button, in: web), "Knopf Senden")
+        // Solange die Antwort läuft, fragt der Test nichts: jede Abfrage hielte die Seite an
+        warte(7)
+        guard (zahl("an") ?? 0) > vorher else { throw Abbruch(grund: "FEHLER DES WEGS: die feste Antwort kam nicht") }
+        _ = warteBis(15) { self.zahl("al") == 0 }
+        if app.keyboards.firstMatch.exists { kmPunkt(4, 190); _ = warteBis(3) { !self.app.keyboards.firstMatch.exists } }
+        warte(1.5)
+    }
+
+    private func alZeilen() -> [(titel: String, knopf: String, frei: Bool, lage: [Int])] {
+        (al()["ze"] as? [[Any]] ?? []).compactMap { (z: [Any]) -> (titel: String, knopf: String, frei: Bool, lage: [Int])? in
+            guard z.count == 7 else { return nil }
+            return (z[0] as? String ?? "", z[1] as? String ?? "", (z[2] as? NSNumber)?.intValue == 1, alListe(Array(z.suffix(4))))
+        }
+    }
+
+    private func alZeilenPruefen(_ erwartet: [(titel: String, knopf: String)], _ fehler: inout [String], _ teile: inout [String]) {
+        let da = alZeilen()
+        if da.count != erwartet.count { fehler.append("\(da.count) statt \(erwartet.count) Zeilen in der Antwort") }
+        for e in erwartet {
+            guard let z = da.first(where: { $0.titel.contains(e.titel) }), z.lage.count == 4 else { fehler.append("Zeile «\(e.titel)» fehlt"); continue }
+            teile.append("«\(z.titel)» mit «\(z.knopf)», \(z.lage[1] - z.lage[0]) hoch")
+            if z.knopf != e.knopf || !z.frei { fehler.append("«\(e.titel)»: Knopf «\(z.knopf)» statt «\(e.knopf)»\(z.frei ? "" : ", nicht tippbar")") }
+            if z.lage[1] - z.lage[0] < 44 { fehler.append("«\(e.titel)» ist nur \(z.lage[1] - z.lage[0]) hoch") }
+            if z.lage[2] < 0 || z.lage[3] > Int(app.windows.firstMatch.frame.width) { fehler.append("«\(e.titel)» ragt aus dem Bild") }
+        }
+    }
+
+    private func alZeileTippen(_ titel: String) throws {
+        for _ in 0..<5 {
+            guard let z = alZeilen().first(where: { $0.titel.contains(titel) }), z.lage.count == 4 else { break }
+            if z.lage[0] > 130, z.lage[1] < 690 { kmTippe(z.lage); return }
+            ruZug(x: 380, y: z.lage[0] <= 130 ? 300 : 560, dx: 0, dy: z.lage[0] <= 130 ? 200 : -200, tempo: 600, halten: 0.3)
+        }
+        throw Abbruch(grund: "Zeile «\(titel)» kommt nicht frei ins Bild")
+    }
+
+    /// j1: «Was steht an?» nachgestellt: je Zeile ein Knopf, Text und Karten zusammen, ein Tipp öffnet den richtigen Termin und die richtige Mail
+    private func alUebersicht() throws {
+        try mitArgumenten(["-RundgangAlle:uebersicht"]) {
+            var fehler: [String] = [], hinweise: [String] = [], teile: [String] = ["Antwort nachgestellt"]
+            try self.alChat("anstehen", film: "j1-uebersicht", &teile)
+            self.bild("j1-uebersicht")
+            self.alZeilenPruefen([("Besprechung Messestand Bern", "Termin öffnen"), ("Laura Brunner", "Mail öffnen"), ("Druckerei Aare", "Mail öffnen")], &fehler, &teile)
+            let w: [String: Any] = self.al()["tx"] as? [String: Any] ?? [:]
+            let text: Int = (w["tx"] as? NSNumber)?.intValue ?? -1, karten: Int = (w["ka"] as? NSNumber)?.intValue ?? -1, rutscht: Int = (w["ru"] as? NSNumber)?.intValue ?? -1
+            teile.append("Text nach \(text) ms, erste Zeile nach \(karten) ms, danach verschoben um \(rutscht) px")
+            if text < 0 || karten < 0 { hinweise.append("Zeiten nicht gemessen") } else {
+                if karten - text > 400 { fehler.append("die Karten kommen \(karten - text) ms nach dem Text") }
+                if rutscht > 2 { fehler.append("die Karten rutschen nach dem Erscheinen um \(rutscht) px") }
+            }
+            if self.rrText("label CONTAINS %@", "Befehle sind auf deinem Computer ausgeschaltet").exists { fehler.append("der Satz «Befehle sind … ausgeschaltet» steht da") }
+            self.roTeil("j1-termin", &fehler) { (f: inout [String]) in
+                try self.alZeileTippen("Besprechung Messestand Bern")
+                let da: Bool = self.warteAufPfad("/calendar", 12) && self.rrText("label CONTAINS %@", "Besprechung Messestand Bern").waitForExistence(timeout: 15)
+                self.warte(2.5)
+                self.bild("j1-termin")
+                if !da { f.append("«Termin öffnen» zeigt den Termin nicht (Pfad \(self.pfad()))") } else if self.spBlaetter() < 1 { f.append("der Kalender steht, das Blatt des Termins ist nicht offen") }
+            }
+            self.roTeil("j1-mail", &fehler) { (f: inout [String]) in
+                try self.alChat("anstehen", &teile)
+                try self.alZeileTippen("Druckerei Aare")
+                let da: Bool = self.warteAufPfad("/mail", 12) && self.warteAufTreffer(20, self.label("label ENDSWITH %@", "zu dieser Mail")) != nil
+                self.warte(1.5)
+                self.bild("j1-mail")
+                if !da { f.append("«Mail öffnen» zeigt keine offene Mail (Pfad \(self.pfad()))") } else if !self.rrText("label CONTAINS %@", "Gut zum Druck").exists { f.append("es ist die falsche Mail offen") }
+            }
+            try self.roUrteil(fehler, hinweise, teile)
+        }
+    }
+
+    /// j2: «Gibt es etwas Neues?»: unter dem Block des Bots die eine Zeile der App für den heute geänderten Termin
+    private func alNeues() throws {
+        try mitArgumenten(["-RundgangAlle:uebersicht"]) {
+            var fehler: [String] = [], teile: [String] = ["Antwort nachgestellt"]
+            try self.alChat("neues", &teile)
+            self.bild("j2-neues")
+            self.alZeilenPruefen([("Marco Keller", "Mail öffnen"), ("Besprechung Messestand Bern", "Termin öffnen")], &fehler, &teile)
+            if !self.rrText("label CONTAINS %@", "geändert").exists { fehler.append("das Zeichen «geändert» fehlt") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// j3: Tabelle mit vier Spalten: Karten je Zeile, das Blatt geht auf, kein Knopf liegt auf dem Titel
+    private func alVierSpalten() throws {
+        try mitArgumenten(["-RundgangTabelle"]) {
+            try self.tbAntwort("vier")
+            var fehler: [String] = [], teile: [String] = ["vier Spalten, nachgestellt"]
+            guard self.warteBis(10, { self.tbZahl("ze") >= 5 }) else { self.bild("j3-karten"); throw Abbruch(grund: "die Tabelle steht nicht in der Antwort") }
+            if self.tbZahl("ka") != 1 { fehler.append("keine Karte je Zeile") }
+            if self.tbZahl("br") != 0 { fehler.append("\(self.tbZahl("br")) Felder sind abgeschnitten") }
+            let frei = { () -> Bool in self.tbZahl("gf") == 1 && (self.tbLage("gr").map { $0[0] > 130 } ?? false) }
+            for _ in 0..<12 where !frei() {
+                guard let oben: Int = self.tbLage("gr")?[0] else { break }
+                self.ruZug(x: 200, y: oben < 400 ? 240 : 580, dx: 0, dy: oben < 400 ? 260 : -260, tempo: 900, halten: 0.25)
+            }
+            self.bild("j3-karten")
+            guard frei(), let g = self.tbLage("gr") else { throw Abbruch(grund: (fehler + ["der Knopf zum Vergrössern fehlt oder ist verdeckt"]).joined(separator: ", ")) }
+            self.kmTippe(g)
+            let auf: Bool = self.warteBis(8) { self.tbZahl("bo") == 1 }
+            self.warte(1.5)
+            self.bild("j3-blatt")
+            if auf { fehler += self.tbKopf(&teile) } else { fehler.append("ein Tipp öffnet kein Blatt") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    // MARK: Blättern
+
+    /// x1: die Tabs der Leiste dreimal durchtippen. Zeiten misst die Seite ab dem Ruf der Hülle: Seite gewechselt, erstes Bild, letzte Änderung am Inhalt
+    private func alTabs() throws {
+        try alStart("tabs", "/heute") {
+            var fehler: [String] = [], teile: [String] = []
+            let leiste: XCUIElement = self.app.tabBars.firstMatch
+            guard leiste.waitForExistence(timeout: 15) else { self.bild("x1-ende"); throw Abbruch(grund: "die Leiste fehlt") }
+            var namen: [String] = leiste.buttons.allElementsBoundByIndex.map { $0.label }.filter { !$0.isEmpty && $0 != Name.runderKnopf }
+            guard namen.count > 1 else { self.bild("x1-ende"); throw Abbruch(grund: "nur \(namen.count) Tab in der Leiste") }
+            namen = Array(namen.dropFirst()) + [namen[0]]
+            self.warte(3)
+            var werte: [String: [[Int]]] = [:]
+            for runde in 1...3 {
+                for name in namen {
+                    leiste.buttons[name].tap()
+                    self.warte(3.5)
+                    let t: [Any] = (self.al()["tabs"] as? [[Any]])?.last ?? []
+                    let z: [Int] = t.count == 5 ? self.alListe(Array(t.suffix(3))) : []
+                    if z.count == 3, z[0] >= 0 {
+                        werte[name, default: []].append(z)
+                        self.ausgeben("TAB \(runde) \(name) seite=\(z[0]) bild=\(z[1]) ruhe=\(z[2])")
+                    } else { fehler.append("«\(name)» Runde \(runde): die Seite wechselt in 3,5 s nicht (Pfad \(self.pfad()))") }
+                    if runde == 1 { self.bild("x1-tab-\(namen.firstIndex(of: name)! + 1)") }
+                }
+            }
+            for name in namen { if let w = werte[name] { teile.append("\(name): Bild nach \(w.map { String($0[1]) }.joined(separator: "/")) ms, Inhalt ruhig nach \(w.map { String($0[2]) }.joined(separator: "/")) ms") } }
+            self.bild("x1-ende")
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// x2: unter «Dateien» je ein PDF, Word, Excel und Foto einmal öffnen (o1 misst dasselbe je zehnmal, dauert dafür 35 Minuten)
+    private func alDateien() throws {
+        try mitArgumenten(["-RundgangOeffnen"]) {
+            var fehler: [String] = [], test: [String] = [], teile: [String] = []
+            let da: [String] = try self.oeStart(&test)
+            self.bild("x2-liste")
+            for datei in ["probe-klein.pdf", "probe-brief.docx", "probe-zahlen.xlsx", "probe-bild.jpg"] where da.contains(datei) {
+                let m = self.oeMiss("x2", datei, "einmal", 1, &fehler, &test)
+                if let ms = m.ms { teile.append("\(datei) \(ms) ms") }
+            }
+            try self.oeUrteil(fehler, test, teile)
+        }
+    }
+
+    /// x3: die Figur im Kopf des Chats als Film: grüsst, geht beim Wegrollen in die Pille und zurück, denkt, arbeitet, hört zu
+    private func alFigur() throws {
+        try mitArgumenten(["-RundgangAlle:figur"]) {
+            var fehler: [String] = [], hinweise: [String] = [], teile: [String] = ["Antworten und Gespräch nachgestellt"]
+            try self.alChat("lang", &teile)
+            try self.rrGehe("/heute")
+            self.warte(2)
+            if !self.rrFilmAn("x3-figur") { hinweise.append("Film lief nicht an") }
+            defer { self.rrFilmAus("x3-figur") }
+            try self.oeffne("/chat")
+            self.warte(5)
+            self.bild("x3-gruss")
+            self.ruZug(x: 200, y: 260, dx: 0, dy: 380, tempo: 500, halten: 0.3)
+            self.ruZug(x: 200, y: 260, dx: 0, dy: 380, tempo: 500, halten: 0.3)
+            self.bild("x3-weggerollt")
+            for _ in 0..<3 { self.ruZug(x: 200, y: 600, dx: 0, dy: -380, tempo: 900, halten: 0.1) }
+            self.bild("x3-zurueck")
+            let eingabe = self.feld(Name.eingabe)
+            try self.tippe(eingabe, "Eingabefeld im Chat", sekunden: 15)
+            try self.warteAufTastatur("Eingabefeld im Chat")
+            eingabe.typeText("Rundgang Fall figur")
+            try self.tippe(self.element(Name.senden, typ: .button, in: self.web), "Knopf Senden")
+            self.warte(1.5)
+            self.bild("x3-denkt")
+            self.warte(5)
+            self.bild("x3-arbeitet")
+            _ = self.warteBis(25) { self.zahl("al") == 0 }
+            self.warte(2)
+            self.rrTastaturZu()
+            try self.tippe(self.element(Name.anrufStarten, typ: .button, in: self.web), "Sprachgespräch starten", sekunden: 12)
+            self.warte(1)
+            self.systemDialogeWeg()
+            let beenden = self.element(Name.anrufBeenden, beginnt: true, in: self.app)
+            if !beenden.waitForExistence(timeout: 12) { fehler.append("das nachgestellte Gespräch beginnt nicht") }
+            self.warte(3)
+            self.bild("x3-hoert")
+            if beenden.exists { beenden.tap() }
+            self.warte(2)
+            let worte: [String] = self.al()["wo"] as? [String] ?? []
+            teile.append("Worte unter dem Namen: \(worte.isEmpty ? "keine" : worte.joined(separator: " > "))")
+            if Set(worte).count < 3 { hinweise.append("weniger als drei verschiedene Zustände im Kopf") }
+            try self.roUrteil(fehler, hinweise, teile)
+        }
+    }
+
+    /// x4: ein Blatt mit offener Tastatur per X schliessen, als Film
+    private func alBlattZu(_ kurz: String, _ oeffnen: (inout [String]) throws -> Void) throws {
+        var fehler: [String] = [], teile: [String] = []
+        let seite: String = pfad()
+        if !rrFilmAn("x4-\(kurz)") { teile.append("Film lief nicht an") }
+        defer { rrFilmAus("x4-\(kurz)") }
+        try oeffnen(&teile)
+        let tastatur: Bool = warteBis(8) { self.app.keyboards.firstMatch.exists }
+        if !tastatur, let f = textEingaben().first(where: { $0.isHittable && $0.frame.minY > 60 }) { f.tap(); teile.append("Tastatur erst nach einem Tipp ins Feld") }
+        guard warteBis(6, { self.app.keyboards.firstMatch.exists }) else { bild("x4-\(kurz)-offen"); bild("x4-\(kurz)-zu"); throw Abbruch(grund: "die Tastatur kommt nicht") }
+        warte(1.5)
+        bild("x4-\(kurz)-offen")
+        guard let zu = treffbar(NSPredicate(format: "label IN %@", ["Schliessen", "Abbrechen"] as NSArray)) else { bild("x4-\(kurz)-zu"); throw Abbruch(grund: "kein X im Blatt") }
+        teile.append("X heisst «\(zu.label)»")
+        zu.tap()
+        warte(2.5)
+        bild("x4-\(kurz)-zu")
+        if app.keyboards.firstMatch.exists { fehler.append("die Tastatur steht 2,5 s nach dem X noch") }
+        if spBlaetter() > 0 { fehler.append("das Blatt steht 2,5 s nach dem X noch") }
+        let rest: String = sonde()["ko"] as? String ?? ""
+        if !rest.isEmpty, rest != "0px", rest != "0" { fehler.append("die Seite hält noch Platz für die Tastatur frei (\(rest))") }
+        if pfad() != seite { fehler.append("danach steht \(pfad()) statt \(seite)") }
+        try ruUrteil(fehler, teile)
+    }
+
+    private func alBlattTodo() throws {
+        try mitArgumenten(["-RundgangTast"]) {
+            try self.neuStarten()
+            try self.rrGehe("/aufgaben")
+            self.warte(2)
+            try self.alBlattZu("todo") { (_: inout [String]) in try self.tippe(self.element("Neues To-do", in: self.app), "Knopf «Neues To-do»", sekunden: 15) }
+        }
+    }
+
+    private func alBlattTermin() throws {
+        try kmStart(nil, ["-RundgangTast"]) {
+            try self.alBlattZu("termin") { (_: inout [String]) in try self.tippe(self.element("Neuer Termin", in: self.app), "Knopf «Neuer Termin»", sekunden: 10) }
+        }
+    }
+
+    private func alBlattNachricht() throws {
+        try mitArgumenten(["-RundgangKopf", "-RundgangTast"]) {
+            try self.neuStarten()
+            try self.rrGehe("/dashboard/chat")
+            self.warte(2)
+            try self.alBlattZu("nachricht") { (t: inout [String]) in try self.nfPlus(&t) }
+        }
+    }
+
+    /// x5: nach einem nachgestellten Sprach-Gespräch auflegen: der Chat steht ruhig, die letzte Antwort ist zu sehen
+    private func alNachGespraech() throws {
+        try mitArgumenten(["-RundgangAlle:gespraech"]) {
+            var fehler: [String] = [], teile: [String] = []
+            try self.alChat("kurz", &teile)
+            self.bild("x5-davor")
+            try self.tippe(self.element(Name.anrufStarten, typ: .button, in: self.web), "Sprachgespräch starten", sekunden: 20)
+            self.warte(1)
+            self.systemDialogeWeg()
+            let beenden = self.element(Name.anrufBeenden, beginnt: true, in: self.app)
+            guard beenden.waitForExistence(timeout: 12) else { self.bild("x5-danach"); throw Abbruch(grund: "das nachgestellte Gespräch beginnt nicht") }
+            self.warte(4)
+            self.bild("x5-gespraech")
+            beenden.tap()
+            self.warte(4)
+            self.bild("x5-danach")
+            let w: [String: Any] = self.al()["ru"] as? [String: Any] ?? [:]
+            let oben: Int = (w["o"] as? NSNumber)?.intValue ?? -1, unten: Int = (w["u"] as? NSNumber)?.intValue ?? -1, feld: Int = (w["f"] as? NSNumber)?.intValue ?? -1
+            guard feld > 0 else { throw Abbruch(grund: beenden.exists ? "die Leiste des Gesprächs steht nach dem Auflegen noch" : "FEHLER DES WEGS: der Stand nach dem Auflegen ist nicht gemessen") }
+            let ruhig: Int = (w["be"] as? NSNumber)?.intValue ?? -1, spur: String = (w["sp"] as? [String] ?? []).joined(separator: ", ")
+            teile.append("letzte Nachricht \(oben) bis \(unten), Feld ab \(feld), letzte Bewegung \(ruhig) ms nach dem Auflegen\(spur.isEmpty ? "" : " (\(spur))")")
+            if unten > feld + 12 { fehler.append("die letzte Antwort liegt \(unten - feld) pt unter dem Feld") }
+            if unten < 130 { fehler.append("die letzte Antwort ist nicht im Bild") }
+            if ruhig > 1500 { fehler.append("der Chat bewegt sich bis \(ruhig) ms nach dem Auflegen") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    // MARK: Spur der Tipps (immer an)
+
+    private func spBlaetter() -> Int { ((sonde()["spur"] as? [String: Any])?["bz"] as? NSNumber)?.intValue ?? -1 }
+    private func spZeit() -> Int { ((sonde()["spur"] as? [String: Any])?["j"] as? NSNumber)?.intValue ?? 0 }
+    private func spSeit(_ t: Int) -> [(t: Int, art: String, was: String)] {
+        ((sonde()["spur"] as? [String: Any])?["l"] as? [[Any]] ?? []).compactMap { (e: [Any]) -> (t: Int, art: String, was: String)? in
+            guard e.count == 3, let z = (e[0] as? NSNumber)?.intValue, z >= t else { return nil }
+            return (z, e[1] as? String ?? "", e[2] as? String ?? "")
+        }
+    }
+
+    /// Das Profilbild auf Heute antippen, bis das Blatt «Einstellungen» steht. Öffnet es nicht, sagt die Spur der Seite, woran es lag:
+    /// kam der Tipp nicht an, ist es der Weg, kam er an und das Blatt blieb zu, ist es die App
+    private func spEinstellungen() throws {
+        let offen = { () -> Bool in self.treffbar(self.label("label BEGINSWITH %@", "Datenschutz und KI"), abY: 140) != nil }
+        // Ein Blatt, das noch zugeht, nähme den Tipp für sich
+        if spBlaetter() > 0 {
+            let zu: Bool = warteBis(8) { self.spBlaetter() == 0 }
+            ausgeben("EINSTELLUNGEN vor dem Tipp stand noch ein Blatt, nach 8 s \(zu ? "zu" : "immer noch da")")
+        }
+        var berichte: [String] = []
+        for versuch in 1...2 {
+            guard let profil = warteAufTreffer(15, label("label == %@", Name.einstellungen)) else { throw Abbruch(grund: "Profilbild «Einstellungen» fehlt auf Heute") }
+            let ab: Int = spZeit()
+            profil.tap()
+            if warteBis(12, offen) {
+                if versuch == 1 { return }
+                let app: Bool = berichte[0].hasPrefix("FEHLER DER APP")
+                ausgeben("EINSTELLUNGEN erst beim zweiten Tipp offen; \(berichte[0])")
+                if app { throw Abbruch(grund: "\(berichte[0]); der zweite Tipp öffnet") }
+                return
+            }
+            let spur = spSeit(ab)
+            let kam: Bool = spur.contains { ($0.art == "klick" && $0.was.hasPrefix(Name.einstellungen)) || $0.art == "kopf" }
+            let liste: String = spur.map { "\($0.t - ab) ms \($0.art) \($0.was)" }.joined(separator: ", ")
+            bild("einstellungen-zu-\(versuch)")
+            berichte.append("\(kam ? "FEHLER DER APP: der Tipp kam an, das Blatt «Einstellungen» öffnet nicht" : "FEHLER DES WEGS: der Tipp auf das Profilbild kam in der Seite nicht an") (Spur: \(liste.isEmpty ? "leer" : liste))")
+        }
+        throw Abbruch(grund: berichte.joined(separator: "; zweiter Tipp: "))
     }
 }

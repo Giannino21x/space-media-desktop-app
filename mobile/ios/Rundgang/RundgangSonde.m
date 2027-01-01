@@ -117,7 +117,7 @@ static NSString *const kMessung =
     "var HI=window.__rgHinaus;if(HI){r.hm=HI.m;r.hl=Object.keys(HI.l).map(function(k){return HI.l[k]+'x '+k}).join(', ')}var ST=window.__rgStore;if(ST)r.snm=ST.nm;"
     // Auftrag 93: wp Web-Pille im Chat-Kopf: 1 sichtbar, 0 ausgeblendet, -1 keine; wn 1 = die Hülle meldet, dass sie zeichnet
     "var WP=document.querySelector('.gck-kapsel');r.wp=WP?(getComputedStyle(WP).visibility==='hidden'?0:1):-1;r.wn=d.dataset.nativeKopfMitte==='1'?1:0;"
-    "if(window.__rgVO)r.vo=window.__rgVO;var LK=window.__rgKarten;if(LK)r.lk=LK.lies();var OE=window.__rgOeffnen;if(OE)r.oe=OE.lies();var SA=window.__rgSchaerfe;if(SA)r.sa=SA.lies();var WH=window.__rgWhats;if(WH)r.wh=WH.lies();var RO=window.__rgRoll;if(RO)r.ro=RO.lies();var SF=window.__rgSf;if(SF)r.sf=SF.lies();if(/[?&]zeichnen=/.test(location.search)||d.dataset.zeichnen)r.zq=d.dataset.zeichnen||'nichts';var FM=window.__rgFirma;if(FM)r.fm=FM.lies();var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SK=window.__rgSprach;if(SK)try{r.sk=SK.lies()}catch(x){r.sk={x:String(x).slice(0,80)}}if(!window.__rgBf){window.__rgBf=performance.now();requestAnimationFrame(function(){window.__rgBf=0})}r.bf=Math.round(performance.now()-window.__rgBf);if(window.__rgSteno)r.sg=window.__rgSteno.g;if(window.__rgTast)r.ta=window.__rgTast.lies();var NK=window.__rgKopf;if(NK)try{r.nk=NK.lies()}catch(x){r.nk={x:String(x).slice(0,80)}}var KT=window.__rgKante;if(KT)try{r.kt=KT.lies()}catch(x){r.kt={x:String(x).slice(0,80)}}var TB=window.__rgTabelle;if(TB)try{r.tb=TB.lies()}catch(x){r.tb={x:String(x).slice(0,80)}}var OZ=window.__rgOffen;if(OZ)try{r.oz=OZ.lies()}catch(x){}var KM=window.__rgTermin;if(KM)try{r.km=KM.lies()}catch(x){r.km={x:String(x).slice(0,80)}}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
+    "if(window.__rgSpur)r.spur=window.__rgSpur.lies();if(window.__rgAlle)r.alle=window.__rgAlle.lies();if(window.__rgVO)r.vo=window.__rgVO;var LK=window.__rgKarten;if(LK)r.lk=LK.lies();var OE=window.__rgOeffnen;if(OE)r.oe=OE.lies();var SA=window.__rgSchaerfe;if(SA)r.sa=SA.lies();var WH=window.__rgWhats;if(WH)r.wh=WH.lies();var RO=window.__rgRoll;if(RO)r.ro=RO.lies();var SF=window.__rgSf;if(SF)r.sf=SF.lies();if(/[?&]zeichnen=/.test(location.search)||d.dataset.zeichnen)r.zq=d.dataset.zeichnen||'nichts';var FM=window.__rgFirma;if(FM)r.fm=FM.lies();var VL=window.__rgVl;if(VL)r.vl=VL.join(' ');var SU=window.__rgSchub;if(SU)r.sb=SU.lies();var MT=window.__rgText;if(MT)r.mt=MT.lies();var BR=window.__rgBereit;if(BR)r.br=BR.lies();var ZE=window.__rgZeile;if(ZE)r.ze=ZE.lies();var WB=window.__rgBlatt;if(WB)try{r.wb=WB.lies()}catch(x){r.wb={x:String(x).slice(0,80)}}var ZG=window.__rgZug;if(ZG)try{r.zg=ZG.lies()}catch(x){}var WE=window.__rgWelle;if(WE)try{r.we=WE.lies()}catch(x){}var SK=window.__rgSprach;if(SK)try{r.sk=SK.lies()}catch(x){r.sk={x:String(x).slice(0,80)}}if(!window.__rgBf){window.__rgBf=performance.now();requestAnimationFrame(function(){window.__rgBf=0})}r.bf=Math.round(performance.now()-window.__rgBf);if(window.__rgSteno)r.sg=window.__rgSteno.g;if(window.__rgTast)r.ta=window.__rgTast.lies();var NK=window.__rgKopf;if(NK)try{r.nk=NK.lies()}catch(x){r.nk={x:String(x).slice(0,80)}}var KT=window.__rgKante;if(KT)try{r.kt=KT.lies()}catch(x){r.kt={x:String(x).slice(0,80)}}var TB=window.__rgTabelle;if(TB)try{r.tb=TB.lies()}catch(x){r.tb={x:String(x).slice(0,80)}}var OZ=window.__rgOffen;if(OZ)try{r.oz=OZ.lies()}catch(x){}var KM=window.__rgTermin;if(KM)try{r.km=KM.lies()}catch(x){r.km={x:String(x).slice(0,80)}}var AU=window.__rgAuto;if(AU)try{r.au=AU.lies()}catch(x){r.au={x:String(x).slice(0,80)}}var SN=window.__rgSchreiben;if(SN)try{r.sn=SN.lies()}catch(x){r.sn={x:String(x).slice(0,80)}}var CO=window.__rgConto;if(CO)try{r.co=CO.lies()}catch(x){}var GR=window.__rgGross;if(GR)try{r.gr=GR.lies()}catch(x){}var RU=window.__rgRunde;if(RU)try{r.ru=RU.lies()}catch(x){}var QU=window.__rgQuer;if(QU)try{r.qu=QU.lies()}catch(x){r.qu={x:String(x).slice(0,80)}}"
     "return JSON.stringify(r)}catch(x){return '{\"x\":1}'}})()";
 
 // KI-Option des Testkontos (Auftrag 53 B, Regel «kein Modell-Lauf über den API-Schlüssel» 17.12.2026): nur wenn der
@@ -144,7 +144,17 @@ static NSString *const kAntwort =
     "for(var k=0;k<w.length;k+=3)o.push([k===0?t0:d,{content:w.slice(k,k+3).join(' ')+(k+3<w.length?' ':'')}]);return o}"
     // Ganze Absätze je Stück, wie der Weg über den Arbeitsrechner sie schickt (grosse Sprünge in der Höhe)
     "function absaetze(t0,n,d){var p=text(n).split('\\n\\n'),o=[];for(var k=0;k<p.length;k++)o.push([k===0?t0:d,{content:p[k]+(k+1<p.length?'\\n\\n':'')}]);return o}"
+    // Übersicht des Bots (Wege j1 bis j3, x3): Zeilen mit Kennung, wie sie lib/genui/app-aktion.ts rechnet; das Ziel kommt als Aktion davor
+    "function kenn(s){var h=0x811c9dc5;for(var k=0;k<s.length;k++)h=Math.imul(h^s.charCodeAt(k),0x01000193);return s.split(':')[0]+'#'+('000000'+(h>>>0).toString(36)).slice(-7)}\n"
+    "function messetag(){var n=new Date(),s=new Date();s.setHours(9,0,0,0);if(+n>+s-900000){s=new Date(+n);s.setMinutes(0,0,0);s.setHours(s.getHours()+2)}return s.getFullYear()+'-'+('0'+(s.getMonth()+1)).slice(-2)+'-'+('0'+s.getDate()).slice(-2)}\n"
+    "function ziel(a,i){return {bot_action:a==='termin'?{type:'calendar:focus',payload:{date:messetag(),eventId:i}}:{type:'mail:focus',payload:{messageId:i}}}}\n"
+    "function stuecke(t0,t){var o=[],w=t.match(/[\\s\\S]{1,24}/g);for(var k=0;k<w.length;k++)o.push([k===0?t0:45,{content:w[k]}]);return o}\n"
+    "var TE=kenn('termin:ev-messe'),ZAUN='```openui-lang\\n';\n"
     "function fall(f){"
+    "if(f==='anstehen')return [[300,ziel('termin','ev-messe')],[50,ziel('mail','gmail:m-laura')],[50,ziel('mail','gmail:m-druck')]].concat(stuecke(700,'Heute brauchen dich drei Sachen:\\n\\n'+ZAUN+'root = List([a, b, c])\\na = ListItem(\"Besprechung Messestand Bern\", \"Im Sitzungszimmer, mit Laura und Jan\", null, @OpenUrl(\"'+TE+'\"))\\nb = ListItem(\"Laura Brunner wartet auf dich\", \"Vorschlag für den Messestand\", null, @OpenUrl(\"'+kenn('mail:gmail:m-laura')+'\"))\\nc = ListItem(\"Druckerei Aare wartet auf dich\", \"Gut zum Druck bis Donnerstag\", null, @OpenUrl(\"'+kenn('mail:gmail:m-druck')+'\"))\\n```\\n\\nSonst ist heute nichts dringend.'));\n"
+    "if(f==='neues')return [[300,ziel('mail','gmail:m-marco')],[50,ziel('termin','ev-messe')]].concat(stuecke(700,'Seit heute Morgen ist das neu:\\n\\n'+ZAUN+'root = List([a])\\na = ListItem(\"Marco Keller möchte verschieben\", \"Treffen auf Mittwoch\", null, @OpenUrl(\"'+kenn('mail:gmail:m-marco')+'\"))\\n```\\n\\n'+ZAUN+'root = Stack([zeilen_der_app])\\nzeilen_der_app = List([app1])\\napp1 = ListItem(\"Besprechung Messestand Bern\", \"Heute, Sitzungszimmer\", \"geändert\", @OpenUrl(\"'+TE+'\"))\\n```\\n'));\n"
+    "if(f==='vier')return [[900,{content:'Die offenen Offerten (erfunden):\\n\\n| Offerte | Kunde | Betrag | Stand |\\n| --- | --- | --- | --- |\\n'+['Messestand Bern','Beschriftung Halle','Druck Flyer','Umbau Lager','Beleuchtung Empfang'].map(function(t,n){return '| '+t+' | '+['Seerose AG','Muster Treuhand','Rossi Bau GmbH'][n%3]+' | CHF '+(1200+n*850)+' | '+['offen','gesendet','angenommen'][n%3]+' |'}).join('\\n')}]];\n"
+    "if(f==='figur')return [[4500,{tool_status:'Liest die Unterlagen'}],[4500,{tool_status:null}]].concat(teile(0,3,4000));\n"
     "if(f==='denken'){var s1={satz:'Liest die Unterlagen',ab:0},s2={satz:'Formuliert die Antwort',ab:2};"
     "return [[300,{tool_status:'Liest die Unterlagen',denkspur:{schritte:[s1]}}],[1700,{tool_status:'Formuliert die Antwort',denkspur:{schritte:[s1,s2]}}]]"
     ".concat(teile(1000,2,2000),[[150,{denkspur:{schritte:[s1,s2],dauer:3}}]])}"
@@ -189,7 +199,7 @@ static NSString *const kAntwort =
     "if(pfeil()){if(!pseit)pseit=t;if(t-pseit>A.pw)A.pw=t-pseit}else pseit=0;"
     "if(A.lauf||t-A.bis<2500)setTimeout(wache,100);else A.wache=0}"
     "function sse(o){return enc.encode('data: '+JSON.stringify(o)+'\\n\\n')}"
-    "function meta(s){var m={};for(var k=0;k<s.length;k++){var e=s[k][1];if(e.denkspur&&e.denkspur.dauer)m.denkspur=e.denkspur;if(e.email_draft)m.emailDraft=e.email_draft;if(e.approval_request)m.approval=e.approval_request}"
+    "function meta(s){var m={};for(var k=0;k<s.length;k++){var e=s[k][1];if(e.denkspur&&e.denkspur.dauer)m.denkspur=e.denkspur;if(e.email_draft)m.emailDraft=e.email_draft;if(e.bot_action)(m.botActions=m.botActions||[]).push(e.bot_action);if(e.approval_request)m.approval=e.approval_request}"
     "return Object.keys(m).length?'\\n\\n<!--msg_meta:'+btoa(unescape(encodeURIComponent(JSON.stringify(m))))+'-->':''}"
     // Schluss wie beim Server: fertig, Modell, dann die Antwort gespeichert (dieselbe Route, über die sonst die App nach
     // dem Strom speichert) und ihre ID als antwort_gespeichert; scheitert das Speichern, speichert die App wie bisher selbst
@@ -211,6 +221,7 @@ static NSString *const kAntwort =
     "var u=typeof e==='string'?e:(e&&e.url)||String(e);"
     "var m=((i&&i.method)||(e&&typeof e==='object'&&e.method)||'GET').toUpperCase();"
     "var p=new URL(u,location.href).pathname;"
+    "if(p==='/api/verweise/karten'&&m==='POST'){var vb={};try{vb=JSON.parse((i&&i.body)||'{}')}catch(y){}var va=Array.isArray(vb.verweise)?vb.verweise:[];if(va.length&&va.every(function(v){return /^(ev-messe|gmail:m-)/.test(String(v.id))}))return Promise.resolve(new Response(JSON.stringify({karten:va.map(function(v){return {art:v.art,id:v.id,stand:'da',felder:v.art==='termin'?{art:'termin',titel:'Besprechung Messestand Bern',start:messetag()+'T12:00:00+01:00',ende:null,ganztag:false,ort:'Sitzungszimmer',online:false,gaeste:2,gefunden:true}:{art:'mail',von:'Erfunden',betreff:'Erfunden',datum:null,anhang:false,anfang:null}}})}),{status:200,headers:{'Content-Type':'application/json'}}))}\n"
     "if(p==='/api/agent-sdk/vorwaermen')return leer();"
     // Umschrift fest (für Auftrag 52): ein erfundener Satz, den /api/chat danach fest beantwortet
     "if(p==='/api/voice/transcribe'){A.um=(A.um||0)+1;return Promise.resolve(new Response(JSON.stringify({text:'Rundgang Fall kurz: gesprochener Satz (erfunden).'}),"
@@ -1469,7 +1480,7 @@ static NSString *const kGross =
     "function vor(m){return new Date(Date.now()-m*60000).toISOString()}\n"
     "function j(o,s){return Promise.resolve(new Response(JSON.stringify(o),{status:s||200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}}))}\n"
     "var T='# Offerte Messestand (erfunden)\\n\\nDieser Text ist erfunden und dient nur der Pr\\u00fcfung der Textgr\\u00f6sse.\\n\\n## Leistungen\\n\\n- Aufbau und Abbau des Standes\\n- Beleuchtung und Beschriftung\\n- Betreuung w\\u00e4hrend drei Tagen\\n\\n## Kosten\\n\\n| Position | Betrag |\\n| --- | --- |\\n| Standbau | CHF 4800 |\\n| Beleuchtung | CHF 950 |\\n| Betreuung | CHF 2100 |\\n\\nDie Offerte gilt dreissig Tage. \\u00c4nderungen am Umfang werden vorher besprochen.';\n"
-    "function brief(id,name,m){return {id:id,kind:'mail_reply',title:'Antwort an '+name+' (erfunden)',summary:null,created_at:vor(m),expires_at:null,bot_id:'postino',run_id:null,action_name:'GMAIL_SEND_EMAIL',payload:{to:name.toLowerCase()+'@example.com',subject:'Re: Anfrage zum Messestand in Bern',body:'Guten Tag '+name+'\\n\\nGerne best\\u00e4tige ich den Termin am Donnerstag um 14 Uhr. Die Unterlagen bringe ich mit.\\n\\nFreundliche Gr\\u00fcsse'}}}\n"
+    "function brief(id,name,m){return {id:id,kind:'mail_reply',title:'Antwort an '+name+' (erfunden)',summary:null,created_at:vor(m),expires_at:null,bot_id:'postino',run_id:null,dauerhaft_erlaubbar:true,action_name:'GMAIL_SEND_EMAIL',payload:{to:name.toLowerCase()+'@example.com',subject:'Re: Anfrage zum Messestand in Bern',body:'Guten Tag '+name+'\\n\\nGerne best\\u00e4tige ich den Termin am Donnerstag um 14 Uhr. Die Unterlagen bringe ich mit.\\n\\nFreundliche Gr\\u00fcsse'}}}\n"
     "function sache(){var h=[].slice.call(document.querySelectorAll('[role=dialog] h2')).pop();return h?h.textContent.trim().slice(0,60):''}\n"
     "if(E)document.addEventListener('pointerdown',function(e){var k=e.target.closest&&e.target.closest('button');ti.push({t:Math.round(e.timeStamp),k:k?(k.getAttribute('aria-label')||k.textContent).trim().slice(0,24):'',s:sache()});if(ti.length>6)ti.shift()},true);\n"
     "Q.lies=function(){var b=[].slice.call(document.querySelectorAll('.m2-blatt__flaeche')).filter(function(e){return e.getBoundingClientRect().height>40}),w=b[b.length-1]||document.body,ue=0,ab=0,wo=[];[].slice.call(w.querySelectorAll('h1,h2,h3,p,button,a,span,dt,dd,label,input,textarea')).forEach(function(e){if(e.closest('[inert],.sr-only'))return;var r=e.getBoundingClientRect();if(r.width<2||r.height<2||r.bottom<0||r.top>innerHeight)return;if(r.right>innerWidth+1||r.left<-1){ue++;wo.push('breit '+(e.getAttribute('aria-label')||e.textContent).trim().slice(0,24))}if(e.tagName==='BUTTON'&&e.scrollWidth>e.clientWidth+1){ab++;wo.push('eng '+(e.getAttribute('aria-label')||e.textContent).trim().slice(0,24)+' '+e.scrollWidth+'/'+e.clientWidth)}});\n"
@@ -1637,6 +1648,86 @@ static BOOL mitViel = NO;
 static BOOL pilleAlt = NO;
 static BOOL langerName = NO;
 static BOOL mitVerlauf = NO;
+// Spur der letzten Tipps und der offenen Blätter (01.01.2027, immer an): sagt, ob ein Tipp die Seite erreichte. Nur Namen von Knöpfen, nie Adressen
+static NSString *const kSpur =
+    @"(function(){if(window.__rgSpur)return;var S=window.__rgSpur={l:[]},t0=function(){return Math.round(performance.now())};\n"
+    "function merk(a,w){S.l.push([t0(),a,String(w||'').slice(0,28)]);if(S.l.length>14)S.l.shift()}\n"
+    "function name(e){var k=e.target&&e.target.closest&&e.target.closest('button,a,[role=button]');return k?(k.getAttribute('aria-label')||k.textContent||'').trim().replace(/\\S+@\\S+/g,'***'):'ohne Knopf'}\n"
+    "S.bz=function(){return [].filter.call(document.querySelectorAll('.m2-blatt__flaeche,[role=dialog]'),function(e){var b=e.getBoundingClientRect();return b.height>40&&b.width>40&&b.top<innerHeight-4}).length};\n"
+    "addEventListener('pointerdown',function(e){merk('finger',name(e))},true);\n"
+    "addEventListener('click',function(e){merk('klick',name(e))},true);\n"
+    "addEventListener('popstate',function(){merk('zurueck',location.pathname)},true);\n"
+    "var alt=0;setInterval(function(){var n=document.body?S.bz():0;if(n!==alt){merk('blaetter',alt+' auf '+n);alt=n}\n"
+    "['__nativeKopf','__nativeNavigate'].forEach(function(k){var f=window[k];if(typeof f!=='function'||f.__rg)return;var h=function(x){merk(k==='__nativeKopf'?'kopf':'tab',x);if(S.tab&&k==='__nativeNavigate')S.tab(x);return f.apply(this,arguments)};h.__rg=1;window[k]=h})},100);\n"
+    "S.lies=function(){return {j:t0(),bz:document.body?S.bz():0,l:S.l}}})()";
+
+// Mail, Kalender, Kanäle, Übersicht und Blättern (01.01.2027, -RundgangAlle:<Fall>): leere Seiten, Fehler und Listen erfunden, Zeiten gemessen.
+// Liegt ganz aussen, beantwortet nur seine eigenen Wege und lässt den Rest durch
+static NSString *const kAlle =
+    @"(function(){if(window.__rgAlle)return;var F=String(window.__rgAlleFall||''),W=window.__rgAlle={ge:0,an:0,heil:0};\n"
+    "var echt=window.fetch.bind(window),G='googlecalendar';\n"
+    "function j(o,s,ms){return new Promise(function(f){setTimeout(function(){f(new Response(JSON.stringify(o),{status:s||200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}}))},ms||150)})}\n"
+    "function vor(h){return new Date(Date.now()-h*3600000).toISOString()}\n"
+    "var LEA='Lea Muster <lea.muster@example.com>';\n"
+    "function post(art){return ['Offerte Messestand Bern','Termin am Donnerstag','Unterlagen für die Sitzung','Rechnung 2026-118','Danke für das Gespräch','Plan für den Aufbau','Fotos vom Lager','Adresse der Halle','Preisliste 2027','Frage zum Strom','Zusage Hotel','Ablauf am Sonntag','Liste der Helfer','Rückfahrt'].map(function(t,n){var wer=['Anna Beispiel','Peter Probe','Mara Test'][n%3],ad=wer+' <'+wer.toLowerCase().replace(' ','.')+'@example.com>';\n"
+    "return {id:'gmail:rg-'+art+'-'+n,threadId:'t-rg-'+art+'-'+n,from:art==='sent'?LEA:ad,to:art==='sent'?ad:LEA,subject:t+' (erfunden)',snippet:'Eine erfundene Mail für den Rundgang, damit die Liste rollt.',date:vor(3+n*9),isUnread:false,hasAttachments:n%4===0,isFromSpaceBot:false,isStarred:false,isForwarded:false,category:'arbeit',triage:'info',classifying:false,konto:'gmail'}})}\n"
+    "var KA=[{id:'rg-gmail',channel:'gmail',label:'Büro (erfunden)',identityConfirmed:true},{id:'rg-outlook',channel:'outlook',label:'Verein (erfunden)',identityConfirmed:true},{id:'rg-slack',channel:'slack',label:'Werkstatt (erfunden)',identityConfirmed:true}];\n"
+    "function gespraech(k,n){var wer=['Anna Beispiel','Peter Probe','Mara Test','Jan Vorlage'][n%4],mid='m'+n,t=['Aufbau am Sonntag','Offerte für den Stand','Schlüssel zur Halle','Fotos vom Lager'][n%4]+' (erfunden)';\n"
+    "return {id:JSON.stringify([k.id,mid]),channel:k.channel,contactId:'c'+n,sender:wer,initials:wer.split(' ').map(function(x){return x[0]}).join(''),subject:t,preview:'Passt dir Donnerstag um zehn? Ich bringe die Pläne mit.',body:'Hallo Lea\\n\\nPasst dir Donnerstag um zehn? Ich bringe die Pläne mit.\\n\\n'+wer,draft:'',topic:'Arbeit',priority:n%3===0?'high':'normal',time:['09:12','08:40','Gestern','Montag'][n%4],unread:n%2===0,archived:false,sent:false,accountId:k.id,messageId:mid,date:vor(1+n*5),bodyLoaded:true,replyTo:wer.toLowerCase().replace(' ','.')+'@example.com'}}\n"
+    "var SEITEN=KA.map(function(k,i){return {accountId:k.id,messages:[0,1,2,3].map(function(n){return gespraech(k,n*3+i)})}});\n"
+    "addEventListener('click',function(e){var k=e.target.closest&&e.target.closest('button');if(k&&/^Erneut laden/.test(k.textContent.trim()))W.heil=1},true);\n"
+    "window.fetch=function(e,i){try{var u=typeof e==='string'?e:(e&&e.url)||String(e),q=new URL(u,location.href),p=q.pathname,m=String((i&&i.method)||(e&&typeof e==='object'&&e.method)||'GET').toUpperCase();\n"
+    "if(q.origin!==location.origin)return echt(e,i);\n"
+    "if(p==='/api/communication'){if(m!=='GET'){W.ge++;return j({error:'Im Rundgang gesperrt.',outcome:'not_sent'},400)}W.an++;\n"
+    "if(F==='kanaele-ohne')return j({accounts:[],pages:[]});\n"
+    "var ko=q.searchParams.get('accountId'),mi=q.searchParams.get('messageId'),se=SEITEN.filter(function(s){return s.accountId===ko})[0];\n"
+    "if(ko&&mi){var g=se&&se.messages.filter(function(x){return x.messageId===mi})[0];return g?j(g):j({error:'Dieses Gespräch gibt es nicht.'},404)}\n"
+    "if(ko)return j(se||{accountId:ko,messages:[]});\n"
+    "return j({accounts:KA,pages:q.searchParams.get('view')==='inbox'||!q.searchParams.get('view')?SEITEN:KA.map(function(k){return {accountId:k.id,messages:[]}})})}\n"
+    "if(m==='GET'&&p==='/api/mail/sent')return j({emails:post('sent'),hasMore:false,nextPageToken:null});\n"
+    "if(m==='GET'&&p==='/api/mail/archived')return j({emails:post('archived'),hasMore:false,nextPageToken:null});\n"
+    "if(F==='mail-leer'&&m==='GET'&&p==='/api/mail/inbox'){W.an++;return j({emails:[],hasMore:false,nextPageToken:null,postino:{braucht:[],abgelegt:[],unsortiert:0,gruende:{},worum:{}}})}\n"
+    "if(F==='mail-ohne'&&/^\\/api\\/mail\\/(inbox|sent|archived|sync)$/.test(p)){W.an++;return j({connected:false,emails:[],hasMore:false,nextPageToken:null})}\n"
+    "if(F==='mail-ohne'&&p==='/api/mail/konten')return j({konten:[]});\n"
+    "if((F==='mail-ohne'||F==='kal-ohne'||F==='kal-neu'||F==='kanaele-ohne')&&m==='GET'&&p==='/api/connections/list')return j({apps:[]});\n"
+    "if(F.indexOf('kal-')===0&&m==='GET'&&p==='/api/calendar/konten')return j(F==='kal-ohne'||F==='kal-neu'?{konten:[],kalender:[],getrennt:[]}:{kalender:[{schluessel:G,provider:G,name:'Kalender (erfunden)',adresse:'lea.muster@example.com',haupt:true}],getrennt:[]});\n"
+    "if(F.indexOf('kal-')===0&&m==='GET'&&p==='/api/calendar/events'){W.an++;\n"
+    "if(F==='kal-ohne')return j({events:[],connected:false,needsConnection:true});\n"
+    "if(F==='kal-neu')return j({events:[],connected:false,reconnect:true});\n"
+    "if(F==='kal-fehler'&&!W.heil)return j({error:'Der Kalender antwortet gerade nicht.'},502);\n"
+    "var s=new Date();s.setHours(s.getHours()+1,0,0,0);\n"
+    "return j({events:F==='kal-fehler'?[{id:'rg-heil',title:'Besprechung (erfunden)',start:s.toISOString(),end:new Date(+s+3600000).toISOString(),provider:G,konto:G,isAllDay:false,allDay:false,attendees:[]}]:[],connected:true})}\n"
+    "}catch(x){W.ge++}return echt(e,i)};\n"
+    "function re(k){if(!k)return null;var b=k.getBoundingClientRect();return b.width>0&&b.height>0?[b.top,b.bottom,b.left,b.right].map(Math.round):null}\n"
+    "// Tabs: ab dem Ruf der Hülle bis zur neuen Seite (pf), zum ersten Bild danach (bi) und zur letzten Änderung des Inhalts (ru)\n"
+    "var T=null;W.tabs=[];\n"
+    "new MutationObserver(function(){if(T)T.mu=performance.now()}).observe(document,{childList:true,subtree:true});\n"
+    "setInterval(function(){if(window.__rgSpur&&!window.__rgSpur.tab)window.__rgSpur.tab=function(x){var t=T={n:W.tabs.length+1,id:String(x),von:location.pathname,t:performance.now(),pf:-1,bi:-1,mu:0};W.tabs.push(t);if(W.tabs.length>40)W.tabs.shift();\n"
+    "(function bild(){if(T!==t)return;var z=performance.now();if(t.pf<0&&location.pathname!==t.von){t.pf=z-t.t;t.nach=location.pathname;requestAnimationFrame(function(){requestAnimationFrame(function(){t.bi=performance.now()-t.t})})}if(z-t.t<6000)requestAnimationFrame(bild)})()}},50);\n"
+    "// Antwort mit Karten: wann Text und erste Zeile da sind (ms ab Senden), und ob der Block danach in der Nachricht rutscht\n"
+    "var A=null;W.antwort=null;\n"
+    "(function lauf(){requestAnimationFrame(lauf);var R=window.__rundgangAntwort;if(!R||!/^uebersicht/.test(F))return;\n"
+    "if(R.lauf&&(!A||A.n!==R.n))A=W.antwort={n:R.n,t:performance.now(),tx:-1,ka:-1,ob:null,ru:0,zu:-1};\n"
+    "if(!A||A.zu>4000)return;var z=Math.round(performance.now()-A.t),l=document.querySelectorAll('.chat-messages .chat-message'),m=l[l.length-1];if(!m)return;\n"
+    "var b=m.querySelector('.genui-item'),o=b&&b.getBoundingClientRect(),w=m.getBoundingClientRect();\n"
+    "if(A.tx<0&&/Heute|heute|neu/.test(m.textContent)&&!/Rundgang Fall/.test(m.textContent))A.tx=z;\n"
+    "if(o&&o.height>0){var y=Math.round(o.top-w.top);if(A.ka<0){A.ka=z;A.ob=y}else if(Math.abs(y-A.ob)>A.ru)A.ru=Math.abs(y-A.ob)}\n"
+    "if(!R.lauf&&A.ende===undefined)A.ende=z;if(A.ende!==undefined)A.zu=z-A.ende})();\n"
+    "// Nach dem Gespräch: letzte Nachricht gegen das Feld, und jede Bewegung, seit die Leiste weg ist\n"
+    "var L=null,war=false;W.ruhe=null;\n"
+    "setInterval(function(){if(F!=='gespraech')return;var le=re(document.querySelector('.spm-leiste'));if(le){war=true;L=null;return}if(!war)return;\n"
+    "var l=document.querySelectorAll('.chat-messages .chat-message'),m=l[l.length-1],z=document.querySelector('.chat-input-area'),r=re(m),f=re(z);if(!r||!f)return;var t=performance.now();\n"
+    "if(!L)L=W.ruhe={t:t,be:0,sp:[]};else if(L.u!==r[1]){L.be=Math.round(t-L.t);if(L.sp.length<12)L.sp.push(L.be+':'+(r[1]-L.u))}\n"
+    "L.u=r[1];L.o=r[0];L.f=f[0];L.tx=(m.textContent||'').trim().length},50);\n"
+    "W.lies=function(){var r={f:F,ge:W.ge,an:W.an,vh:innerHeight,tx:W.antwort,ru:W.ruhe};\n"
+    "r.tabs=W.tabs.map(function(t){return [t.id,t.nach||t.von,Math.round(t.pf),Math.round(t.bi),t.mu>t.t?Math.round(t.mu-t.t):0]}).slice(-20);\n"
+    "var k=document.querySelector('.bk-leer');r.le=re(k);r.fi=re(k&&k.querySelector('.bk-leer__figur'));r.ti=k&&k.querySelector('.bk-leer__titel')?k.querySelector('.bk-leer__titel').textContent.trim():'';\n"
+    "r.kn=k?[].map.call(k.querySelectorAll('button'),function(b){return [(b.getAttribute('aria-label')||b.textContent).trim().slice(0,30)].concat(re(b)||[])}).slice(0,4):[];\n"
+    "r.ze=[].map.call(document.querySelectorAll('.genui-item'),function(b){var l=re(b),x=b.querySelector('.genui-item__knopf');return l?[(b.querySelector('.genui-item__titel')||b).textContent.trim().slice(0,40),x?x.textContent.trim():'',b.tagName==='BUTTON'&&!b.disabled?1:0].concat(l):null}).filter(Boolean).slice(-6);\n"
+    "var c=document.querySelector('.kopf-figur');r.kf=c?{l:re(c.querySelector('.kopf-figur__platz')),w:(c.querySelector('.kopf-figur__wort')||{}).textContent||'',s:(c.querySelector('.kopf-figur__platz')||{dataset:{}}).dataset.figur||''}:null;r.wo=W.worte;return r};\n"
+    "W.worte=[];setInterval(function(){var c=document.querySelector('.kopf-figur__wort'),w=c?c.textContent.trim():'';if(w&&W.worte[W.worte.length-1]!==w&&W.worte.length<20)W.worte.push(w)},100)})()";
+
+static NSString *alleFall = nil;
 static BOOL hellerInhalt = NO;
 static NSString *themaFest = nil;
 static long spaetBilder = 0;
@@ -1783,6 +1874,11 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
         if (hellerInhalt) skriptAnhaengen(konfiguration, kHellerInhalt);
         if (langerName) skriptAnhaengen(konfiguration, kLangerName);
         if (mitPostino) skriptAnhaengen(konfiguration, kPostino);
+        skriptAnhaengen(konfiguration, kSpur);
+        if (alleFall) {
+            skriptAnhaengen(konfiguration, [NSString stringWithFormat:@"window.__rgAlleFall='%@'", alleFall]);
+            skriptAnhaengen(konfiguration, kAlle);
+        }
         if (spaetBilder > 0) skriptAnhaengen(konfiguration, [NSString stringWithFormat:kSpaet, spaetBilder]);
     }
     return ((id (*)(id, SEL, CGRect, WKWebViewConfiguration *))echtesInit)(selbst, wahl, rahmen, konfiguration);
@@ -1912,6 +2008,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitTast = [argumente containsObject:@"-RundgangTast"];
     offenSitzungen = [argumente containsObject:@"-RundgangOffenSitzungen"];
     mitConto = [argumente containsObject:@"-RundgangConto"];
+    for (NSString *argument in argumente) if ([argument hasPrefix:@"-RundgangAlle:"]) alleFall = [argument substringFromIndex:14];
     for (NSString *argument in argumente) if ([argument hasPrefix:@"-RundgangWelle:"]) welleFall = [argument substringFromIndex:15];
     for (NSString *argument in argumente) if ([argument hasPrefix:@"-RundgangKopf"]) kopfFall = argument.length > 14 ? [argument substringFromIndex:14] : @"";
     for (NSString *argument in argumente) if ([argument hasPrefix:@"-RundgangSchreiben:"]) schreibFall = [argument substringFromIndex:19];
