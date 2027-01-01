@@ -15,10 +15,10 @@ on:
         description: Lauf von windows-release.yml, dessen Dateien geprüft werden
         required: true
       nur:
-        description: leer = alles, «ziehen» = nur Kopf und Insel ziehen, «paket» = nur Insel, Computer steuern und Ton, «ton» = nur Ton, «teilen» = nur Bildschirm teilen, «proben» = vor dem Bau
+        description: leer = alles, «ziehen» = nur Kopf und Insel ziehen, «paket» = nur Insel, Computer steuern und Ton, «ton» = nur Ton, «teilen» = nur Bildschirm teilen, «signatur» = nur die Unterschrift des Connectors, «proben» = vor dem Bau
         default: ''
       mac:
-        description: Lauf von release-kandidat.yml mit dem signierten Mac-Paket (für «teilen»; leer = ohne Mac)
+        description: Lauf von release-kandidat.yml mit dem signierten Mac-Paket (für «teilen» und «signatur»; leer = ohne Mac)
         default: ''
 
 permissions:
@@ -325,3 +325,52 @@ jobs:
           name: bilder-teilen-${{ matrix.maschine }}
           path: ${{ runner.temp }}/bilder
           retention-days: 14
+
+  # Only a connector bundle we signed starts (Item 88): the installed package's own code and runtime, a good and a falsified bundle
+  signatur:
+    if: inputs.lauf != '0' && (inputs.nur == '' || inputs.nur == 'signatur')
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: windows-installer-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/kandidat
+          run-id: ${{ inputs.lauf }}
+          github-token: ${{ github.token }}
+      - shell: pwsh
+        run: |
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $setup = Get-ChildItem "$env:RUNNER_TEMP\kandidat" -Recurse -Filter "SPACE-Media-Engine-Setup-$v.exe" | Select-Object -First 1
+          Start-Process -Wait -FilePath $setup.FullName -ArgumentList '/S'
+          $inst = Join-Path $env:LOCALAPPDATA 'Programs\space-media'
+          Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($inst, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force; Start-Sleep 3
+          node .github/signatur-probe/signatur.cjs (Join-Path $inst 'SPACE Media Engine.exe') (Join-Path $inst 'resources\app.asar'); exit $LASTEXITCODE
+
+  signatur-mac:
+    if: inputs.mac != '' && (inputs.nur == '' || inputs.nur == 'signatur')
+    runs-on: macos-15
+    continue-on-error: true
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mac-signiert-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/kandidat
+          run-id: ${{ inputs.mac }}
+          github-token: ${{ github.token }}
+      - run: |
+          v="$(node -p "require('./package.json').version")"; app="/Applications/SPACE Media Engine.app"
+          ditto -xk "$(find "$RUNNER_TEMP/kandidat" -name "SPACE-Media-Engine-$v-arm64.zip" | head -1)" /Applications
+          node .github/signatur-probe/signatur.cjs "$app/Contents/MacOS/SPACE Media Engine" "$app/Contents/Resources/app.asar"

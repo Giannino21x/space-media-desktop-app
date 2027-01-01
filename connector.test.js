@@ -342,3 +342,144 @@ test('computer: a real child with Node, text and picture go over the channel and
   assert.equal(aus, 'angekommen');
   assert.deepEqual(enden, ['a']);
 });
+
+// ── Signature of the bundle (Item 88): nothing runs that we did not sign ─────
+const { generateKeyPairSync, createPublicKey, sign } = require('node:crypto');
+const { SIGNATUR_SCHLUESSEL, signaturGueltig } = require('./connector');
+
+const schluesselpaar = () => {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  return { oeffentlich: publicKey.export({ format: 'der', type: 'spki' }).toString('base64'), unterschreiben: (text) => `${sign(null, Buffer.from(text), privateKey).toString('base64')}\n` };
+};
+const UNSER = schluesselpaar();
+const ERSATZ = schluesselpaar();
+const FREMD = schluesselpaar();
+
+/** A bundle that really runs: writes which one it is, then behaves like the connector. */
+const bundle = (name) => `// SPACE Connector ${name}
+import { appendFileSync } from 'node:fs'
+import { join } from 'node:path'
+appendFileSync(join(process.env.SPACE_CONNECTOR_HOME, 'gelaufen.txt'), '${name}\\n')
+console.log('SPACE Connector ${name} läuft. Verbunden mit https://app.test.')
+setInterval(() => {}, 1000)
+function main() {}
+export { main }
+`;
+
+/** A paired computer with Codex; `app` = what the app serves now, `kopie` = what lies on the disk from before. */
+function rechner(t, app, { kopie, config = true } = {}) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'space-signatur-'));
+  const dir = path.join(tmp, 'connector');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(tmp, 'codex'), '');
+  if (config) fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ url: 'https://app.test', deviceId: 'd1', token: TOKEN }));
+  if (kopie) {
+    fs.writeFileSync(path.join(dir, 'space-connector.mjs'), kopie.text);
+    if (kopie.sig) fs.writeFileSync(path.join(dir, 'space-connector.mjs.sig'), kopie.sig);
+  }
+  const anfragen = [];
+  const host = createConnectorHost({
+    userDataDir: tmp, isDev: false, allowedOrigins: ['https://app.test'], fetch: async () => { throw new Error('offline'); },
+    fetchText: async (url) => {
+      anfragen.push(url);
+      const stand = typeof app === 'function' ? app(anfragen.length) : app;
+      const text = stand && (url.endsWith('.sig') ? stand.sig : stand.text);
+      if (!text) throw new Error('HTTP 404');
+      return text;
+    },
+    execPath: process.execPath, home: tmp, deviceName: 'Test', platform: 'linux', env: { PATH: tmp },
+    onChange: () => {}, signaturSchluessel: [UNSER.oeffentlich, ERSATZ.oeffentlich],
+  });
+  t.after(() => { host.shutdown(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); });
+  const gelaufen = () => { try { return fs.readFileSync(path.join(dir, 'gelaufen.txt'), 'utf8').split('\n').filter(Boolean); } catch { return []; } };
+  const laeuft = async () => { for (let i = 0; i < 200 && !gelaufen().length; i++) await new Promise((r) => setTimeout(r, 25)); return gelaufen(); };
+  /** starten() came back; a process that was wrongly started gets time to show itself */
+  const steht = async () => { await new Promise((r) => setTimeout(r, 400)); return gelaufen(); };
+  return { host, anfragen, laeuft, steht, log: () => fs.readFileSync(host.files.log, 'utf8') };
+}
+const signiert = (name, paar = UNSER) => ({ text: bundle(name), sig: paar.unterschreiben(bundle(name)) });
+const verfaelscht = (name) => { const s = signiert(name); return { ...s, text: s.text.replace('setInterval', 'setInterva1') }; };
+const nurPosix = { skip: process.platform === 'win32' && 'starts the bundle with POSIX process groups' };
+
+test('signaturGueltig: one changed byte, no signature, a foreign key, no key', () => {
+  const { text, sig } = signiert('neu');
+  const nur = [UNSER.oeffentlich];
+  assert.equal(signaturGueltig(text, sig, nur), true);
+  assert.equal(signaturGueltig(Buffer.from(text), sig, nur), true);
+  const bytes = Buffer.from(text);
+  bytes[bytes.length - 2] ^= 1;
+  assert.equal(signaturGueltig(bytes, sig, nur), false);
+  for (const s of ['', undefined, null, '<!DOCTYPE html>', sig.slice(4), 'A'.repeat(86) + '==']) assert.equal(signaturGueltig(text, s, nur), false);
+  assert.equal(signaturGueltig(text, FREMD.unterschreiben(text), nur), false);
+  assert.equal(signaturGueltig(text, sig, []), false);
+  assert.equal(signaturGueltig(text, sig, ['kaputt', UNSER.oeffentlich]), true);
+  assert.equal(signaturGueltig(text, ERSATZ.unterschreiben(text), [UNSER.oeffentlich, ERSATZ.oeffentlich]), true);
+});
+
+test('signed bundle: starts and stays as the last good copy', nurPosix, async (t) => {
+  const w = rechner(t, signiert('neu'));
+  await w.host.starten();
+  assert.deepEqual(await w.laeuft(), ['neu']);
+  assert.equal(signaturGueltig(fs.readFileSync(w.host.files.bundle), fs.readFileSync(w.host.files.signatur, 'utf8'), [UNSER.oeffentlich]), true);
+});
+
+for (const [fall, app] of [
+  ['one changed byte', verfaelscht('neu')],
+  ['no signature', { text: bundle('neu') }],
+  ['a login page instead of the signature', { text: bundle('neu'), sig: '<!DOCTYPE html><title>Login</title>' }],
+  ['signed by somebody else', signiert('neu', FREMD)],
+]) {
+  test(`${fall}: the last good copy keeps running`, nurPosix, async (t) => {
+    const alt = signiert('alt');
+    const w = rechner(t, app, { kopie: alt });
+    await w.host.starten();
+    assert.deepEqual(await w.laeuft(), ['alt']);
+    assert.equal(fs.readFileSync(w.host.files.bundle, 'utf8'), alt.text);
+    assert.match(w.log(), /keine gültige Signatur.*letzte gute Kopie/);
+  });
+
+  test(`${fall}: without a copy nothing starts, the card says why`, nurPosix, async (t) => {
+    const w = rechner(t, app);
+    const s = await w.host.starten();
+    assert.equal(s.zustand, 'fehler');
+    assert.match(s.meldung, /keine gültige Unterschrift/);
+    assert.deepEqual(await w.steht(), []);
+    assert.equal(fs.existsSync(w.host.files.bundle), false);
+  });
+}
+
+test('a copy without a valid signature never starts, also offline', nurPosix, async (t) => {
+  for (const kopie of [{ text: bundle('alt') }, verfaelscht('alt')]) {
+    const w = rechner(t, null, { kopie });
+    await w.host.starten();
+    assert.deepEqual(await w.steht(), []);
+  }
+});
+
+test('offline: a signed copy starts', nurPosix, async (t) => {
+  const w = rechner(t, null, { kopie: signiert('alt') });
+  await w.host.starten();
+  assert.deepEqual(await w.laeuft(), ['alt']);
+});
+
+test('a deployment between bundle and signature: the second try gets both of one version', nurPosix, async (t) => {
+  const w = rechner(t, (n) => (n === 1 ? signiert('alt') : signiert('neu')));
+  await w.host.starten();
+  assert.deepEqual(await w.laeuft(), ['neu']);
+  assert.equal(w.anfragen.length, 4);
+});
+
+test('pairing: an unsigned bundle never gets the code', nurPosix, async (t) => {
+  const w = rechner(t, { text: bundle('neu') }, { config: false });
+  const r = await w.host.koppeln('SPACE-ABCD-EFGH', 'https://app.test');
+  assert.equal(r.ok, false);
+  assert.match(r.meldung, /keine gültige Unterschrift/);
+  assert.deepEqual(await w.steht(), []);
+});
+
+test('release: the app carries at least one of our public keys, all Ed25519', () => {
+  assert.ok(SIGNATUR_SCHLUESSEL.length > 0, 'SIGNATUR_SCHLUESSEL is empty: no connector would start');
+  for (const k of SIGNATUR_SCHLUESSEL) {
+    assert.equal(createPublicKey({ key: Buffer.from(k, 'base64'), format: 'der', type: 'spki' }).asymmetricKeyType, 'ed25519');
+  }
+});
