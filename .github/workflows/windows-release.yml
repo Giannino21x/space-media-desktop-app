@@ -118,6 +118,11 @@ jobs:
             '- Nichts veroeffentlicht: die Dateien liegen unten als Artefakt; an ein Release nur von Hand (`gh release upload <tag> ... --clobber`).'
           ) -join "`n" >> $env:GITHUB_STEP_SUMMARY
 
+      # red: no artifact, so no release
+      - name: Nur ein von uns signierter Connector startet (am installierten Paket)
+        timeout-minutes: 10
+        run: .github/signatur-probe/windows.ps1 dist
+
       - uses: actions/upload-artifact@v4
         with:
           name: windows-installer-${{ steps.signatur.outputs.signieren == 'ja' && 'signiert' || 'unsigniert' }}

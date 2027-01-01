@@ -72,6 +72,11 @@ jobs:
           done
           cat dist/latest-mac.yml; shasum -a 256 dist/*.dmg dist/*.zip
 
+      # red: no artifact, so no release
+      - name: Nur ein von uns signierter Connector startet (am installierten Paket)
+        timeout-minutes: 10
+        run: bash .github/signatur-probe/mac.sh dist
+
       - uses: actions/upload-artifact@v4
         with:
           name: mac-signiert-${{ steps.v.outputs.version }}

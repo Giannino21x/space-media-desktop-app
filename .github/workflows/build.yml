@@ -21,6 +21,12 @@ jobs:
       - name: Build Windows installer
         run: npx electron-builder --win --publish never
 
+      # red: no artifact, so no release
+      - name: Nur ein von uns signierter Connector startet (am installierten Paket)
+        timeout-minutes: 10
+        shell: pwsh
+        run: .github/signatur-probe/windows.ps1 dist
+
       - uses: actions/upload-artifact@v4
         with:
           name: windows-installer
@@ -45,6 +51,11 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      # red: no artifact, so no release
+      - name: Nur ein von uns signierter Connector startet (am installierten Paket)
+        timeout-minutes: 10
+        run: bash .github/signatur-probe/mac.sh dist
 
       - uses: actions/upload-artifact@v4
         with:

@@ -73,6 +73,8 @@ tuer.js            → Die eine Tür von einer Seite zur Hülle (`createTuer`): 
 connector.js       → SPACE Connector im Hintergrund: Bundle von <App>/connector/space-connector.mjs laden, Signatur
                      (.mjs.sig, Ed25519) gegen SIGNATUR_SCHLUESSEL prüfen (sonst letzte gute Kopie), mit
                      Electrons Node (ELECTRON_RUN_AS_NODE) `pair`/`run` starten, beim Beenden stoppen;
+                     gestartet werden genau die geprüften Bytes: Startskript mit `-e`, Bundle über stdin, nichts von der Platte.
+                     Kopie = eine Datei `space-connector.signiert` (erste Zeile Unterschrift), die zwei Dateien bis 1.0.28 werden noch gelesen;
                      reine Teile in connector.test.js (`npm test`)
 dateien.js         → PC-Ordner für «Dateien» (nur Lesen): Freigaben in <userData>/dateien.json (Dev: dateien-dev.json),
                      Pfadprüfung, liste/alle/lesen, fs.watch; dateien.test.js (`npm test`)
@@ -301,6 +303,12 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
   `entkoppeln()` meldet den Computer seit 24.12.2026 zuerst in der App ab (`DELETE /api/connector/pair` mit dem Gerätetoken,
   10 s, nur an `APP_ORIGINS`, ohne Cookies und Weiterleitung), dann löscht es lokal. Bestätigt die App nicht, wird trotzdem
   lokal entkoppelt, und ein Fenster der Hülle sagt, wo er zu entfernen ist (Regel 1:1 wie `unpair` in `client/api.ts`).
+- **Der Connector geht nie zurück (seit 1.0.29):** Ist das Bundle der App älter als die Kopie am Rechner, läuft die Kopie weiter (eine Zeile in
+  `connector.log`). Die Fassung ist die Zeile `var CONNECTOR_VERSION = "x.y.z"` im unterschriebenen Bundle: Im Web-Repo muss sie genau einmal
+  und nicht minifiziert darin stehen, sonst ersetzt das neue Bundle keine Kopie mehr. Gleiche Fassung mit anderen Bytes gilt.
+  **Web-App absichtlich zurücksetzen:** Rechner mit der neueren Kopie behalten den neueren Connector, auch gegen den älteren Server; Rechner ohne
+  Kopie nehmen den älteren. Soll auch der Connector zurück, den alten Code mit einer **höheren** Fassung bauen, unterschreiben und ausliefern
+  (0.38.0 war schlecht → alter Stand als 0.38.1). Er kommt beim nächsten Start des Connectors an.
 - **PC-Ordner (dateien.js, `window.spaceDateien`):** Vertrag «D» im Web-Repo (`docs/plans/2026-10-26-dateien.md`) ist die
   einzige Schnittstelle — neue Felder oder Methoden nur mit Versionssprung und Eintrag dort. Lesen, und seit **v2**
   (31.10.2026, Vertrag «E» Scheibe 1, `docs/plans/2026-10-31-pc-befehle.md` im Web-Repo) `schreiben(id, pfad, inhalt,
