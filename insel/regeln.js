@@ -245,6 +245,19 @@ function meetingAus(antwort) {
   return antwort.daten.stenoUnbekannt ? null : false;
 }
 
+/**
+ * Where the clock of a running entry starts, null = no clock. A meeting of Steno counts only while he records: from joining
+ * until then, in the waiting room and in a pause there is nothing to count (`nimmtAuf` of the server, the same source as «nimmt
+ * noch nicht auf» in the app; an older server says it only in front of the title).
+ */
+function uhrAb(l) {
+  if (l.art === 'meeting' || l.meetingId) {
+    const nimmtAuf = typeof l.nimmtAuf === 'boolean' ? l.nimmtAuf : /^Nimmt auf:/.test(String(l.titel || ''));
+    if (!nimmtAuf || l.pausiert) return null;
+  }
+  return l.start || null;
+}
+
 function inselLage({ laufend, freigaben, team, bild, profil, sprache, jetzt, jetztMs = Date.now() } = {}) {
   const laeufe = Array.isArray(laufend && laufend.laufend) ? laufend.laufend : [];
   const fertig = Array.isArray(laufend && laufend.fertig) ? laufend.fertig : [];
@@ -268,7 +281,7 @@ function inselLage({ laufend, freigaben, team, bild, profil, sprache, jetzt, jet
     vorlesenGrund: sprache && sprache.tts === false && typeof sprache.ttsGrund === 'string' ? sprache.ttsGrund.slice(0, 160) : '',
     steuernCloud: !!sprache && sprache.inselSteuern === true,
     name: (profil && typeof profil.nickname === 'string' && profil.nickname.trim()) || null,
-    laufend: laeufe.map((l) => ({ id: String(l.id), titel: String(l.titel || 'Auftrag'), bot: l.bot || null, start: l.start || null })),
+    laufend: laeufe.map((l) => ({ id: String(l.id), titel: String(l.titel || 'Auftrag'), bot: l.bot || null, start: uhrAb(l) })),
     fertig: fertig.map((f) => ({ id: String(f.id), titel: String(f.titel || 'Auftrag'), bot: f.bot || null, ok: !!f.ok })),
     freigabenZahl: Number((laufend && laufend.freigaben) || karten.length || 0),
     freigaben: karten.slice(0, 5).map((a) => ({
