@@ -15,7 +15,10 @@ on:
         description: Lauf von windows-release.yml, dessen Dateien geprüft werden
         required: true
       nur:
-        description: leer = alles, «ziehen» = nur Kopf und Insel ziehen, «paket» = nur Insel, Computer steuern und Ton, «ton» = nur Ton, «proben» = vor dem Bau
+        description: leer = alles, «ziehen» = nur Kopf und Insel ziehen, «paket» = nur Insel, Computer steuern und Ton, «ton» = nur Ton, «teilen» = nur Bildschirm teilen, «proben» = vor dem Bau
+        default: ''
+      mac:
+        description: Lauf von release-kandidat.yml mit dem signierten Mac-Paket (für «teilen»; leer = ohne Mac)
         default: ''
 
 permissions:
@@ -253,3 +256,72 @@ jobs:
           set -o pipefail
           bash .github/beenden-probe/mac.sh "$RUNNER_TEMP/beenden" 2>&1 | tee "$RUNNER_TEMP/lauf.txt"
           grep -qx 'BEENDEN MAC BESTANDEN' "$RUNNER_TEMP/lauf.txt"
+
+  # «Bildschirm teilen» of the installed package: nothing past the picker, and a real picture after a choice
+  teilen:
+    if: inputs.lauf != '0' && (inputs.nur == '' || inputs.nur == 'teilen')
+    runs-on: ${{ matrix.maschine }}
+    continue-on-error: true
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        maschine: [windows-latest, windows-11-arm]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: windows-installer-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/kandidat
+          run-id: ${{ inputs.lauf }}
+          github-token: ${{ github.token }}
+      - shell: pwsh
+        run: |
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $setup = Get-ChildItem "$env:RUNNER_TEMP\kandidat" -Recurse -Filter "SPACE-Media-Engine-Setup-$v.exe" | Select-Object -First 1
+          Start-Process -Wait -FilePath $setup.FullName -ArgumentList '/S'
+          $inst = Join-Path $env:LOCALAPPDATA 'Programs\space-media'
+          Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($inst, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force; Start-Sleep 3
+          Start-Process notepad; Start-Process (Join-Path $inst 'SPACE Media Engine.exe') -ArgumentList '--remote-debugging-port=9333', '--inspect=9229'
+          node .github/teilen-probe/teilen.mjs "$env:RUNNER_TEMP\bilder"; exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilder-teilen-${{ matrix.maschine }}
+          path: ${{ runner.temp }}/bilder
+          retention-days: 14
+
+  # Apple's picker (macOS 15 and newer) and, on the same Mac, our own as older ones show it: first without the permission, then
+  # with it. GitHub has no Mac below 15 any more
+  teilen-mac:
+    if: inputs.mac != '' && (inputs.nur == '' || inputs.nur == 'teilen')
+    runs-on: ${{ matrix.maschine }}
+    continue-on-error: true
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        maschine: [macos-15, macos-15-intel, macos-26]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mac-signiert-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/kandidat
+          run-id: ${{ inputs.mac }}
+          github-token: ${{ github.token }}
+      - run: bash .github/teilen-probe/mac.sh "$RUNNER_TEMP/kandidat" "$RUNNER_TEMP/bilder"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilder-teilen-${{ matrix.maschine }}
+          path: ${{ runner.temp }}/bilder
+          retention-days: 14
