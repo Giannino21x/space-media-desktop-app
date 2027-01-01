@@ -247,6 +247,13 @@ test('connector: waits quietly for the app\'s own runtime and pairs without Clau
   } finally { host.shutdown(); fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
+/** What a shell gets that loads `buendel` signed by us, with a key of this test run: without a signature nothing starts (Item 88) */
+function unterschrieben(buendel) {
+  const { privateKey, publicKey } = require('node:crypto').generateKeyPairSync('ed25519');
+  const sig = require('node:crypto').sign(null, Buffer.from(buendel), privateKey).toString('base64');
+  return { fetchText: async (url) => (url.endsWith('.sig') ? sig : buendel), signaturSchluessel: [publicKey.export({ format: 'der', type: 'spki' }).toString('base64')] };
+}
+
 test('connector next to Claude Code: the check comes before the start, so the connector gets the ready tools', async () => {
   const w = welt();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'space-laufzeit-conn2-'));
@@ -269,7 +276,7 @@ test('connector next to Claude Code: the check comes before the start, so the co
       'export { main }',
     ].join('\n');
     host = createConnectorHost({
-      userDataDir: tmp, isDev: false, allowedOrigins: ['https://app.test'], fetchText: async () => buendel,
+      userDataDir: tmp, isDev: false, allowedOrigins: ['https://app.test'], ...unterschrieben(buendel),
       execPath: process.execPath, home: tmp, deviceName: 'Test', env: { ...process.env, CLAUDE_BIN: claudeBin, PROBE_AUS: aus },
       laufzeit,
     });
@@ -313,7 +320,7 @@ test('pairing in a running session starts the setup of the tools at once, also n
     'export { main }',
   ].join('\n');
   const host = createConnectorHost({
-    userDataDir: tmp, isDev: false, allowedOrigins: ['https://app.test'], fetchText: async () => buendel,
+    userDataDir: tmp, isDev: false, allowedOrigins: ['https://app.test'], ...unterschrieben(buendel),
     execPath: process.execPath, home: tmp, deviceName: 'Test', env: { ...process.env, CLAUDE_BIN: process.execPath }, laufzeit,
   });
   try {
