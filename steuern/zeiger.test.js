@@ -6,8 +6,8 @@ const { FELD_MUSTER, feldGesperrt } = require('./regeln');
 
 const GEHEIM = 'GEHEIM-4711';
 function aufbau(antworten = {}) {
-  const w = { rufe: [], unter: { fenster: { id: '7:1:1', programm: 'outlook' }, geschuetzt: false, element: { id: 'a', rolle: 'knopf', x: 1, y: 2, breite: 3, hoehe: 4 } }, gezeigtes: { programm: 'outlook', rolle: 'knopf', name: 'Senden', text: GEHEIM, bild: {} }, ...antworten };
-  w.helfer = { ruf: async (befehl, a) => { w.rufe.push([befehl, a]); const r = w[befehl]; return typeof r === 'function' ? r(a) : r; } };
+  const w = { rufe: [], grenzen: [], unter: { fenster: { id: '7:1:1', programm: 'outlook' }, geschuetzt: false, element: { id: 'a', rolle: 'knopf', x: 1, y: 2, breite: 3, hoehe: 4 } }, gezeigtes: { programm: 'outlook', rolle: 'knopf', name: 'Senden', text: GEHEIM, bild: {} }, ...antworten };
+  w.helfer = { ruf: async (befehl, a, ms) => { w.rufe.push([befehl, a]); w.grenzen.push([befehl, ms]); const r = w[befehl]; return typeof r === 'function' ? r(a) : r; } };
   w.zeiger = createZeiger({ helfer: w.helfer, maske: () => ['11', '12'] });
   return w;
 }
@@ -20,6 +20,16 @@ test('das Element unter dem Zeiger, danach Text und Bild davon', async () => {
     ['unter', { x: 10, y: 21, maske: '11,12', feldMuster: FELD_MUSTER, frist: 1000 }],
     ['gezeigtes', { fenster: '7:1:1', x: 10, y: 21, maske: '11,12', feldMuster: FELD_MUSTER, element: 'a' }],
   ]);
+});
+
+test('die Wahl darf länger lesen als der Rahmen, der dem Zeiger folgt', async () => {
+  const w = aufbau();
+  await w.zeiger.nehmen({ punkt: P });
+  assert.deepEqual(w.grenzen, [['unter', 3000], ['gezeigtes', 5000]]);
+  // Both readings while it moves, the quick one and the one in peace
+  const langsam = aufbau({ unter: async () => { throw new HelferFehler('zeit'); } });
+  await langsam.zeiger.verfolgen(P, () => {});
+  assert.deepEqual(langsam.grenzen, [['unter', 1500], ['unter', 1500]]);
 });
 
 test('ein Bereich geht mit seinen Massen, eine gezeichnete Fläche nur mit dem Punkt', async () => {

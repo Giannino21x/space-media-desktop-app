@@ -67,7 +67,8 @@ test('Computer steuern: a page never switches it on for the first time, only a c
   // the direct way in belongs to the tray and to a turn's own question
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
   assert.equal(main.split('steuernSchalten(').length, 3);
-  const kanal = main.slice(main.indexOf("ipcMain.handle('insel:app-einstellung', (event, input)"));
+  const kanal = main.slice(main.indexOf("vonAppSeite.handle('insel:app-einstellung', (_event, input)"));
+  assert.ok(kanal.startsWith('vonAppSeite'));
   assert.doesNotMatch(kanal.slice(0, kanal.indexOf('\n});')), /steuernSchalten/);
 });
 

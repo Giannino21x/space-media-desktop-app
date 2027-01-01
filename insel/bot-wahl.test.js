@@ -129,7 +129,7 @@ test('no sentence at the island carries a dash (Giannino 30.12.2026)', () => {
 });
 
 /** The section «ask» of insel-ui.js as it ships: draws, takes a tap, sends. `hier`: the answer comes in the island. */
-function fragenAnsicht(lage, hier = false) {
+function fragenAnsicht(lage, hier = false, mitDateien = false) {
   const quelle = fs.readFileSync(path.join(__dirname, 'ui', 'insel-ui.js'), 'utf8');
   const von = quelle.indexOf('  // ---------------------------------------------------------------- ask');
   const bis = quelle.indexOf('  // ---------------------------------------------------------------- note');
@@ -149,12 +149,12 @@ function fragenAnsicht(lage, hier = false) {
   const $ = (id) => (seite[id] = seite[id] || element());
   const gesendet = [];
   let helm;
-  const st = { lage, botWahl: null, ansicht: 'fragen', modus: 'offen', einstellungen: { antwortHier: hier } };
+  const st = { lage, botWahl: null, ansicht: 'fragen', modus: 'offen', einstellungen: { antwortHier: hier }, liegt: [], liest: [] };
   const umfeld = {
     W, st, $, gezeigt: {}, stand: (b) => (b ? `${b.id} ${b.gesicht || ''}` : ''),
     BOT_FARBEN: { sky: '51,170,255' }, document: { createElement: element },
     gesichtGross: { farbe: (rgb) => { helm = rgb; } }, aktiverBotInfo: () => lage.aktiverBot || SPACE,
-    gesichtVon: () => element(), minisWeg() {}, minisStarten() {}, fokusAus() {}, hinweis() {}, uhr() {},
+    gesichtVon: () => element(), minisWeg() {}, minisStarten() {}, fokusAus() {}, hinweis() {}, uhr() {}, obenRuecken() {}, mitDateien: () => mitDateien,
     K: { spielen() {} }, api: { fragen: async (text, botId) => { gesendet.push({ text, botId }); return hier; } },
   };
   vm.runInNewContext(`${quelle.slice(von, bis)}\nthis.zeichnen = fragenZeichnen;`, umfeld);
@@ -226,6 +226,7 @@ test('the answer comes in the island: the bot she tapped stays chosen for the ne
 test('the sentence above the capsules says where the answer comes, short and without a dash', () => {
   assert.equal(fragenAnsicht({ team: TEAM }).satz(), 'Die Antwort kommt im Chat.');
   assert.equal(fragenAnsicht({ team: TEAM }, true).satz(), 'Die Antwort kommt hier.');
+  assert.equal(fragenAnsicht({ team: TEAM }, true, true).satz(), '');
 });
 
 test('every bot of the team has his capsule, also the thirteenth', () => {
@@ -237,10 +238,10 @@ test('every bot of the team has his capsule, also the thirteenth', () => {
 
 test('the recipient goes the whole way: page → preload → main → the chat', () => {
   const lies = (...p) => fs.readFileSync(path.join(__dirname, ...p), 'utf8');
-  assert.match(lies('preload.js'), /fragen: \(text, botId\) => ipcRenderer\.invoke\('insel:fragen', \{ text, botId \}\)/);
+  assert.match(lies('preload.js'), /fragen: \(text, botId, dateien\) => ipcRenderer\.invoke\('insel:fragen', \{ text, botId, dateien \}\)/);
   const kanal = lies('insel.js').split("kanal('insel:fragen'")[1].split('kanal(')[0];
   assert.match(kanal, /const botId = \(typeof input\.botId === 'string' && input\.botId\) \|\| null;/);
   assert.match(kanal, /melden\(\{ art: 'frage', text, bot: botId \}\)/); // answered in the island
   assert.match(kanal, /sagen: \{ botId, text \}/); // answered in the chat
-  assert.match(lies('..', 'main.js'), /sessionStorage\.setItem\('space-sagen-start', sagen\)/);
+  assert.match(lies('..', 'main.js'), /navigieren: appNavigieren,/); // how it gets there: fenster.test.js
 });

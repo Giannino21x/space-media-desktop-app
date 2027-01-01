@@ -37,12 +37,18 @@ insel/             → Die Insel (Desktop, Windows): SPACE oben am Bildschirmran
                      der eigene Satz (`gefragt`) steht über dem Zug, die letzte Antwort 10 Min. in der Übersicht (`antwortMerken`), beides nur im Speicher;
                      zeigen während eines Zugs = Korrektur: der alte wartet in `daneben`, ihr Satz ersetzt ihn, ohne Satz läuft er weiter;
                      solange sie zeigt, steht die Steuerung still (`halten`/`loslassen`), eine Nachfrage nimmt das Gezeigte einmal mit;
-                     der Zug läuft in der Seite des App-Fensters, ohne dass sie wechselt (Brücke `spaceInselApp` v12: `zuege`,
+                     der Zug läuft in der Seite des App-Fensters, ohne dass sie wechselt (Brücke `spaceInselApp` v13: `zuege`,
                      `zugMelden`; Web `lib/insel/zug.ts`), das Gezeigte holt der Connector über seinen IPC-Kanal (`gezeigt`), in der
                      Cloud gibt es abgeben.js auf Anfrage des Servers selbst ab (`POST /api/gesehen`, nur nach dem Satz dazu an der Insel);
                      huelle.js = Wert je Zug: bleibt im Hauptprozess, die Seite bekommt nur den sha256, der Server gibt und nimmt nur mit dem Wert;
                      schritte.js = «Computer steuern» aus der Cloud (`POST /api/computer-schritte`): holt die Schritte selbst, führt sie über
                      den Host aus, gibt das Ergebnis ab; die Seite sieht nur den Schein;
+                     dateien.js = Dateien zu einer Frage (gebaut, NICHT eingeschaltet: `DATEIEN_AN` in main.js; Plan `docs/plans/2026-12-31-insel-datei.md`):
+                     Inhalt nur im Hauptprozess im Speicher, 10 Min., gehört genau einem Zug, die Seite holt Stück für Stück (`zugDatei`, Brücke v13).
+                     Nur die Seite auf der Adresse der Insel (`adresse` in app-seite.js) wird gehört, nie die alte `space-media-app.vercel.app`: ihre Anmeldung kennt die Hülle nicht.
+                     Weg bei Sperren, Abmelden, anderem Konto, anderer Firma (Cookie `sme-firma` und `besitzer` der Seite; die Meldung der Seite gilt nur, wenn die Cookies dasselbe sagen), Neuladen, Insel aus; nie ein Name im Log.
+                     app-seite.js = wer aus dem App-Fenster gehört wird und was die Seite kann. Probe: `nebenan.cjs --sekunden 110 steuern/probe/datei-lauf.cjs`;
+                     ausgeschaltet verhält sie sich und sieht aus wie 1.0.27 (`html[data-dateien]`): `datei-aus-lauf.cjs [<insel/ui von früher>]` vergleicht; `insel-ganz.cjs` mit `PROBE_DATEIEN=1` misst den Stand mit Schalter;
                      buehne.js (wann er zu sehen ist), zug.js (Fenster, Ausweichen, Stopp), ui/zug-ui.js + ui/fragen.js (Ansicht
                      `zug`, liegt über allem anderen der Insel); das Pet zeigt dasselbe Gesicht. Keine zweite Leiste. Insel aus =
                      das Fenster kommt nur für den Zug. Proben mit Fenstern NUR über `node steuern/probe/nebenan.cjs …`
@@ -62,6 +68,8 @@ steuern/           → «Computer steuern» (nur Windows, Standard aus): der Bot
                      Das erste Einschalten bestätigt die Person an der Insel (`einschaltenFragen`), nie eine Seite.
                      Hülle gegen Staging: nur über `node steuern/probe/staging-tuer.cjs <Adresse>` (localhost, die Hülle nimmt sonst nichts an).
                      Echte Eingabe nur mit `--echte-eingabe` und dem Ja der Person. Plan `docs/plans/2026-12-24-computer-steuern.md`
+tuer.js            → Die eine Tür von einer Seite zur Hülle (`createTuer`): fragt vor jeder Brücke, wer ruft. In main.js immer `vonAppSeite.on/handle`,
+                     nirgends sonst Electrons ipcMain; `tuer.test.js` liest jede Datei und lädt main.js wirklich
 connector.js       → SPACE Connector im Hintergrund: Bundle von <App>/connector/space-connector.mjs laden, mit
                      Electrons Node (ELECTRON_RUN_AS_NODE) `pair`/`run` starten, beim Beenden stoppen;
                      reine Teile in connector.test.js (`npm test`)
@@ -70,7 +78,8 @@ dateien.js         → PC-Ordner für «Dateien» (nur Lesen): Freigaben in <use
 pc-frage.js        → Das Ja der Person in einem Fenster der Hülle (Arbeiten in einem Ordner, Öffnen): keine Seite kann es geben,
                      ohne Antwort in 55 s ist es ein Nein
 fenster.js         → Was im App-Fenster laden darf (window.open + will-navigate), exakte Herkunft wie bei den
-                     Brücken; fenster.test.js (`npm test`)
+                     Brücken, und wer eine Brücke benutzen darf (`seitenHerkunft`, nur der Hauptrahmen); `createNavigieren` = App-Fenster an einen Pfad bringen: steht es nicht
+                     auf der Adresse der App, wird sie geladen, der Satz geht mit; fenster.test.js (`npm test`)
 lokal.js           → «KI auf dem Gerät» auf dem PC (Windows): Brücke `window.spaceLokal` v1 wie in der Handy-App — LFM3-Omni-2B
                      nach <userData>/lokal/modelle/, llama.cpp-Release (b11960, Hash) nach <userData>/lokal/bin/, llama-server
                      auf 127.0.0.1 mit Zufallsport + API-Key; lokal-regeln.js = rein + Tests (Katalog 1:1 aus dem Web-Repo,
@@ -315,7 +324,8 @@ Im Dev-Modus (`--dev`) läuft kein Update-Check.
   Hashes aus den Asset-Digests (`gh api repos/ggml-org/llama.cpp/releases/tags/<tag>`). Aus dem Zip kommen nur Server + DLLs
   (`benoetigteDatei`). Modelldateien: Grösse immer geprüft, sha256 gegen `lfs.oid` der Hugging-Face-Tree-API (best effort),
   `.teil` mit Range fortgesetzt. Vulkan zuerst (NVIDIA/AMD/Intel ohne Hersteller-Runtime); stirbt der Server vor `/health`
-  ohne Modell-Fehler → einmal CPU-Build, gemerkt in `<userData>/lokal/lokal.json`. Kaputte Modelldatei → «beschädigt — bitte
+  ohne Modell-Fehler → einmal CPU-Build, gemerkt in `<userData>/lokal/lokal.json` mit dem Stand von llama.cpp (`geprueft`). Fehlt der Stand
+  (bis 1.0.25 genügte ein besetzter Port) oder ist er alt, prüft der nächste Start die Grafikkarte einmal neu, ohne Download. Kaputte Modelldatei → «beschädigt — bitte
   entfernen», kein Build-Wechsel. Server: ein Slot, `--api-key` zufällig, `--no-webui`, `--reasoning off`, Kontext 4096, stoppt
   nach 15 Min. Ruhe, `stand()` wärmt vor (wie das Handy), PID in `server.json` → ein Waisenprozess nach Absturz wird beim
   nächsten Start beendet (nur wenn die PID noch `llama-server.exe` heisst). Anfragen: OpenAI-API `POST /v1/chat/completions`,

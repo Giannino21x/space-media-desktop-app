@@ -7,7 +7,7 @@
 // `llama-server.exe` runs on 127.0.0.1 with a random port and a random API key for as long as something asks — one
 // slot, OpenAI-compatible API (picture as data URL, sound as WAV base64 `input_audio`). After 15 minutes of silence
 // the server stops and frees the memory. Vulkan first (NVIDIA, AMD, Intel without a vendor runtime); if that build
-// cannot start, the CPU build, remembered in <userData>/lokal/lokal.json.
+// cannot start, the CPU build, remembered in <userData>/lokal/lokal.json with the llama.cpp release it was found out with.
 //
 // Why not llama-cpp-pro's `./desktop`: its sidecar is a 5 MB own build of an older llama.cpp (LFM2 yes, LFM3 no —
 // cpp/llama-arch.h of 0.2.4) with its own load API and no upstream parity; the official release has LFM3 since
@@ -68,7 +68,7 @@ function createLokalHost(o) {
   let einstellungen = { beschleunigung: R.STANDARD_VARIANTE };
   try {
     const e = JSON.parse(fs.readFileSync(einstellungenDatei, 'utf8'));
-    if (e && LLAMA.varianten[e.beschleunigung]) einstellungen.beschleunigung = e.beschleunigung;
+    if (e && LLAMA.varianten[e.beschleunigung]) einstellungen = { beschleunigung: e.beschleunigung, ...(typeof e.geprueft === 'string' ? { geprueft: e.geprueft } : {}) };
   } catch { /* first start */ }
   const speichern = () => {
     try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(einstellungenDatei, JSON.stringify(einstellungen, null, 2)); } catch { /* best effort */ }
@@ -363,6 +363,17 @@ function createLokalHost(o) {
     return s;
   }
 
+  /**
+   * This PC is on the slow build, and this release never saw the graphics card fail: up to 1.0.25 a taken port read as a broken
+   * driver and put it there for good. So the graphics card gets one more try. Never a download for it: the build that once
+   * failed is still on the disk.
+   */
+  const nochmalsPruefen = () => {
+    if (einstellungen.beschleunigung !== 'cpu' || einstellungen.geprueft === LLAMA.tag) return false;
+    const da = (v) => fs.existsSync(path.join(binDir, `${LLAMA.tag}-${v}`, R.SERVER_EXE));
+    return da(R.STANDARD_VARIANTE) || !da('cpu');
+  };
+
   /** The running server for the model — starts it when it is missing (one model in memory, like on the phone). */
   function serverSichern(m) {
     if (server && server.art === m.art && server.fertig) return Promise.resolve(server);
@@ -371,13 +382,18 @@ function createLokalHost(o) {
       try {
         if (!istVorhanden(m)) throw new LokalFehler('nichtGeladen', `${m.name} ist auf diesem PC noch nicht geladen.`);
         await serverStoppen();
-        const variante = einstellungen.beschleunigung;
+        const nochmals = nochmalsPruefen();
+        const variante = nochmals ? R.STANDARD_VARIANTE : einstellungen.beschleunigung;
+        if (nochmals) log(`${variante} nochmals prüfen`);
         try {
-          return await serverStarten(m, variante);
+          const s = await serverStarten(m, variante);
+          if (nochmals) { einstellungen = { beschleunigung: variante }; speichern(); }
+          return s;
         } catch (err) {
-          if (variante === 'cpu' || !err.gpu || beendet) throw err;
+          // In the second look every failure but a broken model leads back to the build that worked until now
+          if (variante === 'cpu' || beendet || !(err.gpu || (nochmals && err.grund !== 'modellKaputt'))) throw err;
           log(`${variante} gescheitert (${err.message}) → CPU-Build`);
-          einstellungen.beschleunigung = 'cpu';
+          einstellungen = { beschleunigung: 'cpu', geprueft: LLAMA.tag };
           speichern();
           return await serverStarten(m, 'cpu');
         }

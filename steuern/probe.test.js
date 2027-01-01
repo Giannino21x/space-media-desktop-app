@@ -65,7 +65,7 @@ test('the door to staging: own host and origin outside, localhost inside, stream
 
 test('every probe with a window asks first whether it runs on the invisible desktop', () => {
   for (const [name, text] of skripte) {
-    if (['starten.cjs', 'nebenan.cjs', 'geraete.cjs', 'papier.cjs', 'film.cjs', 'staging-tuer.cjs', 'rechner.cjs', 'start.cjs', 'vor-dem-bau.cjs'].includes(name)) continue;
+    if (['starten.cjs', 'nebenan.cjs', 'geraete.cjs', 'papier.cjs', 'film.cjs', 'staging-tuer.cjs', 'rechner.cjs', 'start.cjs', 'vor-dem-bau.cjs', 'foto.cjs'].includes(name)) continue;
     const frage = text.indexOf(name === 'ein-lauf.cjs' ? 'nurLauf();' : ['blinken.cjs', 'wurf-teil.cjs'].includes(name) ? 'nurGeprueft();' : 'nurNebenan();');
     assert.ok(frage > 0, name);
     for (const tun of ["require('electron')", 'starten(', "require('../helfer')"]) { const n = text.indexOf(tun); assert.ok(n < 0 || n > frage, `${name}: ${tun}`); }
@@ -150,4 +150,32 @@ test('before a build: a probe that finds something, stops early or says nothing 
   assert.equal(skripte.find(([n]) => n === 'vor-dem-bau.cjs')[1].split('abwarten(process.execPath, [path.join(__dirname, \'nebenan.cjs\')').length, 2);
   for (const p of PROBEN) assert.ok(fs.existsSync(path.join(ordner, p.skript)), p.skript);
   assert.equal(require('../package.json').scripts.proben, 'node steuern/probe/vor-dem-bau.cjs');
+});
+
+test('a picture Electron could not take: one new try in a run, said in the log; a second one, or any other error, is red', async () => {
+  const { createFoto } = require('./probe/foto.cjs');
+  const { befund, nebenbei } = require('./probe/vor-dem-bau.cjs');
+  const seite = (...folge) => { let n = 0; return { capturePage: async () => { const f = folge[n++]; if (f) throw new Error(f); return { toPNG: () => 'bild' }; }, get zahl() { return n; } }; };
+  const zeilen = [];
+  const neu = () => createFoto({ melden: (z) => zeilen.push(z) });
+
+  const einmal = seite('UnknownVizError', null, 'UnknownVizError');
+  const nimm = neu();
+  assert.equal(await nimm(einmal, 'pille-1'), 'bild');
+  assert.deepEqual([einmal.zahl, zeilen.length], [2, 1]);
+  assert.match(zeilen[0], /pille-1.*UnknownVizError/);
+  await assert.rejects(nimm(einmal, 'pille-2'), /UnknownVizError/, 'later in the same run');
+  assert.deepEqual([einmal.zahl, zeilen.length], [3, 1]);
+
+  const zweimal = seite('UnknownVizError', 'UnknownVizError', null);
+  await assert.rejects(neu()(zweimal, 'x'), /UnknownVizError/);
+  assert.equal(zweimal.zahl, 2);
+  const anders = seite('Object has been destroyed', null);
+  await assert.rejects(neu()(anders, 'x'), /destroyed/);
+  assert.equal(anders.zahl, 1);
+
+  const text = `${zeilen[0]}\nok   alles`;
+  assert.equal(befund({ status: 0, text }), null);
+  assert.deepEqual(nebenbei(text), [zeilen[0]]);
+  assert.match(befund({ status: 1, text }), /endete mit 1/);
 });

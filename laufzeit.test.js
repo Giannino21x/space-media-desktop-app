@@ -469,10 +469,14 @@ require('fs').writeFileSync(process.argv[1], String(e.pid));
 setTimeout(() => {}, 60000);`;
   const lebt = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   try {
-    const t0 = Date.now();
-    const r = await prozessAusfuehren(process.execPath, ['-e', kind, pidDatei], { timeout: 1500 });
-    assert.equal(r.code, -1);
-    assert.ok(Date.now() - t0 < 10_000);
+    // On a busy computer the child may not even have started its own when the time is over: then once more with more of it
+    for (const timeout of [1500, 6000, 20_000]) {
+      const t0 = Date.now();
+      const r = await prozessAusfuehren(process.execPath, ['-e', kind, pidDatei], { timeout });
+      assert.equal(r.code, -1);
+      assert.ok(Date.now() - t0 < timeout + 8500);
+      if (fs.existsSync(pidDatei)) break;
+    }
     const enkel = Number(fs.readFileSync(pidDatei, 'utf8'));
     let tot = false;
     for (let i = 0; i < 50 && !tot; i++) { tot = !lebt(enkel); if (!tot) await new Promise((res) => setTimeout(res, 100)); }

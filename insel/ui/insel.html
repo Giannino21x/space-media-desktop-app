@@ -20,7 +20,7 @@
       <div class="zug" id="zug">
         <div class="z-zeile" id="z-zeile">
           <span class="z-art" id="z-art" hidden></span>
-          <span class="z-wort"><span class="z-gefragt" id="z-gefragt" hidden></span><span class="z-satz" id="z-satz"></span></span>
+          <span class="z-wort"><span class="z-gefragt" id="z-gefragt" hidden></span><span class="z-dateien" id="z-dateien" hidden></span><span class="z-satz" id="z-satz"></span></span>
           <span class="z-schild" id="z-schild" hidden></span>
           <button type="button" class="knopf z-klein" id="z-chat" hidden>Im Chat öffnen</button>
           <button type="button" class="knopf z-klein" id="z-lesen" hidden>Vorlesen</button>
@@ -42,6 +42,11 @@
           <div class="knoepfe z-hilft" id="z-hilft" hidden><button type="button" class="knopf haupt" id="z-ki">KI wählen</button></div>
           <p class="z-hinweis" id="z-dazu" hidden></p>
           <p class="z-teil z-hinweis" data-teil="hinweis hinweis-feld" hidden>Was du zeigst, geht mit deiner Frage an den Bot. Passwörter und Zahlungsdaten schwärze ich, soweit das Programm sie meldet.<span id="z-cloud" hidden> Arbeitet er in der Cloud, geht das Gezeigte für diese eine Antwort an unseren Server und an das KI-Modell.</span></p>
+          <!-- files for the next question, dropped while this turn is on or while its answer stands here -->
+          <div class="z-bereit" id="z-bereit" hidden>
+            <div class="frage-dateien" id="z-bereit-dateien" hidden></div>
+            <div class="frage-satz" id="z-bereit-satz" hidden></div>
+          </div>
           <form class="z-teil frage-feld z-feld-zeile" data-teil="feld hinweis-feld antwort-feld" id="z-form" autocomplete="off" hidden>
             <input id="z-eingabe" maxlength="2000" aria-label="Nachricht an den Bot">
             <button type="submit" class="rund senden" id="z-senden" aria-label="Senden" disabled></button>
@@ -96,7 +101,14 @@
           <!-- ask -->
           <section class="ansicht" data-name="fragen">
             <div class="karte" id="q-karte">
-              <div class="frage-hinweis" id="q-hinweis"></div>
+              <div class="frage-oben" id="q-oben">
+                <div class="frage-dateien" id="q-dateien" hidden></div>
+                <div class="frage-satz" id="q-satz" hidden></div>
+                <div class="frage-reihe">
+                  <div class="frage-hinweis" id="q-hinweis"></div>
+                  <button type="button" class="knopf leise frage-mail" id="q-mail" aria-label="Per Mail senden" title="Per Mail senden" hidden></button>
+                </div>
+              </div>
               <form class="frage-feld" id="q-form" autocomplete="off">
                 <input id="q-eingabe" maxlength="2000">
                 <button type="submit" class="rund senden" id="q-senden" aria-label="Senden" disabled></button>
@@ -109,9 +121,10 @@
             <div class="zone" id="zone">
               <svg class="rahmen" aria-hidden="true"><rect x="0.75" y="0.75" rx="19.5" ry="19.5"></rect></svg>
               <div class="zone-text">
-                <span class="titel">Datei hier ablegen</span>
-                <div class="chips"><span>PDF</span><span>Bilder</span><span>Word</span><span>Excel</span></div>
-                <div><button type="button" class="knopf leise waehlen" id="z-waehlen">Datei wählen …</button></div>
+                <div class="zone-wer" id="a-wer"><span class="titel" id="a-titel"></span></div>
+                <span class="text" id="a-text" hidden></span>
+                <div class="chips" id="a-arten"><span>PDF</span><span>Bilder</span><span>Word</span><span>Excel</span></div>
+                <div id="a-waehlen"><button type="button" class="knopf leise waehlen" id="z-waehlen">Datei wählen …</button></div>
               </div>
               <input type="file" id="z-input" hidden>
             </div>
@@ -124,7 +137,7 @@
               <div class="balken" id="d-balken"><i id="d-fuellung"></i></div>
               <div class="wahl" id="d-wahl">
                 <span class="titel" id="d-titel"></span>
-                <span class="text">Was soll ich damit tun?</span>
+                <span class="text" id="d-text">Was soll ich damit tun?</span>
                 <div class="knoepfe">
                   <button type="button" class="knopf haupt" id="d-chat">Im Chat fragen</button>
                   <button type="button" class="knopf" id="d-mail">Per Mail senden</button>
@@ -195,6 +208,7 @@
   <script src="zug-ui.js"></script>
   <script src="ton.js"></script>
   <script src="bot-wahl.js"></script>
+  <script src="anhang.js"></script>
   <script src="insel-ui.js"></script>
 </body>
 </html>

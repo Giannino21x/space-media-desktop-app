@@ -34,9 +34,14 @@ const ein = (e) => `Object.assign(inselDemo.st.einstellungen, ${JSON.stringify(e
 const offen = (name) => `inselDemo.ansicht('${name}')`;
 const klick = (wahl) => `document.querySelector(${JSON.stringify(wahl)}).click()`;
 const freigabe = (l) => ({ id: 'f1', titel: 'Mail an Frau Brunner-Zehnder senden', text: `${SATZ}. ${SATZ}.`, art: 'mail', bot: 'b1', ...l });
-const RUHE = { steuernFrei: true, zeigen: true, zeigenGesehen: true, diktat: true, begruesst: true, an: true, inselVerschoben: false, letztesDiktat: null, lokalBereit: false, inselGroesse: 'normal', inselAussehen: 'app', taste: 'strgRechts', pet: true, petAktiv: true, zeigtLaeufe: true, zeigtFreigaben: true };
+const RUHE = { steuernFrei: true, zeigenFrei: true, zeigen: true, zeigenGesehen: true, diktat: true, begruesst: true, an: true, inselVerschoben: false, letztesDiktat: null, lokalBereit: false, inselGroesse: 'normal', inselAussehen: 'app', taste: 'strgRechts', pet: true, petAktiv: true, zeigtLaeufe: true, zeigtFreigaben: true };
 const zug = (s) => `inselDemo.zug(${JSON.stringify({ ...s, gesicht: gesichtFuer(s) })})`;
+const VIER = [1, 2, 3, 4].map((n) => ({ kennung: `k${n}`, name: n === 1 ? DATEI : `Beleg ${n}.pdf`, groesse: 5e4 }));
+const bereit = (p) => `inselDemo.dateienStand(${JSON.stringify({ runde: 1, ...p })})`;
 const stand = (daten) => `inselDemo.stand(${JSON.stringify(standFuerInsel({ ok: true, status: 200, daten }))})`;
+
+// PROBE_DATEIEN=1: as it is with files switched on (DATEIEN_AN in main.js), and their cases; without: as it ships now
+const MIT_DATEIEN = process.env.PROBE_DATEIEN === '1';
 
 // name → what to do in the page; the names of the pictures
 const FAELLE = {
@@ -58,6 +63,10 @@ const FAELLE = {
   fragen: [lage({}), offen('fragen')],
   'fragen-lange-namen': [lage({ team: LANG }), offen('fragen')],
   ablage: [lage({}), offen('ablage')],
+  'ablage-zieht': [ein({ antwortHier: true, dateienHier: true }), lage({ team: LANG, aktiverBot: { id: 'b4' } }), 'inselDemo.zieht(3)'],
+  'fragen-dateien': [`inselDemo.dateien(${JSON.stringify([[DATEI, 245000], ['a.pdf', 9e6], ['leer.txt', 0]])})`],
+  'fragen-dateien-viele': [`inselDemo.dateien(${JSON.stringify(Array.from({ length: 23 }, (_, n) => [`Beleg ${n + 1}.pdf`, 52000]))})`],
+  'fragen-dateien-weg': ["document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))", ein({ antwortHier: false, dateienHier: false }), lage({}), offen('ablage')],
   'datei-liest': [lage({}), offen('ablage'), `void inselDemo.datei('${DATEI}')`, 1500],
   datei: [2400],
   mail: [klick('#d-mail'), `document.getElementById('m-fehler').textContent = 'Die Mail ging nicht raus: Dein Postfach nimmt zurzeit keine Nachrichten mit einer so grossen Beilage an.'`],
@@ -95,8 +104,15 @@ const FAELLE = {
   'zug-antwort-lesbar': [zug({ zustand: 'antwortet', laeuft: false, lesbar: true, gefragt: `${SATZ}?`, antwort: `${SATZ}.`, faden: 'f', imChat: true })],
   'zug-antwort-liest': [zug({ zustand: 'antwortet', laeuft: false, lesbar: true, liest: true, gefragt: `${SATZ}?`, antwort: `${SATZ}.`, faden: 'f', imChat: true })],
   'zug-antwort-ohne-stimme': [zug({ zustand: 'antwortet', laeuft: false, lesbar: true, leseHinweis: VORLESE_GRUND, antwort: `${SATZ}.`, faden: 'f', imChat: true })],
+  // Files with a question (insel.js, dateienSenden): below a turn, below its answer, back at the field, one at a time
+  'dateien-im-zug': [zug({ zustand: 'denkt', satz: 'Vergleicht die Fristen', gefragt: `${SATZ}?`, dateien: [DATEI] }), bereit({ dateien: VIER })],
+  'dateien-nachfragen': [zug({ zustand: 'antwortet', laeuft: false, gefragt: `${SATZ}?`, dateien: [DATEI], antwort: `${SATZ}.`, faden: 'f', imChat: true })],
+  'dateien-zurueck': [zug({ zustand: 'ruhe' }), bereit({ dateien: VIER, text: SATZ, satz: 'Keine Verbindung zu SPACE Engine. Prüfe dein Netz und versuch es in einer Minute nochmals. Ein Teil der Dateien liegt nicht mehr bereit. Leg sie nochmals ab. 3 davon haben keinen Platz mehr, 20 gehen pro Frage.' })],
+  'dateien-einzeln': [bereit({ dateien: VIER, satz: 'Hier geht eine Datei aufs Mal. Deine Frage steht noch im Feld.', alt: true })],
+  'dateien-mail-zu-gross': [bereit({ dateien: [{ kennung: 'g', name: DATEI, groesse: 5e6 }], satz: '' }), klick('#q-mail')],
+  'dateien-verworfen': [bereit({ dateien: [], verworfen: true, satz: 'Die Dateien liegen nicht mehr bereit. Leg sie nochmals ab.' })],
 };
-const BILDER = new Set(['anpassen-insel-vorlesen', 'anpassen-insel-ohne-stimme', 'zug-antwort-lesbar', 'zug-antwort-liest', 'zug-antwort-ohne-stimme', 'stand-bereit', 'stand-limit', 'stand-ki-wahl', 'stand-aus', 'uebersicht-neu', 'uebersicht', 'uebersicht-lange-namen', 'uebersicht-termin', 'uebersicht-arbeit', 'uebersicht-fertig', 'freigabe-lang', 'fragen-lange-namen', 'mail', 'anpassen-insel', 'anpassen-diktat', 'klein-meldung', 'zug-handelt', 'zug-zeigt', 'zug-limit', 'datei', 'hinweis', 'fragen', 'begruessung', 'anpassen-bot', 'zug-gefragt', 'zug-antwort-gefragt', 'uebersicht-antwort', 'uebersicht-antwort-arbeit']);
+const BILDER = new Set(['dateien-im-zug', 'dateien-nachfragen', 'dateien-zurueck', 'dateien-einzeln', 'dateien-mail-zu-gross', 'dateien-verworfen', 'anpassen-insel-vorlesen', 'anpassen-insel-ohne-stimme', 'zug-antwort-lesbar', 'zug-antwort-liest', 'zug-antwort-ohne-stimme', 'stand-bereit', 'stand-limit', 'stand-ki-wahl', 'stand-aus', 'uebersicht-neu', 'uebersicht', 'uebersicht-lange-namen', 'uebersicht-termin', 'uebersicht-arbeit', 'uebersicht-fertig', 'freigabe-lang', 'fragen-lange-namen', 'mail', 'anpassen-insel', 'anpassen-diktat', 'klein-meldung', 'zug-handelt', 'zug-zeigt', 'zug-limit', 'datei', 'hinweis', 'fragen', 'begruessung', 'anpassen-bot', 'zug-gefragt', 'zug-antwort-gefragt', 'uebersicht-antwort', 'uebersicht-antwort-arbeit']);
 
 /** In the page: everything that is cut off, lies on something else or scrolls without saying so. Runs as text. */
 function pruefen() {
@@ -205,7 +221,9 @@ app.whenReady().then(async () => {
     if (await js('Math.round(devicePixelRatio * 100)') !== Number(prozent)) { console.log(`NICHT in Ordnung: das Fenster hat nicht ${prozent} %`); fehler++; }
     await w.webContents.insertCSS('html { background: #5d6b7c !important; }');
     let texte = 0; let rot = 0;
+    if (MIT_DATEIEN) await js("document.documentElement.setAttribute('data-dateien', ''); 0");
     for (const [name, taten] of Object.entries(FAELLE)) {
+      if (!MIT_DATEIEN && /dateien|ablage-zieht/.test(name)) continue;
       if (!['datei', 'mail', 'hinweis'].includes(name)) await js(`${ein({ ...RUHE, groesse: f })}; 0`);
       for (const t of taten) if (typeof t === 'number') await warten(t); else await js(`${t.startsWith('Object.assign') ? t.replace(/"groesse":1\b/, `"groesse":${f}`) : t}; 0`);
       await warten(name.startsWith('datei-liest') ? 50 : 620);

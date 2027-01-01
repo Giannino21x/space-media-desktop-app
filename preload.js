@@ -174,7 +174,7 @@ ipcRenderer.on('insel:datei-bereit', () => window.dispatchEvent(new Event('insel
 // does not allow them (insel/frei.js).
 // Web: lib/insel/desktop.ts.
 contextBridge.exposeInMainWorld('spaceInselApp', {
-  version: 12,
+  version: 13,
   einstellungen: () => ipcRenderer.invoke('insel:app-einstellungen'),
   // «Computer steuern»: without a click the page cannot even bring up the question. The protection is that only a click at the
   // island answers it (insel.js, steuernWaehlen), not this line
@@ -191,20 +191,27 @@ contextBridge.exposeInMainWorld('spaceInselApp', {
     return () => ipcRenderer.removeListener('insel:app-einstellungen', listener);
   },
   // A sentence from the island runs in this page, which reports how it goes (web repo lib/insel/desktop.ts)
-  zuege: ({ zug, stopp }) => {
+  // v13: a sentence takes files along. The page says that it can and for whom it works (`besitzer`), fetches them one by one
+  // (`zugDatei`) and hears which ones nobody asks about any more (`dateienWeg`)
+  zuege: ({ zug, stopp, dateien, besitzer, dateienWeg }) => {
     const beiZug = (_event, auftrag) => zug(auftrag);
     const beiStopp = (_event, nummer) => stopp(nummer);
+    const beiWeg = (_event, kennungen) => { if (dateienWeg) dateienWeg(kennungen); };
     ipcRenderer.on('insel:zug-auftrag', beiZug);
     ipcRenderer.on('insel:zug-stopp', beiStopp);
-    ipcRenderer.send('insel:zuege', true);
+    ipcRenderer.on('insel:dateien-weg', beiWeg);
+    ipcRenderer.send('insel:zuege', true, { dateien: dateien === true, besitzer: typeof besitzer === 'string' ? besitzer : null });
     return () => {
       ipcRenderer.send('insel:zuege', false);
       ipcRenderer.removeListener('insel:zug-auftrag', beiZug);
       ipcRenderer.removeListener('insel:zug-stopp', beiStopp);
+      ipcRenderer.removeListener('insel:dateien-weg', beiWeg);
     };
   },
   // v12: a microphone of this page is open (true), none is (false), it no longer knows (null) → insel/aufnahme.js
   aufnahme: (offen) => ipcRenderer.send('insel:aufnahme', typeof offen === 'boolean' ? offen : null),
+  besitzerMelden: (besitzer) => ipcRenderer.send('insel:besitzer', typeof besitzer === 'string' ? besitzer : null),
+  zugDatei: (zug, i) => ipcRenderer.invoke('insel:zug-datei', zug, i),
   zugMelden: (meldung) => ipcRenderer.send('insel:zug-meldung', meldung),
   aktiverBot: (bot) => {
     if (!bot || typeof bot.id !== 'string') return;

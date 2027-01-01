@@ -54,7 +54,8 @@ test('no visible text of the shell carries an earlier name', () => {
   for (const d of dateien) {
     fs.readFileSync(path.join(__dirname, d), 'utf8').split('\n').forEach((z, i) => {
       if (/^\s*(\/\/|\*|\/\*)/.test(z)) return;
-      if (/\bSME\b|Space Media Engine/i.test(z)) funde.push(`${d}:${i + 1} ${z.trim().slice(0, 120)}`);
+      // The cookie of the web app that names the open company: a technical name, nobody reads it.
+      if (/\bSME\b|Space Media Engine/i.test(z.replace("'sme-firma'", ''))) funde.push(`${d}:${i + 1} ${z.trim().slice(0, 120)}`);
     });
   }
   assert.deepEqual(funde, []);

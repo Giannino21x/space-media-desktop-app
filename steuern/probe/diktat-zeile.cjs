@@ -8,6 +8,7 @@ const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { createFoto } = require('./foto.cjs');
 
 const [ordner, prozent = '125'] = process.argv.slice(2);
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'space-zeile-')));
@@ -18,6 +19,7 @@ const SATZ = 'Kannst du bitte die Offerte für die Hausverwaltung Seeblick nochm
 const FEHLER = 'Notiz gespeichert, aber noch nicht verarbeitet. Bitte in SPACE Engine unter Sitzungen öffnen. Dein Mikrofon ist in den Einstellungen von Windows für diese App gesperrt.';
 const UI = path.join(__dirname, '..', '..', 'insel', 'ui');
 let fehler = 0;
+const aufnehmen = createFoto(); // one new try for both windows together
 const pruefen = (satz, ok, mehr = '') => { if (!ok) fehler++; console.log(`${ok ? 'ok  ' : 'FEHLT'} ${prozent} % ${satz}${ok ? '' : ` ${mehr}`}`); };
 
 /** The pieces: a new word every 170 ms (almost 6 a second), the newest heard wrongly at first */
@@ -114,7 +116,7 @@ app.whenReady().then(async () => {
     w.showInactive();
     const js = (code) => w.webContents.executeJavaScript(code);
     await w.webContents.insertCSS('html { background: #5d6b7c !important; }');
-    const foto = async (was) => fs.writeFileSync(path.join(ordner, `${name}-${was}-${prozent}.png`), (await w.webContents.capturePage()).toPNG());
+    const foto = async (was) => fs.writeFileSync(path.join(ordner, `${name}-${was}-${prozent}.png`), await aufnehmen(w.webContents, `${name}-${was}`));
     await warten(500);
     await js(`${f.hoert}; 0`);
     await warten(400);

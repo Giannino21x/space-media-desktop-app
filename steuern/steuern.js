@@ -25,6 +25,7 @@ const eigenePids = () => [...new Set([process.pid, ...app.getAppMetrics().map((p
 
 /**
  * @param {object} o
+ * @param {() => boolean} o.zeigenFrei             this account has «Auf etwas zeigen» at all: opens only gezeigtes(), never a call
  * @param {() => boolean} o.frei                   this account has «Computer steuern» at all (insel/frei.js); without it every call is refused
  * @param {(wolke: boolean) => boolean} o.an       the person's switch; `wolke`: for a turn in the cloud she was told where the screen goes
  * @param {(wolke: boolean) => void} o.einschalten
@@ -33,7 +34,7 @@ const eigenePids = () => [...new Set([process.pid, ...app.getAppMetrics().map((p
  * @param {(zeile: string) => void} [o.log]        kinds and codes only, never anything from the screen
  * @param {object} [o.helfer]                      for tests
  */
-function createSteuernHost({ frei = () => false, an, einschalten, anzeige, gezeigtes = () => null, log = () => {}, helfer = null, helferBauen = createHelfer }) {
+function createSteuernHost({ frei = () => false, zeigenFrei = () => false, an, einschalten, anzeige, gezeigtes = () => null, log = () => {}, helfer = null, helferBauen = createHelfer }) {
   const h = helfer || helferBauen({ pfad: helferPfad({ verpackt: app.isPackaged, ressourcen: process.resourcesPath }), eigene: eigenePids });
   const eigene = createEigene();
   let marken = null;
@@ -252,10 +253,10 @@ function createSteuernHost({ frei = () => false, an, einschalten, anzeige, gezei
     },
     /**
      * What the person pointed at when she asked, for the turn `id`: { ok, text, bild? }. Needs no switch, she showed it
-     * herself, but the server's yes like everything here. If the turn then works at the computer, it starts at that place.
+     * herself, but the server's yes for pointing (insel/frei.js), which is not the one for this host. If the turn then works at the computer, it starts at that place.
      */
     gezeigtes(id, kennung) {
-      const g = zu || !frei() ? null : gezeigtes(kennung);
+      const g = zu || !zeigenFrei() ? null : gezeigtes(kennung);
       if (!g) return { ok: false, text: '' };
       ablauf.beginntBei(id, g.ort);
       frisch.add(String(id));

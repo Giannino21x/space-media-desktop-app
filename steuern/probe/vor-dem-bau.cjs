@@ -5,6 +5,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { abwarten } = require('./starten.cjs');
+const { WIEDERHOLT } = require('./foto.cjs');
 
 const SKALEN = ['100', '125', '150'];
 const PROBEN = [
@@ -23,6 +24,9 @@ function befund({ status, text }) {
   return zeilen.some((z) => z.startsWith('ok')) ? null : 'hat nichts geprüft';
 }
 
+/** What a green run has to say too: a picture taken a second time */
+const nebenbei = (text) => text.split(/\r?\n/).filter((z) => z.startsWith(WIEDERHOLT));
+
 function laufen() {
   if (process.platform !== 'win32') { console.error('Die Proben laufen nur unter Windows.'); return 1; }
   const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'space-vor-dem-bau-'));
@@ -33,9 +37,10 @@ function laufen() {
       laeufe++;
       const ab = Date.now();
       const r = abwarten(process.execPath, [path.join(__dirname, 'nebenan.cjs'), '--sekunden', '110', path.join(__dirname, p.skript), ...(p.bilder ? [path.join(ordner, skala)] : []), skala], { encoding: 'utf8' });
-      const grund = befund({ status: r.status, text: `${r.stdout || ''}\n${r.stderr || ''}` });
+      const text = `${r.stdout || ''}\n${r.stderr || ''}`;
+      const grund = befund({ status: r.status, text });
       if (grund) rot++;
-      console.log(`${grund ? 'ROT ' : 'grün'} ${p.name}, ${skala} % (${Math.round((Date.now() - ab) / 1000)} s)${grund ? `\n${grund}` : ''}`);
+      console.log(`${grund ? 'ROT ' : 'grün'} ${p.name}, ${skala} % (${Math.round((Date.now() - ab) / 1000)} s)${[...nebenbei(text), grund || ''].filter(Boolean).map((z) => `\n${z}`).join('')}`);
     }
   }
   console.log(rot ? `${rot} von ${laeufe} Läufen rot: kein Paket bauen.` : 'Alles grün, das Paket kann gebaut werden.');
@@ -43,4 +48,4 @@ function laufen() {
 }
 
 if (require.main === module) process.exit(laufen());
-module.exports = { befund, PROBEN };
+module.exports = { befund, nebenbei, PROBEN };
