@@ -74,11 +74,13 @@ test('a Windows build stops when the helper of «Computer steuern» is missing i
 });
 
 test('a package goes out only after the connector signature was checked on it', () => {
-  for (const [name, mal] of [['build.yml', 2], ['windows-release.yml', 1], ['release-kandidat.yml', 1]]) {
+  for (const [name, mal] of [['build.yml', 2], ['windows-release.yml', 1], ['release-kandidat.yml', 1], ['mac-release.yml', 1]]) {
     const text = fs.readFileSync(path.join(__dirname, '.github', 'workflows', name), 'utf8').replace(/\r/g, '');
-    const teile = text.split('- uses: actions/upload-artifact@');
+    const teile = text.split(/- uses: actions\/upload-artifact@|- name: An das Release haengen\n/);
     assert.equal(teile.length, mal + 1, name);
     for (const davor of teile.slice(0, -1)) assert.match(davor, /\n {8}run: (bash )?\.github\/signatur-probe\/(windows\.ps1|mac\.sh) dist\n\n {6}$/, name);
-    assert.doesNotMatch(text, /continue-on-error/, name);
+    // a red step stops the job: nothing ignores it, and no later step runs in spite of it
+    assert.doesNotMatch(text, /continue-on-error|always\(\)|failure\(\)|cancelled\(\)/, name);
+    assert.doesNotMatch(teile[0], /^ +(run: )?gh release|action-gh-release/m, name);
   }
 });
