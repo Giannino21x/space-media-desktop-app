@@ -1601,7 +1601,7 @@ static UIView *startAnsicht = nil;
 static NSMutableDictionary *startWerte = nil;
 static NSTimeInterval startBeginn = 0, startZuletzt = 0;
 
-// Startbild beim Kaltstart (Wege g1 und g2, -RundgangStartBild): Zeiten ab dem Start der App in ms. mn erste Meldung auf
+// Startbild beim Kaltstart (Wege g1 und g2, -RundgangStartBild): Zeiten ab dem Start der App in ms. mn erste, mz zweite Meldung auf
 // «nativeChrome», ms auf «startBild», ba Startbild der Hülle steht, bw es ist weg. -RundgangOhneMeldung hält «startBild» zurück
 static BOOL mitStartBild = NO, ohneMeldung = NO;
 static IMP echtesEmpfangen = NULL;
@@ -1611,7 +1611,7 @@ static void startZeit(NSString *name) {
 }
 
 static void rundgangEmpfangen(id selbst, SEL wahl, WKUserContentController *c, WKScriptMessage *m) {
-    if ([m.name isEqualToString:@"nativeChrome"]) startZeit(@"mn");
+    if ([m.name isEqualToString:@"nativeChrome"]) startZeit(startWerte[@"mn"] ? @"mz" : @"mn");
     if ([m.name isEqualToString:@"startBild"]) {
         startZeit(@"ms");
         if (ohneMeldung) return;

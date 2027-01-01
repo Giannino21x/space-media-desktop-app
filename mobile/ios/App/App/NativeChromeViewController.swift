@@ -316,6 +316,16 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
         }
     }
 
+    /// «gezeichnet» heisst: die Seite hat gezeichnet, aber noch nicht, dass es auf dem Schirm steht. Die Aufnahme kommt erst
+    /// nach dem nächsten dargestellten Bild der WebView zurück; sie selbst braucht niemand, darum winzig.
+    private func startBildNachDemErstenBild() {
+        if ProcessInfo.processInfo.arguments.contains("-RundgangNurMeldung") { startBildAusblenden(); return }
+        guard startBild != nil, let webView = self.webView else { return }
+        let klein = WKSnapshotConfiguration()
+        klein.snapshotWidth = 40
+        webView.takeSnapshot(with: klein) { [weak self] _, _ in self?.startBildAusblenden() }
+    }
+
     private func startBildAusblenden() {
         guard let ansicht = startBild else { return }
         startBild = nil
@@ -1070,13 +1080,12 @@ class NativeChromeViewController: CAPBridgeViewController, WKScriptMessageHandle
             return
         }
         if message.name == "startBild" {
-            startBildAusblenden()
+            startBildNachDemErstenBild()
             return
         }
         guard message.name == "nativeChrome", let body = message.body as? [String: Any] else { return }
-        // Kommt erst nach dem Hydrieren, also sicher nach dem ersten Bild: spätestens jetzt weg, damit keine
-        // Leiste und kein Knopf der Seite unter dem Startbild liegt (auch ohne Meldung «startBild»)
-        startBildAusblenden()
+        // Das Startbild bleibt hier stehen: die erste Meldung kommt schon aus dem <head> (huelle-start.ts im Web-Repo), vor dem
+        // ersten Bild der Seite
         chromeReady = true
         if let hidden = body["hidden"] as? Bool {
             hiddenByWeb = hidden

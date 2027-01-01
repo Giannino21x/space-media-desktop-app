@@ -3545,14 +3545,14 @@ extension RundgangUITests {
 
     /// g1, g2: Kaltstart auf Heute mit einem Konto, dessen Leiste schon stand; je Start ein Film und die Zeiten der App.
     /// Wie lange zwischen Startbild und gezeichneter Seite nichts steht, misst der Film (.github/scripts/startbild-messen.py)
-    private func sbKaltstart(_ namen: [String], ohneMeldung: Bool = false) throws {
-        let dazu: [String] = ["-RundgangStartBild"] + (ohneMeldung ? ["-RundgangOhneMeldung"] : [])
+    private func sbKaltstart(_ weg: String, _ namen: [String], _ argument: String? = nil) throws {
+        let dazu: [String] = ["-RundgangStartBild"] + (argument.map { [$0] } ?? [])
         // Ohne die nachgestellten Inhalte: der Start soll so nah wie möglich am echten sein
-        let weg: [String] = Self.releaseArgumente.filter { $0 != "-RundgangThemaAuto" && $0 != "-RundgangHinaus" }
-        try mitArgumenten(dazu, ohne: weg) {
+        let ohne: [String] = Self.releaseArgumente.filter { $0 != "-RundgangThemaAuto" && $0 != "-RundgangHinaus" }
+        try mitArgumenten(dazu, ohne: ohne) {
             var fehler: [String] = [], teile: [String] = []
             for name in namen {
-                let film: String = (ohneMeldung ? "g2-" : "g1-") + name
+                let film: String = weg + "-" + name
                 try neuStarten("/heute")
                 guard warteBis(20, { self.app.tabBars.firstMatch.exists }) else { throw Abbruch(grund: "Leiste steht vor dem Kaltstart nicht") }
                 // Die Seite merkt sich die Leiste für den nächsten Start
@@ -3564,7 +3564,7 @@ extension RundgangUITests {
                 warte(15)
                 let da = warteBis(60) { self.seiteGeladen() }
                 warte(2)
-                let leiste = app.tabBars.firstMatch.exists, ort = pfad()
+                let ort = pfad()
                 rrFilmAus(film)
                 let el = app.descendants(matching: .other).matching(identifier: "rundgang.start").firstMatch
                 var w: [String: Any] = [:]
@@ -3578,13 +3578,18 @@ extension RundgangUITests {
                 let erstes = fc > 0 ? Int(fc + versatz) : -1
                 var zeile: String = "\(name): Startbild \(ms("ba")) bis \(ms("bw")) ms"
                 zeile += ", nativeChrome \(ms("mn")), gezeichnet \(ms("ms")), erstes Bild der Seite \(erstes)"
-                zeile += ", Leiste \(leiste ? "da" : "fehlt"), Pfad \(ort)"
-                teile.append(zeile)
+                zeile += ", zweite nativeChrome \(ms("mz")), Pfad \(ort)"
                 if !da { fehler.append("\(name): Seite lädt nicht") }
-                if !leiste { fehler.append("\(name): Leiste fehlt") }
                 if ms("mk") != 1 { fehler.append("\(name): Messung der Meldungen hängt nicht") }
                 bild(film)
                 _ = warteBis(60) { FileManager.default.fileExists(atPath: self.rrFilmMarke(film, "fertig")) }
+                // Der Kaltstart endet im Chat, dort steht keine Leiste: erst auf Heute muss sie da und antippbar sein
+                try oeffne("/heute")
+                let leiste = warteBis(15) { self.tabKnopf(Name.runderKnopf).exists && self.tabKnopf(Name.runderKnopf).isHittable }
+                zeile += ", Leiste auf Heute \(leiste ? "da" : "fehlt")"
+                teile.append(zeile)
+                if !leiste { fehler.append("\(name): Leiste fehlt auf Heute") }
+                bild(film + "-heute")
             }
             if !fehler.isEmpty { throw Abbruch(grund: (fehler + teile).joined(separator: "; ")) }
             throw Bestanden(grund: teile.joined(separator: "; "))
@@ -3693,8 +3698,10 @@ extension RundgangUITests {
             ("m1", "kopf-linie", { try self.m1KopfLinie() }),
             ("m2", "senden-mehrmals", { try self.m2SendenMehrmals() }),
             ("30", "leere-seite", { try self.stLeer() }),
-            ("g1", "startbild-kaltstart", { try self.sbKaltstart(["start-1", "start-2", "start-3"]) }),
-            ("g2", "startbild-ohne-meldung", { try self.sbKaltstart(["ohne-meldung"], ohneMeldung: true) }),
+            ("g1", "startbild-kaltstart", { try self.sbKaltstart("g1", ["start-1", "start-2", "start-3"]) }),
+            ("g2", "startbild-ohne-meldung", { try self.sbKaltstart("g2", ["ohne-meldung"], "-RundgangOhneMeldung") }),
+            // Gegenprobe: Startbild weg gleich bei «gezeichnet», ohne auf das dargestellte Bild zu warten
+            ("g3", "startbild-nur-meldung", { try self.sbKaltstart("g3", ["nur-meldung-1", "nur-meldung-2", "nur-meldung-3"], "-RundgangNurMeldung") }),
             ("70", "zurueck-mail", { try self.ruZurueckMail() }),
             ("71", "zurueck-blatt", { try self.ruZurueckBlatt() }),
             ("72", "mail-mitte", { try self.ruMailMitte() }),
