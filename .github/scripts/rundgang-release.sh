@@ -400,6 +400,30 @@ fahren() {
   xctestrun=$(find "$RG/dd/Products" -maxdepth 1 -name '*.xctestrun' | head -1)
   [ -d "$app" ] && [ -n "$xctestrun" ] || { echo "::error::Hülle oder Testplan fehlt im Bau"; exit 1; }
   simulator "$haupt"
+  # Weg z1 misst Bildzeiten: Xcode zeichnet sonst jeden Test von sich aus als Film auf
+  if [[ ",${WEGE:-}," == *,z1,* ]]; then
+    python3 - "$xctestrun" <<'PY' || echo "::warning::Die Aufzeichnung von Xcode liess sich nicht abstellen"
+import plistlib, sys
+datei = sys.argv[1]
+with open(datei, 'rb') as f: plan = plistlib.load(f)
+ziele = 0
+def setze(o):
+    global ziele
+    if isinstance(o, dict):
+        if 'TestBundlePath' in o:
+            print('Aufzeichnung vorher:', o.get('PreferredScreenCaptureFormat', 'nicht gesetzt'))
+            o['PreferredScreenCaptureFormat'] = 'screenshots'
+            o['SystemAttachmentLifetime'] = 'keepNever'
+            ziele += 1
+        for w in o.values(): setze(w)
+    elif isinstance(o, list):
+        for w in o: setze(w)
+setze(plan)
+with open(datei, 'wb') as f: plistlib.dump(plan, f)
+print('Aufzeichnung von Xcode aus, Testziele:', ziele)
+sys.exit(0 if ziele else 1)
+PY
+  fi
   # Nur auf Wunsch: der Weg 67 braucht eine Datei zum Anhängen
   if [[ ",${WEGE:-}," == *,67,* ]]; then beleg_ablegen || echo "::warning::Die erfundene PDF liess sich nicht ablegen"; fi
   stand=$(curl -s -m 15 "${ADRESSE%/}/api/version" 2>/dev/null | grep -oE '"sha" *: *"[0-9a-f]{7,40}"' | grep -oE '[0-9a-f]{7,40}' | tail -1 || true)
