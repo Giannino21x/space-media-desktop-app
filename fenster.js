@@ -78,7 +78,7 @@ function createNavigieren({ fenster, adresse, warteMs = 10_000 }) {
     const f = fenster();
     if (!f || f.isDestroyed() || !gilt()) return null;
     const wc = f.webContents;
-    const sagen = satz ? JSON.stringify({ ...satz, at: Date.now() }) : null;
+    const sagen = satz ? JSON.stringify(satz) : null;
     let dort = false;
     try { dort = new URL(wc.getURL()).origin === origin; } catch { /* no page yet */ }
     if (dort) {
@@ -107,7 +107,8 @@ function createNavigieren({ fenster, adresse, warteMs = 10_000 }) {
     let ziel = null;
     try { ziel = new URL(pfad, origin); } catch { /* no path */ }
     if (!ziel || !/^\/[^\\]*$/.test(pfad) || ziel.origin !== origin || ziel.pathname.startsWith('//')) return;
-    const satz = (opts && opts.sagen) || null;
+    // The time it was said, not the one of the jump: that may wait, and somebody else may sign in meanwhile
+    const satz = opts && opts.sagen ? { at: Date.now(), ...opts.sagen } : null;
     const diese = ++nummer;
     let vorbei = false;
     const dran = kette;

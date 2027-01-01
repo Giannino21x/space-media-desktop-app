@@ -215,6 +215,28 @@ test('a jump while a sentence is on its way waits until the chat has sent it, fr
   }
 });
 
+test('a sentence carries the time it was said, also when its jump had to wait for the one before', { timeout: 5000 }, async () => {
+  for (const url of [`${APP[1]}/x`, `${APP[0]}/x`]) {
+    const a = appFenster(url);
+    const zeiten = [];
+    const { executeJavaScript } = a.f.webContents;
+    a.f.webContents.executeJavaScript = (c) => { const m = /\\"at\\":(\d+)/.exec(c); if (m) zeiten.push(Number(m[1])); return executeJavaScript(c); };
+    const eins = a.navigieren('/chat?sagen=1', SAGEN);
+    const gesagt = Date.now();
+    const zwei = a.navigieren('/chat?sagen=1', { sagen: { botId: 'bot-7', text: 'Zwei' } });
+    await eins;
+    await new Promise((ja) => { setTimeout(ja, 30); });
+    a.senden();
+    await zwei;
+    assert.equal(a.satz(), 'Zwei');
+    assert.ok(zeiten.at(-1) - gesagt < 20, `${url}: ${zeiten.at(-1) - gesagt} ms younger than it is`);
+    a.senden();
+    // the island waited itself before (a page that was loading): its time counts
+    await a.navigieren('/chat?sagen=1', { sagen: { botId: 'bot-7', text: 'Drei', at: 4711 } });
+    assert.equal(zeiten.at(-1), 4711);
+  }
+});
+
 test('whatever hangs on the way of a sentence, the next jump comes after a while, and the late one no longer disturbs it', { timeout: 5000 }, async () => {
   for (const was of ['favicon', 'legen', 'seite']) {
     const a = appFenster(was === 'seite' ? `${APP[0]}/x` : `${APP[1]}/x`);

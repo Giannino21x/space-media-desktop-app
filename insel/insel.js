@@ -1509,6 +1509,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   let wartend = null; // { auftrag, uhr } a turn whose page is still loading
   function nichtWarten() { if (wartend) clearTimeout(wartend.uhr); wartend = null; }
   function anDenBot({ zug: nummer, text, gezeigt, geschuetzt, weiter, bot, abgeben: darf, dateien: kennungen }) {
+    const gesagt = Date.now();
     const satz = text.slice(0, 2000);
     const team = (lage && lage.team) || [];
     const ziel = (weiter && fahrt && fahrt.bot) || (bot && bot !== 'aktiv' && (team.find((b) => b.id === bot) || { id: bot, name: '' })) || aktiverBot;
@@ -1529,7 +1530,7 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
     const inDenChat = () => {
       wartend = null;
       if (auftrag.dateien) { einzeln(auftrag); return; }
-      navigieren('/chat?sagen=1', { sagen: { botId: auftrag.botId, text: satz } });
+      navigieren('/chat?sagen=1', { sagen: { botId: auftrag.botId, text: satz, at: gesagt } });
       zug.anzeige.melden({ art: 'abgegeben', zug: nummer, satz: `Geht an ${(ziel && ziel.name) || 'SPACE Bot'}` });
     };
     nichtWarten();

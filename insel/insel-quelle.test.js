@@ -78,6 +78,9 @@ test('Computer steuern: spoken words go to the bot, are never pasted or kept, an
   assert.ok(ab > 0 && ab < audio.indexOf('letztesMerken(') && ab < audio.indexOf('einfuegen('));
   const an = quelle.slice(quelle.indexOf('function anDenBot('), quelle.indexOf('function pillenTaste('));
   assert.ok(an.includes("navigieren('/chat?sagen=1'"));
+  // it may wait for a page that loads: the time is the one of the sentence, taken first
+  assert.match(an, /^function anDenBot\([^\n]*\n\s+const gesagt = Date\.now\(\);/);
+  assert.match(an, /sagen: \{ botId: auftrag\.botId, text: satz, at: gesagt \}/);
   assert.doesNotMatch(an, /\bzeigen\(|einfuegen\(|\blog\(/);
   // the purpose never stays for the next dictation
   assert.match(quelle, /naechsterZweck \|\| 'diktat', live: null \};\s*naechsterZweck = null;/);
