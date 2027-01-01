@@ -12,6 +12,7 @@ const PROBEN = [
   { name: 'Diktat-Karte', skript: 'diktat-zeile.cjs', bilder: true },
   { name: 'Insel bleibt ruhig', skript: 'ruhig-lauf.cjs' },
   { name: 'Fenster wechselt ohne Sprung', skript: 'fenster-ruhig-lauf.cjs' },
+  { name: 'Bildschirm teilen', skript: 'teilen-lauf.cjs', bilder: true },
   { name: 'Ton beim Vorlesen', skript: 'ton-lauf.cjs', skalen: ['100'] },
 ];
 

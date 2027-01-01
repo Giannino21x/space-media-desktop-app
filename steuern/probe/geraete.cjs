@@ -3,8 +3,14 @@
 // protection for these, it shares them with hers. nebenan.cjs starts Electron with SCHALTER; `nurScheingeraete()`, called by
 // `nurNebenan()`, ends a probe that runs without them and puts stand-ins in the place of the rest.
 const Module = require('node:module');
+const path = require('node:path');
 
-const SCHALTER = ['use-fake-device-for-media-stream', 'use-fake-ui-for-media-stream', 'mute-audio'];
+const JA_VON_SELBST = 'use-fake-ui-for-media-stream';
+const SCHALTER = ['use-fake-device-for-media-stream', JA_VON_SELBST, 'mute-audio'];
+// The one script that needs the question itself: with that switch Chromium answers every request for a screen by itself, with
+// a made-up picture, and the shell is never asked. Microphone and camera stay made up without it. What the shell hands out is
+// then replaced: a page gets the picture of itself, never a screen, a window or the sound of the computer (scheinBildschirm).
+const MIT_FRAGE = 'teilen-lauf.cjs';
 
 /** → the switches that are missing */
 const fehlende = (commandLine) => SCHALTER.filter((s) => !commandLine.hasSwitch(s));
@@ -27,6 +33,18 @@ function scheinHaken(uIOhook, hoeren = false) {
   for (const n of ['keyTap', 'keyToggle']) uIOhook[n] = () => { throw new Error('Probe: keine echten Tasten'); };
 }
 
+/** Every session: `gegeben` keeps what the shell would have handed out */
+const gegeben = [];
+function scheinBildschirm(app) {
+  app.on('session-created', (s) => {
+    const echt = s.setDisplayMediaRequestHandler;
+    s.setDisplayMediaRequestHandler = (fn, opts) => echt.call(s, fn && ((frage, antworten) => fn(frage, (strom) => {
+      gegeben.push(strom);
+      antworten(strom && { video: frage.frame });
+    })), { get useSystemPicker() { return !!(opts && opts.useSystemPicker) && false; } });
+  });
+}
+
 function nurScheingeraete({ hoeren = false } = {}) {
   const laden = Module._load;
   Module._load = function schein(name, ...rest) {
@@ -36,7 +54,9 @@ function nurScheingeraete({ hoeren = false } = {}) {
   };
   if (!process.versions.electron) return;
   const { app, clipboard, desktopCapturer } = require('electron');
-  const fehlt = fehlende(app.commandLine);
+  let fehlt = fehlende(app.commandLine);
+  const skript = process.argv.slice(1).find((a) => !a.startsWith('--')) || '';
+  if (fehlt.join() === JA_VON_SELBST && path.resolve(skript) === path.join(__dirname, MIT_FRAGE)) { scheinBildschirm(app); fehlt = []; }
   if (fehlt.length) {
     console.error(`Nur mit Scheingeräten (es fehlt: ${fehlt.join(', ')}): node steuern/probe/nebenan.cjs <skript>`);
     process.exit(2);
@@ -47,4 +67,4 @@ function nurScheingeraete({ hoeren = false } = {}) {
   desktopCapturer.getSources = async () => { throw new Error('Probe: keine Aufnahme des Bildschirms'); };
 }
 
-module.exports = { SCHALTER, fehlende, nurScheingeraete, scheinAblage, scheinHaken };
+module.exports = { JA_VON_SELBST, MIT_FRAGE, SCHALTER, fehlende, gegeben, scheinBildschirm, nurScheingeraete, scheinAblage, scheinHaken };

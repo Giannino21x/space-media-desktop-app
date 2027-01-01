@@ -59,6 +59,32 @@ window.addEventListener('space-aufnahme-an', () => ipcRenderer.send('seite-aufna
 window.addEventListener('space-aufnahme-aus', () => ipcRenderer.send('seite-aufnahme', false));
 
 
+// «Bildschirm teilen» (teilen/teilen.js): the page sees by this that the shell can hand it a screen («Ablauf aufnehmen»,
+// lib/meetings/ablauf/useBildschirm.ts in the web app). Without it the page says at once that it does not work here.
+if (process.platform === 'win32' || process.platform === 'darwin') contextBridge.exposeInMainWorld('spaceBildschirm', { version: 1 });
+
+// Electron has only an AbortError for «she chose nothing»; a browser says NotAllowedError, and pages go by that. And Chromium
+// keeps a second request of a page waiting behind the first: the picker would come up again after she closed it. It gets a no.
+// Self-contained: teilen.test.js runs it against a fake page.
+// <bildschirm-nein>
+function bildschirmNein(w) {
+  w = w || window;
+  const md = w.MediaDevices && w.MediaDevices.prototype;
+  if (!md || typeof md.getDisplayMedia !== 'function') return;
+  const holen = md.getDisplayMedia;
+  const nein = () => new w.DOMException('Permission denied', 'NotAllowedError');
+  let offen = false;
+  md.getDisplayMedia = async function getDisplayMedia(vorgabe) {
+    if (offen) throw nein();
+    offen = true;
+    try { return await holen.call(this, vorgabe); } catch (err) {
+      throw err && err.name === 'AbortError' ? nein() : err;
+    } finally { offen = false; }
+  };
+}
+// </bildschirm-nein>
+contextBridge.executeInMainWorld({ func: bildschirmNein });
+
 // Expose restart function for auto-updater banner. With contextIsolation the
 // preload's `window` is not the page's `window`, so the banner (injected via
 // executeJavaScript into the main world) can only see it through contextBridge.

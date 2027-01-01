@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, Menu, ipcMain, dialog, net, Tray, Notification } = require('electron');
+const { app, BrowserWindow, shell, Menu, ipcMain, dialog, net, Tray, Notification, desktopCapturer, systemPreferences } = require('electron');
 const fs = require('fs');
 const { autoUpdater } = require('electron-updater');
 const { updateText, istNeuer } = require('./update-text');
@@ -18,6 +18,7 @@ const { createAufnahme } = require('./insel/aufnahme');
 const { createSteuernHost, eigenePids } = require('./steuern/steuern');
 const { createHelfer, helferPfad } = require('./steuern/helfer');
 const { createPcFrage } = require('./pc-frage');
+const { createTeilen } = require('./teilen/teilen');
 const { createLokalHost } = require('./lokal');
 const { schemaFuer, einladungsPfad, einladungAusArgv } = require('./einladung');
 
@@ -67,6 +68,22 @@ let tray = null;
 let mainWindow;
 let downloadsBereit = false;
 
+// «Bildschirm teilen» (teilen/teilen.js): the person picks a screen or a window each time the app's page asks for one. Of the
+// app's own windows only these are in the list: the app window, one it opened, a PDF. Any other (island, pet, picker) is not.
+const teilbar = new WeakSet();
+let appAussehen = 'dark'; // as the page last said it
+const teilen = createTeilen({
+  BrowserWindow,
+  quellen: (was) => desktopCapturer.getSources(was),
+  fenster: () => mainWindow,
+  darf: appSenderOrigin,
+  teilbar: (w) => teilbar.has(w),
+  aussehen: () => appAussehen,
+  plattform: process.platform,
+  macRecht: () => systemPreferences.getMediaAccessStatus('screen'),
+  oeffnen: (url) => shell.openExternal(url),
+});
+
 // A window the app opened itself (target="_blank", window.open): hidden until a real page commits (an inline PDF, a
 // page); a link that only carries a download never shows (herunterladen.js closes it when the file is there), nor one
 // that stays empty. Its links and navigations follow the same rules as the main window.
@@ -75,6 +92,7 @@ const KIND_LAENGSTENS_MS = 10 * 60_000;
 // Hidden windows (by webContents id) and the number of downloads each one is carrying right now
 const kindDownloads = new Map();
 function kindFenster(kind) {
+  teilbar.add(kind);
   const wc = kind.webContents;
   const id = wc.id;
   kindDownloads.set(id, 0);
@@ -126,6 +144,7 @@ function pdfFenster(datei) {
       spellcheck: false,
     },
   });
+  teilbar.add(fenster);
   // A link in the PDF never replaces the open page in the app (an unsent draft would be lost): web links and mail in
   // the system browser, nothing else
   const link = (url) => { if (/^(https?|mailto):/i.test(url)) shell.openExternal(url); };
@@ -165,20 +184,27 @@ function createWindow() {
       partition: 'persist:spaceapp',
       backgroundThrottling: false,
       spellcheck: false,
+      // The page gets a screen only after a click or a key of the person. Chromium has this rule, switched off by itself;
+      // teilen.js asks again, but not where the Mac's own picker comes up
+      enableBlinkFeatures: 'GetDisplayMediaRequiresUserActivation',
     },
   });
+  teilbar.add(mainWindow);
 
   // Notifications without a browser popup (always silent, preload.js → seiteStill); microphone and camera for the app's own pages — dictation and meeting
-  // recording (audio), the camera mode «Zeigen und fragen» with the model on this PC (video, since 29.10.2026). Never
-  // the screen; everything else is refused.
+  // recording (audio), the camera mode «Zeigen und fragen» with the model on this PC (video, since 29.10.2026). The
+  // screen (no media type named) only for the app window's own page, and only what the person picks; everything else is refused.
   mainWindow.webContents.session.setPermissionRequestHandler((webContents, permission, callback, details) => {
     if (permission === 'notifications') return callback(true);
     if (permission === 'media') {
-      const tonOderKamera = !details.mediaTypes || details.mediaTypes.every((t) => t === 'audio' || t === 'video');
+      if (!details.mediaTypes || !details.mediaTypes.length) return teilen.erlauben(webContents, details, callback);
+      const tonOderKamera = details.mediaTypes.every((t) => t === 'audio' || t === 'video');
       return callback(tonOderKamera && appFenster.imFenster((details && details.requestingUrl) || webContents.getURL()));
     }
     callback(false);
   });
+
+  mainWindow.webContents.session.setDisplayMediaRequestHandler(teilen.anfrage, teilen.optionen);
 
   tonFenster = tonWache(mainWindow);
 
@@ -527,7 +553,10 @@ vonAppSeite.handle('insel:app-einstellung', (_event, input) => {
 });
 
 // «Aussehen: wie die App» (S7): the app page reports its data-theme (preload.js); only from the app's own pages.
-vonAppSeite.on('app:aussehen', (_event, wert) => { if (insel) insel.appAussehen(wert); });
+vonAppSeite.on('app:aussehen', (_event, wert) => {
+  appAussehen = wert === 'liquid-glass' ? 'liquid-glass' : 'dark';
+  if (insel) insel.appAussehen(wert);
+});
 
 const connectorNein = () => { throw new Error('SPACE Connector ist hier nicht verfügbar.'); };
 const connectorKanal = (kanal, fn) => vonAppSeite.handle(kanal, (event, ...args) => (connector ? fn(event, ...args) : connectorNein()), connectorNein);

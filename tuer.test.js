@@ -40,7 +40,7 @@ test('without a check there is no door', () => {
 // Where Electron's object may stand, word for word, each once. Anywhere else, in a comment too, the file is refused: so no other
 // method, name, order or remark can go around tuer.js
 const ERLAUBT = {
-  'main.js': ["const { app, BrowserWindow, shell, Menu, ipcMain, dialog, net, Tray, Notification } = require('electron');", 'const vonAppSeite = createTuer(ipcMain, appSenderOrigin);', 'createAppSeite({ ipcMain, fenster: () => mainWindow, herkunft: appSenderOrigin,'],
+  'main.js': ["const { app, BrowserWindow, shell, Menu, ipcMain, dialog, net, Tray, Notification, desktopCapturer, systemPreferences } = require('electron');", 'const vonAppSeite = createTuer(ipcMain, appSenderOrigin);', 'createAppSeite({ ipcMain, fenster: () => mainWindow, herkunft: appSenderOrigin,'],
   'insel/insel.js': ["const { BrowserWindow, screen, ipcMain, clipboard, nativeImage, session, nativeTheme, powerMonitor } = require('electron');", 'createTuer(ipcMain, darf)'],
   'insel/app-seite.js': ['@param {object} o.ipcMain', 'function createAppSeite({ ipcMain, fenster,', 'const tuer = createTuer(ipcMain, vonIhr);'],
 };
@@ -59,7 +59,7 @@ function daneben(quelle, erlaubt = []) {
   for (const [muster, was] of VERBOTEN) if (muster.test(rest)) funde.push(was);
   return funde;
 }
-const geliefert = ['.', 'insel', 'steuern'].flatMap((o) => fs.readdirSync(path.join(__dirname, o)).filter((n) => n.endsWith('.js') && !n.endsWith('.test.js')).map((n) => path.posix.join(o, n)))
+const geliefert = ['.', 'insel', 'steuern', 'teilen'].flatMap((o) => fs.readdirSync(path.join(__dirname, o)).filter((n) => n.endsWith('.js') && !n.endsWith('.test.js')).map((n) => path.posix.join(o, n)))
   .filter((d) => d !== 'tuer.js');
 
 test('no file of the shell listens to a page past the door', () => {

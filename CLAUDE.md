@@ -80,6 +80,12 @@ pc-frage.js        → Das Ja der Person in einem Fenster der Hülle (Arbeiten i
 fenster.js         → Was im App-Fenster laden darf (window.open + will-navigate), exakte Herkunft wie bei den
                      Brücken, und wer eine Brücke benutzen darf (`seitenHerkunft`, nur der Hauptrahmen); `createNavigieren` = App-Fenster an einen Pfad bringen: steht es nicht
                      auf der Adresse der App, wird sie geladen, der Satz geht mit; fenster.test.js (`npm test`)
+teilen/            → «Bildschirm teilen» (`getDisplayMedia`, Web «Ablauf aufnehmen»; die Seite erkennt es an `window.spaceBildschirm`): teilen.js = wer fragen darf, Liste,
+                     Antwort; ui/ = die Auswahl. Jedes Mal neu gefragt, nichts vorgewählt, nichts gemerkt. Mac ab 15: Apples Auswahl (`useSystemPicker`), dann ruft Electron
+                     `anfrage` gar nicht auf, darum prüft `erlauben` (Rechteanfrage der Session) dasselbe davor, und die Geste verlangt Chromium (`enableBlinkFeatures`).
+                     Der ältere Weg (`getUserMedia` mit `chromeMediaSource`) ginge an der Auswahl vorbei und sieht dort gleich aus: bis 1.0.27 offen, jetzt endet die Seite und lädt neu.
+                     Titel und Bilder nie in Log, Platte oder an die Seite (die Spur heisst nur «Fenster» oder «Bildschirm»). In der Liste stehen von den eigenen Fenstern nur die
+                     aus `teilbar` (main.js). Ton des Computers nur unter Windows und nur mit Schalter. Probe: `nebenan.cjs steuern/probe/teilen-lauf.cjs <Ordner>`
 lokal.js           → «KI auf dem Gerät» auf dem PC (Windows): Brücke `window.spaceLokal` v1 wie in der Handy-App — LFM3-Omni-2B
                      nach <userData>/lokal/modelle/, llama.cpp-Release (b11960, Hash) nach <userData>/lokal/bin/, llama-server
                      auf 127.0.0.1 mit Zufallsport + API-Key; lokal-regeln.js = rein + Tests (Katalog 1:1 aus dem Web-Repo,

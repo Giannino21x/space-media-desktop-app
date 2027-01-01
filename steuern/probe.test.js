@@ -75,7 +75,20 @@ test('every probe with a window asks first whether it runs on the invisible desk
 test('no probe reaches a real device: the one way to start gives pretended ones, and without them it ends', () => {
   const g = require('./probe/geraete.cjs');
   const nebenan = skripte.find(([n]) => n === 'nebenan.cjs')[1];
-  assert.match(nebenan, /knoten \? \[\] : SCHALTER\.map/);
+  // one script runs without the switch that answers a request for a screen by itself, and only without that one
+  assert.match(nebenan, /knoten \? \[\] : schalter\.map/);
+  assert.match(nebenan, /const schalter = path\.resolve\(a\[0\] \|\| ''\) === path\.join\(__dirname, MIT_FRAGE\) \? SCHALTER\.filter\(\(s\) => s !== JA_VON_SELBST\) : SCHALTER;/);
+  assert.deepEqual([g.MIT_FRAGE, g.JA_VON_SELBST], ['teilen-lauf.cjs', 'use-fake-ui-for-media-stream']);
+  assert.match(skripte.find(([n]) => n === 'geraete.cjs')[1], /if \(fehlt\.join\(\) === JA_VON_SELBST && path\.resolve\(skript\) === path\.join\(__dirname, MIT_FRAGE\)\) \{ scheinBildschirm\(app\); fehlt = \[\]; \}/);
+  // whatever the shell hands out there, the page gets the picture of itself: no screen, no window, no sound
+  let neu;
+  let gesetzt;
+  g.scheinBildschirm({ on: (_e, f) => { neu = f; } });
+  const sitzung = { setDisplayMediaRequestHandler: (fn) => { gesetzt = fn; } };
+  neu(sitzung);
+  const bekommen = [];
+  for (const strom of [{ video: { id: 'screen:0:0', name: '' }, audio: 'loopback' }, null]) { sitzung.setDisplayMediaRequestHandler((_f, a) => a(strom)); gesetzt({ frame: 'rahmen' }, (x) => bekommen.push(x)); }
+  assert.deepEqual(bekommen, [{ video: 'rahmen' }, null]);
   assert.match(nebenan, /test\(wo\(\)\)\) \{ nurScheingeraete\(\); geprueft = true; return; \}/);
   assert.deepEqual(g.fehlende({ hasSwitch: (s) => s === 'mute-audio' }), ['use-fake-device-for-media-stream', 'use-fake-ui-for-media-stream']);
   // the clipboard is one in memory, and what it does not know fails instead of reaching the real one

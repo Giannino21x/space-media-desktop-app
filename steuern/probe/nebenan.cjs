@@ -6,7 +6,7 @@
 // The one exception is ein-lauf.cjs with --echte-eingabe, on the person's own desktop in the time she agreed to: it calls
 // `nurLauf()`. Its devices stay pretended; only the key and mouse hook listens for real.
 const { abwarten, ausfuehren } = require('./starten.cjs');
-const { SCHALTER: GERAETE, nurScheingeraete } = require('./geraete.cjs');
+const { SCHALTER: GERAETE, JA_VON_SELBST, MIT_FRAGE, nurScheingeraete } = require('./geraete.cjs');
 // PROBE_SKALA=1.25: the same run at another scale of Windows
 const SCHALTER = [...GERAETE, ...(process.env.PROBE_SKALA ? [`force-device-scale-factor=${process.env.PROBE_SKALA}`] : [])];
 const fs = require('node:fs');
@@ -72,7 +72,8 @@ if (require.main === module) {
   bauen('nebenan.exe', ['Nebenan.cs']);
   const programm = knoten ? process.execPath : require('electron');
   const aus = path.join(bin, `nebenan-${process.pid}.txt`);
-  const r = abwarten(exe, [String(sekunden), aus, programm, ...(knoten ? [] : SCHALTER.map((s) => `--${s}`)), ...a], { stdio: 'ignore' });
+  const schalter = path.resolve(a[0] || '') === path.join(__dirname, MIT_FRAGE) ? SCHALTER.filter((s) => s !== JA_VON_SELBST) : SCHALTER;
+  const r = abwarten(exe, [String(sekunden), aus, programm, ...(knoten ? [] : schalter.map((s) => `--${s}`)), ...a], { stdio: 'ignore' });
   try { process.stdout.write(fs.readFileSync(aus, 'utf8')); fs.unlinkSync(aus); } catch { console.error('Kein Protokoll.'); }
   process.exit(r.status === null ? 1 : r.status);
 }

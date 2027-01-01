@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="de-CH" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:">
+<title>Bildschirm teilen</title>
+<link rel="stylesheet" href="teilen.css">
+</head>
+<body>
+<form id="blatt" aria-labelledby="titel" aria-describedby="satz">
+  <header>
+    <h1 id="titel"></h1>
+    <p id="satz"></p>
+  </header>
+  <main id="liste" hidden></main>
+  <footer>
+    <label id="ton" hidden>
+      <input type="checkbox" id="ton-an" role="switch">
+      <span><b>Ton des Computers mitteilen</b><small>Alles, was dieser Computer abspielt, auch aus anderen Programmen</small></span>
+    </label>
+    <span class="luft"></span>
+    <button type="button" id="nein">Abbrechen</button>
+    <button type="submit" id="ja" class="haupt" disabled>Teilen</button>
+  </footer>
+</form>
+<script src="teilen-ui.js"></script>
+</body>
+</html>

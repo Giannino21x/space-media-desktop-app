@@ -154,7 +154,8 @@ function createInselHost({ steuern = () => null, geraet = () => null, seite: app
   const inselSession = session.fromPartition('insel');
   const lokal = (url) => typeof url === 'string' && url.startsWith('file://');
   inselSession.setPermissionRequestHandler((wc, permission, callback, details) => {
-    const nurTon = permission === 'media' && (!details.mediaTypes || details.mediaTypes.every((t) => t === 'audio'));
+    // no type named = a request for the screen (teilen/teilen.js): never here
+    const nurTon = permission === 'media' && !!details.mediaTypes && details.mediaTypes.length > 0 && details.mediaTypes.every((t) => t === 'audio');
     callback(lokal((details && details.requestingUrl) || wc.getURL()) && nurTon);
   });
   inselSession.setPermissionCheckHandler((_wc, permission, origin) => permission === 'media' && (!origin || origin === 'file://' || lokal(origin)));
