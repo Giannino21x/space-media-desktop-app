@@ -10,6 +10,7 @@ const [quelle, ziel] = process.argv.slice(2)
 mkdirSync(ziel, { recursive: true })
 const LISTEN = {
   fehler: ['archiv fehler', 'argus fehler', 'bericht fehler', 'hr fehler', 'norma fehler', 'offerten fehler'],
+  gegen: ['postfach fehler', 'protokoll fehler', 'space fehler', 'argus hoert-zu', 'buchhaltung hoert-zu', 'hr hoert-zu'],
   rest: ['archiv hoert-zu', 'norma hoert-zu', 'offerten hoert-zu', 'buchhaltung denkt', 'norma arbeitet'],
 }
 const SEITE = 260, LUECKE = 50, ZELLEN = 25

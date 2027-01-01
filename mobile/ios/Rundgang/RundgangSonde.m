@@ -1175,9 +1175,9 @@ static NSString *const kDruck =
 // Figur trägt die Zeit der Seite, die Nummer des Clips und den Abschnitt; ausgewertet wird er in rundgang-clips.mjs
 static NSString *const kClips =
     @"(function(){if(window.__rgClips)return;\n"
-    "var W=window.__rgClips={st:'sucht',i:0,n:0,sek:0,tarn:0,ruhe:0,d:[]},teil=window.__rgClipTeil||'fehler';\n"
+    "var W=window.__rgClips={st:'sucht',i:0,n:0,sek:0,tarn:0,ruhe:0,d:[]},teil=window.__rgClipTeil||'fehler',leicht=/-leicht$/.test(teil);teil=teil.replace('-leicht','');\n"
     "var ALLE={fehler:[['archiv','archiv','fehler'],['argus','maengel','fehler'],['bericht','bericht','fehler'],['hr','hr','fehler'],['norma','normen','fehler'],['offerten','offerten','fehler']],\n"
-    "rest:[['archiv','archiv','hoert'],['norma','normen','hoert'],['offerten','offerten','hoert'],['buchhaltung','finanzen','denkt'],['norma','normen','arbeitet']]},L=ALLE[teil]||ALLE.fehler;if(window.__rgClipListe)L=window.__rgClipListe;W.n=L.length;\n"
+    "gegen:[['postfach','postfach','fehler'],['protokoll','protokoll','fehler'],['space','space','fehler'],['argus','maengel','hoert'],['buchhaltung','finanzen','hoert'],['hr','hr','hoert']],rest:[['archiv','archiv','hoert'],['norma','normen','hoert'],['offerten','offerten','hoert'],['buchhaltung','finanzen','denkt'],['norma','normen','arbeitet']]},L=ALLE[teil]||ALLE.fehler;if(window.__rgClipListe)L=window.__rgClipListe;W.n=L.length;\n"
     "// Bildraten-Probe der App (schleife-erlaubt.ts): bleibt ein Clip auf einem langsamen Simulator deshalb aus, bekommt die Seite im zweiten Versuch gleichmässige Zeiten\n"
     "var echtRaf=window.requestAnimationFrame.bind(window),zeit=0,bildT=-1;\n"
     "window.requestAnimationFrame=function(f){return echtRaf(function(t){if(!W.tarn)return f(t);if(t!==bildT){bildT=t;zeit=Math.max(zeit+1000/60,W.tarn)}f(zeit)})};\n"
@@ -1252,7 +1252,7 @@ static NSString *const kClips =
     "var sek=0,G=await Promise.all(L.map(function(c){var hh=o.C[c[1]].hero.split('?'),n=c[2]==='fehler'?'-clip-fehler':c[2]==='hoert'?'-clip-hoert-zu':c[2]==='denkt'?'-clip-denkt':'-clip';\n"
     "var a='/images/bots/'+c[0]+n+'-ios.mp4?'+(hh[1]?hh[1]+'&':'')+'ios=2';return fetch(a,{cache:'force-cache'}).then(function(r){return r.ok?r.blob().then(function(x){return x.size}):-r.status}).catch(function(){return 0})}));\n"
     "W.g=G;var fehlend=L.filter(function(c,k){return !(G[k]>1000)}).map(function(c){return c[0]+' '+c[2]});if(fehlend.length){W.w=fehlend.join(', ')}\n"
-    "W.sek=Math.round(L.length*2*17);W.gr=grund;W.st='bereit';s.textContent='bereit';await schlaf(window.__rgClipPause||9000);W.st='laeuft';W.ruhe=1;\n"
+    "W.sek=Math.round(L.length*2*17);W.gr=grund;W.st='bereit';s.textContent='bereit';await schlaf(window.__rgClipPause||9000);W.st='laeuft';W.ruhe=1;if(leicht)restWeg();\n"
     "for(var p=0;p<2;p++)for(var k=0;k<L.length;k++){W.p=p;s.textContent=L[k][0]+' · '+L[k][2]+(p?' · gemessen':'');try{await einer(k,p===1)}catch(x){W.d.push({n:L[k][0],z:L[k][2],m:p,x:String(x).slice(0,120)})}}\n"
     "if(rest)rest.forEach(function(k){k.style.removeProperty('display')});W.ruhe=0;W.st='fertig';s.textContent='fertig'}\n"
     "// Am Ende zeigt die Sonde die Ergebnisse der Reihe nach, je anderthalb Sekunden eines\n"

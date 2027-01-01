@@ -3621,6 +3621,9 @@ extension RundgangUITests {
             ("v1", "voiceover-anpassen", { try self.voAnpassen() }), ("v2", "voiceover-ein-tipp", { try self.voEinTipp() }),
             ("v3", "voiceover-freigaben", { try self.voFreigaben() }), ("l1", "karten-langsames-netz", { try self.neKarten() }),
             ("c1", "figuren-fehler", { try self.clFiguren("fehler") }), ("c1", "figuren-rest", { try self.clFiguren("rest") }),
+            // c2 und c3: dieselben Clips auf dem alten und dem neuen Stand; «leicht» ohne Film und ohne die übrige Seite
+            ("c2", "figuren-gegen", { try self.clFiguren("gegen") }), ("c2", "figuren-gegen-leicht", { try self.clFiguren("gegen-leicht") }),
+            ("c3", "figuren-fehler-leicht", { try self.clFiguren("fehler-leicht") }),
             ("o1", "dateien-kalt-warm", { try self.oeKaltWarm() }), ("o2", "dateien-hintergrund", { try self.oeHintergrund() }),
             ("o3", "dateien-netz", { try self.oeSchlechtesNetz() }),
             ("a1", "antwort-druck", { try self.ldMenue() }), ("a2", "antwort-text", { try self.ldText() }),
@@ -12629,9 +12632,10 @@ extension RundgangUITests {
                 throw Abbruch(grund: "die Figur der App ist in ihren Bausteinen nicht zu finden (\(self.cl()["w"] as? String ?? "")), nichts geprüft")
             }
             // Die Seite wartet nach «bereit» 30 s auf den Film
-            let film: Bool = self.rrFilmAn(name)
+            let leicht: Bool = teil.hasSuffix("-leicht")
+            let film: Bool = leicht ? false : self.rrFilmAn(name)
             defer { self.rrFilmAus(name) }
-            if !film { teile.append("Film lief nicht an") } else if self.clStand() != "bereit" { teile.append("der Film begann erst nach dem ersten Clip") }
+            if leicht { teile.append("ohne Film, übrige Seite ausgeblendet") } else if !film { teile.append("Film lief nicht an") } else if self.clStand() != "bereit" { teile.append("der Film begann erst nach dem ersten Clip") }
             let dauer: Double = (self.cl()["sek"] as? NSNumber)?.doubleValue ?? 180
             self.bild(name)
             // Jede Nachfrage hält die Seite kurz auf: erst gegen Ende und selten
