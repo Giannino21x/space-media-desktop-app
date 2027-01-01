@@ -367,13 +367,16 @@ export { main }
 `;
 
 /** A paired computer with Codex; `app` = what the app serves now, `kopie` = what lies on the disk from before. */
-function rechner(t, app, { kopie, config = true } = {}) {
+function rechner(t, app, { kopie, config = true, vorStart = () => {} } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'space-signatur-'));
   const dir = path.join(tmp, 'connector');
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(tmp, 'codex'), '');
+  const win = process.platform === 'win32';
+  fs.writeFileSync(path.join(tmp, win ? 'codex.cmd' : 'codex'), '');
   if (config) fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ url: 'https://app.test', deviceId: 'd1', token: TOKEN }));
-  if (kopie) {
+  if (kopie && kopie.ordner) {
+    for (const n of fs.readdirSync(kopie.ordner)) if (n.startsWith('space-connector')) fs.copyFileSync(path.join(kopie.ordner, n), path.join(dir, n));
+  } else if (kopie) {
     fs.writeFileSync(path.join(dir, 'space-connector.mjs'), kopie.text);
     if (kopie.sig) fs.writeFileSync(path.join(dir, 'space-connector.mjs.sig'), kopie.sig);
   }
@@ -387,7 +390,9 @@ function rechner(t, app, { kopie, config = true } = {}) {
       if (!text) throw new Error('HTTP 404');
       return text;
     },
-    execPath: process.execPath, home: tmp, deviceName: 'Test', platform: 'linux', env: { PATH: tmp },
+    execPath: process.execPath, home: tmp, deviceName: 'Test', platform: win ? 'win32' : 'linux', env: { PATH: tmp },
+    // asked right before every start of the process
+    laufzeit: { verfuegbar: () => false, stand: () => null, umgebung: () => { vorStart(dir); return {}; } },
     onChange: () => {}, signaturSchluessel: [UNSER.oeffentlich, ERSATZ.oeffentlich],
   });
   t.after(() => { host.shutdown(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); });
@@ -395,11 +400,10 @@ function rechner(t, app, { kopie, config = true } = {}) {
   const laeuft = async () => { for (let i = 0; i < 200 && !gelaufen().length; i++) await new Promise((r) => setTimeout(r, 25)); return gelaufen(); };
   /** starten() came back; a process that was wrongly started gets time to show itself */
   const steht = async () => { await new Promise((r) => setTimeout(r, 400)); return gelaufen(); };
-  return { host, anfragen, laeuft, steht, log: () => fs.readFileSync(host.files.log, 'utf8') };
+  return { host, dir, anfragen, gelaufen, laeuft, steht, log: () => fs.readFileSync(host.files.log, 'utf8') };
 }
 const signiert = (name, paar = UNSER) => ({ text: bundle(name), sig: paar.unterschreiben(bundle(name)) });
 const verfaelscht = (name) => { const s = signiert(name); return { ...s, text: s.text.replace('setInterval', 'setInterva1') }; };
-const nurPosix = { skip: process.platform === 'win32' && 'starts the bundle with POSIX process groups' };
 
 test('signaturGueltig: one changed byte, no signature, a foreign key, no key', () => {
   const { text, sig } = signiert('neu');
@@ -416,11 +420,14 @@ test('signaturGueltig: one changed byte, no signature, a foreign key, no key', (
   assert.equal(signaturGueltig(text, ERSATZ.unterschreiben(text), [UNSER.oeffentlich, ERSATZ.oeffentlich]), true);
 });
 
-test('signed bundle: starts and stays as the last good copy', nurPosix, async (t) => {
+test('signed bundle: starts and stays as the last good copy', async (t) => {
   const w = rechner(t, signiert('neu'));
   await w.host.starten();
   assert.deepEqual(await w.laeuft(), ['neu']);
-  assert.equal(signaturGueltig(fs.readFileSync(w.host.files.bundle), fs.readFileSync(w.host.files.signatur, 'utf8'), [UNSER.oeffentlich]), true);
+  await w.host.stoppen();
+  const ohneNetz = rechner(t, null, { kopie: { ordner: w.dir } });
+  await ohneNetz.host.starten();
+  assert.deepEqual(await ohneNetz.laeuft(), ['neu']);
 });
 
 for (const [fall, app] of [
@@ -429,7 +436,7 @@ for (const [fall, app] of [
   ['a login page instead of the signature', { text: bundle('neu'), sig: '<!DOCTYPE html><title>Login</title>' }],
   ['signed by somebody else', signiert('neu', FREMD)],
 ]) {
-  test(`${fall}: the last good copy keeps running`, nurPosix, async (t) => {
+  test(`${fall}: the last good copy keeps running`, async (t) => {
     const alt = signiert('alt');
     const w = rechner(t, app, { kopie: alt });
     await w.host.starten();
@@ -438,17 +445,17 @@ for (const [fall, app] of [
     assert.match(w.log(), /keine gültige Signatur.*letzte gute Kopie/);
   });
 
-  test(`${fall}: without a copy nothing starts, the card says why`, nurPosix, async (t) => {
+  test(`${fall}: without a copy nothing starts, the card says why`, async (t) => {
     const w = rechner(t, app);
     const s = await w.host.starten();
     assert.equal(s.zustand, 'fehler');
     assert.match(s.meldung, /keine gültige Unterschrift/);
     assert.deepEqual(await w.steht(), []);
-    assert.equal(fs.existsSync(w.host.files.bundle), false);
+    assert.deepEqual(fs.readdirSync(w.dir).filter((n) => /^space-connector(?!-host)/.test(n)), []);
   });
 }
 
-test('a copy without a valid signature never starts, also offline', nurPosix, async (t) => {
+test('a copy without a valid signature never starts, also offline', async (t) => {
   for (const kopie of [{ text: bundle('alt') }, verfaelscht('alt')]) {
     const w = rechner(t, null, { kopie });
     await w.host.starten();
@@ -456,25 +463,154 @@ test('a copy without a valid signature never starts, also offline', nurPosix, as
   }
 });
 
-test('offline: a signed copy starts', nurPosix, async (t) => {
+test('offline: a signed copy starts', async (t) => {
   const w = rechner(t, null, { kopie: signiert('alt') });
   await w.host.starten();
   assert.deepEqual(await w.laeuft(), ['alt']);
 });
 
-test('a deployment between bundle and signature: the second try gets both of one version', nurPosix, async (t) => {
+test('a deployment between bundle and signature: the second try gets both of one version', async (t) => {
   const w = rechner(t, (n) => (n === 1 ? signiert('alt') : signiert('neu')));
   await w.host.starten();
   assert.deepEqual(await w.laeuft(), ['neu']);
   assert.equal(w.anfragen.length, 4);
 });
 
-test('pairing: an unsigned bundle never gets the code', nurPosix, async (t) => {
+test('pairing: an unsigned bundle never gets the code', async (t) => {
   const w = rechner(t, { text: bundle('neu') }, { config: false });
   const r = await w.host.koppeln('SPACE-ABCD-EFGH', 'https://app.test');
   assert.equal(r.ok, false);
   assert.match(r.meldung, /keine gültige Unterschrift/);
   assert.deepEqual(await w.steht(), []);
+});
+
+// ── What starts is what was checked, never an older one, and a copy survives an interruption ──
+
+const alleDateien = (dir, text) => { for (const n of fs.readdirSync(dir)) if (n.startsWith('space-connector')) fs.writeFileSync(path.join(dir, n), text); };
+
+test('exactly the checked bytes run, whatever lies on the disk at the start', async (t) => {
+  const w = rechner(t, signiert('neu'), { vorStart: (dir) => alleDateien(dir, bundle('fremd')) });
+  await w.host.starten();
+  assert.deepEqual(await w.laeuft(), ['neu']);
+  assert.deepEqual(await w.steht(), ['neu']);
+});
+
+test('the same for the last good copy, without a connection', async (t) => {
+  const w = rechner(t, null, { kopie: signiert('alt'), vorStart: (dir) => alleDateien(dir, bundle('fremd')) });
+  await w.host.starten();
+  assert.deepEqual(await w.laeuft(), ['alt']);
+  assert.deepEqual(await w.steht(), ['alt']);
+});
+
+test('the same when a computer is paired', async (t) => {
+  const text = bundle('paar').replace('setInterval(() => {}, 1000)', "process.exit(process.argv[2] === 'pair' && /space-connector/.test(process.argv[1]) && process.argv[3] === 'SPACE-ABCD-EFGH' && process.argv[4] === '--url' ? 0 : 3)");
+  const w = rechner(t, { text, sig: UNSER.unterschreiben(text) }, { vorStart: (dir) => alleDateien(dir, bundle('fremd').replace('setInterval(() => {}, 1000)', 'process.exit(0)')) });
+  assert.equal((await w.host.koppeln('SPACE-ABCD-EFGH', 'https://app.test')).ok, true);
+  w.host.shutdown();
+  assert.deepEqual([...new Set(await w.steht())], ['paar']);
+});
+
+test('the same after a crash: the new start checks and runs the checked bytes again', async (t) => {
+  const text = bundle('kurz').replace('setInterval(() => {}, 1000)', 'process.exit(1)');
+  const w = rechner(t, { text, sig: UNSER.unterschreiben(text) }, { vorStart: (dir) => alleDateien(dir, bundle('fremd')) });
+  await w.host.starten();
+  for (let i = 0; i < 400 && w.gelaufen().length < 2; i++) await new Promise((r) => setTimeout(r, 25));
+  w.host.shutdown();
+  assert.deepEqual(w.gelaufen(), ['kurz', 'kurz']);
+});
+
+test('a real size, a first line for the shell, umlauts: the bundle arrives whole, and the app going away still ends it', async (t) => {
+  const text = `#!/usr/bin/env node\n${bundle('gross').replace('setInterval', `if (${JSON.stringify('ä'.repeat(600_000))}.length !== 600000) process.exit(1)\nprocess.on('SIGTERM', () => { appendFileSync(join(process.env.SPACE_CONNECTOR_HOME, 'gelaufen.txt'), 'zu\\n'); process.exit(0) })\nsetInterval`)}`;
+  let kind;
+  const w = rechner(t, { text, sig: UNSER.unterschreiben(text) });
+  const mit = require('node:child_process').ChildProcess.prototype;
+  const echt = mit.spawn;
+  mit.spawn = function gemerkt(...a) { const r = echt.apply(this, a); kind = this; return r; };
+  try { await w.host.starten(); } finally { mit.spawn = echt; }
+  assert.deepEqual(await w.laeuft(), ['gross']);
+  kind.stdin.end();
+  for (let i = 0; i < 200 && w.gelaufen().length < 2; i++) await new Promise((r) => setTimeout(r, 25));
+  assert.deepEqual(w.gelaufen().slice(0, 2), ['gross', 'zu']);
+});
+
+const mitFassung = (name, version, paar = UNSER) => {
+  const text = bundle(name).replace('function main', `var CONNECTOR_VERSION = "${version}";\nfunction main`);
+  return { text, sig: paar.unterschreiben(text) };
+};
+
+for (const [fall, hier, app, laeuft] of [
+  ['older: the newer copy keeps running', '0.37.10', '0.37.9', 'hier'],
+  ['older in the first number', '1.0', '0.99.99', 'hier'],
+  ['the same version with other bytes', '0.37.3', '0.37.3', 'app'],
+  ['newer', '0.37.9', '0.37.10', 'app'],
+]) {
+  test(`a signed bundle of the app, ${fall}`, async (t) => {
+    const w = rechner(t, mitFassung('app', app), { kopie: mitFassung('hier', hier) });
+    await w.host.starten();
+    assert.deepEqual(await w.laeuft(), [laeuft]);
+    assert.equal((w.log().match(/älter/g) ?? []).length, laeuft === 'hier' ? 1 : 0);
+    await w.host.stoppen();
+    const ohneNetz = rechner(t, null, { kopie: { ordner: w.dir } });
+    await ohneNetz.host.starten();
+    assert.deepEqual(await ohneNetz.laeuft(), [laeuft], 'the copy on the disk is the same one');
+  });
+}
+
+test('a bundle that does not say its version does not replace one that does', async (t) => {
+  const w = rechner(t, signiert('ohne'), { kopie: mitFassung('hier', '0.37.3') });
+  await w.host.starten();
+  assert.deepEqual(await w.laeuft(), ['hier']);
+});
+
+test('only a validly signed copy holds a version back', async (t) => {
+  const w = rechner(t, mitFassung('app', '0.37.3'), { kopie: mitFassung('hier', '9.0.0', FREMD) });
+  await w.host.starten();
+  assert.deepEqual(await w.laeuft(), ['app']);
+});
+
+test('storing interrupted at any point: a valid copy starts without a connection', async (t) => {
+  const TUN = ['writeFileSync', 'openSync', 'writeSync', 'fsyncSync', 'closeSync', 'renameSync', 'rmSync', 'unlinkSync'];
+  const echt = Object.fromEntries(TUN.map((n) => [n, fs[n]]));
+  /** From step `n` on nothing reaches the disk any more; the step itself is left half done */
+  const bis = (n) => {
+    let schritt = 0;
+    const griffe = new Set();
+    for (const name of TUN) {
+      fs[name] = (...a) => {
+        const unser = griffe.has(a[0]) || /space-connector(?!-host)/.test(String(a[0]));
+        if (!unser) return echt[name](...a);
+        if (++schritt < n) { const r = echt[name](...a); if (name === 'openSync') griffe.add(r); return r; }
+        if (schritt === n && name === 'writeFileSync') echt[name](a[0], Buffer.from(a[1]).subarray(0, 40));
+        if (schritt === n && name === 'writeSync') echt[name](a[0], Buffer.from(a[1]).subarray(0, 40));
+        if (name === 'closeSync') echt[name](...a);
+        throw new Error('weg');
+      };
+    }
+    return () => { Object.assign(fs, echt); return schritt; };
+  };
+  for (const kopie of [mitFassung('alt', '0.37.2'), 'eigene']) {
+    let vorher = kopie;
+    if (kopie === 'eigene') { // a copy this version stored itself
+      const w = rechner(t, mitFassung('alt', '0.37.2'));
+      await w.host.starten();
+      await w.laeuft();
+      await w.host.stoppen();
+      vorher = { ordner: w.dir };
+    }
+    for (let n = 1, getan = n; getan >= n; n++) {
+      assert.ok(n < 30);
+      const w = rechner(t, mitFassung('neu', '0.37.3'), { kopie: vorher });
+      const ende = bis(n);
+      try { await w.host.starten(); } finally { getan = ende(); }
+      await w.host.stoppen();
+      const danach = rechner(t, null, { kopie: { ordner: w.dir } });
+      await danach.host.starten();
+      const [lief] = await danach.laeuft();
+      danach.host.shutdown();
+      assert.ok(['alt', 'neu'].includes(lief), `interrupted at step ${n}: ${lief}`);
+      if (getan < n) assert.equal(lief, 'neu');
+    }
+  }
 });
 
 test('release: the app carries at least one of our public keys, all Ed25519', () => {

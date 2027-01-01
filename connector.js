@@ -264,12 +264,32 @@ function restartDelay(failures) {
 }
 
 /**
- * Started with Electron's Node. Ends the connector when the app goes away (stdin closes) so no connector
- * outlives the app (crash, Task Manager). The path contains «space-connector», so the bundle starts itself
- * exactly as with `node space-connector.mjs …`.
+ * Version of a bundle → [0, 37, 3], read from its own bytes, which the signature covers; never from a value next to them.
+ * The line is the one the web app's build writes (src/lib/connector/client/version.ts there). null = it does not say one.
  */
-const HOST_SCRIPT = `// Written by the SPACE Media desktop app — runs the SPACE Connector with Electron's Node.
-import { pathToFileURL } from 'node:url'
+function fassung(bytes) {
+  const treffer = [...Buffer.from(bytes).toString('utf8').matchAll(/^(?:var|let|const) CONNECTOR_VERSION = (["'])(\d{1,6}(?:\.\d{1,6}){0,3})\1;?\r?$/gm)];
+  return treffer.length === 1 ? treffer[0][2].split('.').map(Number) : null;
+}
+
+/** Would `neu` in the place of `hier` be a step back? The same version is none. One that does not say its version does not replace one that does. */
+function istRueckschritt(neu, hier) {
+  const [n, h] = [fassung(neu), fassung(hier)];
+  if (!h) return false;
+  if (!n) return true;
+  for (let i = 0; i < 4; i++) if ((n[i] ?? 0) !== (h[i] ?? 0)) return (n[i] ?? 0) < (h[i] ?? 0);
+  return false;
+}
+
+/**
+ * Handed to Electron's Node with -e, never as a file. The bundle comes over stdin, four bytes of length first: exactly the
+ * bytes whose signature was checked, nothing is read from the disk. They are loaded under their usual path, which contains
+ * «space-connector», so the bundle starts itself exactly as with `node space-connector.mjs …`. Afterwards stdin stays
+ * open and ends the connector when the app goes away (crash, Task Manager), so no connector outlives the app.
+ */
+const HOST_SCRIPT = `// SPACE Media desktop app: runs the SPACE Connector with Electron's Node.
+const { registerHooks } = require('node:module')
+const { pathToFileURL } = require('node:url')
 let stopping = false
 const stop = () => {
   if (stopping) return
@@ -277,11 +297,26 @@ const stop = () => {
   process.emit('SIGTERM')
   setTimeout(() => process.exit(0), 3000).unref()
 }
-process.stdin.on('end', stop).on('close', stop).on('error', stop).resume()
-process.stdin.unref()
-// Claude Code and anything it starts must not inherit Electron's node mode.
-delete process.env.ELECTRON_RUN_AS_NODE
-await import(pathToFileURL(process.env.SPACE_CONNECTOR_BUNDLE).href)
+const start = (source) => {
+  const url = pathToFileURL(process.env.SPACE_CONNECTOR_BUNDLE).href
+  registerHooks({
+    resolve: (name, context, next) => (name === url ? { url, format: 'module', shortCircuit: true } : next(name, context)),
+    load: (name, context, next) => (name === url ? { source, format: 'module', shortCircuit: true } : next(name, context)),
+  })
+  process.argv.splice(1, 0, process.env.SPACE_CONNECTOR_BUNDLE)
+  // Claude Code and anything it starts must not inherit Electron's node mode.
+  delete process.env.ELECTRON_RUN_AS_NODE
+  import(url)
+}
+let got = Buffer.alloc(0)
+const read = (piece) => {
+  got = Buffer.concat([got, piece])
+  if (got.length < 4 || got.length < 4 + got.readUInt32LE(0)) return
+  process.stdin.off('data', read).resume()
+  process.stdin.unref()
+  start(got.subarray(4, 4 + got.readUInt32LE(0)))
+}
+process.stdin.on('end', stop).on('close', stop).on('error', stop).on('data', read)
 `;
 
 /**
@@ -349,9 +384,11 @@ function createConnectorHost(o) {
   const files = {
     config: path.join(dir, 'config.json'),
     prefs: path.join(dir, 'desktop.json'),
+    // The last good copy: first line its signature, then the bundle. One file, so the two are always of one version.
+    kopie: path.join(dir, 'space-connector.signiert'),
+    // Up to 1.0.28 the copy was these two files. Still read; `bundle` is also the path the bundle is started under.
     bundle: path.join(dir, 'space-connector.mjs'),
     signatur: path.join(dir, 'space-connector.mjs.sig'),
-    host: path.join(dir, 'space-connector-host.mjs'),
     log: path.join(dir, 'connector.log'),
   };
 
@@ -446,46 +483,70 @@ function createConnectorHost(o) {
     const text = await o.fetchText(`${origin}${BUNDLE_PATH}`);
     if (!looksLikeConnector(text)) throw new Error('unerwarteter Inhalt');
     const sig = await o.fetchText(`${origin}${SIGNATUR_PATH}`).catch(() => '');
-    if (!gueltig(text, sig)) throw Object.assign(new Error('keine gültige Signatur'), { signatur: true });
-    return { text, sig };
+    const bytes = Buffer.from(text);
+    if (!gueltig(bytes, sig)) throw Object.assign(new Error('keine gültige Signatur'), { signatur: true });
+    return { bytes, sig: sig.trim() };
   };
 
-  /** The copy on the disk, checked before every start: also one an earlier version stored without a signature. */
-  const kopieGueltig = () => {
-    try { return gueltig(fs.readFileSync(files.bundle), fs.readFileSync(files.signatur, 'utf8')); } catch { return false; }
+  /** The newest validly signed copy on the disk, read and checked before every start → its bytes, or null */
+  const kopieLesen = () => {
+    let beste = null;
+    for (const lesen of [
+      () => { const alles = fs.readFileSync(files.kopie); const n = alles.indexOf(10); return [alles.subarray(n + 1), alles.toString('latin1', 0, Math.max(n, 0))]; },
+      () => [fs.readFileSync(files.bundle), fs.readFileSync(files.signatur, 'utf8')],
+    ]) {
+      try {
+        const [bytes, sig] = lesen();
+        if (gueltig(bytes, sig) && (!beste || istRueckschritt(beste, bytes))) beste = bytes;
+      } catch { /* not there */ }
+    }
+    return beste;
   };
 
-  const ersetzen = (datei, inhalt) => {
-    fs.writeFileSync(`${datei}.tmp`, inhalt);
-    fs.renameSync(`${datei}.tmp`, datei);
+  /** In one step: whenever it is interrupted, the copy from before or the new one is there, whole */
+  const ablegen = ({ bytes, sig }) => {
+    const neu = `${files.kopie}.tmp`;
+    const griff = fs.openSync(neu, 'w');
+    try {
+      fs.writeFileSync(griff, Buffer.concat([Buffer.from(`${sig}\n`), bytes]));
+      fs.fsyncSync(griff); // on the disk before it takes the place of the old one
+    } finally { fs.closeSync(griff); }
+    fs.renameSync(neu, files.kopie);
+    for (const alt of [files.bundle, files.signatur]) fs.rmSync(alt, { force: true });
   };
 
   /**
-   * Fresh bundle from the app; the last good copy if the app is unreachable or serves one we did not sign. Resolves only
-   * when the file that is started next carries a valid signature.
+   * The bytes to start: the bundle the app serves now; the last good copy if the app is unreachable, serves one we did not
+   * sign, or an older one. Only bytes whose signature was checked here, and the caller starts exactly these.
    */
   const prepare = async (origin) => {
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(files.host, HOST_SCRIPT);
+    let geladen = null;
+    let fehler = null;
     try {
       // Once more at once: a deployment between the two requests gives a bundle and a signature of two versions
-      const { text, sig } = await laden(origin).catch((err) => { if (err.signatur) return laden(origin); throw err; });
-      ersetzen(files.bundle, text);
-      ersetzen(files.signatur, sig);
-      if (!kopieGueltig()) throw new Error('Kopie nicht lesbar');
-    } catch (err) {
-      const kopie = kopieGueltig();
-      log(`Bundle laden fehlgeschlagen (${err.message}), ${kopie ? 'die letzte gute Kopie läuft weiter' : 'keine gültige Kopie da'}`);
-      if (!kopie) throw err;
+      geladen = await laden(origin).catch((err) => { if (err.signatur) return laden(origin); throw err; });
+    } catch (err) { fehler = err; }
+    const kopie = kopieLesen();
+    if (!geladen) {
+      log(`Bundle laden fehlgeschlagen (${fehler.message}), ${kopie ? 'die letzte gute Kopie läuft weiter' : 'keine gültige Kopie da'}`);
+      if (!kopie) throw fehler;
+      return kopie;
     }
+    if (kopie && istRueckschritt(geladen.bytes, kopie)) {
+      log(`Bundle der App ist älter (${fassung(geladen.bytes)?.join('.') ?? 'ohne Fassung'}) als die Kopie hier (${fassung(kopie).join('.')}), die Kopie läuft weiter`);
+      return kopie;
+    }
+    try { ablegen(geladen); } catch (err) { log(`Kopie nicht abgelegt (${err.code ?? err.message}), das geladene Bundle läuft trotzdem`); }
+    return geladen.bytes;
   };
 
-  const spawnConnector = (args) => {
+  const spawnConnector = (args, bytes) => {
     const laufzeit = laufzeitUmgebung();
     const laeuft = args[0] === 'run';
     if (laeuft) gestartetMit = JSON.stringify(laufzeit);
     const computer = laeuft && o.computer ? o.computer() : null;
-    const proc = spawn(o.execPath, [files.host, ...args], {
+    const proc = spawn(o.execPath, ['-e', HOST_SCRIPT, '--', ...args], {
       cwd: dir,
       env: connectorEnv(baseEnv, { platform, home: o.home, connectorHome: dir, bundle: files.bundle, claudeBin: claude.bin, laufzeit, computer: Boolean(computer) }),
       stdio: computer ? ['pipe', 'pipe', 'pipe', 'ipc'] : ['pipe', 'pipe', 'pipe'],
@@ -493,6 +554,10 @@ function createConnectorHost(o) {
       // POSIX: own process group, so stopping also ends a running `claude` job
       detached: platform !== 'win32',
     });
+    const laenge = Buffer.alloc(4);
+    laenge.writeUInt32LE(bytes.length);
+    proc.stdin.on('error', () => { /* it ended before it had read everything; «exit» says so */ });
+    proc.stdin.write(Buffer.concat([laenge, bytes]));
     if (computer) computerAnschliessen(proc, computer);
     const onLine = (handler) => (line) => { log(line); handler?.(line); };
     return { proc, lines: (handler) => {
@@ -550,10 +615,11 @@ function createConnectorHost(o) {
         return set('fehler', eigeneLaufzeit() ? MELDUNG.laufzeitFehlt : MELDUNG.claudeFehlt);
       }
       set('startet');
-      try { await prepare(origin); } catch (err) { return scheduleRestart(err); }
+      let bytes;
+      try { bytes = await prepare(origin); } catch (err) { return scheduleRestart(err); }
       if (shuttingDown || readPrefs().pausiert) return;
 
-      const { proc, lines } = spawnConnector(['run']);
+      const { proc, lines } = spawnConnector(['run'], bytes);
       child = proc;
       let ende = null;
       lines((line) => {
@@ -563,6 +629,7 @@ function createConnectorHost(o) {
           set('laeuft');
           // Running for a minute counts as healthy again: the next hiccup restarts quickly.
           healthyTimer = setTimeout(() => { failures = 0; }, 60_000);
+          healthyTimer.unref();
         } else if (ev.type === 'abgelehnt' || ev.type === 'claude-fehlt') {
           ende = ev.type;
         }
@@ -643,13 +710,14 @@ function createConnectorHost(o) {
       set('koppelt');
       await starting;
       await stopChild();
-      try { await prepare(origin); } catch (err) {
+      let bytes;
+      try { bytes = await prepare(origin); } catch (err) {
         const satz = err.signatur ? MELDUNG.signatur : MELDUNG.laden;
         set(readConfig() ? 'fehler' : 'aus', satz);
         return { ok: false, meldung: satz, status: snapshot() };
       }
 
-      const { proc, lines } = spawnConnector(['pair', code, '--url', origin, '--name', o.deviceName, '--no-run']);
+      const { proc, lines } = spawnConnector(['pair', code, '--url', origin, '--name', o.deviceName, '--no-run'], bytes);
       let fehler = null;
       lines((line) => { const ev = connectorEvent(line); if (ev?.type === 'koppeln-fehler') fehler = ev.meldung; });
       const exitCode = await new Promise((resolve) => {
@@ -791,6 +859,7 @@ module.exports = {
   connectorEvent,
   connectorOrigin,
   createConnectorHost,
+  fassung,
   geraetAbmelden,
   isPairingCode,
   looksLikeConnector,
