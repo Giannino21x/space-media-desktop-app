@@ -13682,7 +13682,8 @@ extension RundgangUITests {
 
     // MARK: Blättern
 
-    /// x1: die Tabs der Leiste dreimal durchtippen. Zeiten misst die Seite ab dem Ruf der Hülle: Seite gewechselt, erstes Bild, letzte Änderung am Inhalt
+    /// x1: die Tabs der Leiste dreimal durchtippen. Zeiten misst die Seite ab dem Ruf der Hülle: Tab gezeichnet und zu sehen,
+    /// Adresse gewechselt (Router, darf später sein), letzte Änderung am Inhalt. Die Zeiten haben keine Grenze; rot ist nur ein Tab, der gar nicht kommt
     private func alTabs() throws {
         try alStart("tabs", "/heute") {
             var fehler: [String] = [], teile: [String] = []
@@ -13698,15 +13699,25 @@ extension RundgangUITests {
                     leiste.buttons[name].tap()
                     self.warte(3.5)
                     let t: [Any] = (self.al()["tabs"] as? [[Any]])?.last ?? []
-                    let z: [Int] = t.count == 5 ? self.alListe(Array(t.suffix(3))) : []
-                    if z.count == 3, z[0] >= 0 {
+                    // zu sehen, Adresse, ruhig, aus der Bühne, Ladeanzeige, alter Tab daneben
+                    let z: [Int] = t.count == 8 ? self.alListe(Array(t.suffix(6))) : []
+                    if z.count == 6, z[0] >= 0 || z[1] >= 0 {
                         werte[name, default: []].append(z)
-                        self.ausgeben("TAB \(runde) \(name) seite=\(z[0]) bild=\(z[1]) ruhe=\(z[2])")
-                    } else { fehler.append("«\(name)» Runde \(runde): die Seite wechselt in 3,5 s nicht (Pfad \(self.pfad()))") }
+                        self.ausgeben("TAB \(runde) \(name) sichtbar=\(z[0]) adresse=\(z[1]) ruhe=\(z[2]) buehne=\(z[3]) laden=\(z[4]) alt=\(z[5])")
+                    } else { fehler.append("«\(name)» Runde \(runde): der Tab kommt in 3,5 s nicht (Pfad \(self.pfad()))") }
                     if runde == 1 { self.bild("x1-tab-\(namen.firstIndex(of: name)! + 1)") }
                 }
             }
-            for name in namen { if let w = werte[name] { teile.append("\(name): Bild nach \(w.map { String($0[1]) }.joined(separator: "/")) ms, Inhalt ruhig nach \(w.map { String($0[2]) }.joined(separator: "/")) ms") } }
+            func reihe(_ w: [[Int]], _ i: Int) -> String { w.map { (z: [Int]) -> String in z[i] < 0 ? "nie" : String(z[i]) }.joined(separator: "/") }
+            for name in namen {
+                guard let w = werte[name] else { continue }
+                var satz: String = "\(name): zu sehen nach \(reihe(w, 0)) ms, Adresse nach \(reihe(w, 1)) ms, Inhalt ruhig nach \(reihe(w, 2)) ms"
+                let ohne: Int = w.filter { $0[0] >= 0 && $0[3] == 0 }.count, laden: Int = w.filter { $0[4] == 1 }.count, alt: Int = w.map { $0[5] }.max() ?? 0
+                if ohne > 0 { satz += ", \(ohne) Mal ohne Bühne (Seite des Routers)" }
+                if laden > 0 { satz += ", \(laden) Mal zuerst die Ladeanzeige" }
+                if alt > 0 { satz += ", alter Tab bis \(alt) ms daneben" }
+                teile.append(satz)
+            }
             self.bild("x1-ende")
             try self.ruUrteil(fehler, teile)
         }
