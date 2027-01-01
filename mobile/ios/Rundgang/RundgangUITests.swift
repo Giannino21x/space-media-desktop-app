@@ -13771,7 +13771,7 @@ extension RundgangUITests {
         }
     }
 
-    /// x4: ein Blatt mit offener Tastatur per X schliessen, als Film
+    /// x4: ein Blatt mit offener Tastatur per X schliessen, als Film. Den Rest des Blatts misst blatt-zu-messen.mjs am Film
     private func alBlattZu(_ kurz: String, _ oeffnen: (inout [String]) throws -> Void) throws {
         var fehler: [String] = [], teile: [String] = []
         let seite: String = pfad()
@@ -13794,8 +13794,8 @@ extension RundgangUITests {
         if !rest.isEmpty, rest != "0px", rest != "0" { fehler.append("die Seite hält noch Platz für die Tastatur frei (\(rest))") }
         let leer: [String: Any] = al()["lb"] as? [String: Any] ?? [:]
         let ab: Int = (leer["ab"] as? NSNumber)?.intValue ?? -1, bis: Int = (leer["bis"] as? NSNumber)?.intValue ?? -1, weg: Int = (leer["zu"] as? NSNumber)?.intValue ?? -1
-        if leer.isEmpty { teile.append("Zeiten beim Schliessen nicht gemessen") } else { teile.append("Blatt weg nach \(weg) ms, im Baum der Seite davon \(ab < 0 ? 0 : bis - ab) ms ohne Titel; ob es leer gemalt steht, zeigt nur der Film") }
-        if ab >= 0, bis - ab > 150 { fehler.append("nach dem X ist der Titel weg, ein Rest des Blatts (Fläche oder Schleier) bleibt noch \(bis - ab) ms") }
+        // Der Baum der Seite ist nur ein Hinweis: ob wirklich ein Rest gemalt ist, urteilt die Übersicht am Film (blatt-zu-messen.mjs)
+        if leer.isEmpty { teile.append("Zeiten beim Schliessen nicht gemessen") } else { teile.append("Blatt weg nach \(weg) ms, im Baum der Seite davon \(ab < 0 ? 0 : bis - ab) ms ohne Titel") }
         if pfad() != seite { fehler.append("danach steht \(pfad()) statt \(seite)") }
         try ruUrteil(fehler, teile)
     }

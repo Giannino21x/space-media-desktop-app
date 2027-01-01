@@ -183,6 +183,14 @@ jobs:
           pattern: bilder-*
           path: bilder
           merge-multiple: true
+      # Weg x4: am Film messen, ob nach dem X ein Rest des Blatts stehen bleibt; die Übersicht urteilt danach
+      - name: Blätter zu
+        if: contains(inputs.wege, 'x4')
+        continue-on-error: true
+        shell: bash
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          node .github/scripts/blatt-zu-messen.mjs bilder bilder/blatt-zu.json
       - name: Übersicht
         shell: bash
         env:

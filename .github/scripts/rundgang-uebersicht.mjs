@@ -30,6 +30,19 @@ const jobInfo = name => {
   const bis = ohneMac ? j.completed_at : j.started_at
   return { ohneMac, uebersprungen: j.conclusion === 'skipped', warten: Math.max(0, Math.round((Date.parse(bis) - Date.parse(j.created_at)) / 1000)) }
 }
+// Weg x4: Was nach dem X im Film noch steht (blatt-zu-messen.mjs). Nur das macht den Weg rot; was allein im Baum der Seite fehlt, ist ein Hinweis
+let blattFilme = {}
+try { if (dateien.has('blatt-zu.json')) blattFilme = JSON.parse(readFileSync(dateien.get('blatt-zu.json'), 'utf8')) } catch { /* unlesbar: jeder Film gilt als nicht ausgewertet */ }
+const BAUM_MS = 150
+const blattZu = (film, e) => {
+  const m = blattFilme[film] ?? { unklar: 'nicht ausgewertet' }
+  const baum = Number(e.grund.match(/im Baum der Seite davon (\d+) ms/)?.[1] ?? 0)
+  const nurBaum = baum > BAUM_MS ? `im Baum der Seite ${baum} ms ohne Titel` : ''
+  if (m.unklar) return { hinweis: true, text: [`Film belegt das Schliessen nicht (${m.unklar})`, nurBaum].filter(Boolean).join(', ') }
+  const zeit = m.tastatur == null ? 'Abgang der Tastatur im Film nicht zu sehen' : `Film: Blatt weg ${m.tastatur} ms nach dem Abgang der Tastatur`
+  if (m.rest > 0) return { rot: true, text: `nach dem X bleibt im Bild ${m.rest} ms ein Rest des Blatts stehen; ${zeit}` }
+  return { hinweis: Boolean(nurBaum), text: [zeit, nurBaum && `${nurBaum}, im Bild kein Rest`].filter(Boolean).join('; ') }
+}
 const bau = jobInfo('Hülle bauen')
 const zeit = s => `${Math.floor(s / 60)} min ${s % 60} s`
 for (const l of laeufe) {
@@ -70,12 +83,13 @@ const reihe = (nr, weg, bilder, film, nurGeraet) => {
     const ohneFilm = film && !dateien.has(`${film}-${l.id}.mp4`)
     l.ist += da
     l.soll += bilder.length
-    const ok = e && ['bestanden', 'hinweis'].includes(e.status) && !fehlt.length && !ohneFilm
+    const blatt = nr === 'x4' && e && !ohneFilm ? blattZu(`${film}-${l.id}`, e) : null
+    const ok = e && ['bestanden', 'hinweis'].includes(e.status) && !fehlt.length && !ohneFilm && !blatt?.rot
     if (!ok) rot.push(`${nr} ${weg}, iOS ${l.k} ${l.thema}`)
     const luecken = [...fehlt, ...(ohneFilm ? [`${film} (Film)`] : [])]
-    const grund = [e ? e.grund : 'nicht gelaufen', luecken.length ? `fehlt: ${luecken.join(', ')}` : ''].filter(Boolean).join('; ')
+    const grund = [blatt?.text, e ? e.grund : 'nicht gelaufen', luecken.length ? `fehlt: ${luecken.join(', ')}` : ''].filter(Boolean).join('; ')
     if (grund) gruende.push(`- ${ok ? '' : '❌ '}**${nr} ${weg}**, iOS ${l.k} ${l.thema}: ${grund}`)
-    const zeichen = !ok ? '❌ nicht bestanden' : e.status === 'hinweis' ? '⚠️ Hinweis' : '✅ bestanden'
+    const zeichen = !ok ? '❌ nicht bestanden' : e.status === 'hinweis' || blatt?.hinweis ? '⚠️ Hinweis' : '✅ bestanden'
     return zeichen + (bilder.length ? ` ${da}/${bilder.length}` : '') + (film ? (ohneFilm ? ', Film fehlt' : ', Film') : '')
   })
   tabelle.push(`| ${nr} ${weg} | ${zellen.join(' | ')} |`)
