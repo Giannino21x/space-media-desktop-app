@@ -3697,6 +3697,12 @@ extension RundgangUITests {
             ("x4", "blatt-zu-todo", { try self.alBlattTodo() }), ("x4", "blatt-zu-termin", { try self.alBlattTermin() }), ("x4", "blatt-zu-nachricht", { try self.alBlattNachricht() }),
             ("x5", "nach-gespraech-ruhig", { try self.alNachGespraech() }),
             ("x6", "gespraech-start-ende", { try self.alGespraechStart() }),
+            ("x7", "tastatur-ende", { try self.taGespraech("x7-ende", "ende") }), ("x7", "tastatur-oben", { try self.taGespraech("x7-oben", "ende", hinauf: true) }),
+            ("x7", "tastatur-kurz", { try self.taGespraech("x7-kurz", "kurz") }),
+            ("x8", "tastatur-leer", { try self.taLeer() }), ("x8", "tastatur-vortag", { try self.taWeitere("vortag", starr: false) }),
+            ("x8", "tastatur-freigabe", { try self.taWeitere("frei", starr: false) }), ("x8", "tastatur-lang", { try self.taWeitere("lang", starr: true) }),
+            ("x8", "tastatur-umkehren", { try self.taUmkehren() }), ("x8", "tastatur-schliessen", { try self.taSchliessen() }),
+            ("x8", "tastatur-schreibt", { try self.taSchreibt() }), ("x8", "tastatur-gross", { try self.taGross() }), ("x8", "tastatur-quer", { try self.taQuer() }),
             ("p1", "senden-dann-rollen", { try self.pzSendenRollen() }),
             ("q1", "rollen-seiten", { try self.roSeiten() }), ("q2", "rollen-einstellungen", { try self.roEinstellungen() }),
             ("q2", "rollen-blaetter", { try self.roBlaetter() }), ("q3", "rollen-mail", { try self.roMail() }),
@@ -13940,5 +13946,296 @@ extension RundgangUITests {
             berichte.append("\(kam ? "FEHLER DER APP: der Tipp kam an, das Blatt «Einstellungen» öffnet nicht" : "FEHLER DES WEGS: der Tipp auf das Profilbild kam in der Seite nicht an") (Spur: \(liste.isEmpty ? "leer" : liste))")
         }
         throw Abbruch(grund: berichte.joined(separator: "; zweiter Tipp: "))
+    }
+}
+
+// MARK: - Tastatur im Chat als Film (Item 724, 01.01.2027, Wege x7 und x8)
+
+/// Geht eine Nachricht in jedem Bild mit dem Feld, wenn die Tastatur auf- und zugeht? x7: Gespräch am Ende, weiter oben, kurz. x8: die
+/// übrigen Punkte aus dem Bericht zur Tastatur. Das Urteil fällt am Film (.github/scripts/tastatur-messen.mjs, dann die Übersicht); der Test
+/// legt die Lage in Ruhe daneben. Was die Seite selbst misst (Sonde, kTastatur), steht als zweite Zahl dabei
+extension RundgangUITests {
+
+    private func ta() -> [String: Any] { sonde()["ta"] as? [String: Any] ?? [:] }
+    private func taZahl(_ k: String) -> Int { (ta()[k] as? NSNumber)?.intValue ?? -1 }
+    /// [oben, unten, links, rechts] in Punkten, leer = nicht da
+    private func taLage(_ k: String) -> [Int] {
+        let l: [Int] = alListe(ta()[k])
+        return l.count == 4 ? l : []
+    }
+    private func taOffen() -> Bool { app.keyboards.firstMatch.exists }
+
+    private func taStart(_ fall: String, _ block: () throws -> Void) throws {
+        try mitArgumenten(["-RundgangTastatur:\(fall)"]) {
+            try self.neuStarten("/chat")
+            self.p73Wegraeumen()
+            let leer: Bool = fall == "leer"
+            let da: Bool = self.warteBis(30) { leer ? (self.zahl("lz") ?? 0) > 0 : self.taZahl("nm") >= 2 }
+            guard da, self.taLage("fo").count == 4 else { throw Abbruch(grund: "FEHLER DES WEGS: der erfundene Verlauf «\(fall)» steht nicht im Chat (\(self.taZahl("nm")) Nachrichten, Pfad \(self.pfad()))") }
+            self.warte(2.5)
+            try block()
+        }
+    }
+
+    /// Ins Feld tippen, auf den Platzhalter
+    private func taTippFeld(_ feld: [Int]) { kmPunkt(CGFloat(feld[2]) + 90, CGFloat(feld[0]) + 26) }
+    /// Neben die Nachrichten tippen: die Tastatur geht zu
+    private func taTippDaneben() { kmPunkt(4, 190) }
+
+    private func taAuf() throws {
+        let feld: [Int] = taLage("fo")
+        guard feld.count == 4 else { throw Abbruch(grund: "FEHLER DES WEGS: das Feld ist nicht gemessen") }
+        taTippFeld(feld)
+        guard warteBis(8, { self.taOffen() }) else { throw Abbruch(grund: "die Tastatur kommt nicht") }
+        warte(2)
+    }
+    private func taZu(_ fehler: inout [String]) {
+        taTippDaneben()
+        if !warteBis(5, { !self.taOffen() }) { fehler.append("die Tastatur geht nach einem Tipp daneben nicht zu") }
+        warte(2)
+    }
+
+    /// Was die Seite zu den letzten `anzahl` Meldungen der Tastatur gemessen hat; schiebt iOS die Seite, ist das ein Fehler
+    private func taSeite(_ anzahl: Int, neben: Bool = true, _ fehler: inout [String], _ teile: inout [String]) {
+        let alle: [[String: Any]] = ta()["ev"] as? [[String: Any]] ?? []
+        if alle.isEmpty { teile.append("die Seite hat keine Meldung der Tastatur gemessen"); return }
+        var saetze: [String] = []
+        for e in alle.suffix(anzahl) {
+            let z = { (k: String) -> Int in (e[k] as? NSNumber)?.intValue ?? -1 }
+            let ab: Double = (e["ab"] as? NSNumber)?.doubleValue ?? 0
+            var satz: String = "\(e["a"] as? String ?? "?") \(z("ti"))/\(z("er"))/\(z("en"))"
+            if z("un") == 1 { satz += " unterbrochen" } else if neben { satz += " \(ab) px in \(z("nb")) von \(z("n"))" }
+            // Nur ein Hinweis auf den Film: WebKit nennt im Baum für ein Bild auch eine Lage, die es nicht malt
+            if z("zr") > 2 && z("un") == 0 { satz += " (Feld im Baum \(z("zr")) px zurück)" }
+            saetze.append(satz)
+            if z("ot") > 0 || z("pv") > 0 { fehler.append("iOS schiebt die Seite während des Wegs um \(max(z("ot"), z("pv"))) px") }
+        }
+        teile.append("Seite, je Weg ms vom Tipp bis zur Meldung / erste / letzte Bewegung\(neben ? " und Abstand neben dem Weg" : ""): " + saetze.joined(separator: ", "))
+    }
+
+    /// Steht das Feld wieder dort, wo es vorher stand?
+    private func taWieVorher(_ vorher: [Int], _ wo: String, _ fehler: inout [String]) {
+        let jetzt: [Int] = taLage("fo")
+        guard jetzt.count == 4, vorher.count == 4 else { fehler.append("\(wo): das Feld ist nicht gemessen"); return }
+        if abs(jetzt[0] - vorher[0]) > 1 { fehler.append("\(wo): das Feld steht \(jetzt[0] - vorher[0]) px neben seinem Platz") }
+    }
+
+    /// Feld (und «Senden», wenn es da ist) ganz über der Tastatur und unter dem Kopf
+    private func taFrei(_ wo: String, _ fehler: inout [String], _ teile: inout [String]) {
+        let feld: [Int] = taLage("fo"), senden: [Int] = taLage("se"), oben: Int = Int(app.keyboards.firstMatch.frame.minY)
+        guard feld.count == 4, taOffen() else { fehler.append("\(wo): Feld oder Tastatur fehlt"); return }
+        teile.append("\(wo): Feld \(feld[0]) bis \(feld[1]), Tastatur ab \(oben)")
+        if feld[1] > oben + 1 { fehler.append("\(wo): das Feld steht \(feld[1] - oben) px hinter der Tastatur") }
+        if feld[0] < 0 { fehler.append("\(wo): das Feld ragt oben aus dem Bild") }
+        if senden.count == 4, senden[1] > oben + 1 { fehler.append("\(wo): «Senden» steht \(senden[1] - oben) px hinter der Tastatur") }
+    }
+
+    /// Einmal auf und zu für die Lage in Ruhe (die erste Tastatur nach dem Start kommt langsam), dann dreimal als Film
+    private func taFilm(_ name: String, starr: Bool = true, _ fehler: inout [String], _ teile: inout [String]) throws {
+        let zu: [Int] = taLage("fo"), kopf: Int = taZahl("ku"), hoehe: Int = taZahl("vh")
+        bild("\(name)-zu")
+        do { try taAuf() } catch { bild("\(name)-auf"); throw error }
+        bild("\(name)-auf")
+        let auf: [Int] = taLage("fo")
+        taFrei("offen", &fehler, &teile)
+        let meldungen: [[String: Any]] = ta()["ev"] as? [[String: Any]] ?? []
+        let tasten: Int = (meldungen.last(where: { ($0["a"] as? String) == "auf" })?["h"] as? NSNumber)?.intValue ?? 0
+        taZu(&fehler)
+        taWieVorher(zu, "nach dem Schliessen", &fehler)
+        guard zu.count == 4, auf.count == 4, hoehe > 0, tasten > 100 else { throw Abbruch(grund: "FEHLER DES WEGS: die Lage in Ruhe ist nicht gemessen (Feld \(zu) und \(auf), Tastatur \(tasten) hoch)") }
+        let daten: [String: Any] = ["hoehe": hoehe, "kopf": max(kopf, 60), "feldZu": [zu[0], zu[1]], "feldAuf": [auf[0], auf[1]], "tast": hoehe - tasten, "starr": starr]
+        if let json = try? JSONSerialization.data(withJSONObject: daten) { try? json.write(to: ausgabe.appendingPathComponent("\(name)-ios-\(kennung)-\(thema).json")) }
+        if !rrFilmAn(name) { teile.append("Film lief nicht an") }
+        // Während des Films fragt der Test nichts: jede Abfrage hielte die Seite an
+        for _ in 1...3 {
+            taTippFeld(zu)
+            warte(2)
+            taTippDaneben()
+            warte(2)
+        }
+        rrFilmAus(name)
+        if taOffen() { fehler.append("nach dem dritten Mal steht die Tastatur noch") }
+        taWieVorher(zu, "nach dreimal auf und zu", &fehler)
+        taSeite(6, &fehler, &teile)
+    }
+
+    /// x7: ein Gespräch, dreimal auf und zu
+    private func taGespraech(_ name: String, _ fall: String, hinauf: Bool = false) throws {
+        try taStart(fall) {
+            var fehler: [String] = [], teile: [String] = []
+            if hinauf {
+                self.ruZug(x: 200, y: 260, dx: 0, dy: 400, tempo: 900, halten: 0.2)
+                let rest: Int = self.zahl("e") ?? -1
+                teile.append("\(rest) px über dem Ende")
+                if rest < 150 { throw Abbruch(grund: "FEHLER DES WEGS: der Verlauf liess sich nicht hinaufrollen (\(rest) px über dem Ende)") }
+            }
+            try self.taFilm(name, &fehler, &teile)
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// x8, Punkte 1 bis 4 und 10: leerer Chat. Zeitpunkt der Meldung, Seite nicht verschoben, Grösse der Figur
+    private func taLeer() throws {
+        try taStart("leer") {
+            var fehler: [String] = [], teile: [String] = []
+            let breite = { () -> Int in let f: [Int] = self.taLage("fi"); return f.count == 4 ? f[3] - f[2] : 0 }
+            let vorher: Int = breite()
+            try self.taFilm("x8-leer", starr: false, &fehler, &teile)
+            try self.taAuf()
+            let offen: Int = breite()
+            self.taZu(&fehler)
+            teile.append("Figur \(vorher) px breit, mit Tastatur \(offen)")
+            if vorher > 0 && offen == 0 { fehler.append("die Figur fehlt mit offener Tastatur") }
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// x8, Punkt 12: unter einem früheren Tag, ohne und mit wartender Freigabe, und ein langes Gespräch
+    private func taWeitere(_ fall: String, starr: Bool) throws {
+        try taStart(fall) {
+            var fehler: [String] = [], teile: [String] = []
+            if fall == "frei" {
+                let karten: Int = self.taZahl("ka")
+                teile.append("\(karten) Karte mit Freigabe im Verlauf")
+                if karten < 1 { fehler.append("FEHLER DES WEGS: die Karte der Freigabe fehlt") }
+            }
+            try self.taFilm("x8-\(fall)", starr: starr, &fehler, &teile)
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// x8, Punkt 6: schliessen mitten im Öffnen (die Sonde nimmt dem Feld nach 120 ms den Fokus), danach eine zweite Höhe (Emoji)
+    private func taUmkehren() throws {
+        try taStart("umkehren") {
+            var fehler: [String] = [], teile: [String] = []
+            let zu: [Int] = self.taLage("fo")
+            if !self.rrFilmAn("x8-umkehren") { teile.append("Film lief nicht an") }
+            defer { self.rrFilmAus("x8-umkehren") }
+            for _ in 1...3 { self.taTippFeld(zu); self.warte(2.5) }
+            self.bild("x8-umkehren-zu")
+            if self.taOffen() { fehler.append("die Tastatur steht nach dem Umkehren noch") }
+            self.taWieVorher(zu, "nach dem Umkehren", &fehler)
+            self.taSeite(6, neben: false, &fehler, &teile)
+            try self.taAuf()
+            let hoch: CGFloat = self.app.keyboards.firstMatch.frame.height
+            let taste = self.treffbar(NSPredicate(format: "label IN %@", ["Emoji", "Emojis", "Nächste Tastatur", "Next keyboard"] as NSArray))
+            if let taste {
+                taste.tap()
+                self.warte(2)
+                teile.append("Tastatur \(Int(hoch)) hoch, mit Emoji \(Int(self.app.keyboards.firstMatch.frame.height))")
+                self.taFrei("Emoji", &fehler, &teile)
+            } else { teile.append("UNGEPRÜFT zweite Höhe: keine Taste für Emoji gefunden") }
+            self.bild("x8-hoehe")
+            self.taZu(&fehler)
+            self.taWieVorher(zu, "nach der zweiten Höhe", &fehler)
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// x8, Punkt 7: schliessen mit «Fertig» und mit einem Wisch nach unten; der Tipp daneben steckt in jedem anderen Weg
+    private func taSchliessen() throws {
+        try taStart("ende") {
+            var fehler: [String] = [], teile: [String] = []
+            let zu: [Int] = self.taLage("fo")
+            try self.taAuf()
+            if let fertig = self.treffbar(NSPredicate(format: "label IN %@", ["Fertig", "Done"] as NSArray)) {
+                fertig.tap()
+                if !self.warteBis(5, { !self.taOffen() }) { fehler.append("«Fertig» schliesst die Tastatur nicht") }
+                self.warte(2)
+                self.taWieVorher(zu, "nach «Fertig»", &fehler)
+                teile.append("«Fertig» geprüft")
+            } else { teile.append("UNGEPRÜFT: über der Tastatur steht kein «Fertig»") }
+            if !self.taOffen() { try self.taAuf() }
+            self.ruZug(x: 200, y: 260, dx: 0, dy: 220, tempo: 900, halten: 0.1)
+            if self.warteBis(3, { !self.taOffen() }) {
+                self.warte(2)
+                self.taWieVorher(zu, "nach dem Wisch", &fehler)
+                teile.append("der Wisch nach unten schliesst die Tastatur")
+            } else {
+                teile.append("der Wisch nach unten lässt die Tastatur offen")
+                self.taZu(&fehler)
+            }
+            self.bild("x8-schliessen")
+            self.taSeite(4, neben: false, &fehler, &teile)
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// x8, Punkt 8: öffnen, während der Bot schreibt (feste Antwort der Sonde, 14 s, kein Modell)
+    private func taSchreibt() throws {
+        try taStart("ende") {
+            var fehler: [String] = [], teile: [String] = ["Antwort nachgestellt"]
+            let zu: [Int] = self.taLage("fo"), vorher: Int = self.zahl("an") ?? 0
+            try self.taAuf()
+            self.feld(Name.eingabe).typeText("Rundgang Fall langsam")
+            try self.tippe(self.element(Name.senden, typ: .button, in: self.web), "Knopf Senden")
+            self.warte(1)
+            if self.taOffen() { self.taZu(&fehler) }
+            if !self.rrFilmAn("x8-schreibt") { teile.append("Film lief nicht an") }
+            defer { self.rrFilmAus("x8-schreibt") }
+            self.taTippFeld(zu)
+            self.warte(2)
+            self.taFrei("während der Antwort", &fehler, &teile)
+            let schrieb: Bool = self.zahl("al") == 1
+            self.bild("x8-schreibt")
+            self.taZu(&fehler)
+            if (self.zahl("an") ?? 0) <= vorher { fehler.append("FEHLER DES WEGS: die feste Antwort kam nicht") } else if !schrieb { teile.append("UNGEPRÜFT: die Antwort war beim Öffnen schon fertig") }
+            _ = self.warteBis(20) { self.zahl("al") == 0 }
+            self.taWieVorher(zu, "nach der Antwort", &fehler)
+            self.taSeite(2, neben: false, &fehler, &teile)
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// x8, Punkt 9: die Textgrösse des iPhones wechselt, während die Begrüssung offen ist; dann die Tastatur
+    private func taGross() throws {
+        defer { _ = grStelle("large") }
+        try taStart("leer") {
+            var fehler: [String] = [], teile: [String] = []
+            guard self.grStelle("accessibility-extra-large") else { throw Abbruch(grund: "FEHLER DES WEGS: die Textgrösse liess sich nicht stellen") }
+            self.warte(3)
+            let zu: [Int] = self.taLage("fo")
+            self.bild("x8-gross-zu")
+            try self.taAuf()
+            self.bild("x8-gross-auf")
+            self.taFrei("grosse Schrift", &fehler, &teile)
+            self.taZu(&fehler)
+            self.taWieVorher(zu, "nach dem Schliessen", &fehler)
+            self.taSeite(2, neben: false, &fehler, &teile)
+            try self.ruUrteil(fehler, teile)
+        }
+    }
+
+    /// x8, Punkt 11: quer, Feld und «Senden» ganz über der Tastatur, mit einer und mit vier Zeilen
+    private func taQuer() throws {
+        defer { XCUIDevice.shared.orientation = .portrait; warte(2) }
+        try taStart("ende") {
+            var fehler: [String] = [], teile: [String] = []
+            XCUIDevice.shared.orientation = .landscapeLeft
+            guard self.warteBis(10, { self.taZahl("vw") > self.taZahl("vh") }) else { throw Abbruch(grund: "FEHLER DES WEGS: die App dreht nicht") }
+            self.warte(2.5)
+            try self.taAuf()
+            let eingabe = self.feld(Name.eingabe)
+            eingabe.typeText("Kurz")
+            self.warte(1)
+            let eine: Int = self.taZahl("th")
+            self.bild("x8-quer-eine")
+            self.taFrei("quer, eine Zeile", &fehler, &teile)
+            let lang: String = String(repeating: " und noch ein paar erfundene Wörter", count: 10)
+            eingabe.typeText(lang)
+            self.warte(1.5)
+            self.bild("x8-quer-vier")
+            self.taFrei("quer, langer Text", &fehler, &teile)
+            teile.append("Text \(eine) und \(self.taZahl("th")) px hoch")
+            if self.taZahl("th") < eine * 2 { teile.append("UNGEPRÜFT vier Zeilen: das Feld wächst quer nicht so weit") }
+            // Kein Entwurf bleibt zurück
+            for _ in 0..<3 where self.taZahl("tx") > 0 {
+                eingabe.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: self.taZahl("tx") + 2))
+                self.warte(1)
+            }
+            if self.taZahl("tx") > 0 { fehler.append("FEHLER DES WEGS: das Feld liess sich nicht leeren") }
+            self.taSeite(1, neben: false, &fehler, &teile)
+            try self.ruUrteil(fehler, teile)
+        }
     }
 }

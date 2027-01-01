@@ -8,6 +8,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 const [ordner, ziel, nur = ''] = process.argv.slice(2)
 // Ein Neuntel der Bildpunkte; Zellen zu 3 × 3. Massstab: 874 Punkte hoch
@@ -111,7 +112,7 @@ export async function messen(film, bildOffen, bildZu) {
   }
 }
 
-if (ordner) {
+if (ordner && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const filme = []
   const sammle = d => { for (const n of readdirSync(d)) { const p = join(d, n); if (statSync(p).isDirectory()) sammle(p); else if (/^x4-[a-z]+-ios-.*\.mp4$/.test(n) && n.includes(nur)) filme.push([n, p]) } }
   sammle(ordner)

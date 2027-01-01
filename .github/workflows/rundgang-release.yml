@@ -191,6 +191,14 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
           node .github/scripts/blatt-zu-messen.mjs bilder bilder/blatt-zu.json
+      # Wege x7 und x8: am Film messen, ob die Nachrichten mit dem Feld und der Tastatur gehen; mit Gegenprobe an jedem Film
+      - name: Tastatur im Chat
+        if: contains(inputs.wege, 'x7') || contains(inputs.wege, 'x8')
+        continue-on-error: true
+        shell: bash
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          node .github/scripts/tastatur-messen.mjs bilder bilder/tastatur.json
       - name: Übersicht
         shell: bash
         env:
@@ -229,5 +237,6 @@ jobs:
           path: |
             uebersicht.md
             urteil.json
+            bilder/tastatur.json
           retention-days: 7
           if-no-files-found: ignore

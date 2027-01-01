@@ -43,6 +43,19 @@ const blattZu = (film, e) => {
   if (m.rest > 0) return { rot: true, text: `nach dem X bleibt im Bild ${m.rest} ms ein Rest des Blatts stehen; ${zeit}` }
   return { hinweis: Boolean(nurBaum), text: [zeit, nurBaum && `${nurBaum}, im Bild kein Rest`].filter(Boolean).join('; ') }
 }
+// Wege x7 und x8: Nachricht gegen Feld, gemessen am Film (tastatur-messen.mjs). Ohne Messung ist x7 nicht bestanden: er hat sonst kein Urteil
+let tastFilme = {}
+try { if (dateien.has('tastatur.json')) tastFilme = JSON.parse(readFileSync(dateien.get('tastatur.json'), 'utf8')) } catch { /* unlesbar: jeder Film gilt als nicht ausgewertet */ }
+const tastatur = (film, nr) => {
+  const m = tastFilme[film] ?? { urteil: 'unklar', unklar: 'nicht ausgewertet' }
+  const daneben = m.bilder > 0 || m.zurueck > 2, feld = m.feldZurueck > 2
+  const zahlen = m.abstand == null ? '' : `Film: Nachricht höchstens ${Math.abs(m.abstand)} px neben dem Weg des Felds (beim ${m.abstandBei.slice(-1)}. ${m.abstandBei.startsWith('zu') ? 'Schliessen' : 'Öffnen'}), ${m.bilder} von ${m.gemessen} Bildern über 2 px, auf ${m.auf}×, zu ${m.zu}×`
+    + `${m.zurueck > 2 ? `, läuft ${m.zurueck} px zurück` : ''}${feld ? `, das Feld läuft ${m.feldZurueck} px zurück` : ''}${m.verdeckt > 1 ? `, Feld bis ${m.verdeckt} px hinter der Tastatur` : ''}`
+    + `${m.nachlauf?.length ? `, Feld gegen Tastatur ${m.nachlauf.join('/')} ms` : ''}${m.blitz ? `, ${m.blitz} Bilder nach der Ankunft anders` : ''}, Gegenprobe ${m.gegenprobe ? 'schlug an' : 'schlug NICHT an'}`
+  const text = [m.unklar && `UNGEPRÜFT, der Film belegt es nicht (${m.unklar})`, zahlen].filter(Boolean).join('; ')
+  // Im leeren Chat und unter dem Vortag geht jedes Teil seinen eigenen Weg: dort ist der Abstand ein Hinweis, das Feld nicht
+  return { rot: feld || (nr === 'x7' && (daneben || Boolean(m.unklar))), hinweis: daneben || Boolean(m.unklar) || m.verdeckt > 2 || m.blitz > 0, text }
+}
 const bau = jobInfo('Hülle bauen')
 const zeit = s => `${Math.floor(s / 60)} min ${s % 60} s`
 for (const l of laeufe) {
@@ -67,7 +80,7 @@ const kopf = laeufe.map(l => `iOS ${l.k} ${l.thema}`)
 const tabelle = []
 const gruende = []
 // Weg mit seinen Bildern; ohne Zeile kam der Lauf nie so weit
-const reihe = (nr, weg, bilder, film, nurGeraet) => {
+const reihe = (nr, weg, bilder, film, nurGeraet, mitTastatur) => {
   const zellen = laeufe.map(l => {
     // Für ein einziges Gerät bestellt: auf den anderen fehlt nichts
     if (nurGeraet && nurGeraet !== `${l.k}-${l.thema}`) return '–'
@@ -83,7 +96,7 @@ const reihe = (nr, weg, bilder, film, nurGeraet) => {
     const ohneFilm = film && !dateien.has(`${film}-${l.id}.mp4`)
     l.ist += da
     l.soll += bilder.length
-    const blatt = nr === 'x4' && e && !ohneFilm ? blattZu(`${film}-${l.id}`, e) : null
+    const blatt = nr === 'x4' && e && !ohneFilm ? blattZu(`${film}-${l.id}`, e) : mitTastatur && e && !ohneFilm ? tastatur(`${film}-${l.id}`, nr) : null
     const ok = e && ['bestanden', 'hinweis'].includes(e.status) && !fehlt.length && !ohneFilm && !blatt?.rot
     if (!ok) rot.push(`${nr} ${weg}, iOS ${l.k} ${l.thema}`)
     const luecken = [...fehlt, ...(ohneFilm ? [`${film} (Film)`] : [])]
@@ -96,7 +109,7 @@ const reihe = (nr, weg, bilder, film, nurGeraet) => {
 }
 reihe('00', 'anmelden', [])
 reihe('00', 'thema', [])
-for (const w of wege) reihe(w.nr, w.weg, w.bilder, w.film, w.nurGeraet)
+for (const w of wege) reihe(w.nr, w.weg, w.bilder, w.film, w.nurGeraet, w.tastatur)
 reihe('17', 'nichts-gesendet', [])
 
 const ohneMac = laeufe.filter(l => l.ohneMac).map(l => `iOS ${l.k} ${l.thema}`)

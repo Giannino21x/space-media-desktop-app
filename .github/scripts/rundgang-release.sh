@@ -465,7 +465,7 @@ PY
   if [ "${WEGE:-}" = 30 ]; then leer_versuch "$app" "$xctestrun" || echo "::warning::Der Versuch zur leeren Seite brach ab"; fi
 
   # Nur diese Dateien kommen ins Artefakt
-  find "$AUS" -maxdepth 1 \( -name '*.png' -o -name '*.mp4' -o -name 'c1-*.json' \) -exec cp {} "$ABLAGE/" \;
+  find "$AUS" -maxdepth 1 \( -name '*.png' -o -name '*.mp4' -o -name 'c1-*.json' -o -name 'x[78]-*.json' \) -exec cp {} "$ABLAGE/" \;
   cp "$RG/zeilen.txt" "$ABLAGE/zeilen-ios-$KENNUNG-$THEMA.txt"
   if { [ "${DIAGNOSE:-false}" = true ] || [ "${WEGE:-}" = 30 ] || [[ ",${WEGE:-}," == *,l1,* ]]; } && [ -d "$AUS/diagnose" ]; then diagnose_verschluesseln; fi
   node -e '

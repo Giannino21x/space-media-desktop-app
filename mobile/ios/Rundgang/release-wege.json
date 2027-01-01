@@ -241,5 +241,17 @@
   { "nr": "x4", "weg": "blatt-zu-termin", "bilder": ["x4-termin-offen", "x4-termin-zu"], "film": "x4-termin", "aufWunsch": true },
   { "nr": "x4", "weg": "blatt-zu-nachricht", "bilder": ["x4-nachricht-offen", "x4-nachricht-zu"], "film": "x4-nachricht", "aufWunsch": true },
   { "nr": "x5", "weg": "nach-gespraech-ruhig", "bilder": ["x5-davor", "x5-gespraech", "x5-danach"], "aufWunsch": true },
-  { "nr": "x6", "weg": "gespraech-start-ende", "bilder": ["x6-davor", "x6-gespraech"], "film": "x6-start", "aufWunsch": true }
+  { "nr": "x6", "weg": "gespraech-start-ende", "bilder": ["x6-davor", "x6-gespraech"], "film": "x6-start", "aufWunsch": true },
+  { "nr": "x7", "weg": "tastatur-ende", "bilder": ["x7-ende-zu", "x7-ende-auf"], "film": "x7-ende", "tastatur": true, "aufWunsch": true },
+  { "nr": "x7", "weg": "tastatur-oben", "bilder": ["x7-oben-zu", "x7-oben-auf"], "film": "x7-oben", "tastatur": true, "aufWunsch": true },
+  { "nr": "x7", "weg": "tastatur-kurz", "bilder": ["x7-kurz-zu", "x7-kurz-auf"], "film": "x7-kurz", "tastatur": true, "aufWunsch": true },
+  { "nr": "x8", "weg": "tastatur-leer", "bilder": ["x8-leer-zu", "x8-leer-auf"], "film": "x8-leer", "tastatur": true, "aufWunsch": true },
+  { "nr": "x8", "weg": "tastatur-vortag", "bilder": ["x8-vortag-zu", "x8-vortag-auf"], "film": "x8-vortag", "tastatur": true, "aufWunsch": true },
+  { "nr": "x8", "weg": "tastatur-freigabe", "bilder": ["x8-frei-zu", "x8-frei-auf"], "film": "x8-frei", "tastatur": true, "aufWunsch": true },
+  { "nr": "x8", "weg": "tastatur-lang", "bilder": ["x8-lang-zu", "x8-lang-auf"], "film": "x8-lang", "tastatur": true, "aufWunsch": true },
+  { "nr": "x8", "weg": "tastatur-umkehren", "bilder": ["x8-umkehren-zu", "x8-hoehe"], "film": "x8-umkehren", "aufWunsch": true },
+  { "nr": "x8", "weg": "tastatur-schliessen", "bilder": ["x8-schliessen"], "aufWunsch": true },
+  { "nr": "x8", "weg": "tastatur-schreibt", "bilder": ["x8-schreibt"], "film": "x8-schreibt", "aufWunsch": true },
+  { "nr": "x8", "weg": "tastatur-gross", "bilder": ["x8-gross-zu", "x8-gross-auf"], "aufWunsch": true },
+  { "nr": "x8", "weg": "tastatur-quer", "bilder": ["x8-quer-eine", "x8-quer-vier"], "aufWunsch": true }
 ]
