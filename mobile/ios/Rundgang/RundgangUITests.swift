@@ -10726,7 +10726,7 @@ extension RundgangUITests {
         // Ein Blatt auf halber Höhe nimmt den ersten Zug für sich: dann rollt erst der zweite
         // Bei offener Tastatur beginnt der dritte Zug weiter oben: dicht über ihr könnte sie den Finger für sich nehmen
         let tastatur: Bool = app.keyboards.firstMatch.exists
-        var zug: Int = 0
+        var zug: Int = 0, weg: Int = 0
         for nr in 1...(tastatur ? 3 : 2) {
             serie = []
             zug = nr
@@ -10738,7 +10738,9 @@ extension RundgangUITests {
             }
             warte(2)
             m = ro()
-            if abs(roZahl(m, "px")) >= 40 || roZahl(v, "cm") <= 4 { break }
+            // Am Rollweg selbst gemessen: Läuft schon der erste Zug bis ans Ende, sieht die Sonde davon manchmal nur den Rest, und der zweite hat nichts mehr zu rollen
+            weg = abs(roZahl(m, "cs") - roZahl(v, "cs"))
+            if abs(roZahl(m, "px")) >= 40 || weg >= 40 || roZahl(v, "cm") <= 4 { break }
         }
         let nach: [CGRect] = eingabe == nil ? adressFlaechen() : []
         let t1: Double = (m["t1"] as? NSNumber)?.doubleValue ?? 0, t2: Double = (m["t2"] as? NSNumber)?.doubleValue ?? 0
@@ -10752,7 +10754,7 @@ extension RundgangUITests {
         let roller: String = (m["kl"] as? String) ?? (v["ck"] as? String) ?? "", platz: Int = roZahl(v, "cm")
         var satz: String = "\(wo): \(rollt) px gerollt, davon \(schwung) px mit Schwung, grösste Lücke \(luecke) ms, \(mitten.count) von \(serie.count) Bildern mitten im Rollen, Roller \(roller)"
         if let ios = v["ios"] as? String, !ios.isEmpty { satz += ", overflow-scrolling \(ios)" }
-        if rollt < 40 {
+        if max(rollt, weg) < 40 {
             if platz <= 4 { hinweise.append("\(wo): der Inhalt passt ganz ins Bild, nichts zu rollen") } else {
                 let hinten: [String] = v["hi"] as? [String] ?? [], finger: [String: Any] = m["fg"] as? [String: Any] ?? [:]
                 let wie: String = "nach \(zug) Zügen, Finger \(roZahl(finger, "tn"))× in der Seite, zuletzt auf \(finger["tg"] as? String ?? "?"), \(roZahl(finger, "mn")) Bewegungen, davon \(roZahl(finger, "dp")) aufgehalten"
