@@ -18,7 +18,7 @@ const holen = async (u) => { const r = await fetch(u); if (!r.ok) throw new Erro
   const marke = path.join(os.tmpdir(), `signatur-${process.pid}.txt`);
   const falsch = `${gut}\n;(await import('node:fs')).appendFileSync(${JSON.stringify(marke)}, 'VERFAELSCHT')\n`;
   let schlecht = 0;
-  const fall = async (name, { kopie, server, erwartet, platte }) => {
+  const fall = async (name, { kopie, server, unterschrift = sig, erwartet, platte }) => {
     fs.rmSync(marke, { force: true });
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'signatur-')), c = path.join(dir, 'connector'), bundle = path.join(c, 'space-connector.mjs');
     fs.mkdirSync(c);
@@ -27,7 +27,7 @@ const holen = async (u) => { const r = await fetch(u); if (!r.ok) throw new Erro
       userDataDir: dir, isDev: false, allowedOrigins: [APP], env: process.env, home: dir, execPath: process.execPath, deviceName: 'Probe', onChange() {},
       laufzeit: { verfuegbar: () => true, umgebung: () => ({}), stand: () => null, bereit: async () => true, sichern: async () => true },
       fetch: async () => { throw new Error('zu'); },
-      fetchText: async (u) => { if (!server) throw new Error('offline'); return u.endsWith('.sig') ? sig : server; },
+      fetchText: async (u) => { if (!server) throw new Error('offline'); if (!u.endsWith('.sig')) return server; if (unterschrift === null) throw new Error('HTTP 404'); return unterschrift; },
     });
     const r = await host.koppeln('SPACE-ABCD-EFGH', APP);
     const log = fs.existsSync(path.join(c, 'connector.log')) ? fs.readFileSync(path.join(c, 'connector.log'), 'utf8') : '';
@@ -42,6 +42,10 @@ const holen = async (u) => { const r = await fetch(u); if (!r.ok) throw new Erro
   await fall('gutes Bundle', { server: gut, erwartet: 'gut', platte: 'gut' });
   await fall('verfälschtes Bundle, keine Kopie', { server: falsch, erwartet: 'nichts', platte: 'nichts' });
   await fall('verfälschtes Bundle, gute Kopie da', { server: falsch, kopie: gut, erwartet: 'gut', platte: 'gut' });
+  // the same start without any signature: a bundle of our own that nobody signed, and the marked one
+  await fall('unsigniertes Bundle, keine Kopie', { server: gut, unterschrift: null, erwartet: 'nichts', platte: 'nichts' });
+  await fall('unsigniertes verfälschtes Bundle, keine Kopie', { server: falsch, unterschrift: null, erwartet: 'nichts', platte: 'nichts' });
+  await fall('unsigniertes verfälschtes Bundle, gute Kopie da', { server: falsch, unterschrift: null, kopie: gut, erwartet: 'gut', platte: 'gut' });
   await fall('ohne Netz, Kopie am Rechner verfälscht', { server: null, kopie: falsch, erwartet: 'nichts', platte: 'verfälscht' });
   console.log(schlecht ? `SIGNATUR NICHT BESTANDEN (${schlecht})` : 'SIGNATUR BESTANDEN');
   process.exit(schlecht ? 1 : 0);
