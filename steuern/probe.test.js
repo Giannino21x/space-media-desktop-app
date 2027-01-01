@@ -84,7 +84,7 @@ test('no probe reaches a real device: the one way to start gives pretended ones,
   let neu;
   let gesetzt;
   g.scheinBildschirm({ on: (_e, f) => { neu = f; } });
-  const sitzung = { setDisplayMediaRequestHandler: (fn) => { gesetzt = fn; } };
+  const sitzung = { setPermissionRequestHandler() {}, setDisplayMediaRequestHandler: (fn) => { gesetzt = fn; } };
   neu(sitzung);
   const bekommen = [];
   for (const strom of [{ video: { id: 'screen:0:0', name: '' }, audio: 'loopback' }, null]) { sitzung.setDisplayMediaRequestHandler((_f, a) => a(strom)); gesetzt({ frame: 'rahmen' }, (x) => bekommen.push(x)); }
@@ -108,6 +108,44 @@ test('no probe reaches a real device: the one way to start gives pretended ones,
   assert.equal(echt, 0);
   // Nobody switches the pretended devices off again
   for (const [name, text] of skripte) if (name !== 'geraete.cjs') assert.doesNotMatch(text, /removeSwitch|desktopCapturer|clipboard/, name);
+});
+
+test('a screen past the picker: the page ends before a picture reaches it, and the run knows when the shell did not do it', async () => {
+  const g = require('./probe/geraete.cjs');
+  const naechstes = () => new Promise((ja) => { setImmediate(ja); });
+  /** As Electron: the option is read inside the yes when the page asked with getDisplayMedia, never on the older way */
+  const sitzung = (huelle) => {
+    let neu; let recht = null; let wahl = null;
+    g.scheinBildschirm({ on: (_e, f) => { neu = f; } });
+    const s = { setPermissionRequestHandler: (fn) => { recht = fn; }, setDisplayMediaRequestHandler: (_fn, opts) => { wahl = opts; } };
+    neu(s);
+    huelle(s);
+    return async (details, neuerWeg) => {
+      const r = { beendet: 0, antwort: null };
+      const wc = { isDestroyed: () => false, forcefullyCrashRenderer: () => { r.beendet++; } };
+      const ja = (a) => { r.antwort = a; if (a && neuerWeg) void wahl.useSystemPicker; };
+      if (recht) recht(wc, 'media', ja, details); else ja(true); // Electron says yes where nobody is asked
+      await naechstes();
+      return r;
+    };
+  };
+  const anzeige = (s) => s.setDisplayMediaRequestHandler(() => {}, {});
+  const alt = () => g.gegeben.filter((x) => x && x.vorbei).length;
+  const vorher = alt();
+
+  const ohne = sitzung((s) => { anzeige(s); s.setPermissionRequestHandler((_w, _r, ja) => ja(true)); });
+  assert.equal((await ohne({}, false)).beendet, 1);
+  assert.equal(alt(), vorher + 1, 'a shell that lets it through is written down');
+  assert.equal((await sitzung(anzeige)({}, false)).beendet, 1);
+  assert.equal(alt(), vorher + 2, 'a shell that asks nobody too');
+  assert.equal((await ohne({}, true)).beendet, 0, 'the picker was asked');
+  assert.equal((await ohne({ mediaTypes: ['audio'] }, false)).beendet, 0, 'microphone and camera are pretended anyway');
+
+  const mit = sitzung((s) => { anzeige(s); s.setPermissionRequestHandler((w, _r, ja) => { ja(true); w.forcefullyCrashRenderer(); }); });
+  assert.equal((await mit({}, false)).beendet, 1);
+  const nein = sitzung((s) => { anzeige(s); s.setPermissionRequestHandler((_w, _r, ja) => ja(false)); });
+  assert.deepEqual(await nein({}, false), { beendet: 0, antwort: false });
+  assert.equal(alt(), vorher + 2, 'the shell ended it, or said no');
 });
 
 test('real input is for one script only, and its devices stay pretended', () => {

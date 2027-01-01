@@ -33,15 +33,37 @@ function scheinHaken(uIOhook, hoeren = false) {
   for (const n of ['keyTap', 'keyToggle']) uIOhook[n] = () => { throw new Error('Probe: keine echten Tasten'); };
 }
 
-/** Every session: `gegeben` keeps what the shell would have handed out */
+/**
+ * Every session: `gegeben` keeps what the shell would have handed out. Chromium's older way (getUserMedia with
+ * chromeMediaSource) names a source itself and never asks a picker: a yes to it ends the page at once, before a picture reaches
+ * it. Did the shell not do that on its own, `gegeben` gets { vorbei: true }, and the run is red.
+ */
 const gegeben = [];
 function scheinBildschirm(app) {
   app.on('session-created', (s) => {
+    let gefragt = false; // Electron reads the option below inside the yes, when it goes on to a picker
+    const recht = s.setPermissionRequestHandler;
+    s.setPermissionRequestHandler = (fn) => recht.call(s, (wc, was, antworten, details) => (fn || ((_w, _r, ja) => ja(true)))(wc, was, (ja) => {
+      if (!ja || was !== 'media' || (details.mediaTypes || []).length) { antworten(ja); return; }
+      gefragt = false;
+      const ende = wc.forcefullyCrashRenderer;
+      let beendet = false;
+      wc.forcefullyCrashRenderer = () => { beendet = true; ende.call(wc); };
+      antworten(true);
+      process.nextTick(() => {
+        delete wc.forcefullyCrashRenderer;
+        if (wc.forcefullyCrashRenderer !== ende) wc.forcefullyCrashRenderer = ende;
+        if (gefragt || beendet) return;
+        gegeben.push({ vorbei: true });
+        if (!wc.isDestroyed()) wc.forcefullyCrashRenderer();
+      });
+    }, details));
+    s.setPermissionRequestHandler(null);
     const echt = s.setDisplayMediaRequestHandler;
     s.setDisplayMediaRequestHandler = (fn, opts) => echt.call(s, fn && ((frage, antworten) => fn(frage, (strom) => {
       gegeben.push(strom);
       antworten(strom && { video: frage.frame });
-    })), { get useSystemPicker() { return !!(opts && opts.useSystemPicker) && false; } });
+    })), { get useSystemPicker() { gefragt = true; return !!(opts && opts.useSystemPicker) && false; } });
   });
 }
 

@@ -1,5 +1,6 @@
 // «Bildschirm teilen» as the person meets it: a page asks with the real getDisplayMedia, the real picker comes up, keys and
-// clicks go to it. The list is made up, and no screen, window or sound is ever taken: geraete.cjs hands the page its own picture.
+// clicks go to it. The list is made up, and no screen, window or sound is ever taken: geraete.cjs hands the page its own picture,
+// and ends a page that got past the picker.
 //   node steuern/probe/nebenan.cjs --sekunden 110 steuern/probe/teilen-lauf.cjs [<folder for the pictures>] [100|125|150]
 require('./nebenan.cjs').nurNebenan();
 const { app, BrowserWindow, nativeImage } = require('electron');
@@ -119,7 +120,9 @@ app.whenReady().then(async () => {
     const geladen = await Promise.race([neu, warten(5000)]);
     await warten(150);
     fenster.webContents.removeListener('render-process-gone', gegangen);
-    pruefen(`an der Auswahl vorbei geht nichts, die Seite lädt neu: ${name}`, weg === 1 && geladen === true && bilder === 0 && !auswahl(), [weg, geladen, bilder]);
+    pruefen(`an der Auswahl vorbei geht nichts, die Seite lädt neu: ${name}`, weg === 1 && geladen === true && bilder === 0 && !auswahl() && !gegeben.some((g) => g && g.vorbei), [weg, geladen, bilder, gegeben]);
+    gegeben.length = 0;
+    if (!geladen) await fenster.loadURL(eigene); // red already: the rest still runs
   }
 
   // the keyboard
