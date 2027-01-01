@@ -3622,7 +3622,7 @@ extension RundgangUITests {
             ("v3", "voiceover-freigaben", { try self.voFreigaben() }), ("l1", "karten-langsames-netz", { try self.neKarten() }),
             ("c1", "figuren-fehler", { try self.clFiguren("fehler") }), ("c1", "figuren-rest", { try self.clFiguren("rest") }),
             ("o1", "dateien-kalt-warm", { try self.oeKaltWarm() }), ("o2", "dateien-hintergrund", { try self.oeHintergrund() }),
-            ("o3", "dateien-netz", { try self.oeSchlechtesNetz() }), ("o5", "dateien-word-frisch", { try self.oeFrisch() }),
+            ("o3", "dateien-netz", { try self.oeSchlechtesNetz() }), ("o5", "dateien-word-frisch", { try self.oeFrisch() }), ("o6", "dateien-gross", { try self.oeGross() }),
             ("o4", "dateien-schaerfe", { try self.saSchaerfe() }),
             ("a1", "antwort-druck", { try self.ldMenue() }), ("a2", "antwort-text", { try self.ldText() }),
             ("q1", "rollen-seiten", { try self.roSeiten() }), ("q2", "rollen-einstellungen", { try self.roEinstellungen() }),
@@ -12584,6 +12584,72 @@ extension RundgangUITests {
             if fehler.isEmpty, test.isEmpty, !leer.isEmpty { throw Hinweis(grund: leer.joined(separator: ", ") + " (\(teile.joined(separator: "; ")))") }
             try self.oeUrteil(fehler + leer, test, teile)
         }
+    }
+}
+
+// MARK: Grosse PDF (01.01.2027, Weg o6)
+
+/// Nur die zwei grossen PDF: fünfmal kalt am guten, dreimal kalt am gedrosselten Netz (Start der App frei, dann drosseln), danach bis zur letzten Seite
+extension RundgangUITests {
+    private func oeGross() throws {
+        let gross: [String] = ["probe-scan.pdf", "probe-sechzig-seiten.pdf"]
+        var fehler: [String] = [], test: [String] = [], teile: [String] = [], werte: [String: [Int]] = [:], anzahl: [String: Int] = [:]
+        try mitArgumenten(["-RundgangOeffnen"]) {
+            _ = try self.oeStart(&test)
+            for (art, mal) in [("kalt", 5), ("netz", 3)] {
+                for nr in 1...mal {
+                    for datei in gross {
+                        do { try self.neuStarten("/dateien") } catch let a as Abbruch {
+                            test.append("\(datei) \(art) \(nr): \(a.grund)")
+                            continue
+                        }
+                        _ = self.oeListe()
+                        self.warte(2)
+                        if art == "netz" {
+                            let an: String = self.oeNetz(true)
+                            if nr == 1 { teile.append(an) }
+                            guard an.hasPrefix("gedrosselt") else {
+                                _ = self.oeNetz(false)
+                                throw Abbruch(grund: "das Netz liess sich nicht drosseln: \(an)")
+                            }
+                        }
+                        let m = self.oeMiss("o6", datei, art, nr, &fehler, &test, grenze: art == "netz" ? 160 : 30)
+                        if art == "netz" {
+                            let frei: String = self.oeNetz(false)
+                            if !frei.hasPrefix("frei") { throw Abbruch(grund: "das Netz liess sich nicht freigeben: \(frei)") }
+                        }
+                        if m.gilt { anzahl["\(datei) \(art)", default: 0] += 1 }
+                        if let ms = m.ms { werte["\(datei) \(art)", default: []].append(ms) }
+                    }
+                }
+                teile += gross.map { self.oeZeile($0, art, werte["\($0) \(art)"] ?? [], anzahl["\($0) \(art)"] ?? 0) }
+            }
+        }
+        try mitArgumenten(["-RundgangOeffnen", "-RundgangSchaerfe"]) {
+            for (datei, letzte) in [("probe-scan.pdf", 6), ("probe-sechzig-seiten.pdf", 60)] {
+                try self.neuStarten("/dateien")
+                _ = self.oeListe()
+                self.warte(2)
+                if let g = self.oeTippe(datei) { test.append("\(datei) Blättern: \(g)"); continue }
+                guard self.warteBis(40, { self.oeZahl(self.sa(), "sz") > 0 }) else { fehler.append("\(datei) Blättern: nach 40 s keine Seite"); continue }
+                let ab: Date = Date()
+                for _ in 0..<90 where self.oeZahl(self.sa(), "s") < letzte {
+                    self.roSchwung(660, 230, tempo: 3500)
+                    self.warte(0.6)
+                }
+                self.roSchwung(660, 230, tempo: 1500)
+                let da: Date = Date()
+                let seite: Int = self.oeZahl(self.sa(), "s")
+                let scharf: Bool = self.saScharf(40)
+                self.bild("o6-ende-\(self.oeKurz(datei))")
+                let w: [String: Any] = self.oe()
+                self.ausgeben("DATEI o6 \(datei) blaettern seite=\(seite) scharf=\(scharf ? "ja" : "nein") nach=\(Int(Date().timeIntervalSince(da) * 1000)) abrufe=[\((w["zl"] as? [String] ?? []).joined(separator: ", "))]")
+                teile.append("\(datei): Seite \(seite) von \(letzte) nach \(Int(da.timeIntervalSince(ab))) s, \(scharf ? "gezeichnet" : "nicht gezeichnet")")
+                if seite < letzte || !scharf { fehler.append("\(datei): letzte Seite \(seite < letzte ? "nicht erreicht (\(seite))" : "nicht gezeichnet")") }
+                self.oeSchliessen()
+            }
+        }
+        try oeUrteil(fehler, test, teile)
     }
 }
 
