@@ -1597,8 +1597,55 @@ static void skriptAnhaengen(WKWebViewConfiguration *konfiguration, NSString *que
     [konfiguration.userContentController addUserScript:skript];
 }
 
+static UIView *startAnsicht = nil;
+static NSMutableDictionary *startWerte = nil;
+static NSTimeInterval startBeginn = 0, startZuletzt = 0;
+
+// Startbild beim Kaltstart (Wege g1 und g2, -RundgangStartBild): Zeiten ab dem Start der App in ms. mn erste Meldung auf
+// «nativeChrome», ms auf «startBild», ba Startbild der Hülle steht, bw es ist weg. -RundgangOhneMeldung hält «startBild» zurück
+static BOOL mitStartBild = NO, ohneMeldung = NO;
+static IMP echtesEmpfangen = NULL;
+
+static void startZeit(NSString *name) {
+    if (!startWerte[name]) startWerte[name] = @((long)(([NSDate timeIntervalSinceReferenceDate] - startBeginn) * 1000));
+}
+
+static void rundgangEmpfangen(id selbst, SEL wahl, WKUserContentController *c, WKScriptMessage *m) {
+    if ([m.name isEqualToString:@"nativeChrome"]) startZeit(@"mn");
+    if ([m.name isEqualToString:@"startBild"]) {
+        startZeit(@"ms");
+        if (ohneMeldung) return;
+    }
+    ((void (*)(id, SEL, WKUserContentController *, WKScriptMessage *))echtesEmpfangen)(selbst, wahl, c, m);
+}
+
+static BOOL startBildDa(UIView *ansicht, CGSize ganz, int tiefe) {
+    if ([ansicht isKindOfClass:[UIImageView class]] && CGSizeEqualToSize(ansicht.bounds.size, ganz)) return YES;
+    if (tiefe == 0) return NO;
+    for (UIView *kind in ansicht.subviews) if (startBildDa(kind, ganz, tiefe - 1)) return YES;
+    return NO;
+}
+
+static void startBildBeobachten(void) {
+    Class huelle = NSClassFromString(@"App.NativeChromeViewController");
+    Method m = class_getInstanceMethod(huelle, @selector(userContentController:didReceiveScriptMessage:));
+    if (m) echtesEmpfangen = method_setImplementation(m, (IMP)rundgangEmpfangen);
+    startWerte[@"mk"] = @(m ? 1 : 0);
+    [[NSRunLoop mainRunLoop] addTimer:[NSTimer timerWithTimeInterval:0.016 repeats:YES block:^(NSTimer *t) {
+        BOOL da = NO;
+        for (UIScene *szene in UIApplication.sharedApplication.connectedScenes) {
+            if (![szene isKindOfClass:[UIWindowScene class]]) continue;
+            for (UIWindow *w in ((UIWindowScene *)szene).windows) if (startBildDa(w, w.bounds.size, 5)) da = YES;
+        }
+        if (da) startZeit(@"ba");
+        else if (startWerte[@"ba"]) { startZeit(@"bw"); [t invalidate]; }
+    }] forMode:NSRunLoopCommonModes];
+}
+
 /// initWithFrame:configuration: mit den Skripten der Nachstellung, bevor die Seite das erste Mal lädt
 static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguration *konfiguration) {
+    static dispatch_once_t einmal;
+    if (mitStartBild) dispatch_once(&einmal, ^{ startBildBeobachten(); });
     if (konfiguration) {
         // Zuerst: alles Spätere (auch die feste Antwort) geht durch die Sperre
         if (mitHinaus) skriptAnhaengen(konfiguration, kHinaus);
@@ -1688,9 +1735,6 @@ static id rundgangInit(id selbst, SEL wahl, CGRect rahmen, WKWebViewConfiguratio
     return ((id (*)(id, SEL, CGRect, WKWebViewConfiguration *))echtesInit)(selbst, wahl, rahmen, konfiguration);
 }
 
-static UIView *startAnsicht = nil;
-static NSMutableDictionary *startWerte = nil;
-static NSTimeInterval startBeginn = 0, startZuletzt = 0;
 static BOOL startStill = NO;
 static BOOL jetztOhneGlas = NO;
 // Versuch «leere Seite» (Weg 30): Platten- und Speicher-Cache der WebView leeren, sonst nichts. gl = 1, sobald WebKit fertig meldet
@@ -1766,6 +1810,8 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     mitAnruf = [argumente containsObject:@"-RundgangAnruf"];
     nurLesen = [argumente containsObject:@"-RundgangNurLesen"];
     themaAuto = [argumente containsObject:@"-RundgangThemaAuto"];
+    mitStartBild = [argumente containsObject:@"-RundgangStartBild"];
+    ohneMeldung = [argumente containsObject:@"-RundgangOhneMeldung"];
     mitStimme = [argumente containsObject:@"-RundgangStimme"];
     neuLangsam = [argumente containsObject:@"-RundgangNeuLangsam"];
     glasFarbe = [argumente containsObject:@"-RundgangGlasFarbe"];
@@ -1869,7 +1915,8 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     startWerte[@"cb"] = @(bytes);
     // Leere Seite (Weg 30): -RundgangStill fragt die Seite in den ersten 60 s nichts
     startStill = [argumente containsObject:@"-RundgangStill"];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, startStill ? 60 * NSEC_PER_SEC : 0), dispatch_get_main_queue(), ^{
+    // Startbild (g1, g2): erst nach 12 s fragen, damit die Messung den Start nicht bremst
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, startStill ? 60 * NSEC_PER_SEC : mitStartBild ? 12 * NSEC_PER_SEC : 0), dispatch_get_main_queue(), ^{
         startZuletzt = [NSDate timeIntervalSinceReferenceDate];
         [[NSRunLoop mainRunLoop] addTimer:[NSTimer timerWithTimeInterval:0.2 repeats:YES block:^(NSTimer *t) { [RundgangSonde startTakt:t]; }] forMode:NSRunLoopCommonModes];
         NSTimer *zeitgeber = [NSTimer timerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *t) {
@@ -2054,7 +2101,7 @@ static void knoepfeJetzt(CFNotificationCenterRef z, void *b, CFNotificationName 
     if (startAnsicht.superview != fenster) [fenster insertSubview:startAnsicht atIndex:0];
     NSData *daten = [NSJSONSerialization dataWithJSONObject:startWerte options:0 error:nil];
     if (daten) startAnsicht.accessibilityValue = [[NSString alloc] initWithData:daten encoding:NSUTF8StringEncoding];
-    if (startWerte[@"zu"]) [zeitgeber invalidate];
+    if (startWerte[@"zu"] && (!mitStartBild || startWerte[@"bw"])) [zeitgeber invalidate];
 }
 
 + (void)messen {

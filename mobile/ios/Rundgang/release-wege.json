@@ -215,5 +215,7 @@
   { "nr": "b1", "weg": "antwort-knoepfe", "bilder": ["b1-knoepfe", "b1-nach-tipp", "b1-nach-tipp-2s"], "aufWunsch": true },
   { "nr": "b2", "weg": "antwort-tabelle", "bilder": ["b2-karten", "b2-blatt", "b2-seitwaerts", "b2-gerollt", "b2-nach-rollen", "b2-nach-zug"], "film": "b2-tabelle", "aufWunsch": true },
   { "nr": "b2", "weg": "antwort-tabelle-gross", "bilder": ["b2-gross-karten", "b2-gross-blatt"], "aufWunsch": true },
-  { "nr": "b3", "weg": "zurueck-und-titel", "bilder": ["b3-chat", "b3-projekte", "b3-papierkorb", "b3-kalender", "b3-mail", "b3-todos", "b3-nachrichten"], "aufWunsch": true }
+  { "nr": "b3", "weg": "zurueck-und-titel", "bilder": ["b3-chat", "b3-projekte", "b3-papierkorb", "b3-kalender", "b3-mail", "b3-todos", "b3-nachrichten"], "aufWunsch": true },
+  { "nr": "g1", "weg": "startbild-kaltstart", "bilder": ["g1-start-1", "g1-start-2", "g1-start-3"], "film": "g1-start-3", "aufWunsch": true },
+  { "nr": "g2", "weg": "startbild-ohne-meldung", "bilder": ["g2-ohne-meldung"], "film": "g2-ohne-meldung", "aufWunsch": true }
 ]

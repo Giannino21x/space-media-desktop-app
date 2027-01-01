@@ -3543,6 +3543,54 @@ extension RundgangUITests {
         return geladen ? sek(zahl(w, "jc")) + " s" : "leer nach \(Int(frist)) s"
     }
 
+    /// g1, g2: Kaltstart auf Heute mit einem Konto, dessen Leiste schon stand; je Start ein Film und die Zeiten der App.
+    /// Wie lange zwischen Startbild und gezeichneter Seite nichts steht, misst der Film (.github/scripts/startbild-messen.py)
+    private func sbKaltstart(_ namen: [String], ohneMeldung: Bool = false) throws {
+        let dazu: [String] = ["-RundgangStartBild"] + (ohneMeldung ? ["-RundgangOhneMeldung"] : [])
+        // Ohne die nachgestellten Inhalte: der Start soll so nah wie möglich am echten sein
+        let weg: [String] = Self.releaseArgumente.filter { $0 != "-RundgangThemaAuto" && $0 != "-RundgangHinaus" }
+        try mitArgumenten(dazu, ohne: weg) {
+            var fehler: [String] = [], teile: [String] = []
+            for name in namen {
+                let film: String = (ohneMeldung ? "g2-" : "g1-") + name
+                try neuStarten("/heute")
+                guard warteBis(20, { self.app.tabBars.firstMatch.exists }) else { throw Abbruch(grund: "Leiste steht vor dem Kaltstart nicht") }
+                // Die Seite merkt sich die Leiste für den nächsten Start
+                warte(3)
+                guard rrFilmAn(film) else { throw Abbruch(grund: "Film läuft nicht") }
+                app.terminate()
+                warte(1.5)
+                app.launch()
+                warte(15)
+                let da = warteBis(60) { self.seiteGeladen() }
+                warte(2)
+                let leiste = app.tabBars.firstMatch.exists, ort = pfad()
+                rrFilmAus(film)
+                let el = app.descendants(matching: .other).matching(identifier: "rundgang.start").firstMatch
+                var w: [String: Any] = [:]
+                if el.exists, let wert = el.value as? String, let daten = wert.data(using: .utf8),
+                   let json = try? JSONSerialization.jsonObject(with: daten) as? [String: Any] { w = json }
+                let s = w["se"] as? [String: Any] ?? [:]
+                let ms = { (k: String) -> Int in (w[k] as? NSNumber)?.intValue ?? -1 }
+                // Erstes Bild laut Seite, auf den Start der App umgerechnet
+                let fc = (s["fc"] as? NSNumber)?.doubleValue ?? -1
+                let versatz = ((s["to"] as? NSNumber)?.doubleValue ?? 0) - ((w["t0"] as? NSNumber)?.doubleValue ?? 0)
+                let erstes = fc > 0 ? Int(fc + versatz) : -1
+                var zeile: String = "\(name): Startbild \(ms("ba")) bis \(ms("bw")) ms"
+                zeile += ", nativeChrome \(ms("mn")), gezeichnet \(ms("ms")), erstes Bild der Seite \(erstes)"
+                zeile += ", Leiste \(leiste ? "da" : "fehlt"), Pfad \(ort)"
+                teile.append(zeile)
+                if !da { fehler.append("\(name): Seite lädt nicht") }
+                if !leiste { fehler.append("\(name): Leiste fehlt") }
+                if ms("mk") != 1 { fehler.append("\(name): Messung der Meldungen hängt nicht") }
+                bild(film)
+                _ = warteBis(60) { FileManager.default.fileExists(atPath: self.rrFilmMarke(film, "fertig")) }
+            }
+            if !fehler.isEmpty { throw Abbruch(grund: (fehler + teile).joined(separator: "; ")) }
+            throw Bestanden(grund: teile.joined(separator: "; "))
+        }
+    }
+
     /// Weg 30: der Versuch läuft auf dem Mac (rundgang-release.sh, leer_versuch), hier nur das Bild der angemeldeten App
     private func stLeer() throws {
         try self.neuStarten("/heute")
@@ -3645,6 +3693,8 @@ extension RundgangUITests {
             ("m1", "kopf-linie", { try self.m1KopfLinie() }),
             ("m2", "senden-mehrmals", { try self.m2SendenMehrmals() }),
             ("30", "leere-seite", { try self.stLeer() }),
+            ("g1", "startbild-kaltstart", { try self.sbKaltstart(["start-1", "start-2", "start-3"]) }),
+            ("g2", "startbild-ohne-meldung", { try self.sbKaltstart(["ohne-meldung"], ohneMeldung: true) }),
             ("70", "zurueck-mail", { try self.ruZurueckMail() }),
             ("71", "zurueck-blatt", { try self.ruZurueckBlatt() }),
             ("72", "mail-mitte", { try self.ruMailMitte() }),
@@ -3728,7 +3778,7 @@ extension RundgangUITests {
             ("57", "antworten-blatt", { try self.rrAntwortBlatt() }), ("58", "antworten-lang", { try self.rrAntwortLang() }),
             ("59", "todo-ohne-ring", { try self.rrTodoOhneRing() }),
         ] + querWege + rundeWege
-        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n", "u", "q", "w", "v", "l", "c", "a", "p"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
+        for w in wege where soll(w.nr) && (!nurWege.isEmpty || (!["3", "4", "5", "6", "7", "8", "9", "k", "m", "s", "r", "t", "d", "h", "n", "u", "q", "w", "v", "l", "c", "a", "p", "g"].contains(w.nr.prefix(1)) && !["24", "25", "26", "27", "28", "29"].contains(w.nr))) { weg(w.nr, w.name) { try w.block() } }
         weg("17", "nichts-gesendet") { try self.rrNichtsGesendet() }
     }
 
