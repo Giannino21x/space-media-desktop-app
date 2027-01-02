@@ -3693,7 +3693,7 @@ extension RundgangUITests {
             ("i3", "kalender-fehler", { try self.alKalenderFehler() }),
             ("j1", "uebersicht-zeilen", { try self.alUebersicht() }), ("j2", "uebersicht-neues", { try self.alNeues() }),
             ("j3", "tabelle-vier-spalten", { try self.alVierSpalten() }),
-            ("z8", "terminblatt-zuziehen", { try self.vdTerminZu() }), ("z9", "datei-gleich-nach-tab", { try self.vdDateiNachTab() }),
+            ("z8", "terminblatt-zuziehen", { try self.vdTerminZu() }), ("z9", "datei-gleich-nach-tab", { try self.vdDateiNachTab() }), ("za", "antwort-entwurf-fuenfmal", { try self.vdAntwortEntwurf() }),
             ("x1", "tabs-tippen", { try self.alTabs() }), ("x2", "dateien-einmal", { try self.alDateien() }), ("x3", "figur-im-kopf", { try self.alFigur() }),
             ("x4", "blatt-zu-todo", { try self.alBlattTodo() }), ("x4", "blatt-zu-termin", { try self.alBlattTermin() }), ("x4", "blatt-zu-nachricht", { try self.alBlattNachricht() }),
             ("x5", "nach-gespraech-ruhig", { try self.alNachGespraech() }),
@@ -13758,6 +13758,47 @@ extension RundgangUITests {
                 if !zu { fehler.append("\(fall.name): das Blatt bleibt nach dem Ziehen offen"); self.kmBlattZu() }
             }
             try self.kmUrteil(fehler, teile)
+        }
+    }
+
+    /// za: fünfmal eine Antwort schreiben, schliessen, wieder öffnen; der Text wird gleich nach dem Tippen gelesen, damit ein
+    /// Verlust von einem nicht angekommenen Tippen zu unterscheiden ist. Davor je Runde das Vorspiel aus Weg 66: neue Mail verwerfen, leer schliessen
+    private func vdAntwortEntwurf() throws {
+        try snStart("senden") {
+            var fehler: [String] = [], teile: [String] = []
+            let schliessen = { () throws -> Void in
+                try self.snKnopf("Schliessen").tap()
+                if !self.warteBis(8, { self.snZahl("da") != 1 }) { throw Abbruch(grund: "«Schliessen» schliesst das Blatt nicht") }
+            }
+            for runde in 1...5 {
+                let satz: String = "Antwort Runde \(runde)"
+                try self.snNeu()
+                try self.snSchreibe("weg damit")
+                try self.snMehr("Verwerfen")
+                _ = self.warteBis(8) { self.snZahl("da") != 1 }
+                self.warte(1)
+                try self.snNeu()
+                try schliessen()
+                try self.snAus("Termin nächste Woche", "Antworten")
+                try self.snSchreibe(satz)
+                let getippt: String = self.snText("ta")
+                self.bild("za-\(runde)-getippt")
+                try schliessen()
+                let meldung: Bool = self.rrText("label CONTAINS %@", "Entwurf gesichert").waitForExistence(timeout: 5)
+                try self.snKnopf("Antworten").tap()
+                try self.snBlatt("«Antworten»")
+                let danach: String = self.snText("ta")
+                self.bild("za-\(runde)-wieder-da")
+                let kam: Bool = getippt.hasPrefix(satz), bleibt: Bool = danach.hasPrefix(satz)
+                teile.append("\(runde): getippt \(kam ? "da" : "«\(getippt.prefix(30))»"), Meldung \(meldung ? "da" : "fehlt"), danach \(bleibt ? "da" : "«\(danach.prefix(30))»")")
+                if !kam { fehler.append("\(runde): der Text stand nach dem Tippen nicht im Feld") }
+                if kam && !bleibt { fehler.append("\(runde): der getippte Text ist nach dem Schliessen weg") }
+                try self.snMehr("Verwerfen")
+                _ = self.warteBis(8) { self.snZahl("da") != 1 }
+                self.warte(1)
+                if runde < 5 { try self.snKnopf("Zurück zur Liste").tap(); self.warte(1.5) }
+            }
+            try self.ruUrteil(fehler, teile)
         }
     }
 
