@@ -11468,6 +11468,15 @@ extension RundgangUITests {
         }
     }
 
+    /// Wie weiss das Weisseste im Rechteck ist: der höchste kleinste der drei Farbwerte, Punkt für Punkt
+    private func nkWeiss(_ bild: UIImage, _ r: CGRect) -> Int {
+        var bestes: Int = -1
+        for y in stride(from: r.minY, to: r.maxY, by: 0.5) {
+            for x in stride(from: r.minX, to: r.maxX, by: 0.5) { bestes = max(bestes, self.rrFarbe(bild, CGPoint(x: x, y: y)).min() ?? -1) }
+        }
+        return bestes
+    }
+
     /// n3: offene Sitzung mit kurzem und langem Titel, dieselbe quer; dazu die Liste der Sitzungen
     private func nkSitzung() throws {
         defer { XCUIDevice.shared.orientation = .portrait }
@@ -11490,9 +11499,11 @@ extension RundgangUITests {
                         let r: CGRect = knopf.frame, b: UIImage = XCUIScreen.main.screenshot().image
                         let grund: [[Int]] = [CGPoint(x: r.minX + 18, y: r.midY), CGPoint(x: r.maxX - 18, y: r.midY)].map { self.rrFarbe(b, $0) }
                         let hellste: Int = self.rrHelligkeit(b, r.insetBy(dx: r.width * 0.2, dy: r.height * 0.3)).max() ?? -1
-                        teile.append("«Freigeben und senden»: Grund \(grund.map { $0.map(String.init).joined(separator: ",") }.joined(separator: " und ")), hellste Stelle der Schrift \(hellste)")
+                        // Helligkeit allein hielt helles Türkis (171,255,255, iOS 26) für Weiss: auch der schwächste Farbwert zählt
+                        let weiss: Int = self.nkWeiss(b, r.insetBy(dx: r.width * 0.2, dy: r.height * 0.3))
+                        teile.append("«Freigeben und senden»: Grund \(grund.map { $0.map(String.init).joined(separator: ",") }.joined(separator: " und ")), hellste Stelle der Schrift \(hellste), ihr schwächster Farbwert \(weiss)")
                         if !grund.allSatisfy({ $0.count == 3 && $0[2] > $0[0] + 50 && $0[2] > 110 }) { fehler.append("«Freigeben und senden» ist nicht blau") }
-                        if hellste < 225 { fehler.append("die Schrift auf «Freigeben und senden» ist nicht weiss") }
+                        if hellste < 225 || weiss < 225 { fehler.append("die Schrift auf «Freigeben und senden» ist nicht weiss") }
                     } else { fehler.append("«Freigeben und senden» fehlt") }
                     try self.weQuer(true)
                     self.bild("n3-sitzung-quer")

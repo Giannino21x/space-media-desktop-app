@@ -148,6 +148,9 @@ final class NativeAktionsleiste: UIView {
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attribute in
             var neu = attribute
             neu.font = UIFont.preferredFont(forTextStyle: .headline)
+            // iOS 26 rechnet die Schrift auf .prominentGlass() in den Grund: aus Weiss wurde 171,255,255 (helles Türkis).
+            // Eine Schrift mit eigener Hintergrundfarbe lässt UIKit, wie sie ist; durchsichtig genügt
+            if #available(iOS 26.0, *), k.haupt, !k.aus { neu.uiKit.backgroundColor = .clear }
             return neu
         }
         config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 22, bottom: 0, trailing: 22)
