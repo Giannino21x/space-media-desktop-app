@@ -3693,6 +3693,7 @@ extension RundgangUITests {
             ("i3", "kalender-fehler", { try self.alKalenderFehler() }),
             ("j1", "uebersicht-zeilen", { try self.alUebersicht() }), ("j2", "uebersicht-neues", { try self.alNeues() }),
             ("j3", "tabelle-vier-spalten", { try self.alVierSpalten() }),
+            ("z8", "terminblatt-zuziehen", { try self.vdTerminZu() }), ("z9", "datei-gleich-nach-tab", { try self.vdDateiNachTab() }),
             ("x1", "tabs-tippen", { try self.alTabs() }), ("x2", "dateien-einmal", { try self.alDateien() }), ("x3", "figur-im-kopf", { try self.alFigur() }),
             ("x4", "blatt-zu-todo", { try self.alBlattTodo() }), ("x4", "blatt-zu-termin", { try self.alBlattTermin() }), ("x4", "blatt-zu-nachricht", { try self.alBlattNachricht() }),
             ("x5", "nach-gespraech-ruhig", { try self.alNachGespraech() }),
@@ -13734,6 +13735,67 @@ extension RundgangUITests {
                 if let ms = m.ms { teile.append("\(datei) \(ms) ms") }
             }
             try self.oeUrteil(fehler, test, teile)
+        }
+    }
+
+    /// z8: das Blatt eines Termins am Kopf nach unten ziehen: langsam und weit, dann als kurzer Schwung, dann aus der vollen Höhe
+    private func vdTerminZu() throws {
+        try kmStart("z8-termin") {
+            var fehler: [String] = [], teile: [String] = []
+            try self.kmTag(1)
+            let faelle: [(name: String, tempo: CGFloat, weg: CGFloat, ganz: Bool)] = [("langsam", 350, 300, false), ("schwung", 1800, 220, false), ("ganz", 700, 420, true)]
+            for fall in faelle {
+                self.kmTippe(try self.kmTermin("Besichtigung Dachstock"))
+                guard self.warteBis(8, { self.kmZahl("at") == 1 && self.kmZahl("bl") != 0 }) else { self.bild("z8-\(fall.name)-offen"); fehler.append("\(fall.name): das Blatt öffnet nicht"); continue }
+                self.warte(1.5)
+                if fall.ganz, let b = self.kmLage("fl") { self.ruZug(x: self.kmBreite / 2, y: CGFloat(b[0] + 14), dx: 0, dy: -(self.kmHoehe * 0.4), tempo: 700, halten: 0) }
+                self.bild("z8-\(fall.name)-offen")
+                guard let oben: Int = self.kmLage("fl")?[0] else { fehler.append("\(fall.name): das Blatt ist nicht gemessen"); continue }
+                self.ruZug(x: self.kmBreite / 2, y: CGFloat(oben + 14), dx: 0, dy: fall.weg, tempo: fall.tempo, halten: 0)
+                let zu: Bool = self.warteBis(4) { self.kmZahl("bl") == 0 }
+                self.bild("z8-\(fall.name)-danach")
+                teile.append("\(fall.name): Blatt ab \(oben), \(Int(fall.weg)) gezogen, \(zu ? "zu" : "noch offen ab \((self.kmLage("fl") ?? [-1])[0])")")
+                if !zu { fehler.append("\(fall.name): das Blatt bleibt nach dem Ziehen offen"); self.kmBlattZu() }
+            }
+            try self.kmUrteil(fehler, teile)
+        }
+    }
+
+    /// z9: in Apples Leiste auf «Dateien» und sofort auf eine Datei: das Fenster geht auf und bleibt offen. Zuerst kalt (sobald die Zeile da ist),
+    /// dann viermal warm an den bekannten Ort der Zeile, ohne jedes Warten
+    private func vdDateiNachTab() throws {
+        try mitArgumenten(["-RundgangOeffnen"]) {
+            var fehler: [String] = [], teile: [String] = []
+            let datei: String = "probe-bild.jpg"
+            let leiste: XCUIElement = self.app.tabBars.firstMatch
+            let ort = { () -> [Int]? in
+                guard let l = (self.oe()["zp"] as? [String: Any])?[datei] as? [NSNumber], l.count == 5 else { return nil }
+                return Array(l.map { $0.intValue }.prefix(4))
+            }
+            try self.neuStarten("/heute")
+            guard leiste.waitForExistence(timeout: 15) else { self.bild("z9-kalt"); throw Abbruch(grund: "die Leiste fehlt") }
+            self.warte(3)
+            var letzter: [Int] = []
+            for runde in 0...4 {
+                let wo: String = runde == 0 ? "kalt" : "warm \(runde)"
+                leiste.buttons[runde % 2 == 0 ? "Heute" : "Chat"].tap()
+                self.warte(2)
+                let vorher: Int = self.oeZahl(self.oe(), "n")
+                leiste.buttons["Dateien"].tap()
+                if runde == 0 { _ = self.warteBis(20) { self.pfad() == "/dateien" && ort() != nil } }
+                guard let ziel: [Int] = runde == 0 ? ort() : letzter else { self.bild("z9-kalt"); throw Abbruch(grund: "«\(datei)» steht nicht in der Liste (Pfad \(self.pfad()))") }
+                self.kmTippe(ziel)
+                self.warte(1.5)
+                let auf: Bool = self.warteBis(6) { self.oeZahl(self.oe(), "zu") == 0 }
+                self.warte(3)
+                let bleibt: Bool = self.oeZahl(self.oe(), "zu") == 0, kam: Bool = self.oeZahl(self.oe(), "n") > vorher
+                self.bild(runde == 0 ? "z9-kalt" : "z9-warm-\(runde)")
+                teile.append("\(wo): Tipp \(kam ? "angekommen" : "nicht angekommen"), Fenster \(auf ? (bleibt ? "offen" : "ging auf und wieder zu") : "kommt nicht"), Pfad \(self.pfad())")
+                if !auf || !bleibt { fehler.append("\(wo): das Fenster \(auf ? "schliesst sich wieder" : "geht nicht auf")") }
+                if bleibt { self.oeSchliessen() }
+                if let o = ort() { letzter = o }
+            }
+            try self.oeUrteil(fehler, [], teile)
         }
     }
 

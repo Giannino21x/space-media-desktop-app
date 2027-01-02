@@ -234,6 +234,8 @@
   { "nr": "j1", "weg": "uebersicht-zeilen", "bilder": ["j1-uebersicht", "j1-termin", "j1-mail"], "film": "j1-uebersicht", "aufWunsch": true },
   { "nr": "j2", "weg": "uebersicht-neues", "bilder": ["j2-neues"], "aufWunsch": true },
   { "nr": "j3", "weg": "tabelle-vier-spalten", "bilder": ["j3-karten", "j3-blatt"], "aufWunsch": true },
+  { "nr": "z8", "weg": "terminblatt-zuziehen", "bilder": ["z8-langsam-offen", "z8-langsam-danach", "z8-schwung-offen", "z8-schwung-danach", "z8-ganz-offen", "z8-ganz-danach"], "film": "z8-termin", "aufWunsch": true },
+  { "nr": "z9", "weg": "datei-gleich-nach-tab", "bilder": ["z9-kalt", "z9-warm-1", "z9-warm-2", "z9-warm-3", "z9-warm-4"], "aufWunsch": true },
   { "nr": "x1", "weg": "tabs-tippen", "bilder": ["x1-tab-1", "x1-tab-2", "x1-ende"], "aufWunsch": true },
   { "nr": "x2", "weg": "dateien-einmal", "bilder": ["x2-liste", "x2-einmal-klein", "x2-einmal-brief", "x2-einmal-zahlen", "x2-einmal-bild"], "aufWunsch": true },
   { "nr": "x3", "weg": "figur-im-kopf", "bilder": ["x3-gruss", "x3-weggerollt", "x3-zurueck", "x3-denkt", "x3-arbeitet", "x3-hoert"], "film": "x3-figur", "aufWunsch": true },
