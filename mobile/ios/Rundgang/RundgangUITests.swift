@@ -141,6 +141,10 @@ final class RundgangUITests: XCTestCase {
     private var ausgabe = URL(fileURLWithPath: NSTemporaryDirectory())
     private var diagnose = false
     private var probleme: [String] = []
+    /// Zeile dieser Datei je Meldung in `probleme` (0 = unbekannt); der Text von XCTest bleibt aus dem Protokoll
+    private var problemZeilen: [Int] = []
+    /// Der Chat ging nach dem Öffnen von selbst weg und stand erst beim zweiten Mal (whOeffnen): der Weg ist dann höchstens ein Hinweis
+    private var chatGingWeg: String?
     /// Prüfkonto auf Produktion (Auftrag 73): die Sonde hält jeden Schreibaufruf der Seite zurück; Systemfragen verneinen
     private var nurLesen = false
     private var inWeg = false
@@ -2763,6 +2767,8 @@ final class RundgangUITests: XCTestCase {
     private func weg(_ nr: String, _ name: String, ohneFilm: Bool = false, _ block: () throws -> Void) {
         let start = Date()
         probleme = []
+        problemZeilen = []
+        chatGingWeg = nil
         inWeg = true
         laufenderWeg = (nr, name, start)
         var status = "bestanden"
@@ -2772,6 +2778,15 @@ final class RundgangUITests: XCTestCase {
                 throw Hinweis(grund: "Film liess sich nicht anhalten, Weg ausgelassen (Blatt zeigt die Adresse des Kontos)")
             }
             try block()
+            // Alle Prüfungen des Wegs bestanden, nur XCTest selbst lief bei der Bedienung in seine Frist (Lauf 53289288324, w4:
+            // Bilder vollständig, Weg trotzdem rot): denselben Weg noch einmal. Die Meldung des ersten Mals bleibt als Zeile
+            // stehen; kommt wieder eine, ist der Weg rot. Nur im Rundgang vor dem Release: der liest nur, ein Weg legt nichts doppelt an
+            if !kennung.isEmpty, !probleme.isEmpty, probleme.allSatisfy({ $0.lowercased().contains("timed out") }) {
+                beobachtung("zweites-mal", "Weg \(nr) \(name): XCTest \(probleme.count)× Zeit abgelaufen, Zeile \(problemZeilen.map(String.init).joined(separator: ", ")), nach \(Int(Date().timeIntervalSince(start).rounded())) s; Prüfungen bestanden, der Weg fährt noch einmal")
+                probleme = []
+                problemZeilen = []
+                try block()
+            }
         } catch let e as Bestanden {
             grund = e.grund
         } catch let e as Hinweis {
@@ -2782,8 +2797,9 @@ final class RundgangUITests: XCTestCase {
             status = "gescheitert"; grund = "unerwarteter Fehler"
         }
         if status == "bestanden" && !probleme.isEmpty {
-            status = "gescheitert"; grund = "Bedienung gescheitert (XCTest: \(Self.unterbrechungsArt(probleme)))"
+            status = "gescheitert"; grund = "Bedienung gescheitert (XCTest: \(Self.unterbrechungsArt(probleme)), Zeile \(problemZeilen.map(String.init).joined(separator: ", ")))"
         }
+        if status == "bestanden", let chatGingWeg { status = "hinweis"; grund = "der Chat ging von selbst weg (\(chatGingWeg)) \(grund)" }
         inWeg = false
         laufenderWeg = nil
         if status != "bestanden" {
@@ -2841,6 +2857,17 @@ final class RundgangUITests: XCTestCase {
         XCTFail("Rundgang in Weg \(offen.nr) \(offen.name) unterbrochen: \(art)")
     }
 
+    /// Zeile dieser Datei, in der die Bedienung stand, als XCTest sich meldete
+    private static func zeileHier(_ issue: XCTIssue) -> Int {
+        let ort = issue.sourceCodeContext
+        if let l = ort.location, l.fileURL.lastPathComponent == "RundgangUITests.swift" { return l.lineNumber }
+        for rahmen in ort.callStack {
+            if let info = try? rahmen.symbolInfo(), let l = info.location,
+               l.fileURL.lastPathComponent == "RundgangUITests.swift" { return l.lineNumber }
+        }
+        return 0
+    }
+
     private static func unterbrechungsArt(_ probleme: [String]) -> String {
         let alles = probleme.joined(separator: " ").lowercased()
         let arten: [(String, String)] = [("keyboard focus", "Tastatur ohne Fokus"), ("hittable", "nicht antippbar"),
@@ -2862,6 +2889,7 @@ final class RundgangUITests: XCTestCase {
             // Laufzeit-Warnungen des Systems (z. B. «UIScene lifecycle») sind keine Bedienfehler
             if issue.compactDescription.contains("UIScene") { return true }
             self.probleme.append(issue.compactDescription)
+            self.problemZeilen.append(Self.zeileHier(issue))
             return true
         }
         if !erfasst { super.record(issue) }
@@ -3340,7 +3368,10 @@ final class RundgangUITests: XCTestCase {
         for _ in 0..<2 where aufnahme.image.size.width < 100 {
             warte(2)
             aufnahme = XCUIScreen.main.screenshot()
-            if aufnahme.image.size.width >= 100, probleme.count > davor { probleme.removeSubrange(davor...) }
+            if aufnahme.image.size.width >= 100, probleme.count > davor {
+                probleme.removeSubrange(davor...)
+                if problemZeilen.count > davor { problemZeilen.removeSubrange(davor...) }
+            }
         }
         // Beim Anmelden alle Eingaben; sonst jede Stelle mit der Adresse des Kontos (z. B. Vorschläge unter
         // «Teilnehmer hinzufügen» in «Neuer Termin», Lauf 49951856997)
@@ -10763,12 +10794,32 @@ extension RundgangUITests {
 
     private func whOeffnen() throws {
         try neuStarten()
+        let nachStart = whOrt()
         try rrGehe("/chat")
-        guard warteBis(30, { self.whZahl("da") == 1 && self.whZahl("m") > 3000 }) else { throw Abbruch(grund: "der nachgestellte Faden erscheint nicht (\(Int(whZahl("m"))) px zu rollen)") }
+        let nachLink = whOrt()
+        let da = { () -> Bool in self.whZahl("da") == 1 && self.whZahl("m") > 3000 }
+        if !warteBis(30, da) {
+            // Lauf 53295790118: /chat stand schon da, 30 s später war «Heute» auf dem Schirm. Woher, sagt erst diese Zeile. Steht
+            // die App noch auf /chat, wird nichts wiederholt: dann fehlt der Faden selbst, und der Weg ist rot
+            let weg = pfad() != "/chat"
+            let hergang = "nach dem Start \(nachStart); nach dem Link \(nachLink); 30 s später \(whOrt())"
+            beobachtung("faden-fehlt", "\(hergang); \(weg ? "der Chat ging von selbst weg, er wird noch einmal geöffnet" : "der Chat steht, der Faden nicht")")
+            bild("faden-fehlt")
+            guard weg else { throw Abbruch(grund: "der nachgestellte Faden erscheint nicht (\(Int(whZahl("m"))) px zu rollen; \(hergang))") }
+            chatGingWeg = hergang
+            try rrGehe("/chat")
+            guard warteBis(30, da) else { throw Abbruch(grund: "der nachgestellte Faden erscheint auch beim zweiten Öffnen nicht (\(Int(whZahl("m"))) px zu rollen; \(hergang); zuletzt \(whOrt()))") }
+        }
         warte(2)
         // Ein Zug von Hand löst den Verlauf vom Ende
         roSchwung(330, 520, tempo: 700)
         warte(2)
+    }
+
+    /// Wo die App steht: Pfad, die Folge der Pfade seit dem Start (Ladung und Pfad) und die Zahl der Ladungen
+    private func whOrt() -> String {
+        let s = sonde()
+        return "Pfad \(s["p"] as? String ?? "?"), Folge \(s["ph"] as? String ?? "?"), Ladungen \(s["ld"] as? Int ?? -1)"
     }
 
     private func whStelle(_ art: String = "stelle") throws -> String {

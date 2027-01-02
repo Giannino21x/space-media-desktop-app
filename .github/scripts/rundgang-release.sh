@@ -98,6 +98,7 @@ simulator() {
   UDID=$(xcrun simctl create Rundgang "$typ" "$runtime")
   xcrun simctl boot "$UDID"
   xcrun simctl bootstatus "$UDID" -b > /dev/null
+  ruhe_abwarten
   for d in com.apple.Preferences com.apple.keyboard.preferences; do
     xcrun simctl spawn "$UDID" defaults write "$d" DidShowContinuousPathIntroduction -bool true || true
   done
@@ -259,6 +260,23 @@ leer_kurz() {
 }
 
 leer_zeile() { printf 'RUNDGANG|--|%s|%s|%s|0|\n' "$1" "$THEMA" "$(printf %s "$2" | tr '|\n' '/ ')" | tee -a "$RG/zeilen.txt"; }
+
+# Nach dem ersten Hochfahren rechnet iOS 27 minutenlang weiter (Lauf 53295790118: Last 633 auf einem Mac mit wenigen
+# Kernen, drei Starts mit leerer Seite). Der erste Start der App wartet darum, bis die Last der letzten Minute fällt,
+# höchstens 4 Minuten. Danach geht es in jedem Fall weiter, und die Zeile sagt, womit.
+ruhe_abwarten() {
+  local beginn=$SECONDS last anfang ruhig=nein
+  anfang=$(last_jetzt)
+  while :; do
+    last=$(last_jetzt)
+    if awk -v l="$last" 'BEGIN { exit !(l > 0 && l < 40) }'; then ruhig=ja; break; fi
+    [ $((SECONDS - beginn)) -lt 240 ] || break
+    sleep 5
+  done
+  leer_zeile "ruhe" "ruhig $ruhig nach $((SECONDS - beginn)) s; Last $anfang, dann $last; am meisten: $(ps -axro pcpu,comm | sed -E '1d; s#/.*/##' | head -4 | tr '\n' ';' || true)"
+}
+
+last_jetzt() { uptime | sed -E 's/.*averages?: *//; s/ .*//; s/,$//; s/,/./'; }
 
 # Ein Start ohne Test und ohne Sonde; nur Bilder von aussen sagen, wann die Seite steht
 leer_rein() {
